@@ -27,7 +27,8 @@ export type PanelId =
   | "notes"
   | "pc"
   | "reference"
-  | "scene";
+  | "scene"
+  | "sound";
 export type DockItemId = PanelId | `entity:${string}`;
 export type Side = "left" | "right";
 
@@ -41,6 +42,7 @@ export const PANEL_ORDER: PanelId[] = [
   "reference",
   "items",
   "notes",
+  "sound",
   "members",
 ];
 
@@ -86,6 +88,7 @@ const DEFAULT_SIDE: Record<PanelId, Side> = {
   chat: "right",
   notes: "right",
   members: "right",
+  sound: "right",
   pc: "left",
   characters: "left",
   combat: "left",
@@ -110,7 +113,15 @@ function defaultSide(id: DockItemId): Side {
 
 export function defaultLayout(narrow: boolean): Layout {
   const left: DockItemId[] = ["scene", "pc", "characters", "combat"];
-  const right: DockItemId[] = ["chat", "libraries", "reference", "items", "notes", "members"];
+  const right: DockItemId[] = [
+    "chat",
+    "libraries",
+    "reference",
+    "items",
+    "notes",
+    "sound",
+    "members",
+  ];
   return {
     left: { active: "characters", open: !narrow, width: SIDEBAR_DEFAULT_W, panels: left },
     right: { active: "chat", open: !narrow, width: SIDEBAR_DEFAULT_W, panels: right },

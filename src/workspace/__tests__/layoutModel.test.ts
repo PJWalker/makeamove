@@ -27,7 +27,15 @@ describe("panel layout", () => {
   it("starts with characters on the left and chat on the right", () => {
     const l = defaultLayout(false);
     expect(l.left.panels).toEqual(["scene", "pc", "characters", "combat"]);
-    expect(l.right.panels).toEqual(["chat", "libraries", "reference", "items", "notes", "members"]);
+    expect(l.right.panels).toEqual([
+      "chat",
+      "libraries",
+      "reference",
+      "items",
+      "notes",
+      "sound",
+      "members",
+    ]);
     expect(l.right.active).toBe("chat");
   });
 
@@ -83,7 +91,15 @@ describe("panel layout", () => {
 
   it("reorders tabs within a side without changing the open tab", () => {
     const l = reorder(defaultLayout(false), "members", 0);
-    expect(l.right.panels).toEqual(["members", "chat", "libraries", "reference", "items", "notes"]);
+    expect(l.right.panels).toEqual([
+      "members",
+      "chat",
+      "libraries",
+      "reference",
+      "items",
+      "notes",
+      "sound",
+    ]);
     expect(l.right.active).toBe("chat");
     expect(reorder(l, "members", 99).right.panels).toEqual([
       "chat",
@@ -91,6 +107,7 @@ describe("panel layout", () => {
       "reference",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
   });
@@ -101,7 +118,15 @@ describe("panel layout", () => {
       false,
     );
     expect(l.left.panels).toEqual(["characters", "scene", "pc", "combat"]);
-    expect(l.right.panels).toEqual(["chat", "notes", "members", "libraries", "reference", "items"]);
+    expect(l.right.panels).toEqual([
+      "chat",
+      "notes",
+      "members",
+      "libraries",
+      "reference",
+      "items",
+      "sound",
+    ]);
   });
 
   it("leaves out panels the campaign doesn’t have, as shown", () => {
@@ -129,6 +154,7 @@ describe("panel layout", () => {
       "reference",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
   });
@@ -138,13 +164,14 @@ describe("panel layout", () => {
     l = reorder(l, "members", 0);
     l = reorder(l, "libraries", 99);
     l = dock(l, "notes", "right", 2);
-    // The tabs are now members, chat, notes, reference, libraries; items sat after reference.
+    // The tabs are now members, chat, notes, reference, sound, libraries; items sat after reference.
     expect(dock(l, "items").right.panels).toEqual([
       "members",
       "chat",
       "notes",
       "reference",
       "items",
+      "sound",
       "libraries",
     ]);
   });
@@ -175,6 +202,7 @@ describe("panel layout", () => {
       "scene",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
   });
@@ -215,7 +243,15 @@ describe("panel layout", () => {
     expect(l.left.panels).toEqual([id, "characters", "scene", "pc", "combat"]);
     expect(l.left.active).toBe(id);
     expect(locate(l, "entity:link:note:page")).toBe("floating");
-    expect(l.right.panels).toEqual(["chat", "libraries", "reference", "items", "notes", "members"]);
+    expect(l.right.panels).toEqual([
+      "chat",
+      "libraries",
+      "reference",
+      "items",
+      "notes",
+      "sound",
+      "members",
+    ]);
   });
 });
 

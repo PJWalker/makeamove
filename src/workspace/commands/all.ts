@@ -6,6 +6,7 @@ import { coreCommands } from "./core";
 import { noteCommands } from "./notes";
 import { sceneCommands } from "./scenes";
 import { selectionCommands } from "./selection";
+import { soundCommands } from "./sound";
 import type { AnyTableCommand } from "./types";
 
 /** Every command the table offers, in the order the palette lists them. */
@@ -16,6 +17,7 @@ export const tableCommands: readonly AnyTableCommand[] = [
   ...selectionCommands,
   ...noteCommands,
   ...combatCommands,
+  ...soundCommands,
   ...chatCommands,
   ...campaignCommands,
 ];

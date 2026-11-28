@@ -48,6 +48,8 @@ export class SyncSession {
   onChange: (() => void) | null = null;
   /** Blob-channel traffic and new peers, for the blob exchange. */
   onBlob: ((data: Uint8Array, from: string) => void) | null = null;
+  /** Clock-channel traffic, for the table's shared clock. */
+  onClock: ((data: Uint8Array, from: string) => void) | null = null;
   onPeer: ((peer: string) => void) | null = null;
 
   constructor(
@@ -75,6 +77,7 @@ export class SyncSession {
 
     transport.onMessage = (channel, data, from) => {
       if (channel === "sync") this.receive(data, from);
+      else if (channel === "clock") this.onClock?.(data, from);
       else this.onBlob?.(data, from);
     };
     transport.onPeerJoin = (peer) => {
@@ -195,6 +198,10 @@ export class SyncSession {
 
   sendBlob(data: Uint8Array, peer?: string) {
     this.transport.send("blob", data, peer);
+  }
+
+  sendClock(data: Uint8Array, peer?: string) {
+    this.transport.send("clock", data, peer);
   }
 
   private greet(peer: string) {

@@ -105,6 +105,11 @@ export class Campaign {
   readonly combatants: CampaignRoot["combatants"];
   /** Gear and moves made at the table (see homebrew/homebrew.ts). */
   readonly homebrew: CampaignRoot["homebrew"];
+  /** The GM's music and soundboard, and what's playing for everyone (see sound/music.ts). */
+  readonly playlists: CampaignRoot["playlists"];
+  readonly tracks: CampaignRoot["tracks"];
+  readonly soundboard: CampaignRoot["soundboard"];
+  readonly sound: CampaignRoot["sound"];
   /** One custom graphic per entity, shared by lists, windows and scene drops. */
   readonly entityGraphics: CampaignRoot["entityGraphics"];
   /** What the campaign's system keeps campaign-wide. */
@@ -162,12 +167,18 @@ export class Campaign {
       combat: this.combat,
       combatants: this.combatants,
       homebrew: this.homebrew,
+      playlists: this.playlists,
+      tracks: this.tracks,
+      soundboard: this.soundboard,
+      sound: this.sound,
       entityGraphics: this.entityGraphics,
     } = this.root);
     this.systemData = new SystemData(this.root.ext, () => this.systemId);
     this.persistence = new IndexeddbPersistence(campaignDatabaseName(id), this.doc);
     this.chat = new ChatLog(this.root.chat, id, this.device.value.id);
-    this.connection = new CampaignConnection(id, this.doc, this.device, this.joinRoom);
+    this.connection = new CampaignConnection(id, this.doc, this.device, this.joinRoom, (deviceId) =>
+      this.isGm(deviceId),
+    );
   }
 
   static async open(id: string, host: CampaignHost = {}): Promise<Campaign> {

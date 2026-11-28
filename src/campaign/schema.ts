@@ -6,6 +6,7 @@ import { systemCampaignData } from "../systems/schema";
 import { characterEntry } from "../features/characters/schema";
 import { combatShape } from "../features/combat/schema";
 import { homebrewField } from "../features/homebrew/schema";
+import { soundShape } from "../features/sound/schema";
 import { noteEntry } from "../features/notes/schema";
 import type { NoteFolder } from "../features/notes/schema";
 import type { EntityGraphic } from "../media/images";
@@ -92,6 +93,8 @@ export const campaignShape = {
   messageState: collection(lww<unknown>()),
   /** The turn tracker (combat/combat.ts). */
   ...combatShape,
+  /** Music and the soundboard (sound/music.ts). */
+  ...soundShape,
   /** Gear and moves made at the table (homebrew/homebrew.ts). */
   homebrew: homebrewField,
   /** Entity key -> its shared image or built-in icon. */

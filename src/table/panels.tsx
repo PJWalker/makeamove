@@ -48,6 +48,9 @@ const NotesPanel = lazy(() =>
 const CombatPanel = lazy(() =>
   import("./CombatPanel").then((module) => ({ default: module.CombatPanel })),
 );
+const SoundPanel = lazy(() =>
+  import("./SoundPanel").then((module) => ({ default: module.SoundPanel })),
+);
 const ItemsPanel = lazy(() =>
   import("./ItemsPanel").then((module) => ({ default: module.ItemsPanel })),
 );
@@ -62,6 +65,7 @@ const PANEL_COMPONENTS: Record<PanelId, ComponentType<{ campaign: Campaign }>> =
   notes: NotesPanel,
   combat: CombatPanel,
   items: ItemsPanel,
+  sound: SoundPanel,
   members: MemberList,
 };
 
