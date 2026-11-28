@@ -51,7 +51,7 @@ export const STEPS: readonly Step[] = [
     id: "palette",
     section: "Playing",
     title: "Say What to Do",
-    text: 'Press Ctrl+K (Cmd+K on a Mac) or click the search button to open the command palette. Type a command, or a sentence such as "hero lock": names say who does what, to whom.',
+    text: "Press Ctrl+K (Cmd+K on a Mac) or click the search button to open the command palette. Your selection is the subject, your target is the object, and the cursor starts in the verb — use Tab or the left and right arrows to move between them.",
     goal: { kind: "read" },
     anchors: [{ ui: "palette" }],
   },

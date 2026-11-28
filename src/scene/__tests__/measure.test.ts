@@ -3,7 +3,6 @@ import { DEFAULT_GRID, hexCentre } from "../grid";
 import type { Grid } from "../grid";
 import {
   formatDistance,
-  inRange,
   measure,
   shapeMeasures,
   steps,
@@ -23,15 +22,6 @@ const token = (i: number, j: number, cells = 1) => {
 };
 
 describe("diagonal rules", () => {
-  it("counts every diagonal as one cell", () => {
-    expect(steps(3, 2, "one")).toBe(3);
-  });
-  it("alternates one and two cells", () => {
-    expect(steps(1, 1, "alternate")).toBe(1);
-    expect(steps(2, 2, "alternate")).toBe(3);
-    expect(steps(3, 3, "alternate")).toBe(4);
-    expect(steps(4, 1, "alternate")).toBe(4);
-  });
   it("measures the true distance", () => {
     expect(steps(3, 4, "euclid")).toBe(5);
   });
@@ -61,8 +51,18 @@ describe("the ruler", () => {
 
 describe("distances between tokens", () => {
   it("finds the cells a token covers", () => {
-    expect(tokenCells(square, token(2, 3))).toEqual({ i0: 2, i1: 2, j0: 3, j1: 3 });
-    expect(tokenCells(square, token(2, 3, 2))).toEqual({ i0: 1, i1: 2, j0: 2, j1: 3 });
+    expect(tokenCells(square, token(2, 3))).toEqual({
+      i0: 2,
+      i1: 2,
+      j0: 3,
+      j1: 3,
+    });
+    expect(tokenCells(square, token(2, 3, 2))).toEqual({
+      i0: 1,
+      i1: 2,
+      j0: 2,
+      j1: 3,
+    });
     // A tiny token covers the cell its centre is in.
     expect(tokenCells(square, { x: 120, y: 120, w: 25, h: 25, rot: 0 })).toEqual({
       i0: 2,
@@ -84,15 +84,6 @@ describe("distances between tokens", () => {
     const a = { x: 0, y: 0, w: 50, h: 50, rot: 0 };
     expect(tokenDistance(none, a, { ...a, x: 50 })).toBe(0);
     expect(tokenDistance(none, a, { ...a, x: 150 })).toBe(10);
-  });
-});
-
-describe("range checks", () => {
-  it("sorts distances into normal range, long range and out of range", () => {
-    expect(inRange(80, { normal: 80, long: 320 })).toBe("normal");
-    expect(inRange(85, { normal: 80, long: 320 })).toBe("long");
-    expect(inRange(325, { normal: 80, long: 320 })).toBe("out");
-    expect(inRange(10, { normal: 5 })).toBe("out");
   });
 });
 

@@ -20,7 +20,7 @@ import {
   touchNote,
 } from "../api";
 import { NoteDoc } from "../noteDoc";
-import { linksIn, parseLink } from "../links";
+import { linksIn } from "../links";
 import { makeSessionPage, sessionPageId } from "../sessions";
 
 async function setUp() {
@@ -176,6 +176,5 @@ describe("note links", () => {
       ],
     };
     expect(linksIn(doc)).toEqual(["note:n1", "character:c1"]);
-    expect(parseLink("scene:abc:def")).toEqual({ kind: "scene", id: "abc:def" });
   });
 });

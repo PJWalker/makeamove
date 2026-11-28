@@ -11,7 +11,14 @@ import { CampaignContext } from "../../campaignContext";
 import type { CanvasCommands } from "../../canvasState";
 import { characterCommands } from "../characters";
 import { selectionCommands } from "../selection";
-import { complete, entities, readSentence, sentenceActions } from "../sentence";
+import {
+  complete,
+  entities,
+  initialSlots,
+  readSentence,
+  sentenceActions,
+  svoActions,
+} from "../sentence";
 
 /*
  * Sentences in the palette, as Paul asked for them: who does what to whom,
@@ -54,6 +61,7 @@ async function setUp() {
     token("g2", "Goblin"),
   ];
   const selection = store<string[]>([]);
+  const targets = store<string[]>([]);
   const hoveredToken = store<string | null>(null);
   // Only what sentences read of the open scene; the real one needs a canvas.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -64,12 +72,13 @@ async function setUp() {
       allElements: (): readonly TokenElement[] => elements,
       element: (id: string) => elements.find((e) => e.id === id) ?? null,
       selection,
+      targets,
       hoveredToken,
     },
   } as CanvasCommands;
   const say = (text: string) =>
     sentenceActions(context, readSentence(text, entities(context)), entities(context));
-  return { campaign, context, mira, ogre, selection, hoveredToken, say };
+  return { campaign, context, mira, ogre, selection, targets, hoveredToken, say };
 }
 
 let open: Campaign | undefined;
@@ -142,4 +151,42 @@ it("only makes calls that read back as ones their commands accept", async () => 
   t.hoveredToken.value = "g2";
   for (const text of ["", "goblin", "Mira", "me goblin", "selected", "Mira ogre", "ogre"])
     for (const a of t.say(text)) expect(t.context.commands.resolve(a.id), a.id).not.toBeNull();
+});
+
+it("initialises Subject from selection (or acting character) and Object from target or hover", async () => {
+  const t = await setUp();
+  open = t.campaign;
+  const nothing = initialSlots(t.context, entities(t.context));
+  expect(nothing.subject?.name).toBe("Mira");
+  expect(nothing.subject?.isSelf).toBe(true);
+  expect(nothing.object).toBeNull();
+
+  t.selection.value = ["g1"];
+  t.targets.value = ["t-ogre"];
+  const withSlots = initialSlots(t.context, entities(t.context));
+  expect(withSlots.subject?.name).toBe("Goblin");
+  expect(withSlots.object?.name).toBe("Ogre");
+});
+
+it("binds SVO actions with slot usage and extra arguments", async () => {
+  const t = await setUp();
+  open = t.campaign;
+  const known = entities(t.context);
+  const mira = known.find((e) => e.id === t.mira)!;
+  const ogre = known.find((e) => e.id === t.ogre)!;
+  const goblin = known.find((e) => e.name === "Goblin")!;
+
+  const combat = svoActions(t.context, { subject: mira, object: goblin }, known);
+  const attack = combat.find((a) => a.title === "Hack and Slash");
+  expect(attack?.uses).toEqual({ subject: true, object: true });
+  expect(attack?.preposition).toBe("at");
+
+  const unary = svoActions(t.context, { subject: goblin, object: null }, known);
+  const lock = unary.find((a) => a.title === "Lock");
+  expect(lock?.uses).toEqual({ subject: true, object: false });
+
+  const social = svoActions(t.context, { subject: mira, object: ogre }, known);
+  const give = social.find((a) => a.title === "Give");
+  expect(give?.preposition).toBe("to");
+  expect(give?.args?.[0]?.key).toBe("item");
 });

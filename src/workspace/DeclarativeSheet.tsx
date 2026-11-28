@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { statBonus } from "../features/characters/store";
-import type { ConditionState } from "../features/characters/sheet";
+import type { ConditionState } from "../features/characters/conditionState";
 import type { CharacterView } from "../features/characters/types";
 import { conditionColour } from "../features/combat/pipColours";
 import type { Campaign } from "../campaign/campaign";

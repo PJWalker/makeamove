@@ -1,4 +1,5 @@
 import type { Arrangement } from "./stacking";
+import { dropIndex, layerRowIndices } from "./layerOrder";
 import { EFFECTS, LAYERS, SHAPES } from "./types";
 import type { Layer, SceneElement } from "./types";
 
@@ -31,24 +32,21 @@ export const rowIds = (row: LayerRow): string[] =>
 
 /** `elements` (bottom to top) as the list shows them: layers and rows top down. */
 export function layerList(elements: readonly SceneElement[]): LayerSection[] {
+  const items = elements.map((element) => ({
+    id: element.id,
+    layer: element.layer,
+    group: element.group ?? "",
+  }));
   return [...LAYERS].reverse().map((layer) => {
-    const rows: LayerRow[] = [];
-    const groups = new Map<string, SceneElement[]>();
-    for (const element of [...elements].reverse()) {
-      if (element.layer !== layer) continue;
-      if (!element.group) {
-        rows.push({ kind: "element", element });
-        continue;
-      }
-      const members = groups.get(element.group);
-      if (members) {
-        members.push(element);
-        continue;
-      }
-      const group = { kind: "group" as const, group: element.group, members: [element] };
-      groups.set(element.group, group.members);
-      rows.push(group);
-    }
+    const rows: LayerRow[] = layerRowIndices(items, layer).map((row) =>
+      row.group === ""
+        ? { kind: "element", element: elements[row.indices[0]!]! }
+        : {
+            kind: "group",
+            group: row.group,
+            members: row.indices.map((index) => elements[index]!),
+          },
+    );
     return { layer, rows };
   });
 }
@@ -110,12 +108,13 @@ export function dropArrangement(
   moving: ReadonlySet<string>,
   { layer, under, over }: DropSpot,
 ): Arrangement {
-  const kept = elements.filter((element) => element.layer === layer && !moving.has(element.id));
-  if (over !== undefined) {
-    const at = kept.findIndex((element) => element.id === over);
-    if (at !== -1) return { to: "layer", layer, index: at + 1 };
+  const keptIds: string[] = [];
+  for (const element of elements) {
+    if (element.layer === layer && !moving.has(element.id)) keptIds.push(element.id);
   }
-  const target = new Set(under);
-  const lowest = kept.findIndex((element) => target.has(element.id));
-  return { to: "layer", layer, index: lowest === -1 ? kept.length : lowest };
+  return {
+    to: "layer",
+    layer,
+    index: dropIndex(keptIds, under ?? [], over ?? ""),
+  };
 }

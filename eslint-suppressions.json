@@ -1165,17 +1165,6 @@
       "count": 1
     }
   },
-  "src/features/chat/slash.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 9
-    },
-    "@typescript-eslint/prefer-destructuring": {
-      "count": 2
-    },
-    "no-implicit-coercion": {
-      "count": 9
-    }
-  },
   "src/features/combat/__tests__/combat.test.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -1711,11 +1700,6 @@
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 1
-    }
-  },
-  "src/scene/conditionLayout.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 13
     }
   },
   "src/scene/controller.ts": {
@@ -2363,12 +2347,6 @@
   "src/scene/tokenLabelLayout.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
-    },
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "unicorn/consistent-function-scoping": {
-      "count": 1
     }
   },
   "src/scene/toolCursors.ts": {
@@ -2728,9 +2706,6 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 10
-    },
-    "no-nested-ternary": {
       "count": 1
     }
   },
@@ -2764,7 +2739,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 109
+      "count": 98
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 27
@@ -2780,9 +2755,6 @@
     },
     "no-nested-ternary": {
       "count": 6
-    },
-    "unicorn/no-array-reduce": {
-      "count": 1
     }
   },
   "src/systems/dnd55e/origins.ts": {
@@ -3008,9 +2980,6 @@
   "src/systems/effects.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "default-case": {
-      "count": 1
     }
   },
   "src/systems/extensionTypes.ts": {
@@ -3415,33 +3384,6 @@
     }
   },
   "src/table/Palette.tsx": {
-    "@eslint-react/naming-convention-ref-name": {
-      "count": 4
-    },
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 1
-    },
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
-    "@typescript-eslint/no-shadow": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
-    },
-    "consistent-return": {
-      "count": 1
-    },
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 3
     }
@@ -3995,11 +3937,6 @@
   "src/tutorial/dungeon.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 60
-    }
-  },
-  "src/tutorial/goals.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "src/tutorial/progress.ts": {
@@ -4675,9 +4612,6 @@
   },
   "src/workspace/__tests__/layoutModel.test.ts": {
     "max-lines-per-function": {
-      "count": 1
-    },
-    "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },

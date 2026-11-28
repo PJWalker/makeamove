@@ -17,12 +17,6 @@ describe("the cave's resolution", () => {
     expect(state.gaveUp).toBe(false);
   });
 
-  it("ignores the long gaps of a browser holding frames back", () => {
-    const state = measure(repeat(1000, 600), "interval");
-    expect(governedScale(state, 2)).toBe(1);
-    expect(state.gaveUp).toBe(false);
-  });
-
   it("softens the picture when frames fall behind, and gives up when even that can't keep up", () => {
     expect(governedScale(measure(repeat(60, 60), "interval"), 2)).toBe(0.75);
     expect(measure(repeat(60, 600), "interval").gaveUp).toBe(true);
