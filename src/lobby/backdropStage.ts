@@ -9,26 +9,32 @@ import {
   WebGPURenderer,
 } from "three/webgpu";
 import { reducedMotion } from "../ui/transition";
-import caveGrade from "./caveGrade";
-import { freshSeed, lightDrift, VIEWER } from "./caveScene";
-import { buildCaveOffThread } from "./caveWorker";
-import type { CaveResult } from "./caveWorker";
+import backdropGrade from "./backdropGrade";
+import { freshSeed, SCENE_KINDS } from "./backdropScene";
+import type { SceneKind } from "./backdropScene";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
 import { govern, governedScale, governor, retry } from "./resolution";
 import type { FrameSample } from "./resolution";
+import { VIEWER } from "./sceneRecipe";
+import { sceneView } from "./sceneView";
+import type { SceneView } from "./sceneView";
+import { buildSceneOffThread } from "./sceneWorker";
 import { hex } from "./splat";
-import splatCloud from "./splatCloud";
+import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./slideshow";
 
 /*
- * Puts the cave (caveScene.ts, built off the main thread by cave.worker.ts)
- * on a canvas with three's WebGPU renderer (WebGL where WebGPU is missing), and keeps it alive: it paints itself in stroke by stroke, the
- * torches flicker and smoke, water drips, the wisp flies off to scout and
- * back, and the viewer's eye follows the mouse a little, so the cave shifts in
- * depth. The finished picture is graded (caveGrade.ts). It's drawn 30 times a
- * second, or every frame while the eye is moving, at a resolution chosen from
- * how long frames take (resolution.ts). Paused, or with reduced motion, it's a
- * still picture (playback.ts).
+ * Puts the lobby's backdrop scenes (backdropScene.ts, built off the main
+ * thread by scene.worker.ts) on a canvas with three's WebGPU renderer (WebGL
+ * where WebGPU is missing), and keeps them alive: each paints itself in
+ * stroke by stroke, the torches flicker and smoke, the wisp flies off to
+ * scout and back, and the viewer's eye follows the mouse a little, so the
+ * scene shifts in depth. Every so often, or when the viewer asks, the next
+ * scene is painted in over it (slideshow.ts). The finished picture is graded
+ * (backdropGrade.ts). It's drawn 30 times a second, or every frame while the
+ * eye is moving, at a resolution chosen from how long frames take
+ * (resolution.ts). Paused, or with reduced motion, it's a still picture
+ * (playback.ts), and moves on only when asked.
  */
 
 const DARK = "#04050a";
@@ -47,8 +53,6 @@ const RESORT = 0.05;
 /** Milliseconds between frames while nothing but the cave itself moves, and how early a frame may come. */
 const FRAME = 1000 / 30;
 const SLACK = 2;
-/** Seconds the cave takes to paint itself in. */
-const PAINT_IN = 5;
 
 /**
  * Frames the view so the party stays at the bottom: the bottom edge stays put,
@@ -70,64 +74,23 @@ function configureFrame(camera: PerspectiveCamera, aspect: number) {
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
-/** How brightly a light burns at a moment: a slow swell with quicker flutters over it. */
-const flickerAt = (seconds: number, period: number, index: number) =>
-  1 +
-  0.09 * Math.sin((seconds * Math.PI * 2) / period) +
-  0.06 * Math.sin(seconds * 11.3 + index * 1.7) +
-  0.04 * Math.sin(seconds * 23.1 + index * 4.1);
-
-export interface CavePlayback {
+export interface BackdropPlayback {
   pause: () => void;
   play: () => void;
+  /** Moves on to the next scene. */
+  next: () => void;
   dispose: () => void;
 }
 
-/** Sets the cave up on a renderer, once its splats have been built. */
-function caveView(
-  renderer: WebGPURenderer,
-  seed: string,
-  { splats, brushes, lights: built }: CaveResult,
-) {
-  const lights = built.map((light) => ({
-    ...light,
-    start: new Vector3(...light.at),
-    at: new Vector3(...light.at),
-    moved: new Vector3(),
-    colour: new Vector3(...light.colour),
-    drift: lightDrift(light, seed),
-  }));
-  const cloud = splatCloud(splats, brushes, lights);
-  const { uniforms } = cloud;
-  uniforms.ambient.value.set(0.006, 0.007, 0.014);
-  // The clear colour, in linear light, so the far dark meets it seamlessly.
-  uniforms.haze.value.set(...hex(DARK));
-  const scene = new Scene();
-  scene.add(cloud.mesh);
-  const camera = new PerspectiveCamera();
-  const grade = caveGrade(pass(scene, camera));
-  const [red, green, blue] = hex(DARK);
-  grade.settings.dark.value.set(red ** (1 / 2.2), green ** (1 / 2.2), blue ** (1 / 2.2));
-  const pipeline = new RenderPipeline(renderer, grade.output);
-  // The splats are drawn in sRGB already, and the grade works on them as they are.
-  pipeline.outputColorTransform = false;
-  return {
-    cloud,
-    lights,
-    camera,
-    pipeline,
-    pixelRatio: grade.settings.pixelRatio,
-    compile: () => renderer.compileAsync(scene, camera),
-    dispose() {
-      cloud.dispose();
-      pipeline.dispose();
-    },
-  };
+export interface BackdropEvents {
+  onPauseChange?: (paused: boolean) => void;
+  /** A new scene has started to show. */
+  onSceneChange?: (kind: SceneKind) => void;
 }
 
 const noop = () => undefined;
 
-/** Software WebGL (no GPU, as in headless test browsers) draws the cave at ~1 fps and starves the page. */
+/** Software WebGL (no GPU, as in headless test browsers) draws the scene at ~1 fps and starves the page. */
 function softwareRendered(): boolean {
   const probe = document.createElement("canvas");
   const gl = probe.getContext("webgl2") ?? probe.getContext("webgl");
@@ -138,14 +101,21 @@ function softwareRendered(): boolean {
   return /swiftshader|llvmpipe|softpipe/i.test(name);
 }
 
-/** Shows the cave on `canvas` until the returned playback is disposed. */
-export function stageCave(
+/** A scene on show: when it started painting in, and, once the next is coming, when it started unpainting. */
+interface Showing {
+  view: SceneView;
+  painted: number;
+  fading?: number;
+}
+
+/** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
+export function stageBackdrop(
   canvas: HTMLCanvasElement,
-  onPauseChange: (paused: boolean) => void = () => undefined,
-): CavePlayback {
+  { onPauseChange = noop, onSceneChange = noop }: BackdropEvents = {},
+): BackdropPlayback {
   if (softwareRendered()) {
-    console.warn("The lobby's cave backdrop is left dark: it needs a GPU.");
-    return { pause: noop, play: noop, dispose: noop };
+    console.warn("The lobby's backdrop is left dark: it needs a GPU.");
+    return { pause: noop, play: noop, next: noop, dispose: noop };
   }
   const renderer = new WebGPURenderer({
     canvas,
@@ -158,8 +128,27 @@ export function stageCave(
   let measuring = false;
   const drawingBuffer = new Vector2();
 
-  let view: ReturnType<typeof caveView> | undefined;
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+  const grade = backdropGrade(pass(scene, camera));
+  const [red, green, blue] = hex(DARK);
+  grade.settings.dark.value.set(red ** (1 / 2.2), green ** (1 / 2.2), blue ** (1 / 2.2));
+  const pipeline = new RenderPipeline(renderer, grade.output);
+  // The splats are drawn in sRGB already, and the grade works on them as they are.
+  pipeline.outputColorTransform = false;
+
+  /** The scene on show, and the one before it while it unpaints. */
+  let current: Showing | undefined;
+  let leaving: Showing | undefined;
+  /** The next scene, built and ready, or on its way. */
+  let upcoming: Promise<SceneView | undefined> | undefined;
+  let switching = false;
+  /** Seconds the current scene has been animated for. */
+  let shownFor = 0;
+  let kind = Math.floor(Math.random() * SCENE_KINDS.length);
+
   let disposed = false;
+  const alive = () => !disposed;
   let state: Playback = {
     paused: false,
     hidden: document.hidden,
@@ -171,19 +160,14 @@ export function stageCave(
   const sortedFrom = new Vector3(Infinity, 0, 0);
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
-  let paintStarted = 0;
   let lastSeconds = 0;
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
+  const showings = () => [leaving, current].filter((showing) => showing !== undefined);
 
-  /** Draws the cave at a moment; `moving` lets the eye move towards the mouse. */
+  /** Draws the scenes on show at a moment; `moving` lets the eye move towards the mouse. */
   const draw = (seconds: number, moving: boolean) => {
-    if (!view) return;
-    const { cloud, lights, camera, pipeline } = view;
-    const { uniforms } = cloud;
-    uniforms.drawProgress.value = state.reducedMotion
-      ? 1
-      : Math.min(1, Math.max(0, (seconds - paintStarted) / PAINT_IN));
+    if (!current) return;
     if (moving) {
       const closing = 1 - Math.exp(-Math.min(0.1, Math.max(0, seconds - lastSeconds)) * SWAY_RATE);
       sway.x += (pointer.x - sway.x) * closing;
@@ -193,29 +177,37 @@ export function stageCave(
     camera.position.set(eye.x + sway.x * SWAY.x, eye.y + sway.y * SWAY.y, eye.z);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    cloud.frame(camera);
-    if (camera.position.distanceTo(sortedFrom) > RESORT) {
-      cloud.sortFor(camera.matrixWorldInverse);
-      sortedFrom.copy(camera.position);
+    const resort = camera.position.distanceTo(sortedFrom) > RESORT;
+    if (resort) sortedFrom.copy(camera.position);
+    if (leaving?.fading !== undefined && paintProgress(Infinity, seconds - leaving.fading) <= 0) {
+      leaving.view.dispose();
+      leaving = undefined;
     }
-    uniforms.time.value = seconds;
-    for (const [index, light] of lights.entries()) {
-      light.moved.set(...light.drift(seconds));
-      light.at.copy(light.start).add(light.moved);
-      uniforms.flicker.array[index] = flickerAt(seconds, light.period, index);
+    for (const { view, painted, fading } of showings()) {
+      const { cloud } = view;
+      cloud.uniforms.drawProgress.value = state.reducedMotion
+        ? 1
+        : paintProgress(seconds - painted, fading === undefined ? undefined : seconds - fading);
+      cloud.frame(camera);
+      if (resort) cloud.sortFor(camera.matrixWorldInverse);
+      view.at(seconds, seconds - painted);
     }
     pipeline.render();
     if (timed && !measuring) void measureGpu(seconds);
   };
 
+  const fitView = (view: SceneView) => {
+    view.cloud.uniforms.viewport.value.copy(renderer.getDrawingBufferSize(drawingBuffer));
+  };
+
   const applyResolution = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
-    if (!width || !height || !view) return;
+    if (!width || !height || !current) return;
     renderer.setPixelRatio(governedScale(resolution, devicePixelRatio));
     renderer.setSize(width, height, false);
-    view.cloud.uniforms.viewport.value.copy(renderer.getDrawingBufferSize(drawingBuffer));
-    view.pixelRatio.value = renderer.getPixelRatio();
-    configureFrame(view.camera, width / height);
+    for (const { view } of showings()) fitView(view);
+    grade.settings.pixelRatio.value = renderer.getPixelRatio();
+    configureFrame(camera, width / height);
   };
 
   let animation = 0;
@@ -237,7 +229,7 @@ export function stageCave(
     const before = resolution;
     resolution = govern(resolution, sample, devicePixelRatio);
     if (resolution.gaveUp && !before.gaveUp) {
-      console.warn("The lobby's cave backdrop can't keep up on this device, so it's paused.");
+      console.warn("The lobby's backdrop can't keep up on this device, so it's paused.");
       dispatch({ type: "pause" });
     } else if (resolution.rung !== before.rung) {
       applyResolution();
@@ -261,13 +253,15 @@ export function stageCave(
     if (!moving && now - lastDraw < FRAME - SLACK) return;
     const sinceLast = lastDraw ? now - lastDraw : 0;
     lastDraw = now;
+    shownFor += Math.min(0.1, sinceLast / 1000);
+    if (shownFor >= SCENE_SECONDS) next();
     draw(now / 1000, true);
     if (sinceLast && !timed) judge(now / 1000, { milliseconds: sinceLast, measure: "interval" });
   };
 
   /** Brings the canvas in line with the playback: animating, a still picture, or nothing. */
   function show() {
-    if (!view) return;
+    if (!current) return;
     const mode = playbackMode(state);
     if (mode === "animate") {
       if (!animation) {
@@ -288,35 +282,80 @@ export function stageCave(
   };
   const resizing = new ResizeObserver(resize);
 
-  const alive = () => !disposed;
-  const load = async () => {
+  /** Builds a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
+  async function prepare(index: number): Promise<SceneView | undefined> {
+    const sceneKind = SCENE_KINDS[index] ?? "cave";
     const seed = freshSeed();
-    let built: CaveResult;
     try {
-      built = await buildCaveOffThread({ type: "build", seed });
+      const built = await buildSceneOffThread({ type: "build", kind: sceneKind, seed });
+      if (!alive()) return undefined;
+      const view = sceneView(sceneKind, seed, built, DARK);
+      await view.compile(renderer, camera);
+      if (alive()) return view;
+      view.dispose();
     } catch (error) {
-      console.warn("The lobby's cave backdrop couldn't be built, so it's left dark.", error);
-      return;
+      console.warn(`The lobby's ${sceneKind} backdrop couldn't be built.`, error);
     }
+    return undefined;
+  }
+
+  /** Starts building the scene after the one on show. */
+  const prepareNext = () => {
+    kind = nextKind(kind, SCENE_KINDS.length, Math.floor(Math.random() * (SCENE_KINDS.length - 1)));
+    upcoming = prepare(kind);
+  };
+
+  /** Puts a scene on show: painted in over the last while animating, or straight away in a still picture. */
+  function bringOn(view: SceneView) {
+    const seconds = performance.now() / 1000;
+    const animate = playbackMode(state) === "animate";
+    leaving?.view.dispose();
+    leaving = undefined;
+    if (current && animate) leaving = { ...current, fading: seconds };
+    else current?.view.dispose();
+    // A still picture shows it already painted in.
+    current = { view, painted: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - PAINT_IN };
+    // Drawn over whatever it replaces.
+    view.cloud.mesh.renderOrder = (leaving?.view.cloud.mesh.renderOrder ?? 0) + 1;
+    scene.add(view.cloud.mesh);
+    sortedFrom.set(Infinity, 0, 0);
+    shownFor = 0;
+    onSceneChange(view.kind);
+    applyResolution();
+    if (!animate) {
+      lastSeconds = seconds;
+      show();
+    }
+    prepareNext();
+  }
+
+  /** Moves on to the next scene as soon as it's ready. */
+  function next() {
+    if (switching || !upcoming) return;
+    switching = true;
+    void upcoming.then((view) => {
+      switching = false;
+      if (!alive()) view?.dispose();
+      else if (view) bringOn(view);
+      else prepareNext();
+    });
+  }
+
+  const load = async () => {
     try {
       await renderer.init();
     } catch (error) {
-      console.warn("The lobby's cave backdrop needs WebGPU or WebGL, so it's left dark.", error);
+      console.warn("The lobby's backdrop needs WebGPU or WebGL, so it's left dark.", error);
       return;
     }
-    if (!alive()) return;
+    if (disposed) return;
     // Only WebGPU's timestamps are reliable; the WebGL fallback's may never resolve.
     timed = "isWebGPUBackend" in renderer.backend && renderer.hasFeature("timestamp-query");
-    const ready = caveView(renderer, seed, built);
-    await ready.compile();
-    if (!alive()) {
-      ready.dispose();
-      return;
-    }
-    view = ready;
-    paintStarted = performance.now() / 1000;
-    lastSeconds = paintStarted;
+    const first = await prepare(kind);
+    if (!first) return;
     resizing.observe(canvas);
+    bringOn(first);
+    lastSeconds = performance.now() / 1000;
     show();
   };
   void load();
@@ -358,6 +397,7 @@ export function stageCave(
       resolution = retry(resolution);
       dispatch({ type: "play" });
     },
+    next,
     dispose() {
       disposed = true;
       stopLoop();
@@ -367,7 +407,9 @@ export function stageCave(
       globalThis.removeEventListener("blur", reset);
       reducedMotion.removeEventListener("change", motion);
       document.removeEventListener("visibilitychange", visibility);
-      view?.dispose();
+      for (const { view } of showings()) view.dispose();
+      void upcoming?.then((view) => view?.dispose());
+      pipeline.dispose();
       void renderer.dispose();
     },
   };

@@ -859,6 +859,10 @@ export const IconSearch = glyph("search", (reference) => (
 ));
 export const IconPause = glyph("pause", <path fill="currentColor" d="M7 5h3v14H7zm7 0h3v14h-3z" />);
 export const IconPlay = glyph("play", <path fill="currentColor" d="M7 4l11 8-11 8z" />);
+export const IconNextScene = glyph(
+  "next-scene",
+  <path fill="currentColor" d="M5 5l7 7-7 7zm7 0l7 7-7 7z" />,
+);
 export const IconClose = glyph(
   "close",
   <path {...line} strokeWidth="2.5" d="M6 6l12 12M18 6 6 18" />,

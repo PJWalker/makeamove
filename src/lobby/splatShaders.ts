@@ -105,6 +105,8 @@ export function splatUniforms(lights: readonly SplatLight[]) {
     ),
     ambient: uniform(new Vector3()),
     haze: uniform(new Vector3()),
+    /** How thick the air is: 1 for a cave's, less for clear air. */
+    fog: uniform(1),
   };
 }
 export type SplatUniforms = ReturnType<typeof splatUniforms>;
@@ -321,6 +323,47 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
           ),
         );
         opacity.mulAssign(sin(cycle.mul(Math.PI)));
+      })
+      .ElseIf(motion.x.equal(MOTION.firefly), () => {
+        const turn = time.mul(fract(phase.mul(13)).mul(0.3).add(0.25)).add(phase.mul(TAU));
+        at.addAssign(
+          vec3(
+            sin(turn)
+              .mul(0.6)
+              .add(sin(turn.mul(2.3)).mul(0.15)),
+            sin(turn.mul(1.7)).mul(0.25),
+            cos(turn).mul(0.45),
+          ),
+        );
+        // Mostly dark, with a soft flash every few seconds.
+        const blink = fract(time.div(fract(phase.mul(7)).mul(3).add(2.5)).add(phase));
+        opacity.mulAssign(smoothstep(0, 0.12, blink).mul(smoothstep(0.5, 0.18, blink)));
+      })
+      .ElseIf(motion.x.equal(MOTION.seethe), () => {
+        const swell = sin(time.mul(0.6).add(phase.mul(TAU)).add(wander.mul(3)))
+          .mul(0.5)
+          .add(0.5);
+        at.y.addAssign(swell.mul(0.03));
+        size.assign(swell.mul(0.25).add(0.9));
+        tint.mulAssign(swell.mul(0.7).add(0.65));
+      })
+      .ElseIf(motion.x.equal(MOTION.pour), () => {
+        const cycle = fract(time.mul(0.45).add(phase));
+        at.y.assign(centre.y.mul(float(1).sub(cycle.mul(cycle))));
+        opacity.mulAssign(smoothstep(0, 0.08, cycle).mul(smoothstep(1, 0.85, cycle)));
+      })
+      .ElseIf(motion.x.equal(MOTION.snow), () => {
+        const cycle = fract(time.mul(0.07).add(phase));
+        at.addAssign(
+          vec3(
+            sin(time.mul(0.9).add(phase.mul(TAU)))
+              .mul(0.25)
+              .add(cycle.mul(2.2)),
+            cycle.mul(-6),
+            cos(time.mul(0.7).add(phase.mul(17))).mul(0.2),
+          ),
+        );
+        opacity.mulAssign(smoothstep(0, 0.1, cycle).mul(smoothstep(1, 0.85, cycle)));
       });
 
     const seen = modelViewMatrix.mul(vec4(at, 1)).toVar();
@@ -345,7 +388,8 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     const fog = exp(
       max(0, seen.z.negate().sub(8))
         .negate()
-        .mul(select(glow.greaterThan(0.5), 0.03, 0.05)),
+        .mul(select(glow.greaterThan(0.5), 0.03, 0.05))
+        .mul(u.fog),
     );
     shade.assign(mix(u.haze, shade, fog));
 

@@ -29,7 +29,7 @@ import menuTrigger from "../ui/menuTrigger";
 import { leave, showFromOrigin } from "../ui/morph";
 import { useQuery } from "../ui/useQuery";
 import { createTutorialCampaign } from "../tutorial/create";
-import CaveBackdrop from "./CaveBackdrop";
+import LobbyBackdrop from "./LobbyBackdrop";
 import YourNameField from "./YourNameField";
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -83,7 +83,7 @@ function Lobby({ error }: { error: string | null }) {
 
   return (
     <main className="lobby">
-      <CaveBackdrop />
+      <LobbyBackdrop />
       <div className="lobby-inner">
         <header className="lobby-header">
           <h1>Make a Move</h1>

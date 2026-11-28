@@ -18,7 +18,7 @@ import { Vector3 } from "three/webgpu";
 import type { Node } from "three/webgpu";
 
 /*
- * The finish on the cave's picture, for three's render pipeline. It works on
+ * The finish on the backdrop's picture, for three's render pipeline. It works on
  * the colours as drawn (sRGB, 0 to 1):
  *   - a slight cross-processed grade: bright colours lean towards yellow and
  *     dark ones towards indigo, like film developed in the wrong chemistry;
@@ -38,7 +38,7 @@ const paper = (point: Node<"vec2">) => {
   return fract(mixed.x.add(mixed.y).mul(mixed.z));
 };
 
-function caveGrade(picture: Node<"vec4">) {
+function backdropGrade(picture: Node<"vec4">) {
   const settings = {
     /** How strong the cross-processing is, from 0 (none) to 1. */
     strength: uniform(1),
@@ -68,4 +68,4 @@ function caveGrade(picture: Node<"vec4">) {
   return { output, settings };
 }
 
-export default caveGrade;
+export default backdropGrade;

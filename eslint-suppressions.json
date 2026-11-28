@@ -1510,23 +1510,62 @@
       "count": 1
     }
   },
-  "src/lobby/__tests__/CaveBackdrop.test.tsx": {
-    "@typescript-eslint/prefer-destructuring": {
+  "src/lobby/backdropScene.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "src/lobby/caveScene.ts": {
+  "src/lobby/dragon.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lobby/fire.ts": {
     "@typescript-eslint/max-params": {
-      "count": 8
+      "count": 2
+    }
+  },
+  "src/lobby/party.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 2
+    }
+  },
+  "src/lobby/rock.ts": {
+    "no-implicit-coercion": {
+      "count": 1
+    }
+  },
+  "src/lobby/sceneRecipe.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 5
+    }
+  },
+  "src/lobby/sceneView.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 1
+    }
+  },
+  "src/lobby/scenes/castle.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 1
+    }
+  },
+  "src/lobby/scenes/forest.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 2
+    }
+  },
+  "src/lobby/sculpt.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 4
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "no-implicit-coercion": {
-      "count": 1
+    }
+  },
+  "src/lobby/splatShaders.ts": {
+    "max-lines-per-function": {
+      "count": 2
     }
   },
   "src/lobby/wispFlight.ts": {
