@@ -4,15 +4,35 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+concurrency:
+  # A new push to a pull request cancels its older, now pointless, run.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
+  # The checks in scripts/ci.ts (`npm run ci`), split across runners so the slow
+  # ones run side by side. "rest" runs every check the other jobs don't.
   check:
+    name: check (${{ matrix.name }})
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: eslint
+            checks: eslint
+          - name: verify
+            checks: verify
+          - name: test
+            checks: test
+          - name: rest
+            checks: --except eslint verify test
     steps:
       - uses: actions/checkout@v5
-      # `npm run verify` proves the LemmaScript files with Dafny. It installs
-      # Node 16 for itself, so it runs before setup-node.
-      - uses: dafny-lang/setup-dafny-action@v1
+      # `npm run verify` proves the LemmaScript files with Dafny. Its action
+      # installs Node 16 for itself, so it runs before setup-node.
+      - if: matrix.name == 'verify'
+        uses: dafny-lang/setup-dafny-action@v1
         with:
           dafny-version: "4.11.0"
       - uses: actions/setup-node@v5
@@ -21,6 +41,5 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --loglevel=error
-      # The same checks as the pre-push hook: see the "ci" script in package.json.
       - name: Checks
-        run: npm run -s ci
+        run: npm run -s ci -- ${{ matrix.checks }}
