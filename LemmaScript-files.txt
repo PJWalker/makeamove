@@ -20,4 +20,4 @@ src/scene/alignMap.ts
 src/media/peaks.ts
 src/features/shadow/window.ts
 src/workspace/commands/slots.ts
-src/scene/mapTiles.ts
+src/media/tiles.ts

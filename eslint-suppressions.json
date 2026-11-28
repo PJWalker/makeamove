@@ -1605,8 +1605,22 @@
     }
   },
   "src/media/images.worker.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 1
+    },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 6
+      "count": 7
+    },
+    "no-await-in-loop": {
+      "count": 2
+    }
+  },
+  "src/media/tiles.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 1
+    },
+    "operator-assignment": {
+      "count": 4
     }
   },
   "src/navigation/router.ts": {
@@ -2007,14 +2021,6 @@
       "count": 1
     }
   },
-  "src/scene/mapTiles.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    },
-    "operator-assignment": {
-      "count": 4
-    }
-  },
   "src/scene/measure.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 4
@@ -2336,13 +2342,13 @@
       "count": 5
     },
     "@typescript-eslint/parameter-properties": {
-      "count": 2
+      "count": 3
     },
     "import/avoid-importing-barrel-files": {
       "count": 1
     },
     "require-atomic-updates": {
-      "count": 3
+      "count": 4
     }
   },
   "src/scene/render/tokenLabels.ts": {

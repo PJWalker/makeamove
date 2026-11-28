@@ -1,11 +1,8 @@
 import { arrayOf, isBoolean, isNumber, isObject, isString, oneOf } from "../lib/guards";
 import { Invalid, collection, lww, record, variant } from "../data/schema";
 import type { Item, Shape } from "../data/schema";
-import type {
-  BlobReference,
-  EntityGraphic,
-  EntityGraphicRef as EntityGraphicReference,
-} from "../media/images";
+import { isBlobReference } from "../media/blobReference";
+import type { EntityGraphic, EntityGraphicRef as EntityGraphicReference } from "../media/images";
 import { isLink } from "../features/notes/links";
 import { DEFAULT_GRID } from "./grid";
 import { FOG_MODES } from "./fog";
@@ -26,7 +23,6 @@ import type { SceneElement } from "./types";
 const number_ = (fallback: number) => lww(isNumber).or(fallback);
 const colour = lww(isString).or("#ffffff");
 const isPoints = arrayOf(isNumber);
-const isBlob = isObject<BlobReference>;
 
 export const sceneSettings = record({
   lighting: lww(isBoolean).or(false),
@@ -52,9 +48,9 @@ const shapeKind = lww(oneOf(...SHAPES.map((s) => s.id))).or("rect");
 
 /** The fields each kind of element has, beside its place and size. See types.ts for what they mean. */
 const elementCases = {
-  map: { image: lww(isBlob) },
+  map: { image: lww(isBlobReference) },
   token: {
-    image: lww(isBlob),
+    image: lww(isBlobReference),
     graphic: lww(isObject<EntityGraphic>),
     entityRef: lww(isObject<EntityGraphicReference>),
     icon: lww(isString),

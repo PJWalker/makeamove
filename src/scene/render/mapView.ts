@@ -1,6 +1,6 @@
-import { Graphics } from "pixi.js";
+import { Graphics, Sprite } from "pixi.js";
 import type { Container } from "pixi.js";
-import { loadBitmap } from "../../media/images";
+import { decodeImage } from "../../media/images";
 import type { PeerBlobs } from "../../media/images";
 import { toWorld } from "../camera";
 import type { Camera } from "../camera";
@@ -8,6 +8,7 @@ import type { MapElement, Transform } from "../types";
 import type { View } from "./view";
 import { SdfText } from "./sdfText";
 import { cabin } from "./style";
+import { textureFor } from "./textures";
 import { TiledMap } from "./tiledMap";
 import type { MapViewport } from "./tiledMap";
 
@@ -51,7 +52,8 @@ export function mapViewport(
 
 /**
  * A map: a faint placeholder until its image loads, a note if this device
- * lacks it, and then the image drawn in tiles at the detail the zoom needs.
+ * lacks it, and then the image: a big one in tiles at the detail the zoom
+ * needs, any other whole.
  */
 export function buildMapView(
   element: MapElement,
@@ -64,39 +66,61 @@ export function buildMapView(
     .rect(-0.5, -0.5, 1, 1)
     .fill({ color: 0xff_ff_ff, alpha: 0.06 });
   root.addChild(placeholder);
-  let tiled: TiledMap | null = null;
   let missing: SdfText | null = null;
   let size: Transform = element;
+  const showMissing = () => {
+    if (missing || root.destroyed) return;
+    placeholder.clear().rect(-0.5, -0.5, 1, 1).fill({ color: 0xff_ff_ff, alpha: 0.12 });
+    missing = new SdfText({
+      text: "Image not on this device",
+      font: cabin(400),
+      size: 28,
+      fill: 0xff_ff_ff,
+      anchor: 0.5,
+    });
+    missing.alpha = 0.7;
+    missing.scale.set(Math.min(size.w, size.h) / 900);
+    root.addChild(missing);
+  };
+  const { image } = element;
+
+  // A big map: drawn from its tiles, at the detail the zoom needs.
+  let tiled: TiledMap | null = null;
+  if (image.tiles) {
+    tiled = new TiledMap(
+      { width: image.width, height: image.height, levels: image.tiles.levels },
+      (hash) => decodeImage(hash, peers),
+      () => {
+        if (tiled?.unavailable) showMissing();
+        else placeholder.visible = false;
+        invalidate();
+      },
+    );
+    root.addChild(tiled.view);
+    root.once("destroyed", () => tiled?.destroy());
+  }
+
+  // Any other: the image whole.
+  let sprite: Sprite | null = null;
+  if (!tiled)
+    void textureFor(image.hash, peers).then((texture) => {
+      if (root.destroyed) return;
+      if (texture) {
+        sprite = new Sprite({ texture, anchor: 0.5 });
+        sprite.setSize(size.w, size.h);
+        root.addChild(sprite);
+        placeholder.visible = false;
+      } else showMissing();
+      invalidate();
+    });
+
   const fit = () => {
+    sprite?.setSize(size.w, size.h);
     if (!tiled) return;
     tiled.view.position.set(-size.w / 2, -size.h / 2);
     tiled.view.scale.set(size.w / tiled.width, size.h / tiled.height);
   };
-  root.once("destroyed", () => tiled?.destroy());
-  void loadBitmap(element.image.hash, peers).then((bitmap) => {
-    if (root.destroyed) return;
-    if (!bitmap) {
-      // Not on this device; a peer may send it.
-      placeholder.clear().rect(-0.5, -0.5, 1, 1).fill({ color: 0xff_ff_ff, alpha: 0.12 });
-      missing = new SdfText({
-        text: "Image not on this device",
-        font: cabin(400),
-        size: 28,
-        fill: 0xff_ff_ff,
-        anchor: 0.5,
-      });
-      missing.alpha = 0.7;
-      missing.scale.set(Math.min(size.w, size.h) / 900);
-      root.addChild(missing);
-      invalidate();
-      return;
-    }
-    tiled = new TiledMap(bitmap, invalidate);
-    fit();
-    root.addChild(tiled.view);
-    placeholder.visible = false;
-    invalidate();
-  });
+  fit();
   return {
     root,
     key,

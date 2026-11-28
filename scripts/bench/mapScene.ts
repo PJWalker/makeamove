@@ -264,7 +264,11 @@ export async function run() {
   await settled(() => draws);
 
   const result = {
-    map: { source: `${MAP_W}×${MAP_H}`, stored: `${map.width}×${map.height}` },
+    map: {
+      source: `${MAP_W}×${MAP_H}`,
+      stored: `${map.width}×${map.height}`,
+      tiles: map.tiles?.levels.flat().length ?? 0,
+    },
     detail: round(map.width / MAP_W),
     paintMs: round(painted - t0),
     importMs: round(imported - painted),

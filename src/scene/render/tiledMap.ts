@@ -1,22 +1,26 @@
 import { Container, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
+import type { TileSet } from "../../media/images";
 import {
   levelFor,
+  levelGrid,
   parentTile,
   pow2,
   TILE_SIZE,
-  tileSpan,
+  tileCut,
   tilesMeeting,
-  topLevel,
-  withGutter,
-} from "../mapTiles";
-import type { Span } from "../mapTiles";
+} from "../../media/tiles";
+import type { Span } from "../../media/tiles";
 
-/** Image px of neighbouring tile kept round each tile's texture, at its level, so filtering leaves no seams. */
-const GUTTER = 2;
 /** GPU memory for one map's tiles, beyond which the least recently shown go. */
 const BUDGET_BYTES = 192 * 2 ** 20;
-/** Tiles cut from the image at once. */
+/** Tiles loaded at once. */
 const CONCURRENT_LOADS = 4;
+
+/** A tiled image: its full size and its tiles (see tiles.ts). */
+export interface TiledImage extends TileSet {
+  width: number;
+  height: number;
+}
 
 /** The part of the image in view, in image px, and how many image px each device px shows. */
 export interface MapViewport {
@@ -34,6 +38,8 @@ interface Tile {
   sprite: Sprite | null;
   bytes: number;
   loading: boolean;
+  /** Not on this device, nor to be had from a peer when last asked; the view is rebuilt when peers arrive. */
+  missing: boolean;
   lastShown: number;
 }
 
@@ -46,11 +52,11 @@ const frameWithin = (inner: Span, outer: Span, k: number) => ({
 });
 
 /**
- * A map image drawn as a pyramid of tiles (see mapTiles.ts), in image px:
- * only the tiles in view are on the GPU, at the level the zoom needs, so a
- * big map keeps its full detail close up and costs no more than a small one
- * zoomed out. Until a tile arrives, the nearest coarser tile already loaded
- * stands in for it; the top level's single tile is always loaded.
+ * A map image drawn from its pyramid of tiles (see tiles.ts), in image px:
+ * only the tiles in view are decoded and on the GPU, at the level the zoom
+ * needs, so a big map keeps its full detail close up and costs no more than
+ * a small one zoomed out. Until a tile arrives, the nearest coarser tile
+ * already loaded stands in for it; the top level's single tile is always loaded.
  */
 export class TiledMap {
   readonly view = new Container();
@@ -63,13 +69,17 @@ export class TiledMap {
   private destroyed = false;
   private viewport: MapViewport | null = null;
 
-  /** `onTile` asks for a redraw once a tile has arrived. */
+  /**
+   * `load` decodes a tile by its hash (null if this device can't get it
+   * yet); `onTile` is told once one has arrived, or turned out missing.
+   */
   constructor(
-    private readonly image: ImageBitmap,
+    private readonly image: TiledImage,
+    private readonly load: (hash: string) => Promise<ImageBitmap | null>,
     private readonly onTile: () => void,
   ) {
     this.view.sortableChildren = true;
-    this.top = topLevel(Math.max(image.width, image.height), TILE_SIZE);
+    this.top = image.levels.length - 1;
     this.request(this.tile(this.top, 0, 0));
   }
 
@@ -81,9 +91,9 @@ export class TiledMap {
     return this.image.height;
   }
 
-  /** Whether any tile in view is still on its way. */
-  get loading() {
-    return this.loads > 0 || this.queue.length > 0;
+  /** Whether even the top tile can't be had: the image isn't on this device or a peer's yet. */
+  get unavailable() {
+    return this.tile(this.top, 0, 0).missing;
   }
 
   /** Show the tiles `viewport` needs, fetching any not loaded yet. */
@@ -120,7 +130,16 @@ export class TiledMap {
     const key = tileKey(level, col, row);
     let tile = this.tiles.get(key);
     if (!tile) {
-      tile = { level, col, row, sprite: null, bytes: 0, loading: false, lastShown: 0 };
+      tile = {
+        level,
+        col,
+        row,
+        sprite: null,
+        bytes: 0,
+        loading: false,
+        missing: false,
+        lastShown: 0,
+      };
       this.tiles.set(key, tile);
     }
     return tile;
@@ -140,7 +159,7 @@ export class TiledMap {
   }
 
   private request(tile: Tile) {
-    if (tile.sprite || tile.loading) return;
+    if (tile.sprite || tile.loading || tile.missing) return;
     tile.loading = true;
     this.queue.push(tile);
   }
@@ -178,21 +197,23 @@ export class TiledMap {
         continue;
       }
       this.loads++;
-      void this.load(tile);
+      void this.arrive(tile);
     }
   }
 
-  private async load(tile: Tile) {
+  private async arrive(tile: Tile) {
     let sprite: Sprite | null = null;
     try {
-      sprite = await this.cut(tile);
+      sprite = await this.fetch(tile);
     } catch (error) {
-      console.error(`Couldn't cut map tile ${tileKey(tile.level, tile.col, tile.row)}`, error);
+      console.error(`Couldn't load map tile ${tileKey(tile.level, tile.col, tile.row)}`, error);
     }
     this.loads--;
     tile.loading = false;
+    tile.missing = !sprite;
     if (!sprite) {
       this.pump();
+      this.onTile();
       return;
     }
     if (this.destroyed) {
@@ -207,25 +228,21 @@ export class TiledMap {
     this.onTile();
   }
 
-  /** Cut a tile's texture from the image, scaled down to its level, with a gutter round it. */
-  private async cut(tile: Tile): Promise<Sprite> {
-    const scale = pow2(tile.level);
-    const span = TILE_SIZE * scale;
-    const x = tileSpan(tile.col, this.width, span);
-    const y = tileSpan(tile.row, this.height, span);
-    const gx = withGutter(x, this.width, GUTTER * scale);
-    const gy = withGutter(y, this.height, GUTTER * scale);
-    const bitmap = await createImageBitmap(this.image, gx.start, gy.start, gx.length, gy.length, {
-      resizeWidth: Math.ceil(gx.length / scale),
-      resizeHeight: Math.ceil(gy.length / scale),
-      resizeQuality: "high",
-    });
+  /** A tile's sprite, placed in image px over the part of the image it shows; null if it can't be had yet. */
+  private async fetch(tile: Tile): Promise<Sprite | null> {
+    const { cols } = levelGrid(this.width, this.height, tile.level);
+    const hash = this.image.levels[tile.level]?.[tile.row * cols + tile.col];
+    const bitmap = hash ? await this.load(hash) : null;
+    if (!bitmap) return null;
+    if (this.destroyed) {
+      bitmap.close();
+      return null;
+    }
+    const { x, y, cutX, cutY } = tileCut(this.image, tile);
     const source = new ImageSource({ resource: bitmap, autoGenerateMipmaps: true });
-    // Texture px per image px, exactly: the last tile's size needn't divide by the scale.
-    const kx = bitmap.width / gx.length;
-    const ky = bitmap.height / gy.length;
-    const fx = frameWithin(x, gx, kx);
-    const fy = frameWithin(y, gy, ky);
+    // Texture px per image px, exactly: the last tile's size needn't divide by the level's scale.
+    const fx = frameWithin(x, cutX, bitmap.width / cutX.length);
+    const fy = frameWithin(y, cutY, bitmap.height / cutY.length);
     const texture = new Texture({
       source,
       frame: new Rectangle(fx.at, fy.at, fx.length, fy.length),

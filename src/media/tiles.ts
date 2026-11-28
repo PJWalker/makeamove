@@ -10,6 +10,12 @@
 /** Texture px across a tile, at every level. */
 export const TILE_SIZE = 1024;
 
+/**
+ * Px of the neighbouring tiles kept round each tile's texture, at its level,
+ * so filtering at its edges blends into them rather than leaving a seam.
+ */
+export const TILE_GUTTER = 2;
+
 /** A run of whole pixels. */
 export interface Span {
   start: number;
@@ -158,4 +164,44 @@ export function pow2(n: number): number {
   //@ ensures \result >= 1
   //@ decreases n
   return n === 0 ? 1 : 2 * pow2(n - 1);
+}
+
+/** How many tiles a level of a `width` × `height` image has across and down. */
+export function levelGrid(width: number, height: number, level: number) {
+  const span = TILE_SIZE * pow2(level);
+  return { cols: tileCount(width, span), rows: tileCount(height, span) };
+}
+
+/**
+ * Where a stored tile comes from: the image px it stands for, the px cut
+ * for it with a gutter round them, and the size its texture is stored at.
+ */
+export interface TileCut {
+  x: Span;
+  y: Span;
+  cutX: Span;
+  cutY: Span;
+  width: number;
+  height: number;
+}
+
+/** How tile (`col`, `row`) of `level` is cut from a `width` × `height` image. */
+export function tileCut(
+  image: { width: number; height: number },
+  { level, col, row }: { level: number; col: number; row: number },
+): TileCut {
+  const scale = pow2(level);
+  const span = TILE_SIZE * scale;
+  const x = tileSpan(col, image.width, span);
+  const y = tileSpan(row, image.height, span);
+  const cutX = withGutter(x, image.width, TILE_GUTTER * scale);
+  const cutY = withGutter(y, image.height, TILE_GUTTER * scale);
+  return {
+    x,
+    y,
+    cutX,
+    cutY,
+    width: Math.ceil(cutX.length / scale),
+    height: Math.ceil(cutY.length / scale),
+  };
 }
