@@ -38,30 +38,11 @@ async function withinArea(bitmap: ImageBitmap): Promise<ImageBitmap> {
   });
 }
 
-/** Px across the sample an image's transparency is judged from. */
-const ALPHA_SAMPLE = 256;
-const OPAQUE = 255;
-
-/** Whether an image has no see-through parts, judged from a shrunk copy (any transparency lowers its average). */
-function isOpaque(bitmap: ImageBitmap): boolean {
-  const canvas = new OffscreenCanvas(ALPHA_SAMPLE, ALPHA_SAMPLE);
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) return false;
-  context.drawImage(bitmap, 0, 0, ALPHA_SAMPLE, ALPHA_SAMPLE);
-  const { data } = context.getImageData(0, 0, ALPHA_SAMPLE, ALPHA_SAMPLE);
-  for (let index = 3; index < data.length; index += 4) if (data[index]! < OPAQUE) return false;
-  return true;
-}
-
-/**
- * `source` (or the part of it at `from`), drawn at `size` and encoded:
- * as WebP, or as JPEG (several times quicker to encode) for an `opaque` one.
- */
+/** `source` (or the part of it at `from`), drawn at `size` and encoded as WebP. */
 async function encode(
   source: ImageBitmap,
   size: { width: number; height: number },
   from?: { x: number; y: number; w: number; h: number },
-  opaque = false,
 ): Promise<Blob> {
   const canvas = new OffscreenCanvas(size.width, size.height);
   const context = canvas.getContext("2d");
@@ -70,7 +51,7 @@ async function encode(
   if (from)
     context.drawImage(source, from.x, from.y, from.w, from.h, 0, 0, size.width, size.height);
   else context.drawImage(source, 0, 0, size.width, size.height);
-  return canvas.convertToBlob({ type: opaque ? "image/jpeg" : "image/webp", quality: 0.9 });
+  return canvas.convertToBlob({ type: "image/webp", quality: 0.9 });
 }
 
 /** Tiles encoded at once: WebP encoding runs off this thread, so a few overlap. */
@@ -78,7 +59,6 @@ const CONCURRENT_TILES = 4;
 
 /** Cut an image into its tile pyramid (tiles.ts), each tile scaled to its level and encoded on its own. */
 async function pyramid(image: ImageBitmap): Promise<Blob[][]> {
-  const opaque = isOpaque(image);
   const top = topLevel(Math.max(image.width, image.height), TILE_SIZE);
   const levels: Blob[][] = [];
   for (let level = 0; level <= top; level++) {
@@ -86,12 +66,12 @@ async function pyramid(image: ImageBitmap): Promise<Blob[][]> {
     const jobs = Array.from({ length: cols * rows }, (_, index) => {
       const cut = tileCut(image, { level, col: index % cols, row: Math.floor(index / cols) });
       return () =>
-        encode(
-          image,
-          cut,
-          { x: cut.cutX.start, y: cut.cutY.start, w: cut.cutX.length, h: cut.cutY.length },
-          opaque,
-        );
+        encode(image, cut, {
+          x: cut.cutX.start,
+          y: cut.cutY.start,
+          w: cut.cutX.length,
+          h: cut.cutY.length,
+        });
     });
     levels.push(await inBatches(jobs, CONCURRENT_TILES));
   }

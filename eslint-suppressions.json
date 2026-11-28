@@ -1605,11 +1605,8 @@
     }
   },
   "src/media/images.worker.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 7
+      "count": 6
     },
     "no-await-in-loop": {
       "count": 2
