@@ -8,5 +8,5 @@
   ],
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": ["@svgr/plugin-jsx", "@swc/core"],
-  "entry": ["scripts/icons/studio.ts"]
+  "entry": ["scripts/icons/studio.ts", "scripts/bench/mapScene.ts"]
 }

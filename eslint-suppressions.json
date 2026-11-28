@@ -135,6 +135,58 @@
       "count": 1
     }
   },
+  "scripts/bench/mapScene.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 74
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "@typescript-eslint/prefer-destructuring": {
+      "count": 2
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 16
+    },
+    "import/prefer-default-export": {
+      "count": 1
+    },
+    "no-await-in-loop": {
+      "count": 3
+    },
+    "no-promise-executor-return": {
+      "count": 2
+    },
+    "promise/avoid-new": {
+      "count": 2
+    },
+    "require-atomic-updates": {
+      "count": 1
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 1
+    }
+  },
+  "scripts/benchMap.ts": {
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 1
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    },
+    "import/no-nodejs-modules": {
+      "count": 2
+    },
+    "no-console": {
+      "count": 2
+    },
+    "unicorn/import-style": {
+      "count": 1
+    }
+  },
   "scripts/check-systems.ts": {
     "import/extensions": {
       "count": 1
@@ -1955,6 +2007,14 @@
       "count": 1
     }
   },
+  "src/scene/mapTiles.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 1
+    },
+    "operator-assignment": {
+      "count": 4
+    }
+  },
   "src/scene/measure.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 4
@@ -2071,7 +2131,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 28
+      "count": 21
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 27
@@ -2168,6 +2228,17 @@
       "count": 1
     }
   },
+  "src/scene/render/mapView.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 2
+    },
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 7
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
   "src/scene/render/overlay.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
@@ -2258,6 +2329,20 @@
     },
     "promise/prefer-catch": {
       "count": 1
+    }
+  },
+  "src/scene/render/tiledMap.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 5
+    },
+    "@typescript-eslint/parameter-properties": {
+      "count": 2
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    },
+    "require-atomic-updates": {
+      "count": 3
     }
   },
   "src/scene/render/tokenLabels.ts": {

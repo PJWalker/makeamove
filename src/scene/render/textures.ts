@@ -12,15 +12,33 @@ export function releaseTextures() {
   forgetBitmaps();
 }
 
+/**
+ * Texture px across an image drawn whole (a token's, say), at most. Maps
+ * can be far bigger than a GPU takes in one texture; they're drawn in tiles
+ * (tiledMap.ts) from the full image.
+ */
+const MAX_TEXTURE_SIZE = 2048;
+
+/** An image shrunk to fit MAX_TEXTURE_SIZE, or itself if it already does. */
+async function fitted(bitmap: ImageBitmap): Promise<ImageBitmap> {
+  const scale = MAX_TEXTURE_SIZE / Math.max(bitmap.width, bitmap.height);
+  if (scale >= 1) return bitmap;
+  return createImageBitmap(bitmap, {
+    resizeWidth: Math.max(1, Math.round(bitmap.width * scale)),
+    resizeHeight: Math.max(1, Math.round(bitmap.height * scale)),
+    resizeQuality: "high",
+  });
+}
+
 /** An image's texture, loaded once and shared; null if it isn't on this device yet. */
 export function textureFor(hash: string, peers: PeerBlobs | null): Promise<Texture | null> {
   let p = textures.get(hash);
   if (!p) {
-    p = loadBitmap(hash, peers).then((bitmap) =>
+    p = loadBitmap(hash, peers).then(async (bitmap) =>
       bitmap
         ? new Texture({
             source: new ImageSource({
-              resource: bitmap,
+              resource: await fitted(bitmap),
               autoGenerateMipmaps: true,
             }),
           })

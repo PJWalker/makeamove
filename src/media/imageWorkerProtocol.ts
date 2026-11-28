@@ -1,7 +1,11 @@
 import type { Greyscale } from "./greyscale";
 import type { ImageGrid } from "./gridDetect";
 
-export const MAX_IMAGE_SIZE = 8192;
+/**
+ * Longest side, in px, an imported image is stored at: WebP's limit. Maps
+ * this big are drawn in tiles, so they keep their detail close up.
+ */
+export const MAX_IMAGE_SIZE = 16_383;
 
 export type ImageWorkerTask =
   | { type: "colour"; blob: Blob }

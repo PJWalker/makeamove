@@ -106,11 +106,9 @@ export function loadBitmap(hash: string, peers?: PeerBlobs | null): Promise<Imag
   return p;
 }
 
-/**
- * Drop every decoded image. Destroying a texture closes its bitmap, so the
- * renderer calls this when it frees its textures.
- */
+/** Drop every decoded image and free its memory; the renderer calls this when it frees its textures. */
 export function forgetBitmaps() {
+  for (const p of bitmaps.values()) void p.then((b) => b?.close());
   bitmaps.clear();
 }
 
