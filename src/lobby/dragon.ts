@@ -58,14 +58,16 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
   // The spine, from the tip of the tail round the coil to the base of the neck.
   const spine: Vec3[] = [];
   const thickness: number[] = [];
-  const turns = 2.6 + random() * 0.6;
+  // Not quite a full turn, so it reads as a body curled round, not a ring.
+  const turns = 1.5 + random() * 0.4;
   for (let index = 0; index <= 40; index++) {
     const t = index / 40;
     const angle = Math.PI * (0.5 + turns * t);
-    const radius = 3.2 - 1.4 * t;
+    const radius = 4.2 - 2.2 * t;
     const thick =
-      t < 0.45 ? 0.06 + (t / 0.45) * 0.5 : 0.56 + Math.sin(((t - 0.45) / 0.55) * Math.PI) * 0.3;
-    spine.push(coil(angle, radius, thick * 0.75));
+      t < 0.45 ? 0.05 + (t / 0.45) * 0.4 : 0.45 + Math.sin(((t - 0.45) / 0.55) * Math.PI) * 0.15;
+    // The tail lies flat; the body rises in a hump towards the shoulders.
+    spine.push(coil(angle, radius, thick * 0.75 + Math.sin(t * Math.PI) * 0.5));
     thickness.push(thick);
   }
   const shoulder = spine.at(-1) ?? [0, 0, 0];
@@ -91,7 +93,7 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
       const ridge = add(from, [0, thick * 0.95, 0]);
       tube(
         place(ridge),
-        place(add(ridge, [0, 0.18 + thick * 0.4, -0.05])),
+        place(add(ridge, [0, 0.08 + thick * 0.25, -0.12])),
         [thick * 0.16 * size, 0.003],
         wing,
         {
@@ -120,7 +122,7 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
   // The head: skull, a long snout, the jaw beneath, and horns swept back.
   const [, forward] = along(spine, 1);
   const side = normalize(cross(forward, [0, 1, 0]));
-  ellipsoid(place(head), [0.32 * size, 0.28 * size, 0.32 * size], scales, { vary: 0.2 });
+  ellipsoid(place(head), [0.4 * size, 0.34 * size, 0.4 * size], scales, { vary: 0.2 });
   const snout = add(head, scale(forward, 0.75));
   tube(place(head), place(snout), [0.27 * size, 0.13 * size], scales, { folds: 8, vary: 0.2 });
   tube(
