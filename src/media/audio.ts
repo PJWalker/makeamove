@@ -1,10 +1,12 @@
+import { workerClient } from "../lib/workerRpc";
 import { putBlob } from "../platform/blobs";
+import type { AudioWorkerResult, AudioWorkerTask } from "./audioWorkerProtocol";
 
 /*
  * Audio: the page's one AudioContext, which the interface's blips, the shared
  * music and the soundboard all play through, and importing audio files into
- * the blob store. Files are kept as they are (browsers can't re-encode audio
- * quickly); only a reference goes into the CRDT.
+ * the blob store, re-encoded as Opus in a worker (audio.worker.ts); only a
+ * reference goes into the CRDT.
  */
 
 let context: AudioContext | undefined;
@@ -24,8 +26,11 @@ function wake() {
 document.addEventListener("pointerdown", wake, { capture: true });
 document.addEventListener("keydown", wake, { capture: true });
 
-/** The largest audio file a GM can add: every player's device keeps a copy, and peers send it whole. */
-export const MAX_AUDIO_BYTES = 40 * 1024 * 1024;
+const MB = 1024 * 1024;
+/** The largest file a GM can pick: it's read whole to re-encode. */
+const MAX_PICKED_BYTES = 1024 * MB;
+/** The largest audio kept, once re-encoded: every player's device keeps a copy, and peers send it whole. */
+const MAX_STORED_BYTES = 40 * MB;
 
 export interface ImportedAudio {
   hash: string;
@@ -34,45 +39,24 @@ export interface ImportedAudio {
   duration: number;
 }
 
-/** How long the media at `url` plays, read from its header; null if the browser can't play it. */
-function durationAt(url: string): Promise<number | null> {
-  return new Promise((resolve) => {
-    const element = new Audio();
-    element.preload = "metadata";
-    const done = (ms: number | null) => {
-      element.removeAttribute("src");
-      resolve(ms);
-    };
-    element.addEventListener("loadedmetadata", () => {
-      const seconds = element.duration;
-      done(
-        Number.isFinite(seconds) && seconds > 0 ? Math.max(1, Math.round(seconds * 1000)) : null,
-      );
-    });
-    element.addEventListener("error", () => {
-      done(null);
-    });
-    element.src = url;
-  });
-}
-
-/** How long a file plays; null if the browser can't play it. */
-async function durationOf(file: Blob): Promise<number | null> {
-  const url = URL.createObjectURL(file);
-  try {
-    return await durationAt(url);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+const runAudioTask = workerClient<AudioWorkerTask, AudioWorkerResult>(
+  () => new Worker(new URL("audio.worker.ts", import.meta.url), { type: "module" }),
+  "Audio worker",
+);
 
 /** Store an audio file by hash. Throws with a reason a GM can act on if it can't be used. */
 export async function importAudio(file: Blob): Promise<ImportedAudio> {
   if (!file.type.startsWith("audio/") && !file.type.startsWith("video/"))
     throw new Error("Not an audio file");
-  if (file.size > MAX_AUDIO_BYTES)
-    throw new Error(`Larger than ${MAX_AUDIO_BYTES / 1024 / 1024} MB`);
-  const duration = await durationOf(file);
-  if (duration === null) throw new Error("This browser can't play it");
-  return { hash: await putBlob(file), mime: file.type, duration };
+  if (file.size > MAX_PICKED_BYTES) throw new Error(`Larger than ${MAX_PICKED_BYTES / MB} MB`);
+  let imported;
+  try {
+    imported = await runAudioTask({ type: "import", blob: file });
+  } catch {
+    throw new Error("This browser can’t read it");
+  }
+  const { blob, duration } = imported;
+  if (blob.size > MAX_STORED_BYTES)
+    throw new Error(`Still larger than ${MAX_STORED_BYTES / MB} MB once compressed`);
+  return { hash: await putBlob(blob), mime: blob.type || file.type, duration };
 }

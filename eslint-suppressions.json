@@ -1893,15 +1893,20 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 6
+      "count": 4
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
+      "count": 2
     },
     "consistent-return": {
       "count": 1
+    }
+  },
+  "src/media/audio.worker.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 1
     },
-    "promise/avoid-new": {
+    "import/avoid-importing-barrel-files": {
       "count": 1
     }
   },
