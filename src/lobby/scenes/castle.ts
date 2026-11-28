@@ -73,27 +73,29 @@ function steps(
   carpet?: readonly [Vec3, Vec3],
 ) {
   const carpetHalf = 0.5 + random() * 0.4;
-  for (let index = 0; index < 34_000; index++) {
+  for (let index = 0; index < 64_000; index++) {
     const z = FAR + (NEAR - FAR) * random();
     const depth = depthOf(z);
     if (random() > 1 - depth * 0.8) continue;
     const x = spread(stair.halfWidth);
     const onCarpet = carpet !== undefined && Math.abs(x) < carpetHalf;
     const edging = onCarpet && Math.abs(x) > carpetHalf - 0.07;
-    const size = (0.04 + random() * 0.06) * (0.34 + depth * 2.6);
+    const size = (0.03 + random() * 0.03) * (0.5 + depth * 1.6);
     const riser = random() < stair.rise / (stair.rise + stair.tread);
     const y = stair.height(z);
     const at: Vec3 = riser
       ? [x, y - random() * stair.rise, z + (stair.climbed(z) % stair.tread)]
       : [x, y + spread(0.01), z];
     const paint = onCarpet ? carpet[edging ? 1 : 0] : pick(stone);
-    const worn = onCarpet ? 1 : 1 + 0.25 * Math.exp(-x * x);
+    // Risers face away from the light above, and each tread is shadowed where it meets the next riser.
+    const shadowed = riser || stair.climbed(z) % stair.tread > stair.tread - 0.06 ? 0.5 : 1;
+    const worn = (onCarpet ? 1 : 1 + 0.2 * Math.exp(-x * x)) * shadowed;
     patch(
       at,
       riser ? [0, 0, 1] : [spread(0.1), 1, spread(0.1)],
       [1, 0, 0],
-      [size * (2 + random() * 1.4), size * (0.4 + random() * 0.2)],
-      scale(shade(paint, onCarpet ? 0.12 : 0.22), worn),
+      [size * (1.4 + random()), size * (0.4 + random() * 0.2)],
+      scale(shade(paint, onCarpet ? 0.08 : 0.12), worn),
       0.65 + random() * 0.3,
       random(),
     );
@@ -107,7 +109,7 @@ function walls(
   stone: (typeof STONES)[number],
 ) {
   const block = { high: 0.36 + random() * 0.14, long: 0.6 + random() * 0.35 };
-  for (let index = 0; index < 52_000; index++) {
+  for (let index = 0; index < 84_000; index++) {
     const z = FAR + (NEAR - FAR) * random();
     const depth = depthOf(z);
     if (random() > 1 - depth * 0.78) continue;
@@ -127,19 +129,19 @@ function walls(
       (along - Math.floor(along)) * 2,
       (1 - along + Math.floor(along)) * 2,
     );
-    const mortar = inBlock < 0.08;
+    const mortar = inBlock < 0.11;
     const hash =
       Math.abs(Math.sin(course * 12.9898 + Math.floor(along) * 78.233) * 43_758.5453) % 1;
     const paint = mortar ? MORTAR : (stone[Math.floor(hash * stone.length)] ?? stone[0]);
     const facing: Vec3 = vault > 0 ? [-Math.cos(angle) * side, -Math.sin(angle), 0] : [-side, 0, 0];
-    const size = (0.04 + random() * 0.05) * (0.34 + depth * 2.6);
+    const size = (0.03 + random() * 0.03) * (0.5 + depth * 1.6);
     const roof = 1 - 0.6 * Math.min(1, (y - base) / (stair.wall + 1.5));
     patch(
       add([x, y, z], scale(facing, mortar ? -0.02 : Math.min(0.03, inBlock * 0.1))),
       facing,
       [0, spread(0.1), 1],
-      [size * (2 + random() * 1.6), size * (0.4 + random() * 0.2)],
-      scale(shade(paint, 0.18), roof),
+      [size * (1.4 + random()), size * (0.4 + random() * 0.2)],
+      scale(shade(paint, 0.1), roof),
       0.6 + random() * 0.35,
       random(),
     );

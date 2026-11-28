@@ -20,7 +20,7 @@ const NEAR = 8;
 const FAR = -46;
 
 const LAVA: Vec3 = [1.6, 0.42, 0.06];
-const LAVALIGHT = scale([1, 0.32, 0.07], 3.2);
+const LAVALIGHT = scale([1, 0.32, 0.07], 2);
 const EMBER: Vec3 = [1.4, 0.5, 0.12];
 
 /** This cavern's shape, and where its rivers of lava run. */
@@ -91,7 +91,7 @@ function lavaRiver({ random, spread, pick, speck, patch }: Sculptor, shape: Cave
       speck(
         [x, -0.1, z],
         [size * 1.6, 0.02, size * 1.6],
-        scale(LAVA, 0.25 + (heat - 0.38) * 1.4),
+        scale(LAVA, 0.1 + (heat - 0.38) * 0.6),
         0.6,
         {
           motion: MOTION.seethe,
@@ -114,7 +114,7 @@ function veins({ random, speck }: Sculptor, hollow: Hollow) {
     speck(
       add(at, [inward, 0, 0]),
       0.05 + random() * 0.04,
-      scale(LAVA, 0.18 + random() * 0.2),
+      scale(LAVA, 0.1 + random() * 0.12),
       0.7,
       {
         motion: MOTION.seethe,

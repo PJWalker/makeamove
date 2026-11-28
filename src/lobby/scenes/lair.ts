@@ -246,13 +246,13 @@ function lair(random: () => number, splats: Splat[]) {
   const breath = dragon(rock, {
     at: home ? [home.at[0], home.high * 0.55, home.at[2]] : [0, 0, CHAMBER.z],
     turn: (random() - 0.5) * 1.4,
-    size: 0.9 + random() * 0.35,
+    size: 1.15 + random() * 0.35,
   });
   const scene = braziers(fine, 3);
   scene.push({
     at: breath,
-    colour: scale([1, 0.35, 0.08], 1.2),
-    reach: 3.5,
+    colour: scale([1, 0.35, 0.08], 2.2),
+    reach: 7,
     period: 5,
     scouts: [],
   });
