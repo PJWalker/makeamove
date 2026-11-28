@@ -50,6 +50,7 @@ export default mergeConfig(
       browser: {
         enabled: true,
         headless: true,
+        locators: { exact: false },
         // CHROME_BIN points at a preinstalled Chromium (as in the cloud environment)
         // when Playwright's own download isn't there.
         provider: playwright({

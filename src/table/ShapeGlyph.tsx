@@ -1,4 +1,8 @@
+import type { IconProps } from "../ui/icons";
 import type { ShapeKind } from "../scene/types";
+
+/** The pictures' size, in px, unless asked for another. */
+const GLYPH_SIZE = 18;
 
 const SHAPE_PAINT = {
   fill: "currentColor",
@@ -12,9 +16,9 @@ const SHAPE_PAINT = {
  * A small picture of a shape for its button, in the segment's own ink so it
  * stands out whether chosen or not, whatever the shape's paint.
  */
-export function ShapeGlyph({ shape }: { shape: ShapeKind }) {
+function ShapeGlyph({ shape, size = GLYPH_SIZE, className }: IconProps & { shape: ShapeKind }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+    <svg width={size} height={size} className={className} viewBox="0 0 18 18" aria-hidden="true">
       {shape === "rect" && <rect x="3" y="3" width="12" height="12" {...SHAPE_PAINT} />}
       {shape === "circle" && <circle cx="9" cy="9" r="6.5" {...SHAPE_PAINT} />}
       {shape === "line" && <rect x="1" y="7" width="16" height="4" {...SHAPE_PAINT} />}
@@ -23,3 +27,5 @@ export function ShapeGlyph({ shape }: { shape: ShapeKind }) {
     </svg>
   );
 }
+
+export default ShapeGlyph;

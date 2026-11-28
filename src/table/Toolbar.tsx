@@ -5,29 +5,15 @@ import { flushSync } from "react-dom";
 import { createPortal } from "react-dom";
 import type { Store } from "../lib/store";
 import { startReorder } from "../ui/reorder";
-import { scrollSideways } from "../ui/wheel";
-import { PEN_LAYERS, PEN_WIDTH_RANGE, penLayerFor } from "../scene/tools";
-import type { LightToolMode, SelectKind, ToolId } from "../scene/tools";
+import scrollSideways from "../ui/wheel";
+import { PEN_WIDTH_RANGE, SMART_SHAPES, PEN_LAYERS, penLayerFor } from "../scene/tools";
+import type { LightToolMode, ToolId } from "../scene/tools";
 import { AREA_COLOURS } from "../scene/types";
-import { Button } from "../ui/Button";
-import { ColourPicker } from "../ui/ColourPicker";
+import Button from "../ui/Button";
+import ColourPicker from "../ui/ColourPicker";
 import { Segmented, ToggleGroup } from "../ui/Segmented";
-import {
-  IconDraw,
-  IconEffects,
-  IconLight,
-  IconMap,
-  IconMapPin,
-  IconMenu,
-  IconObscure,
-  IconShapes,
-  IconText,
-  IconToken,
-  IconWall,
-  PROMINENT_ICON_SIZE,
-} from "../ui/icons";
-import type { Icon } from "../ui/icons";
-import { TOOLS } from "../workspace/tools";
+import { IconMenu, PROMINENT_ICON_SIZE } from "../ui/icons";
+import TOOLS from "../workspace/tools";
 import { ContextMenu } from "../ui/ContextMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { useQuery } from "../ui/useQuery";
@@ -35,10 +21,11 @@ import { withTransition } from "../ui/transition";
 import { useCampaign } from "../workspace/campaignContext";
 import { selectTool } from "../workspace/commands/core";
 import { menuFor } from "../workspace/commands/views";
-import { EffectSightToggles } from "./effectOptions";
+import EffectSightToggles from "./effectOptions";
 import { EFFECT_OPTIONS, FOG_FORCE_OPTIONS, SHAPE_OPTIONS } from "./effectOptionsData";
-import { TextStyleFields } from "./TextStyleFields";
+import TextStyleFields from "./TextStyleFields";
 import { useDockStripLayout } from "./dockStrip";
+import SELECT_KINDS from "./selectKinds";
 
 function measureToolbar(toolbar: HTMLElement) {
   const strip = toolbar.querySelector<HTMLElement>(".toolbar-tools")!;
@@ -98,7 +85,7 @@ function useShownTool(activeTool: Store<ToolId>): ToolId {
   return tool;
 }
 
-export function Toolbar({ isGm }: { isGm: boolean }) {
+function Toolbar({ isGm }: { isGm: boolean }) {
   const context = useCampaign();
   const order = useQuery(context.tools.toolOrder);
   const tool = useShownTool(context.tools.activeTool);
@@ -234,7 +221,7 @@ function CampaignMenu() {
  */
 function PenOptions({ tool, isGm }: { tool: ToolId; isGm: boolean }) {
   const context = useCampaign();
-  const { colour, width, layer } = useQuery(context.tools.pen);
+  const { colour, width, layer, smartShapes } = useQuery(context.tools.pen);
   const shape = useQuery(context.tools.shapeTool);
   const paint = useQuery(context.tools.shapePaint);
   const textStyle = useQuery(context.tools.textStyle);
@@ -305,6 +292,16 @@ function PenOptions({ tool, isGm }: { tool: ToolId; isGm: boolean }) {
           />
         </label>
       )}
+      {tool === "draw" && (
+        <Segmented
+          label="Smart Shapes"
+          value={smartShapes}
+          options={SMART_SHAPES}
+          onChange={(s) => {
+            context.tools.setPen({ smartShapes: s });
+          }}
+        />
+      )}
       <Segmented
         label="Layer"
         value={penLayerFor(layer, isGm)}
@@ -316,20 +313,6 @@ function PenOptions({ tool, isGm }: { tool: ToolId; isGm: boolean }) {
     </fieldset>
   );
 }
-
-/** The sorts of things the Select tool can pick, each with the icon of the tool that makes it. */
-const SELECT_KINDS: { id: SelectKind; label: string; Icon: Icon; gmOnly?: boolean }[] = [
-  { id: "token", label: "Tokens", Icon: IconToken },
-  { id: "map", label: "Maps", Icon: IconMap },
-  { id: "drawing", label: "Drawings", Icon: IconDraw },
-  { id: "shape", label: "Shapes", Icon: IconShapes },
-  { id: "text", label: "Text", Icon: IconText },
-  { id: "pin", label: "Pins", Icon: IconMapPin },
-  { id: "wall", label: "Walls", Icon: IconWall, gmOnly: true },
-  { id: "light", label: "Lights", Icon: IconLight, gmOnly: true },
-  { id: "effect", label: "Effects", Icon: IconEffects, gmOnly: true },
-  { id: "fog", label: "Fog of War", Icon: IconObscure, gmOnly: true },
-];
 
 /** Which sorts of things the Select tool picks. */
 function SelectOptions({ isGm }: { isGm: boolean }) {
@@ -480,3 +463,5 @@ function LightGlyph({ mode }: { mode: LightToolMode }) {
     </svg>
   );
 }
+
+export default Toolbar;

@@ -12,7 +12,7 @@ interface RelationshipPerson {
   kind: string;
 }
 
-export function RelationshipWeb({
+function RelationshipWeb({
   people,
   edges,
   onOpenCharacter,
@@ -145,3 +145,5 @@ export function RelationshipWeb({
     </svg>
   );
 }
+
+export default RelationshipWeb;

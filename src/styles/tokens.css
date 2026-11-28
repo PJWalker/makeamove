@@ -24,7 +24,7 @@
     --surface-sunken: oklch(from var(--scene-oklch) calc(12% + l * 3%) min(c, 0.02) h);
     --surface-sunken-hover: oklch(from var(--scene-oklch) calc(10% + l * 3%) min(c, 0.02) h);
     --text: oklch(from var(--scene-oklch) 100% min(c, 0.01) h / 0.95);
-    --text-muted: oklch(from var(--scene-oklch) 100% min(c, 0.02) h / 0.7);
+    --text-muted: oklch(100% 0 0 / 0.7);
     --text-faint: oklch(from var(--scene-oklch) 100% min(c, 0.02) h / 0.65);
     --canvas-bg: oklch(from var(--scene-oklch) calc(12% + l * 3%) min(c, 0.025) h);
     --hairline: #ffffff14;
@@ -149,6 +149,18 @@
     --engraved: 0 1px 0 oklch(100% 0 0 / 0.35);
     --title-ink: oklch(88% 0.05 85);
     --title-shadow: 0 1px 2px oklch(0% 0 0 / 0.8);
+    /*
+     * Chrome drawn straight over the map (Toolbar.css) inks itself to suit
+     * the map: light ink on a faint dark shade over a dark map, dark ink on
+     * a faint light shade over a light one. The clamp is a step, 0 for a
+     * dark scene colour and 1 for a light one.
+     */
+    --bar-ink: oklch(from var(--scene-oklch) calc(1 - clamp(0, (l - 0.65) * 1000, 1)) 0 0 / 0.75);
+    --bar-halo: oklch(from var(--scene-oklch) clamp(0, (l - 0.65) * 1000, 1) 0 0 / 0.5);
+    --bar-shade: oklch(
+      from var(--scene-oklch) calc(0.18 + 0.76 * clamp(0, (l - 0.65) * 1000, 1)) min(c, 0.05) h /
+        0.45
+    );
 
     --gem-smoky: oklch(from var(--scene-oklch) 36% min(c, 0.075) h);
     --gem-smoke: oklch(from var(--scene-oklch) 30% min(c, 0.04) h);

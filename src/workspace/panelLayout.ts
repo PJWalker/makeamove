@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { batch, derived, store } from "../lib/store";
 import type { ReadonlyStore } from "../lib/store";
-import { isPhone } from "../ui/viewport";
+import isPhone from "../ui/viewport";
 import type { LocalDoc as LocalDocument, LocalValue } from "../data/localDoc";
 import { dropLine, indexAmong } from "../ui/reorder";
 import { withTransition } from "../ui/transition";
@@ -15,6 +15,7 @@ import {
   IconChat,
   IconCombat,
   IconItems,
+  IconLayers,
   IconLibraries,
   IconMap,
   IconMembers,
@@ -44,6 +45,7 @@ import type { FloatingWindow, DockItemId, Layout, PanelId, Side } from "./layout
 
 export const PANELS: Record<PanelId, { label: string; Icon: Icon }> = {
   scene: { label: "Scenes", Icon: IconMap },
+  layers: { label: "Layers", Icon: IconLayers },
   chat: { label: "Chat", Icon: IconChat },
   pc: { label: "My Character", Icon: IconPlayerCharacter },
   characters: { label: "Characters", Icon: IconCharacters },

@@ -3,7 +3,6 @@ import type { ToolId } from "../scene/tools";
 import {
   IconDraw,
   IconEffects,
-  IconEraser,
   IconLight,
   IconMapPin,
   IconMeasure,
@@ -18,7 +17,7 @@ import {
 import type { IconProps as IconProperties } from "../ui/icons";
 
 /** The canvas tools, as the toolbar and the command palette list them. */
-export const TOOLS: {
+const TOOLS: {
   id: ToolId;
   label: string;
   key: string;
@@ -28,7 +27,6 @@ export const TOOLS: {
   { id: "select", label: "Select", key: "V", Icon: IconSelect },
   { id: "pan", label: "Pan", key: "H", Icon: IconPan },
   { id: "draw", label: "Draw", key: "P", Icon: IconDraw },
-  { id: "erase", label: "Erase", key: "E", Icon: IconEraser },
   { id: "shape", label: "Shapes", key: "R", Icon: IconShapes },
   { id: "text", label: "Text", key: "X", Icon: IconText },
   { id: "ruler", label: "Measure", key: "M", Icon: IconMeasure },
@@ -39,3 +37,5 @@ export const TOOLS: {
   { id: "effect", label: "Effects", key: "F", Icon: IconEffects, gmOnly: true },
   { id: "fog", label: "Fog of War", key: "O", Icon: IconObscure, gmOnly: true },
 ];
+
+export default TOOLS;

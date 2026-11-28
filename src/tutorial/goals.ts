@@ -1,6 +1,7 @@
 import type { ToolId } from "../scene/tools";
 import type { SceneElement } from "../scene/types";
 import type { PieceKey } from "./dungeon";
+import { evaluateGoal } from "./goalEval";
 
 /*
  * What a tutorial step asks the player to do, and how to tell they've done
@@ -15,7 +16,7 @@ export type Tally = SceneElement["type"] | "message" | "note" | "roll";
 export type Goal =
   /** Take one of something away. */
   | { kind: "fewer"; of: Tally }
-  /** Lock one of the dungeon's pieces. */
+  /** Lock one of the dungeon's pieces in place. */
   | { kind: "locked"; piece: PieceKey }
   /** Make one more of something. */
   | { kind: "more"; of: Tally }
@@ -46,37 +47,59 @@ export interface World {
   pieces: Partial<Record<PieceKey, PieceState>>;
 }
 
-/** How to tell each kind of goal is done: `now` shows it done since `before`. */
-const CHECKS: {
-  [K in Goal["kind"]]: (goal: Extract<Goal, { kind: K }>, before: World, now: World) => boolean;
-} = {
-  read: () => false,
-  tool: (goal, _before, now) => now.tool === goal.tool,
-  more: (goal, before, now) =>
-    compare(before.tally[goal.of], now.tally[goal.of], (was, is) => is > was),
-  fewer: (goal, before, now) =>
-    compare(before.tally[goal.of], now.tally[goal.of], (was, is) => is < was),
-  moved: (goal, before, now) => {
-    const was = before.pieces[goal.piece];
-    const is = now.pieces[goal.piece];
-    return was !== undefined && is !== undefined && (was.x !== is.x || was.y !== is.y);
-  },
-  locked: (goal, before, now) =>
-    now.pieces[goal.piece]?.locked === true && before.pieces[goal.piece]?.locked !== true,
-  opened: (goal, before, now) =>
-    now.pieces[goal.piece]?.open === true && before.pieces[goal.piece]?.open !== true,
-};
+function tallySnapshot(goal: Goal, before: World, now: World) {
+  if (goal.kind !== "more" && goal.kind !== "fewer") {
+    return { hasBeforeTally: false, beforeTally: 0, hasNowTally: false, nowTally: 0 };
+  }
+  const was = before.tally[goal.of];
+  const is = now.tally[goal.of];
+  return {
+    hasBeforeTally: was !== undefined,
+    beforeTally: was ?? 0,
+    hasNowTally: is !== undefined,
+    nowTally: is ?? 0,
+  };
+}
 
-/** Compare two counts, if both are known. */
-const compare = (
-  was: number | undefined,
-  is: number | undefined,
-  test: (was: number, is: number) => boolean,
-) => was !== undefined && is !== undefined && test(was, is);
+function pieceSnapshot(goal: Goal, before: World, now: World) {
+  if (goal.kind !== "moved" && goal.kind !== "opened" && goal.kind !== "locked") {
+    return {
+      hasBeforePiece: false,
+      beforeX: 0,
+      beforeY: 0,
+      beforeOpen: false,
+      beforeLocked: false,
+      hasNowPiece: false,
+      nowX: 0,
+      nowY: 0,
+      nowOpen: false,
+      nowLocked: false,
+    };
+  }
+  const was = before.pieces[goal.piece];
+  const is = now.pieces[goal.piece];
+  return {
+    hasBeforePiece: was !== undefined,
+    beforeX: was?.x ?? 0,
+    beforeY: was?.y ?? 0,
+    beforeOpen: was?.open ?? false,
+    beforeLocked: was?.locked ?? false,
+    hasNowPiece: is !== undefined,
+    nowX: is?.x ?? 0,
+    nowY: is?.y ?? 0,
+    nowOpen: is?.open ?? false,
+    nowLocked: is?.locked ?? false,
+  };
+}
 
 /** Whether `now` shows the goal done since `before`. */
-export const goalMet = (goal: Goal, before: World, now: World): boolean =>
-  (CHECKS[goal.kind] as (goal: Goal, before: World, now: World) => boolean)(goal, before, now);
+export function goalMet(goal: Goal, before: World, now: World): boolean {
+  return evaluateGoal(goal.kind, {
+    toolMatches: goal.kind === "tool" && now.tool === goal.tool,
+    ...tallySnapshot(goal, before, now),
+    ...pieceSnapshot(goal, before, now),
+  });
+}
 
 /**
  * The world a step started from, with whatever it didn't know yet (a scene

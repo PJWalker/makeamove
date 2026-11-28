@@ -1,6 +1,5 @@
-/* eslint-disable @typescript-eslint/no-magic-numbers -- Worked images: sizes, spacings and shades. */
 import { describe, expect, it } from "vite-plus/test";
-import { seededRandom } from "../../lib/seededRandom";
+import seededRandom from "../../lib/seededRandom";
 import { detectSquareGrid } from "../gridDetect";
 import type { Greyscale } from "../greyscale";
 

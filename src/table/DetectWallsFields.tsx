@@ -1,7 +1,7 @@
 import { DETECT_MAX, DETECT_MIN } from "../scene/detectWalls";
 import type { DetectSettings } from "../scene/detectWalls";
 import type { WallDetection, WallDetector } from "../scene/wallDetection";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { Counter } from "../workspace/sheetParts";
 
 /**

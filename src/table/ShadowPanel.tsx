@@ -4,7 +4,7 @@ import type { ThreadView } from "../features/shadow/memory";
 import type { Shadow, ShadowStatus } from "../features/shadow/shadow";
 import type { VoiceStatus } from "../features/shadow/voice";
 import type { ShadowStore } from "../features/shadow/schema";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { IconClose, IconMicrophone, IconShadow } from "../ui/icons";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";

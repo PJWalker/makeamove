@@ -4,12 +4,14 @@ import {
   IconAdd,
   IconBackupFolder,
   IconDelete,
-  IconDice,
+  IconDraw,
   IconExport,
+  IconFog,
   IconHelp,
   IconImport,
-  IconMap,
+  IconLibraries,
   IconMembers,
+  IconPhone,
 } from "../ui/icons";
 import { goToCampaign, pendingInvite } from "../navigation/router";
 import { exportBackupFile, importBackupFile } from "../campaign/backup";
@@ -21,13 +23,14 @@ import { device, setDeviceName } from "../platform/device";
 import { campaigns, registryReady } from "../campaign/registry";
 import type { CampaignSummary } from "../campaign/registry";
 import { getSystem, listSystems, NO_SYSTEM_ID } from "../systems";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { ContextMenu } from "../ui/ContextMenu";
-import { menuTrigger } from "../ui/menuTrigger";
+import menuTrigger from "../ui/menuTrigger";
 import { leave, showFromOrigin } from "../ui/morph";
 import { useQuery } from "../ui/useQuery";
 import { createTutorialCampaign } from "../tutorial/create";
-import { CaveBackdrop } from "./CaveBackdrop";
+import CaveBackdrop from "./CaveBackdrop";
+import YourNameField from "./YourNameField";
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
@@ -68,7 +71,7 @@ async function runBackup(act: () => Promise<unknown>) {
   }
 }
 
-export function Lobby({ error }: { error: string | null }) {
+function Lobby({ error }: { error: string | null }) {
   const list = stableOrder(useQuery(campaigns));
   const ready = useQuery(registryReady);
   const invite = useQuery(pendingInvite);
@@ -132,9 +135,31 @@ export function Lobby({ error }: { error: string | null }) {
 }
 
 const FEATURES = [
-  { Icon: IconMap, label: "Maps & Tokens" },
-  { Icon: IconDice, label: "Dice & Combat" },
-  { Icon: IconMembers, label: "Play Together" },
+  {
+    Icon: IconMembers,
+    title: "P2P & Offline",
+    description: "No server required. Play together or keep playing offline.",
+  },
+  {
+    Icon: IconLibraries,
+    title: "Pluggable",
+    description: "Extensions bring in new systems and tools.",
+  },
+  {
+    Icon: IconFog,
+    title: "Fog & Lighting",
+    description: "Dynamic atmosphere, visibility, and concealment.",
+  },
+  {
+    Icon: IconDraw,
+    title: "Drawing Tools",
+    description: "Sketch maps and mark the table in real time.",
+  },
+  {
+    Icon: IconPhone,
+    title: "Mobile Responsive",
+    description: "Keep the table close on phones and tablets.",
+  },
 ];
 
 /** The lobby with no campaigns: what the table offers and the way in. */
@@ -145,10 +170,11 @@ function Welcome({ onCreate }: { onCreate: () => void }) {
         Start Your First Campaign
       </h2>
       <ul className="welcome-features">
-        {FEATURES.map(({ Icon, label }) => (
-          <li key={label}>
+        {FEATURES.map(({ Icon, title, description }) => (
+          <li key={title}>
             <Icon size={28} />
-            {label}
+            <strong>{title}</strong>
+            <span>{description}</span>
           </li>
         ))}
       </ul>
@@ -211,11 +237,11 @@ function LobbyModal({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   // In a layout effect, so a menu item's morph catches it (ui/morph.ts).
   useLayoutEffect(() => {
-    const d = dialog.current;
+    const d = dialogRef.current;
     if (d)
       showFromOrigin(d, () => {
         d.showModal();
@@ -224,7 +250,7 @@ function LobbyModal({
 
   return (
     <dialog
-      ref={dialog}
+      ref={dialogRef}
       className="lobby-modal panel window"
       aria-labelledby={titleId}
       onCancel={(e) => {
@@ -451,30 +477,4 @@ function JoinInviteDialog({ invite }: { invite: NonNullable<typeof pendingInvite
   );
 }
 
-/** The name this device goes by, asked for when making or joining a campaign. */
-function YourNameField({
-  value,
-  onChange,
-  autoFocus = false,
-}: {
-  value: string;
-  onChange: (name: string) => void;
-  autoFocus?: boolean;
-}) {
-  return (
-    <label className="field">
-      Your name
-      <input
-        value={value}
-        onInput={(e) => {
-          onChange(e.currentTarget.value);
-        }}
-        placeholder="Robin"
-        autoComplete="name"
-        // react-doctor-disable-next-line react-doctor/no-autofocus
-        autoFocus={autoFocus}
-        required
-      />
-    </label>
-  );
-}
+export default Lobby;

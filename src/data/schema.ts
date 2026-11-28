@@ -754,6 +754,20 @@ export class Coll<I extends Field, T = Item<I>> implements Observable {
   }
 }
 
+/**
+ * Plain items from outside the shared documents, such as the clipboard,
+ * checked as `field` checks what a peer sends: the ones it can use, by id.
+ * Any it can't are logged and left out.
+ */
+export function parseItems<I extends Field, T>(
+  field: CollectionField<I, T>,
+  items: ReadonlyMap<string, unknown>,
+): Map<string, T> {
+  const y = new Y.Doc().getMap<unknown>("items");
+  for (const [id, item] of items) setSlot(field.item, y, id, item);
+  return new Map(new Coll(y, field).views());
+}
+
 /** An ordered list of plain values. */
 export class List<T> implements Observable {
   constructor(readonly y: Y.Array<T>) {}

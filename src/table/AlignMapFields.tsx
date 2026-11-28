@@ -1,6 +1,7 @@
 import type { Cells } from "../scene/alignMap";
-import type { Alignment, SceneController } from "../scene/controller";
-import { Button } from "../ui/Button";
+import type { Alignment } from "../scene/controller";
+import type SceneController from "../scene/controller";
+import Button from "../ui/Button";
 import { Counter } from "../workspace/sheetParts";
 
 /**

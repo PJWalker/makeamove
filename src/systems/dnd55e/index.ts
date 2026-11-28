@@ -44,10 +44,17 @@ import {
   SUBCLASSES,
   SUBCLASS_LEVEL,
 } from "./origins";
-import { SRD_SPELLS } from "./srdSpells";
-import { SRD_MONSTERS } from "./srdMonsters";
-import { SRD_MAGIC_ITEMS } from "./srdMagicItems";
-import { SRD_CLASS_FEATURES } from "./srdClasses";
+import SRD_SPELLS from "./srdSpells";
+import SRD_MONSTERS from "./srdMonsters";
+import SRD_MAGIC_ITEMS from "./srdMagicItems";
+import SRD_CLASS_FEATURES from "./srdClasses";
+import {
+  cantripsKnown,
+  modifierOf as dndModifierOf,
+  pactMagic as dndPactMagic,
+  proficiencyAt as dndProficiencyAt,
+  steppedValue,
+} from "./scaling";
 
 /*
  * D&D 5th edition, 2024 rules ("5.5e"), from the SRD 5.2: the formulas, and
@@ -56,10 +63,10 @@ import { SRD_CLASS_FEATURES } from "./srdClasses";
  * against a DC or AC the table knows. The card names a natural 20 or 1.
  */
 
-export const modifierOf = (score: number) => Math.floor((score - 10) / 2);
+export const modifierOf = (score: number) => dndModifierOf(score);
 
 /** Proficiency Bonus by character level. */
-export const proficiencyAt = (level: number) => 2 + Math.floor((Math.max(1, level) - 1) / 4);
+export const proficiencyAt = (level: number) => dndProficiencyAt(level);
 
 /** Cantrip dice by character level: one more at 5, 11 and 17. */
 const cantripDice = (level: number) =>
@@ -72,31 +79,10 @@ const cantripDice = (level: number) =>
 
 /** By level, from a table of (from-level, value) steps: `stepped(7, [[1, 2], [3, 3], [6, 4]])` is 4. */
 function stepped(level: number, steps: [number, number][]): number {
-  return steps.reduce((v, [from, n]) => (level >= from ? n : v), 0);
-}
-
-/** How many cantrips a class knows at a level: one more at 4 and 10. */
-function cantripsKnown(classId: string, level: number): number {
-  let base: number;
-  switch (classId) {
-    case "paladin":
-    case "ranger": {
-      return 0;
-    }
-    case "cleric":
-    case "wizard": {
-      base = 3;
-      break;
-    }
-    case "sorcerer": {
-      base = 4;
-      break;
-    }
-    default: {
-      base = 2;
-    }
-  }
-  return base + (level >= 4 ? 1 : 0) + (level >= 10 ? 1 : 0);
+  return steppedValue(
+    level,
+    steps.map(([from, value]) => ({ from, value })),
+  );
 }
 
 const classOf = (c: CharacterView): DndClass =>
@@ -138,15 +124,7 @@ export function spellSlots(cls: DndClass, level: number): number[] {
 
 /** A Warlock's Pact Magic: how many slots, and their level. */
 export function pactMagic(level: number): { slots: number; level: number } {
-  return {
-    slots: stepped(level, [
-      [1, 1],
-      [2, 2],
-      [11, 3],
-      [17, 4],
-    ]),
-    level: Math.min(5, Math.ceil(level / 2)),
-  };
+  return dndPactMagic(level);
 }
 
 /** The highest spell level a character can cast, or 0. */

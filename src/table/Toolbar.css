@@ -10,24 +10,37 @@
 
   /*
    * Chrome over the map (the toolbar, the hotbar, the sidebars' tab strips)
-   * sits on a band of shade that keeps it legible. The band is solid
-   * against the window edge or sidebar it hangs from, fades out toward the
-   * map (--fade-toward), and fades at both ends along its length
+   * sits on a faint band of shade. The band is strongest against the window
+   * edge or sidebar it hangs from, fades out toward the map
+   * (--fade-toward), and fades at both ends along its length
    * (--fade-along). It is a layer of its own so the fade never reaches the
-   * controls.
+   * controls. Ink, halo and shade flip with the map's lightness (--bar-ink).
    */
   .toolbar,
   .hotbar,
   .sidebar-rail-edge {
     isolation: isolate;
+    --text-muted: var(--bar-ink);
+    &
+      :is(.btn-ghost, .btn-icon):not(
+        :hover,
+        :active,
+        [aria-pressed="true"],
+        [aria-selected="true"]
+      ) {
+      text-shadow: 0 0 4px var(--bar-halo);
+      & svg {
+        filter: drop-shadow(0 0 3px var(--bar-halo));
+      }
+    }
     &::before {
       content: "";
       position: absolute;
       inset: 0;
       z-index: -1;
-      background: var(--grain), var(--toolbar);
+      background: var(--bar-shade);
       mask:
-        linear-gradient(to var(--fade-toward), #000 50%, transparent),
+        linear-gradient(to var(--fade-toward), #000 30%, transparent),
         linear-gradient(
           to var(--fade-along),
           transparent,
@@ -130,13 +143,13 @@
   .tool-settings {
     width: max-content;
     min-width: 100%;
-    min-height: var(--toolbar-row-height);
+    height: var(--toolbar-row-height);
     margin: 0;
     border: 0;
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2) 0;
+    padding: 0;
     white-space: nowrap;
   }
   .tool-settings > * {
@@ -195,10 +208,10 @@
       padding-inline: var(--space-1);
     }
     .toolbar-tools > .btn-icon {
-      width: 29px;
+      width: 27px;
       & svg {
-        width: 26px;
-        height: 26px;
+        width: 24px;
+        height: 24px;
       }
     }
   }

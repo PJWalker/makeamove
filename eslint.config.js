@@ -106,6 +106,7 @@ export default defineConfig([
       "one-var": "off",
       "sort-imports": "off",
       "max-lines": ["error", { max: 500, skipBlankLines: false, skipComments: false }],
+      "max-lines-per-function": ["error", { max: 200, skipBlankLines: false, skipComments: false }],
       "capitalized-comments": "off",
       curly: "off",
       "func-style": "off",
@@ -547,7 +548,7 @@ export default defineConfig([
       "no-useless-constructor": "off",
       "prefer-promise-reject-errors": "off",
       "require-await": "off",
-      "@typescript-eslint/no-magic-numbers": ["error", { ignore: [-1, 0, 1] }],
+      "@typescript-eslint/no-magic-numbers": ["error", { ignore: [-1, 0, 1, 2] }],
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
@@ -830,7 +831,6 @@ export default defineConfig([
       complexity: ["error", 57],
       "max-depth": ["error", 3],
       "max-nested-callbacks": ["error", 4],
-      "max-lines-per-function": ["error", { max: 531, skipBlankLines: false, skipComments: false }],
     },
   },
   {
@@ -912,6 +912,10 @@ export default defineConfig([
       "no-restricted-globals": "off",
       "no-restricted-properties": "off",
     },
+  },
+  {
+    files: ["src/**/__tests__/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
+    rules: { "@typescript-eslint/no-magic-numbers": "off" },
   },
   {
     files: ["vite.config.ts"],

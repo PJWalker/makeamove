@@ -20,7 +20,7 @@ jobs:
           node-version: lts/*
           cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund --loglevel=error
       # The same checks as the pre-push hook: see the "ci" script in package.json.
       - name: Checks
-        run: npm run ci
+        run: npm run -s ci

@@ -203,12 +203,12 @@ module.exports = {
     {
       name: "the-dice-load-on-demand",
       comment:
-        "The 3D dice are a lazily loaded chunk: the rest of the app imports table/dice/ by dynamic import (table/rollDieHelpers.ts loadDice), or table/dice/types.ts for its types.",
+        "The 3D dice are a lazily loaded chunk: the rest of the app imports table/dice/ by dynamic import (table/rollDieHelpers.ts loadDice), or table/dice/types.ts and looks.ts which don't load 3D code.",
       severity: "error",
       from: { pathNot: ["^src/table/dice/", TESTS] },
       to: {
         path: "^src/table/dice/",
-        pathNot: "^src/table/dice/types\\.ts$",
+        pathNot: "^src/table/dice/(types|looks)\\.ts$",
         dependencyTypesNot: ["dynamic-import"],
       },
     },

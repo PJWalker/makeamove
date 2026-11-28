@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { toScreen } from "../scene/camera";
-import type { SceneController } from "../scene/controller";
+import type SceneController from "../scene/controller";
 import type { PinRequest } from "../scene/gestures/types";
 import type { PinElement } from "../scene/types";
 import { isLink } from "../features/notes/links";

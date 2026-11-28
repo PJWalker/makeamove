@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ComponentType } from "react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -6,10 +7,11 @@ import {
   MenuSection,
   Popover,
   Separator,
+  SubmenuTrigger,
 } from "react-aria-components";
 import { withTransition } from "./transition";
 import { leave, morphOpen, setMorphOrigin } from "./morph";
-import { ColourPicker } from "./ColourPicker";
+import ColourPicker from "./ColourPicker";
 import { IconCheck } from "./icons";
 import type { IconProps as IconProperties } from "./icons";
 
@@ -29,6 +31,12 @@ export type MenuItem =
       onPick: (colour: string) => void;
     }
   | {
+      /** A submenu: its items open beside it. */
+      label: string;
+      Icon?: ComponentType<IconProperties>;
+      items: MenuItem[];
+    }
+  | {
       label: string;
       Icon?: ComponentType<IconProperties>;
       shortcut?: string;
@@ -38,6 +46,19 @@ export type MenuItem =
       checked?: boolean;
       onSelect: () => void;
     };
+
+type Action = Extract<MenuItem, { onSelect: () => void }>;
+
+/** The item at a path of indexes, such as "3.1": the second item in the fourth item's submenu. */
+function itemAt(items: MenuItem[], path: string): MenuItem | undefined {
+  let item: MenuItem | undefined;
+  let list: MenuItem[] | undefined = items;
+  for (const index of path.split(".")) {
+    item = list?.[Number(index)];
+    list = item && item !== "divider" && "items" in item ? item.items : undefined;
+  }
+  return item;
+}
 
 export function ContextMenu({
   x,
@@ -73,50 +94,7 @@ export function ContextMenu({
       }}
     >
       <Menu aria-label={label ?? "Actions"} className="context-menu-actions" autoFocus="first">
-        {items.map((item, index) => {
-          if (item === "divider")
-            return (
-              // eslint-disable-next-line react-doctor/no-array-index-key, react-doctor/no-array-index-as-key -- Dividers are stateless structural markers.
-              <Separator key={index} className="context-divider" />
-            );
-          if ("colour" in item) return null;
-          const action = (
-            <AriaMenuItem
-              key={item.label}
-              id={item.label}
-              textValue={item.label}
-              {...(item.disabled === undefined ? {} : { isDisabled: item.disabled })}
-              className="menu-item"
-              data-action-index={index}
-              data-danger={item.danger}
-              onAction={() => {
-                choose(item, index);
-              }}
-            >
-              {item.checked !== undefined &&
-                (item.checked ? (
-                  <IconCheck size={22} className="menu-check" />
-                ) : (
-                  <span className="menu-icon-space" />
-                ))}
-              {item.Icon ? <item.Icon size={22} /> : <span className="menu-icon-space" />}
-              <span className="menu-label">{item.label}</span>
-              {item.shortcut && <kbd className="menu-shortcut">{item.shortcut}</kbd>}
-            </AriaMenuItem>
-          );
-          return item.checked === undefined ? (
-            action
-          ) : (
-            <MenuSection
-              key={item.label}
-              aria-label={item.label}
-              selectionMode="multiple"
-              selectedKeys={item.checked ? [item.label] : []}
-            >
-              {action}
-            </MenuSection>
-          );
-        })}
+        {menuItems(items, "", choose)}
       </Menu>
       {items.map((item) =>
         item !== "divider" && "colour" in item ? (
@@ -125,6 +103,78 @@ export function ContextMenu({
       )}
     </Popover>
   );
+}
+
+/** A menu's items as React Aria renders them; `prefix` is the path of the submenu they're in. */
+function menuItems(
+  items: MenuItem[],
+  prefix: string,
+  choose: (item: Action, path: string) => void,
+): React.ReactNode[] {
+  return items.map((item, index) => {
+    const path = `${prefix}${index}`;
+    if (item === "divider")
+      // eslint-disable-next-line react-doctor/no-array-index-as-key -- Dividers are stateless structural markers.
+      return <Separator key={path} className="context-divider" />;
+    if ("colour" in item) return null;
+    const lead = item.Icon ? <item.Icon size={22} /> : <span className="menu-icon-space" />;
+    if ("items" in item)
+      return (
+        <SubmenuTrigger key={item.label}>
+          <AriaMenuItem
+            id={item.label}
+            textValue={item.label}
+            className="menu-item"
+            data-action-index={path}
+          >
+            {lead}
+            <span className="menu-label">{item.label}</span>
+            <span className="menu-submenu-caret" aria-hidden="true" />
+          </AriaMenuItem>
+          <Popover className="context-menu panel" data-context-menu placement="end top" offset={-4}>
+            <Menu aria-label={item.label} className="context-menu-actions">
+              {menuItems(item.items, `${path}.`, choose)}
+            </Menu>
+          </Popover>
+        </SubmenuTrigger>
+      );
+    const action = (
+      <AriaMenuItem
+        key={item.label}
+        id={item.label}
+        textValue={item.label}
+        {...(item.disabled === undefined ? {} : { isDisabled: item.disabled })}
+        className="menu-item"
+        data-action-index={path}
+        data-danger={item.danger}
+        onAction={() => {
+          choose(item, path);
+        }}
+      >
+        {item.checked !== undefined &&
+          (item.checked ? (
+            <IconCheck size={22} className="menu-check" />
+          ) : (
+            <span className="menu-icon-space" />
+          ))}
+        {lead}
+        <span className="menu-label">{item.label}</span>
+        {item.shortcut && <kbd className="menu-shortcut">{item.shortcut}</kbd>}
+      </AriaMenuItem>
+    );
+    return item.checked === undefined ? (
+      action
+    ) : (
+      <MenuSection
+        key={item.label}
+        aria-label={item.label}
+        selectionMode="multiple"
+        selectedKeys={item.checked ? [item.label] : []}
+      >
+        {action}
+      </MenuSection>
+    );
+  });
 }
 
 function useContextMenuActions(x: number, y: number, items: MenuItem[], onClose: () => void) {
@@ -141,10 +191,13 @@ function useContextMenuActions(x: number, y: number, items: MenuItem[], onClose:
     if (reference.current) void leave(reference.current, onClose, null);
     else onClose();
   };
-  const choose = (item: Extract<MenuItem, { onSelect: () => void }>, index: number) => {
+  const choose = (item: Action, path: string) => {
     if (closed.current || item.disabled) return;
     closed.current = true;
-    const origin = reference.current?.querySelector<HTMLElement>(`[data-action-index="${index}"]`);
+    // A submenu's items are in a pop-up of their own, outside the menu.
+    const origin = document.querySelector<HTMLElement>(
+      `[data-context-menu] [data-action-index="${path}"]`,
+    );
     const run = () => {
       onClose();
       item.onSelect();
@@ -168,15 +221,18 @@ function useContextMenuActions(x: number, y: number, items: MenuItem[], onClose:
   const dragged = useRef(false);
   const onRightRelease = useEffectEvent((event: PointerEvent) => {
     if (event.button !== 2 || !dragged.current) return;
-    const row = (event.target as Element).closest<HTMLElement>("[data-action-index]");
-    if (!row || !reference.current?.contains(row)) return;
-    const index = Number(row.dataset["actionIndex"]);
-    const item = items[index];
-    if (item && item !== "divider" && "onSelect" in item) choose(item, index);
+    const row = (event.target as Element).closest<HTMLElement>(
+      "[data-context-menu] [data-action-index]",
+    );
+    if (!row) return;
+    const path = row.dataset["actionIndex"] ?? "";
+    const item = itemAt(items, path);
+    if (item && item !== "divider" && "onSelect" in item) choose(item, path);
   });
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
-      if (event.buttons & 2 && reference.current?.contains(event.target as Node))
+      const { target } = event;
+      if (event.buttons & 2 && target instanceof Element && target.closest("[data-context-menu]"))
         dragged.current = true;
     };
     globalThis.addEventListener("pointermove", onMove);

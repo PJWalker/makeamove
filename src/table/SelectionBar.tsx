@@ -1,29 +1,42 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { SceneController } from "../scene/controller";
+import type SceneController from "../scene/controller";
 import type { ElementPatch } from "../scene/sceneDoc";
 import { bounds } from "../scene/geometry";
 import { toScreen } from "../scene/camera";
 import { HANDLE_SIZE, ROTATE_HANDLE_GAP } from "../scene/render/handles";
-import { PEN_LAYERS, PEN_WIDTH_RANGE } from "../scene/tools";
-import type { PenLayer } from "../scene/tools";
+import { PEN_WIDTH_RANGE, PEN_LAYERS } from "../scene/tools";
+import type { SmartShapes, PenLayer } from "../scene/tools";
+import alignToGrid from "../scene/gridAlign";
+import { drawingInk, nearShape, shapeElement, shapeName } from "../scene/smartShapes";
 import { isPlainToken, sharedTextStyle } from "../scene/types";
-import type { EffectKind, FogForce, SceneElement, TextStyle } from "../scene/types";
-import { ColourPicker } from "../ui/ColourPicker";
-import { CommitInput } from "../ui/CommitInput";
-import { Button } from "../ui/Button";
+import type { EffectKind, SceneElement, ShapeKind, TextStyle, FogForce } from "../scene/types";
+import ColourPicker from "../ui/ColourPicker";
+import Button from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
-import { IconLight, IconLock, IconReveal, IconSettings, IconUnlock } from "../ui/icons";
+import { IconLock, IconReveal, IconSettings, IconUnlock } from "../ui/icons";
+import type { Icon } from "../ui/icons";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";
-import { PinTargetField } from "./PinPicker";
-import { TextStyleFields } from "./TextStyleFields";
-import TokenStats from "./TokenStats";
+import ShapeGlyph from "./ShapeGlyph";
+import TextStyleFields from "./TextStyleFields";
 import { EFFECT_OPTIONS, FOG_FORCE_OPTIONS } from "./effectOptionsData";
-import { EffectSightToggles } from "./effectOptions";
+import EffectSightToggles from "./effectOptions";
+import { lightFields, wallFields } from "./visionFields";
+import { PinTargetField } from "./PinPicker";
+import TokenStats from "./TokenStats";
 import DetectWallsFields from "./DetectWallsFields";
 import AlignMapFields from "./AlignMapFields";
 import "./SelectionBar.css";
+
+/** Each shape's picture, as an icon for a button. */
+const SHAPE_ICONS: Record<ShapeKind, Icon> = {
+  rect: (properties) => <ShapeGlyph shape="rect" {...properties} />,
+  circle: (properties) => <ShapeGlyph shape="circle" {...properties} />,
+  line: (properties) => <ShapeGlyph shape="line" {...properties} />,
+  cone: (properties) => <ShapeGlyph shape="cone" {...properties} />,
+  polygon: (properties) => <ShapeGlyph shape="polygon" {...properties} />,
+};
 
 /** Screen px between the selection (and its rotate handle) and the bar. */
 const GAP = ROTATE_HANDLE_GAP + HANDLE_SIZE;
@@ -44,7 +57,7 @@ const every = <T extends SceneElement["type"]>(
  * everything selected, each change applying as it's made. It keeps out of the
  * way while a press is under way, and follows the selection as the camera moves.
  */
-export function SelectionBar({
+function SelectionBar({
   controller,
   onTokenOptions,
 }: {
@@ -135,7 +148,8 @@ function useSelectionFields(
   onTokenOptions: (id: string, from: Element) => void,
 ) {
   const context = useCampaign();
-  return buildSelectionFields(controller, sel, onTokenOptions, (patch) => {
+  const { smartShapes } = useQuery(context.tools.pen);
+  return buildSelectionFields(controller, sel, onTokenOptions, smartShapes, (patch) => {
     context.tools.setTextStyle(patch);
   });
 }
@@ -144,6 +158,7 @@ function buildSelectionFields(
   controller: SceneController,
   sel: readonly SceneElement[],
   onTokenOptions: (id: string, from: Element) => void,
+  smartShapes: SmartShapes,
   setTextStyle: (patch: Partial<TextStyle>) => void,
 ) {
   const ids = sel.map((element) => element.id);
@@ -244,6 +259,24 @@ function buildSelectionFields(
       />,
       <WidthField key="width" controller={controller} ids={ids} value={sel[0]!.width} />,
     );
+  if (one?.type === "drawing" && smartShapes !== "always") {
+    // A drawing near a shape can be made that shape, lined up with the grid as the pen would.
+    const near = nearShape(one);
+    const shape = near && alignToGrid(near, grid);
+    if (shape)
+      fields.push(
+        <Button
+          key="smart-shape"
+          variant="icon"
+          icon={SHAPE_ICONS[shape.shape]}
+          label={`Convert to ${shapeName(shape)}`}
+          onClick={() => {
+            const id = controller.scene.replace(one.id, shapeElement(drawingInk(one), shape));
+            if (id) controller.select([id]);
+          }}
+        />,
+      );
+  }
   if (every(sel, "pin"))
     fields.push(<PinTargetField key="pin-target" controller={controller} pins={sel} />);
   if (every(sel, "drawing", "shape", "text"))
@@ -257,7 +290,7 @@ function buildSelectionFields(
         }
         options={PEN_LAYERS}
         onChange={(layer) => {
-          controller.setLayer(ids, layer);
+          controller.arrange(ids, { to: "layer", layer });
         }}
       />,
     );
@@ -274,81 +307,8 @@ function buildSelectionFields(
         }}
       />,
     );
-  if (every(sel, "wall")) {
-    const doors = sel.every((w) => w.door);
-    fields.push(
-      <Segmented
-        key="door"
-        label="Wall or Door"
-        value={doors ? "door" : "wall"}
-        options={[
-          { id: "wall", label: "Wall" },
-          { id: "door", label: "Door" },
-        ]}
-        onChange={(kind) => {
-          set(kind === "door" ? { door: true, open: false } : { door: false });
-        }}
-      />,
-    );
-    if (doors)
-      fields.push(
-        <Segmented
-          key="open"
-          label="Door"
-          value={sel.every((w) => w.open) ? "open" : "closed"}
-          options={[
-            { id: "closed", label: "Closed" },
-            { id: "open", label: "Open" },
-          ]}
-          onChange={(state) => {
-            set({ open: state === "open" });
-          }}
-        />,
-      );
-  }
-  if (every(sel, "light")) {
-    const l = sel[0]!;
-    // Radii in the grid's units: bright out to one, dim out to the other.
-    const toUnits = (px: number) => String(Math.round((px / grid.size) * grid.unit * 10) / 10);
-    const toPx = (units: string) => (Number(units) / (grid.unit || 1)) * grid.size;
-    const radius = (key: "bright" | "dim", label: string) => (
-      <label key={key} className="selection-bar-number">
-        {label}
-        <CommitInput
-          type="number"
-          min={0}
-          step={grid.unit || 1}
-          aria-label={`${label} (${grid.unitName})`}
-          value={toUnits(l[key])}
-          onCommit={(v) => {
-            const px = toPx(v);
-            if (!Number.isFinite(px) || px < 0) return;
-            // Dim light reaches at least as far as bright.
-            set(
-              key === "bright"
-                ? { bright: px, dim: Math.max(px, l.dim) }
-                : { dim: px, bright: Math.min(px, l.bright) },
-            );
-          }}
-        />
-        <span className="muted">{grid.unitName}</span>
-      </label>
-    );
-    fields.push(
-      radius("bright", "Bright"),
-      radius("dim", "Dim"),
-      <Button
-        key="flicker"
-        variant="icon"
-        icon={IconLight}
-        label="Flicker"
-        pressed={sel.every((x) => x.flicker)}
-        onClick={() => {
-          set({ flicker: sel.every((x) => x.flicker) ? undefined : true });
-        }}
-      />,
-    );
-  }
+  if (every(sel, "wall")) fields.push(...wallFields(sel, set));
+  if (every(sel, "light")) fields.push(...lightFields(sel, grid, set));
   if (every(sel, "area"))
     fields.push(
       <Segmented
@@ -476,3 +436,5 @@ function WidthField({
     />
   );
 }
+
+export default SelectionBar;

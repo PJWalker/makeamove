@@ -26,6 +26,7 @@ import { getBlob } from "../platform/blobs";
 import type { FileKind } from "../platform/files";
 import { sceneDbName as sceneDatabaseName } from "../scene/sceneDoc";
 import { isString } from "../lib/guards";
+import { belongsToCampaign } from "./backupScope";
 import { campaignDbName as campaignDatabaseName } from "./storage";
 import { campaignShape } from "./schema";
 
@@ -55,8 +56,7 @@ export const BACKUP_FILE: FileKind = {
 const MAGIC = "makeamove-campaign";
 const FORMAT = 1;
 
-const KINDS = ["campaign", "scene", "note", "chat", "vault", "vault-note"] as const;
-export type BackupDocKind = (typeof KINDS)[number];
+export type BackupDocKind = "campaign" | "chat" | "note" | "scene" | "vault-note" | "vault";
 
 export interface BackupDocument {
   kind: BackupDocKind;
@@ -101,10 +101,7 @@ const DB_NAMES: Record<BackupDocKind, (guid: string) => string> = {
 
 /** Whether a document may belong to the campaign, so a file can't write into another one. */
 function belongs(campaignId: string, { kind, guid }: { kind: string; guid: string }) {
-  if (!(KINDS as readonly string[]).includes(kind)) return false;
-  if (kind === "campaign") return guid === campaignId;
-  if (kind === "vault") return guid === vaultGuid(campaignId);
-  return guid.startsWith(`${campaignId}/`) && guid !== vaultGuid(campaignId);
+  return belongsToCampaign(campaignId, kind, guid);
 }
 
 /** The subdocuments a root or vault document lists, by kind. */
@@ -233,7 +230,11 @@ export async function readBlobs(hashes: Iterable<string>): Promise<BackupBlob[]>
     [...hashes].map(async (hash): Promise<BackupBlob | null> => {
       const blob = await getBlob(hash);
       return blob
-        ? { hash, type: blob.type, data: new Uint8Array(await blob.arrayBuffer()) }
+        ? {
+            hash,
+            type: blob.type,
+            data: new Uint8Array(await blob.arrayBuffer()),
+          }
         : null;
     }),
   );
@@ -360,7 +361,11 @@ export function backupFileName(name: string, at = new Date()): string {
       .trim()
       .replaceAll(/\s+/g, "-")
       .toLowerCase() || "campaign";
-  const [day] = at.toISOString().split("T");
+  const day = [
+    at.getFullYear(),
+    String(at.getMonth() + 1).padStart(2, "0"),
+    String(at.getDate()).padStart(2, "0"),
+  ].join("-");
   return `${slug}-${day}${BACKUP_FILE.extension}`;
 }
 

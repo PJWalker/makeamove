@@ -8,7 +8,6 @@ vi.mock("../../media/images", () => ({
   imageColour: vi.fn(() => Promise.resolve(null)),
 }));
 
-/* eslint-disable @typescript-eslint/no-magic-numbers -- Worked geometry: a 200 px map with 50 px squares on a 70 px grid. */
 const alignedMap = {
   ...token("map", 100, 100),
   type: "map",
@@ -128,4 +127,3 @@ describe("stretching a map to fit the grid", () => {
     ]);
   });
 });
-/* eslint-enable @typescript-eslint/no-magic-numbers */

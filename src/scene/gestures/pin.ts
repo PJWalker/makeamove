@@ -1,4 +1,4 @@
-import { moveSelection } from "./move";
+import moveSelection from "./move";
 import type { ToolPress } from "./types";
 
 /**

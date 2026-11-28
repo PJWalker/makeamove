@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { watch } from "../lib/store";
 import { device } from "../platform/device";
-import { SceneController } from "../scene/controller";
+import SceneController from "../scene/controller";
 import type { PinRequest, TextRequest } from "../scene/gestures/types";
-import { SceneRenderer } from "../scene/renderer";
+import SceneRenderer from "../scene/renderer";
 import { SceneDoc as SceneDocument } from "../scene/sceneDoc";
 import { newSights } from "../scene/explore";
 import { pairs } from "../scene/geometry";
@@ -13,12 +13,12 @@ import { formatDistance } from "../scene/measure";
 import type { Campaign } from "../campaign/campaign";
 import { tokenMarksSource } from "../features/combat/api";
 import { listCharacters, systemOf, tokenStatsSource } from "../features/characters/api";
-import { useConstant } from "../ui/useConstant";
-import { isTyping } from "../ui/keys";
+import useConstant from "../ui/useConstant";
+import isTyping from "../ui/keys";
 import { useCampaign } from "../workspace/campaignContext";
 import type { CampaignContext } from "../workspace/campaignContext";
 import bindPins from "./scenePins";
-import { bindSceneDrops } from "./sceneDrops";
+import bindSceneDrops from "./sceneDrops";
 
 /* The scene canvas's subscriptions: what the renderer and the scene controller are fed from the table, and what they feed back. */
 
@@ -361,7 +361,7 @@ export function useTextRequests(controller: SceneController | null) {
   return [request, setRequest] as const;
 }
 
-/** Keyboard shortcuts and paste for the scene, unless a field or dialog has the keyboard. */
+/** Keyboard shortcuts for the scene, unless a field or dialog has the keyboard. */
 export function useSceneShortcuts(controller: SceneController | null) {
   const onDown = useEffectEvent((e: KeyboardEvent) => {
     // Pop-ups are non-modal: only keys aimed inside one stay with it.
@@ -374,31 +374,19 @@ export function useSceneShortcuts(controller: SceneController | null) {
   });
   const onUp = useEffectEvent((e: KeyboardEvent) => controller?.onKeyUp(e));
   const onBlur = useEffectEvent(() => controller?.onBlur());
-  const onPaste = useEffectEvent((e: ClipboardEvent) => {
-    const ctl = controller;
-    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-    if (!ctl || files.length === 0 || isTyping(e.target)) return;
-    e.preventDefault();
-    void ctl.importFiles(files, ctl.centre());
-  });
   useEffect(() => {
     const onDownListener = (e: KeyboardEvent) => {
       onDown(e);
     };
     const onUpListener = (e: KeyboardEvent) => onUp(e);
     const onBlurListener = () => onBlur();
-    const onPasteListener = (e: ClipboardEvent) => {
-      onPaste(e);
-    };
     globalThis.addEventListener("keydown", onDownListener);
     globalThis.addEventListener("keyup", onUpListener);
     window.addEventListener("blur", onBlurListener);
-    document.addEventListener("paste", onPasteListener);
     return () => {
       globalThis.removeEventListener("keydown", onDownListener);
       globalThis.removeEventListener("keyup", onUpListener);
       window.removeEventListener("blur", onBlurListener);
-      document.removeEventListener("paste", onPasteListener);
     };
   }, []);
 }

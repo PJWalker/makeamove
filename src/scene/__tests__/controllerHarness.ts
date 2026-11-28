@@ -5,7 +5,7 @@
 
 import { vi } from "vite-plus/test";
 import { LocalDoc } from "../../data/localDoc";
-import { SceneController } from "../controller";
+import SceneController from "../controller";
 import { SceneTools } from "../tools";
 
 type Controller = InstanceType<typeof SceneController>;

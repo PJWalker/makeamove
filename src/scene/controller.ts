@@ -1,3 +1,4 @@
+import { newId } from "../lib/ids";
 import { store, watch } from "../lib/store";
 import type { CampaignDefaults } from "../campaign/campaign";
 import { device } from "../platform/device";
@@ -12,35 +13,37 @@ import type { LinkRef as LinkReference } from "../features/notes/links";
 import { reducedMotion } from "../ui/transition";
 import { colourOf } from "./presence";
 import type { Presence } from "./presence";
-import { clampZoom, fitCamera, toWorld, zoomAt } from "./camera";
+import { clampZoom, fitCamera, toWorld, visibleWorld, zoomAt } from "./camera";
 import type { Camera } from "./camera";
 import { readSceneCamera, saveSceneCamera } from "./cameraMemory";
-import { bounds, hits } from "./geometry";
+import { clipboardHtml } from "./clipboard";
+import { bounds, hits, intersects } from "./geometry";
+import { membersOf, regroup, withGroups } from "./groups";
+import { cellOr, snapPoint, gridPitch } from "./grid";
+import type { Point, Grid } from "./grid";
 import { guessCells } from "./alignMap";
 import type { Box, Cells, Frame } from "./alignMap";
 import { fitBox, fitImageGrid } from "./gridFit";
-import { cellOr, gridPitch, snapPoint } from "./grid";
-import type { Grid, Point } from "./grid";
 import { tokenDistance } from "./measure";
 import { conversion, imageElement, newPin, newToken, randomTokenColour } from "./newElements";
 import type { TokenSpec } from "./newElements";
-import type { SceneRenderer } from "./renderer";
+import type SceneRenderer from "./renderer";
 import type { ElementPatch, SceneDoc as SceneDocument } from "./sceneDoc";
+import type { Arrangement } from "./stacking";
 import { toolCursor } from "./toolCursors";
-import { ERASER_RADIUS, GM_KINDS, kindOf } from "./tools";
+import { GM_KINDS, kindOf } from "./tools";
 import type { SceneTools } from "./tools";
 import type {
-  Layer,
   NewElement,
-  PinElement,
   SceneElement,
   TokenElement,
   TokenStyle,
   Transform,
+  PinElement,
 } from "./types";
-import { TOOL_PRESS } from "./gestures";
+import TOOL_PRESS from "./gestures";
+import PolygonDraft from "./gestures/polygon";
 import alignBox from "./gestures/align";
-import { PolygonDraft } from "./gestures/polygon";
 import { WallDetector } from "./wallDetection";
 import { pinch } from "./gestures/pan";
 import { hoverCursor } from "./gestures/select";
@@ -51,6 +54,13 @@ import type { Gesture, PinRequest, Placement, TextRequest, ToolContext } from ".
 /** How soon, and how near in screen px, a press must follow the last to count as a double click. */
 const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP = 6;
+
+/** How far copies move off their originals, in world px, on a scene without a grid. */
+const DUPLICATE_OFFSET = 20;
+/** How far, in world px, a paste may land from a copy already there and still count as on it. */
+const SAME_PLACE = 0.5;
+/** How many cells a paste moves over at most to come off copies already there. */
+const MAX_PASTE_NUDGES = 100;
 
 /** Which way each arrow key nudges the selection. */
 const ARROW_NUDGES: Record<string, Point> = {
@@ -100,8 +110,10 @@ const sameFrame = (a: Frame, b: Frame) => a.x === b.x && a.y === b.y && a.w === 
  * the selection, camera and cursor, routes input to the tool in use, and
  * offers the edits menus and shortcuts make.
  */
-export class SceneController implements ToolContext {
+export default class SceneController implements ToolContext {
   readonly selection = store<string[]>([]);
+  /** The group open for picking its members one at a time, if any. */
+  readonly openGroup = store<string | null>(null);
   /** The token under the pointer, for the palette to act on. */
   readonly hoveredToken = store<string | null>(null);
   /** The selected elements as they are now, kept current as they change. */
@@ -135,7 +147,10 @@ export class SceneController implements ToolContext {
   gm = false;
 
   setGm(gm: boolean) {
+    if (this.gm === gm) return;
     this.gm = gm;
+    // What's hidden from players comes and goes with it.
+    this.refresh();
   }
 
   /** Asks the canvas for text to put on the map, or to change: set by SceneCanvas. */
@@ -166,6 +181,8 @@ export class SceneController implements ToolContext {
     return this.elements;
   }
   private byId = new Map<string, SceneElement>();
+  /** What's on the scene but hidden from this player. */
+  private hiddenFromMe = new Set<string>();
   private current: Gesture | null = null;
   /** What a press is doing: a drag, a marquee, a pinch. */
   private get gesture() {
@@ -242,6 +259,9 @@ export class SceneController implements ToolContext {
       this.scene.elements.observe(refresh),
       this.scene.settings.observe(regrid),
       watch([this.selection], () => {
+        const open = this.openGroup.value;
+        if (open && !this.selected().some((element) => element.group === open))
+          this.openGroup.value = null;
         const detecting = this.wallDetection.state.value;
         const sel = this.selection.value;
         if (detecting && (sel.length !== 1 || sel[0] !== detecting.mapId))
@@ -379,9 +399,21 @@ export class SceneController implements ToolContext {
 
   private refresh() {
     this.revision.value++;
-    this.elements = this.scene.views();
+    // Players never get what's hidden from them; the GM sees it faded.
+    const all = this.scene.views();
+    const hidden = new Set(
+      this.gm ? [] : all.flatMap((element) => (element.hidden ? [element.id] : [])),
+    );
+    const before = this.byId;
+    this.elements = all.filter((element) => !hidden.has(element.id));
+    // What a player has just been shown fades in, and what's just been hidden fades out.
+    const fade = {
+      revealed: new Set(this.elements.flatMap((e) => (this.hiddenFromMe.has(e.id) ? [e.id] : []))),
+      concealed: new Set([...hidden].filter((id) => before.has(id))),
+    };
+    this.hiddenFromMe = hidden;
     this.byId = new Map(this.elements.map((e) => [e.id, e]));
-    this.renderer.setElements(this.elements);
+    this.renderer.setElements(this.elements, fade);
     void this.wallDetection.follow();
     const targets = this.targets.value.filter((id) => this.byId.get(id)?.type === "token");
     if (targets.length !== this.targets.value.length) this.setTargets(targets);
@@ -422,8 +454,35 @@ export class SceneController implements ToolContext {
     void imageColour(main.image.hash, this.renderer.peers).then((c) => (this.mapColour.value = c));
   }
 
-  select(ids: string[]) {
+  /** Select elements; with `open`, open that group (or close any, with null) to pick its members alone. */
+  select(ids: string[], { open }: { open?: string | null } = {}) {
+    if (open !== undefined) this.openGroup.value = open;
     this.selection.value = ids;
+  }
+
+  /** `ids` with the rest of their groups, but for the group that's open. */
+  withGroups(ids: readonly string[]): string[] {
+    return withGroups(this.elements, ids, this.openGroup.value);
+  }
+
+  /** Make the selected elements a group of their own, together in the layer of the topmost. */
+  group(ids: string[]) {
+    if (ids.length < 2) return;
+    const group = newId();
+    this.scene.transact(() => {
+      this.scene.update(ids.map((id) => [id, { group }]));
+      this.scene.arrange(ids, { to: "together" });
+    });
+    this.openGroup.value = null;
+  }
+
+  /** Take apart the groups of the elements named, keeping them selected. */
+  ungroup(ids: string[]) {
+    const groups = new Set(ids.flatMap((id) => this.byId.get(id)?.group ?? []));
+    const members = this.elements.filter((element) => element.group && groups.has(element.group));
+    this.scene.update(members.map((element) => [element.id, { group: undefined }]));
+    this.openGroup.value = null;
+    this.selection.value = members.map((element) => element.id);
   }
 
   selected(): SceneElement[] {
@@ -437,7 +496,6 @@ export class SceneController implements ToolContext {
   }
 
   updateOverlay() {
-    const tool = this.tools.activeTool.value;
     // What's hidden, such as text being edited, has no outline or handles.
     const selected = this.selecting()
       ? this.selected().filter((element) => !this.renderer.hidden.has(element.id))
@@ -458,10 +516,6 @@ export class SceneController implements ToolContext {
             rot: 0,
           },
       marquee: g?.marqueeRect && this.hover ? g.marqueeRect(this.hover) : null,
-      eraser:
-        tool === "erase" && this.hover
-          ? { p: this.hover, r: ERASER_RADIUS / this.renderer.camera.zoom }
-          : null,
       rangeFrom: this.rangeFrom(),
     };
     this.renderer.invalidate("overlay");
@@ -718,7 +772,6 @@ export class SceneController implements ToolContext {
       return;
     }
     if (this.selecting() && !this.spaceHeld) this.updateCursor(hoverCursor(this, world, screen));
-    if (this.tools.activeTool.value === "erase") this.updateOverlay();
     this.polygon.preview(world, e);
   }
 
@@ -870,7 +923,12 @@ export class SceneController implements ToolContext {
           this.cancelGesture();
           this.stopAligning();
         } else if (this.gesture || this.polygon.active) this.cancelGesture();
-        else this.selection.value = [];
+        else if (this.openGroup.value) {
+          // Out of an open group, to the whole group.
+          const group = this.openGroup.value;
+          this.openGroup.value = null;
+          this.selection.value = membersOf(this.elements, group);
+        } else this.selection.value = [];
         return true;
       }
       case "ArrowUp":
@@ -933,24 +991,80 @@ export class SceneController implements ToolContext {
 
   duplicate(ids: string[]) {
     if (ids.length === 0) return;
-    const copies = this.scene.duplicate(ids, cellOr(this.renderer.grid, 20));
-    this.afterDuplicate(copies);
+    const copies = this.scene.duplicate(ids, cellOr(this.renderer.grid, DUPLICATE_OFFSET));
+    this.afterCopy(copies);
     this.selection.value = copies;
   }
 
-  /** Called with new duplicates, so the table can give a template's token a copy of its own. */
-  afterDuplicate: (ids: string[]) => void = () => {};
+  /** Called with new copies, duplicated or pasted, so the table can give a template's token a copy of its own. */
+  afterCopy: (ids: string[]) => void = () => {};
+
+  /**
+   * Clipboard HTML for the elements named that this player can pick, or
+   * null if there are none. Cutting also removes them (all but locked ones).
+   */
+  copy(ids: string[], { cut = false } = {}): string | null {
+    const named = new Set(ids);
+    const copied = this.elements.filter(
+      (element) => named.has(element.id) && this.pickable(element),
+    );
+    if (copied.length === 0) return null;
+    if (cut) this.remove(copied.map((element) => element.id));
+    return clipboardHtml(copied);
+  }
+
+  /**
+   * Put copied elements on the scene, unlocked and selected: centred on
+   * `at`, or else where they were copied from if that's in view (nudged a
+   * cell at a time off copies already there), or else in the middle of the view.
+   */
+  paste(copies: readonly NewElement[], at?: Point) {
+    const usable = copies.filter((copy) => this.gm || !GM_KINDS.includes(kindOf(copy)));
+    const box = bounds(usable);
+    if (!box) return;
+    const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    const { width, height } = this.renderer.size;
+    const inView = intersects(visibleWorld(this.renderer.camera, width, height), box);
+    const target = at ?? (inView ? null : this.centre());
+    let shift = target ? { x: target.x - middle.x, y: target.y - middle.y } : { x: 0, y: 0 };
+    if (!target) {
+      const step = cellOr(this.renderer.grid, DUPLICATE_OFFSET);
+      const first = usable[0]!;
+      const landsOnCopy = () =>
+        this.elements.some(
+          (element) =>
+            element.type === first.type &&
+            Math.abs(element.x - first.x - shift.x) < SAME_PLACE &&
+            Math.abs(element.y - first.y - shift.y) < SAME_PLACE,
+        );
+      for (let tries = 0; tries < MAX_PASTE_NUDGES && landsOnCopy(); tries++)
+        shift = { x: shift.x + step, y: shift.y + step };
+    }
+    const ids = this.scene.add(
+      ...regroup(usable).map((copy) => ({
+        ...copy,
+        x: copy.x + shift.x,
+        y: copy.y + shift.y,
+        locked: false,
+      })),
+    );
+    this.afterCopy(ids);
+    this.tools.activeTool.value = "select";
+    this.selection.value = ids;
+  }
 
   setLocked(ids: string[], locked: boolean) {
     this.scene.update(ids.map((id) => [id, { locked }]));
   }
 
-  restack(ids: string[], to: "back" | "front") {
-    this.scene.restack(ids, to);
+  /** Hide elements from players, or show them again. */
+  setHidden(ids: string[], hidden: boolean) {
+    this.scene.update(ids.map((id) => [id, { hidden: hidden || undefined }]));
   }
 
-  setLayer(ids: string[], layer: Layer) {
-    this.scene.setLayer(ids, layer);
+  /** Restack elements, or move them to another layer. */
+  arrange(ids: string[], how: Arrangement) {
+    this.scene.arrange(ids, how);
   }
 
   /**
@@ -1111,7 +1225,7 @@ export class SceneController implements ToolContext {
     const patch = element && conversion(element, to, this.renderer.grid, this.newTokenLook(true));
     if (!patch) return;
     this.scene.update([[id, patch]]);
-    this.scene.setLayer([id], to);
+    this.scene.arrange([id], { to: "layer", layer: to });
   }
 
   /** A new token's colour and style, unless told otherwise: an image token takes the campaign's style. */

@@ -43,6 +43,26 @@ export type Target = { [K in TargetKind]: CommandTargets[K] & { kind: K } }[Targ
 export const MENU_SECTIONS = ["open", "play", "act", "arrange", "file", "edit", "delete"] as const;
 export type MenuSection = (typeof MENU_SECTIONS)[number];
 
+/** One choice for an extra argument collected in the palette's argument tray. */
+export interface ActionArgOption {
+  id: string;
+  label: string;
+  detail?: string;
+  icon?: Icon;
+  value: unknown;
+}
+
+/** An extra argument the palette collects in its tray before running an action. */
+export interface ActionArg {
+  key: string;
+  label: string;
+  placeholder?: string;
+  required?: boolean;
+  /** Allow typing a custom value (such as a dice formula or number) not in `options`. */
+  freeform?: boolean;
+  options: ActionArgOption[];
+}
+
 /** One call a command offers to a view, and how it reads there. */
 export interface Offer<P> {
   params: P;
@@ -63,6 +83,12 @@ export interface Offer<P> {
    * a palette sentence: recent actions remember the move, not its targets.
    */
   verb?: unknown;
+  /** Preposition shown before the Object well in the palette (e.g. "to", "at", "on"). */
+  preposition?: string;
+  /** Extra arguments the palette collects in its tray before running. */
+  args?: ActionArg[];
+  /** Build the final parameters once the palette's extra arguments are filled. */
+  withArgs?: (values: Record<string, unknown>) => P;
 }
 
 type Shown<P, T> = T | ((context: CampaignContext, parameters: P) => T);
@@ -77,6 +103,11 @@ export interface TableCommand<P = void, R = unknown> extends Command<CampaignCon
   detail?: Shown<P, string | undefined>;
   /** Built-in shortcuts, as `comboOf` writes them; `Mod` is Cmd on a Mac and Ctrl elsewhere. The first is shown. */
   keys?: string[];
+  /**
+   * A shortcut the browser turns into its own event (Copy, Cut, Paste),
+   * handled there so text fields keep it: shown beside the command, never bound.
+   */
+  nativeKey?: string;
   danger?: boolean;
   /** For something that turns on and off: whether it's on. */
   checked?: (context: CampaignContext, parameters: P) => boolean;
@@ -89,6 +120,8 @@ export interface TableCommand<P = void, R = unknown> extends Command<CampaignCon
     [K in TargetKind]?: (context: CampaignContext, target: CommandTargets[K]) => Offer<P>[];
   };
   section?: MenuSection;
+  /** A submenu its section shows it in, with others that name the same one. */
+  submenu?: { title: string; icon: Icon };
   /** Ways to type it in the chat box, like `/r 2d6`. */
   slash?: SlashForm<P>[];
   /**
@@ -98,6 +131,10 @@ export interface TableCommand<P = void, R = unknown> extends Command<CampaignCon
    */
   sentence?: {
     object: Need;
+    /** Preposition shown before the Object well in the palette (defaults to "on"). */
+    preposition?: string;
+    /** Target kinds the Object slot accepts (defaults to ["selection"]). */
+    takes?: ("character" | "selection")[];
     offers: (context: CampaignContext, actor: string, object: Target | undefined) => Offer<P>[];
   };
 }
@@ -143,7 +180,15 @@ export interface Action {
   mine?: boolean;
   /** For a call made from a sentence: its verb's key, which recent actions remember instead of `id`. */
   verb?: string;
+  /** Preposition shown before the Object well in the palette (e.g. "to", "at", "on"). */
+  preposition?: string;
+  /** Extra arguments the palette collects in its tray before running. */
+  args?: ActionArg[];
+  /** Which SVO slots this action consumes, so the palette can dim unused ones. */
+  uses?: { subject: boolean; object: boolean };
   /** Run it, asking first if the command wants confirming. */
   run: () => void;
+  /** Run with collected extra arguments, asking first if the command wants confirming. */
+  runWithArgs?: (values: Record<string, unknown>) => void;
   open?: () => void;
 }

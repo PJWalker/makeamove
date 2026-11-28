@@ -27,9 +27,6 @@
     "import/no-nodejs-modules": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "unicorn/import-style": {
       "count": 1
     }
@@ -37,32 +34,15 @@
   "lint/rules/dialogTitleEllipsis.ts": {
     "import/extensions": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "lint/rules/noNativeConfirmation.ts": {
     "@typescript-eslint/prefer-destructuring": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "lint/rules/noProps.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "lint/rules/noRedundantTypeSynonyms.ts": {
     "@typescript-eslint/prefer-destructuring": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -79,9 +59,6 @@
     "import/no-nodejs-modules": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-nested-ternary": {
       "count": 2
     }
@@ -92,15 +69,9 @@
     },
     "import/extensions": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "lint/rules/preferNumberParsing.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-nested-ternary": {
       "count": 1
     }
@@ -110,9 +81,6 @@
       "count": 1
     },
     "import/no-nodejs-modules": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "unicorn/import-style": {
@@ -125,9 +93,6 @@
     },
     "import/extensions": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "lint/rules/testStructure.ts": {
@@ -135,12 +100,6 @@
       "count": 1
     },
     "import/extensions": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -150,12 +109,6 @@
     },
     "import/extensions": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "lint/rules/useDialog.ts": {
@@ -163,9 +116,6 @@
       "count": 1
     },
     "import/extensions": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -175,9 +125,6 @@
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "lint/strings.ts": {
@@ -185,9 +132,6 @@
       "count": 1
     },
     "import/extensions": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -201,7 +145,7 @@
   },
   "scripts/dependencyGraph.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -252,9 +196,6 @@
     }
   },
   "scripts/generateIcons.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
@@ -290,7 +231,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 8
+      "count": 5
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -307,7 +248,7 @@
       "count": 9
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 57
+      "count": 52
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -321,7 +262,7 @@
       "count": 6
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 886
+      "count": 844
     },
     "@typescript-eslint/no-shadow": {
       "count": 5
@@ -335,9 +276,6 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
@@ -349,7 +287,7 @@
   },
   "scripts/icons/models/shared.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 4
+      "count": 3
     }
   },
   "scripts/icons/studio.ts": {
@@ -357,7 +295,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 72
+      "count": 65
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 3
@@ -384,9 +322,6 @@
     },
     "import/no-nodejs-modules": {
       "count": 5
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "no-console": {
       "count": 4
@@ -415,9 +350,6 @@
   "scripts/rules/bladesAbilities.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "scripts/rules/dungeonWorld2.ts": {
@@ -445,9 +377,6 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 4
-    },
     "no-useless-return": {
       "count": 1
     },
@@ -456,16 +385,10 @@
     }
   },
   "scripts/rules/dungeonWorld2Hints.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "@typescript-eslint/prefer-destructuring": {
       "count": 1
     },
     "consistent-return": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "unicorn/no-array-callback-reference": {
@@ -475,19 +398,11 @@
   "scripts/rules/readReference.ts": {
     "import/no-nodejs-modules": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "scripts/rules/slug.ts": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "scripts/rules/srdClasses.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/prefer-destructuring": {
       "count": 2
@@ -497,16 +412,13 @@
     }
   },
   "scripts/rules/srdFeats.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "@typescript-eslint/prefer-destructuring": {
       "count": 2
     }
   },
   "scripts/rules/srdMonsters.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 3
@@ -517,7 +429,7 @@
   },
   "scripts/rules/srdSpells.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 6
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -527,9 +439,6 @@
     },
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
     },
     "no-nested-ternary": {
       "count": 1
@@ -541,9 +450,6 @@
     }
   },
   "src/campaign/__tests__/backup.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 10
-    },
     "import/avoid-namespace-import": {
       "count": 1
     },
@@ -551,9 +457,6 @@
       "count": 1
     },
     "import/no-unassigned-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "unicorn/no-await-expression-member": {
@@ -566,9 +469,6 @@
     },
     "import/avoid-namespace-import": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/campaign/__tests__/folderBackup.test.ts": {
@@ -578,9 +478,6 @@
     "@typescript-eslint/consistent-type-imports": {
       "count": 1
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "@typescript-eslint/parameter-properties": {
       "count": 1
     },
@@ -588,9 +485,6 @@
       "count": 1
     },
     "import/no-unassigned-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "promise/avoid-new": {
@@ -603,9 +497,6 @@
   "src/campaign/__tests__/peerHarness.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 8
     },
     "@typescript-eslint/parameter-properties": {
       "count": 2
@@ -654,14 +545,8 @@
     }
   },
   "src/campaign/__tests__/peers.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 9
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "no-await-in-loop": {
       "count": 1
@@ -678,9 +563,6 @@
     }
   },
   "src/campaign/__tests__/sceneNotice.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 7
-    },
     "import/no-unassigned-import": {
       "count": 1
     },
@@ -695,9 +577,6 @@
     }
   },
   "src/campaign/__tests__/systemStore.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "import/avoid-namespace-import": {
       "count": 1
     }
@@ -711,9 +590,6 @@
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
     },
     "unicorn/error-message": {
       "count": 2
@@ -736,11 +612,6 @@
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 1
-    }
-  },
-  "src/campaign/backupWorker.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -778,9 +649,6 @@
     },
     "@typescript-eslint/parameter-properties": {
       "count": 4
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/campaign/folderBackup.ts": {
@@ -848,13 +716,7 @@
     "@typescript-eslint/no-empty-function": {
       "count": 2
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 12
-    },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -879,7 +741,7 @@
   },
   "src/data/richText.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 2
@@ -929,9 +791,6 @@
     }
   },
   "src/features/characters/__tests__/campaign.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "import/no-unassigned-import": {
       "count": 1
     }
@@ -939,9 +798,6 @@
   "src/features/characters/__tests__/scoreRule.test.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 21
     }
   },
   "src/features/characters/__tests__/sessionMoves.test.ts": {
@@ -1041,9 +897,6 @@
     "complexity": {
       "count": 2
     },
-    "max-lines-per-function": {
-      "count": 2
-    },
     "no-implicit-coercion": {
       "count": 2
     }
@@ -1053,13 +906,10 @@
       "count": 3
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 23
+      "count": 18
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
@@ -1079,9 +929,6 @@
       "count": 1
     },
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "no-implicit-coercion": {
@@ -1149,9 +996,6 @@
     }
   },
   "src/features/chat/__tests__/chatLog.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 5
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
     },
@@ -1159,9 +1003,6 @@
       "count": 1
     },
     "import/no-unassigned-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "no-await-in-loop": {
@@ -1180,27 +1021,16 @@
       "count": 1
     }
   },
-  "src/features/chat/__tests__/content.test.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/features/chat/__tests__/notify.test.ts": {
     "makeamove/test-structure": {
       "count": 5
     }
   },
   "src/features/chat/__tests__/rollState.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 12
-    },
     "@typescript-eslint/prefer-destructuring": {
       "count": 2
     },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "unicorn/consistent-function-scoping": {
@@ -1211,9 +1041,6 @@
     }
   },
   "src/features/chat/__tests__/sessions.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 4
-    },
     "@typescript-eslint/no-shadow": {
       "count": 1
     },
@@ -1231,21 +1058,10 @@
     "@typescript-eslint/max-params": {
       "count": 1
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 4
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     },
     "makeamove/test-structure": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/__tests__/visibility.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
       "count": 1
     }
   },
@@ -1349,17 +1165,6 @@
       "count": 1
     }
   },
-  "src/features/chat/slash.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 13
-    },
-    "@typescript-eslint/prefer-destructuring": {
-      "count": 2
-    },
-    "no-implicit-coercion": {
-      "count": 9
-    }
-  },
   "src/features/combat/__tests__/combat.test.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -1397,19 +1202,11 @@
     }
   },
   "src/features/dice/__tests__/notation.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 26
-    },
     "makeamove/test-structure": {
       "count": 1
     },
     "unicorn/explicit-length-check": {
       "count": 1
-    }
-  },
-  "src/features/dice/__tests__/pool.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 21
     }
   },
   "src/features/dice/notation.ts": {
@@ -1418,9 +1215,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 8
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "no-nested-ternary": {
       "count": 1
@@ -1455,33 +1249,21 @@
     }
   },
   "src/features/notes/__tests__/notes.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
     "import/avoid-namespace-import": {
       "count": 1
     },
     "import/no-unassigned-import": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
   "src/features/notes/__tests__/search.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "import/avoid-namespace-import": {
       "count": 1
     },
     "import/no-unassigned-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "no-promise-executor-return": {
@@ -1495,16 +1277,10 @@
     }
   },
   "src/features/notes/__tests__/targets.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
     "makeamove/test-structure": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -1539,9 +1315,6 @@
     }
   },
   "src/features/notes/sessions.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
@@ -1571,7 +1344,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/parameter-properties": {
       "count": 1
@@ -1604,13 +1377,7 @@
     "@typescript-eslint/no-empty-function": {
       "count": 2
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 6
-    },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -1622,25 +1389,9 @@
       "count": 1
     }
   },
-  "src/kernel/undo.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/lib/__tests__/colour.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 51
-    },
     "max-depth": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/lib/__tests__/hlc.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 7
     }
   },
   "src/lib/colour.ts": {
@@ -1648,7 +1399,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 88
+      "count": 82
     },
     "no-loop-func": {
       "count": 1
@@ -1670,9 +1421,6 @@
   },
   "src/lib/hash.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -1692,24 +1440,11 @@
       "count": 1
     }
   },
-  "src/lib/number.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/lib/seededRandom.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 7
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "unicorn/prefer-code-point": {
-      "count": 1
-    }
-  },
-  "src/lib/set.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -1734,9 +1469,6 @@
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "promise/avoid-new": {
       "count": 1
     },
@@ -1753,38 +1485,21 @@
       "count": 1
     }
   },
-  "src/lobby/CaveBackdrop.tsx": {
-    "@eslint-react/naming-convention-ref-name": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/lobby/Lobby.tsx": {
-    "@eslint-react/naming-convention-ref-name": {
-      "count": 1
-    },
     "@typescript-eslint/no-magic-numbers": {
       "count": 5
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "no-param-reassign": {
       "count": 1
     },
     "react-doctor/no-autofocus": {
-      "count": 5
+      "count": 4
     },
     "react-doctor/no-unescaped-entities": {
       "count": 1
     }
   },
   "src/lobby/__tests__/CaveBackdrop.test.tsx": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 7
-    },
     "@typescript-eslint/prefer-destructuring": {
       "count": 1
     }
@@ -1799,45 +1514,12 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 5
-    },
     "no-implicit-coercion": {
-      "count": 1
-    }
-  },
-  "src/lobby/caveStage.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-multi-assign": {
-      "count": 2
-    }
-  },
-  "src/lobby/crossProcess.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/lobby/splatCloud.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
   "src/lobby/wispFlight.ts": {
     "@typescript-eslint/max-params": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -1865,9 +1547,6 @@
     }
   },
   "src/navigation/router.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 6
     },
@@ -1935,34 +1614,8 @@
       "count": 1
     }
   },
-  "src/platform/os.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/scene/__tests__/barBreak.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "unicorn/no-unreadable-array-destructuring": {
-      "count": 1
-    }
-  },
-  "src/scene/__tests__/barChange.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 9
-    }
-  },
-  "src/scene/__tests__/camera.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 12
-    }
-  },
-  "src/scene/__tests__/conditionLayout.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 14
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -1973,69 +1626,26 @@
     "@typescript-eslint/no-empty-function": {
       "count": 10
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 5
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 5
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
   "src/scene/__tests__/detectWalls.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 27
-    },
     "import/avoid-importing-barrel-files": {
       "count": 1
     }
   },
-  "src/scene/__tests__/downed.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    }
-  },
-  "src/scene/__tests__/edgePin.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 9
-    }
-  },
-  "src/scene/__tests__/explore.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    }
-  },
   "src/scene/__tests__/geometry.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 33
-    },
-    "max-lines-per-function": {
-      "count": 2
-    },
     "unicorn/consistent-function-scoping": {
       "count": 1
-    }
-  },
-  "src/scene/__tests__/grid.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 21
-    }
-  },
-  "src/scene/__tests__/measure.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 43
     }
   },
   "src/scene/__tests__/sceneDoc.test.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
     },
     "import/avoid-namespace-import": {
       "count": 1
@@ -2045,36 +1655,14 @@
     "@typescript-eslint/max-params": {
       "count": 1
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 123
-    },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
-  "src/scene/__tests__/stroke.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 35
-    }
-  },
-  "src/scene/__tests__/tokenLabelLayout.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 25
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/scene/__tests__/toolCursors.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 7
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
     }
@@ -2083,14 +1671,8 @@
     "@typescript-eslint/max-params": {
       "count": 1
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 92
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
@@ -2098,7 +1680,7 @@
   },
   "src/scene/barBreak.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 25
+      "count": 22
     },
     "unicorn/prefer-code-point": {
       "count": 1
@@ -2106,7 +1688,7 @@
   },
   "src/scene/barChange.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 36
+      "count": 32
     },
     "no-implicit-coercion": {
       "count": 1
@@ -2117,12 +1699,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 7
-    }
-  },
-  "src/scene/conditionLayout.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 21
+      "count": 1
     }
   },
   "src/scene/controller.ts": {
@@ -2136,7 +1713,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 29
+      "count": 17
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
@@ -2150,9 +1727,6 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 2
-    },
     "unicorn/consistent-function-scoping": {
       "count": 3
     },
@@ -2162,12 +1736,12 @@
   },
   "src/scene/detectWalls.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 20
+      "count": 17
     }
   },
   "src/scene/downed.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 15
+      "count": 13
     },
     "unicorn/no-array-callback-reference": {
       "count": 1
@@ -2178,12 +1752,12 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 9
+      "count": 3
     }
   },
   "src/scene/fog.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 8
+      "count": 7
     }
   },
   "src/scene/geometry.ts": {
@@ -2191,7 +1765,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 34
+      "count": 10
     },
     "consistent-return": {
       "count": 2
@@ -2201,14 +1775,8 @@
     }
   },
   "src/scene/gestures/draw.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "@typescript-eslint/no-shadow": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/scene/gestures/effect.ts": {
@@ -2219,14 +1787,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/scene/gestures/erase.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -2241,36 +1801,17 @@
       "count": 1
     }
   },
-  "src/scene/gestures/index.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/scene/gestures/light.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 2
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "new-cap": {
-      "count": 1
-    }
-  },
-  "src/scene/gestures/move.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
   "src/scene/gestures/pan.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 4
     },
     "@typescript-eslint/no-shadow": {
       "count": 4
@@ -2279,14 +1820,9 @@
       "count": 1
     }
   },
-  "src/scene/gestures/ping.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/scene/gestures/polygon.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 5
+      "count": 2
     },
     "@typescript-eslint/parameter-properties": {
       "count": 1
@@ -2304,34 +1840,22 @@
   "src/scene/gestures/ruler.ts": {
     "@typescript-eslint/no-shadow": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/scene/gestures/select.ts": {
     "@typescript-eslint/max-params": {
       "count": 2
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
     }
   },
   "src/scene/gestures/shape.ts": {
     "@typescript-eslint/max-params": {
       "count": 4
     },
-    "@typescript-eslint/method-signature-style": {
-      "count": 2
-    },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 11
+      "count": 4
     },
     "@typescript-eslint/no-shadow": {
       "count": 7
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "no-multi-assign": {
       "count": 1
@@ -2356,7 +1880,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 16
+      "count": 9
     },
     "@typescript-eslint/no-shadow": {
       "count": 3
@@ -2389,12 +1913,12 @@
   },
   "src/scene/grid.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 12
+      "count": 7
     }
   },
   "src/scene/lampShader.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 16
+      "count": 10
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 6
@@ -2417,7 +1941,7 @@
   },
   "src/scene/measure.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 11
+      "count": 4
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -2439,7 +1963,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 8
+      "count": 6
     },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
@@ -2459,7 +1983,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 66
+      "count": 42
     },
     "@typescript-eslint/no-shadow": {
       "count": 5
@@ -2476,11 +2000,8 @@
     "import/avoid-importing-barrel-files": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "no-multi-assign": {
       "count": 2
@@ -2494,7 +2015,7 @@
   },
   "src/scene/render/draft.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 2
+      "count": 1
     },
     "import/avoid-importing-barrel-files": {
       "count": 1
@@ -2505,7 +2026,7 @@
       "count": 3
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 103
+      "count": 72
     },
     "@typescript-eslint/parameter-properties": {
       "count": 5
@@ -2517,9 +2038,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "max-classes-per-file": {
@@ -2537,7 +2055,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 37
+      "count": 28
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 27
@@ -2577,9 +2095,6 @@
     "import/avoid-importing-barrel-files": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-nested-ternary": {
       "count": 1
     }
@@ -2597,24 +2112,18 @@
   },
   "src/scene/render/grid.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 11
+      "count": 7
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/scene/render/handles.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 5
+      "count": 2
     }
   },
   "src/scene/render/lighting.ts": {
@@ -2625,7 +2134,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 24
+      "count": 19
     },
     "@typescript-eslint/parameter-properties": {
       "count": 1
@@ -2634,9 +2143,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "unicorn/prefer-code-point": {
@@ -2651,7 +2157,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 11
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -2659,13 +2165,7 @@
     "@typescript-eslint/parameter-properties": {
       "count": 1
     },
-    "complexity": {
-      "count": 1
-    },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -2674,7 +2174,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 62
+      "count": 50
     },
     "@typescript-eslint/parameter-properties": {
       "count": 1
@@ -2685,14 +2185,8 @@
     "import/avoid-importing-barrel-files": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "max-depth": {
       "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "no-multi-assign": {
       "count": 1
@@ -2700,7 +2194,7 @@
   },
   "src/scene/render/sdfFont.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 5
+      "count": 4
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
@@ -2714,7 +2208,7 @@
   },
   "src/scene/render/sdfText.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 3
+      "count": 2
     },
     "accessor-pairs": {
       "count": 2
@@ -2758,7 +2252,7 @@
       "count": 4
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 70
+      "count": 50
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -2776,9 +2270,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "max-depth": {
@@ -2816,9 +2307,6 @@
     "import/avoid-importing-barrel-files": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 1
     },
@@ -2833,16 +2321,13 @@
     "import/avoid-namespace-import": {
       "count": 1
     },
-    "no-implicit-coercion": {
-      "count": 1
-    },
     "no-nested-ternary": {
       "count": 1
     }
   },
   "src/scene/schema.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 10
+      "count": 7
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -2856,20 +2341,11 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 8
+      "count": 4
     }
   },
   "src/scene/tokenLabelLayout.ts": {
     "@typescript-eslint/max-params": {
-      "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
@@ -2891,9 +2367,6 @@
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
     }
@@ -2908,25 +2381,16 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 27
+      "count": 17
     }
   },
   "src/scene/wallTrace.ts": {
     "@typescript-eslint/max-params": {
       "count": 3
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
     }
   },
   "src/sync/__tests__/blobs.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 9
-    },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "no-await-in-loop": {
@@ -2963,9 +2427,6 @@
     }
   },
   "src/sync/__tests__/presence.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
     "import/avoid-namespace-import": {
       "count": 1
     },
@@ -2980,16 +2441,10 @@
     }
   },
   "src/sync/__tests__/session.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
     },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "unicorn/no-array-callback-reference": {
@@ -3025,9 +2480,6 @@
     "import/dynamic-import-chunkname": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "unicorn/no-await-expression-member": {
       "count": 1
     }
@@ -3045,12 +2497,6 @@
     "import/avoid-namespace-import": {
       "count": 4
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
@@ -3063,9 +2509,6 @@
   "src/sync/trystero.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/__tests__/blades-in-the-dark.test.ts": {
@@ -3074,9 +2517,6 @@
     }
   },
   "src/systems/__tests__/dnd55e-creation.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 13
-    },
     "@typescript-eslint/no-shadow": {
       "count": 1
     },
@@ -3086,17 +2526,11 @@
     "import/avoid-namespace-import": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
   "src/systems/__tests__/dnd55e.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 82
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
@@ -3110,7 +2544,7 @@
       "count": 2
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "unicorn/explicit-length-check": {
       "count": 1
@@ -3120,23 +2554,14 @@
     }
   },
   "src/systems/__tests__/dungeon-world-2-relationships.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 24
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "import/avoid-namespace-import": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/systems/__tests__/dungeon-world-2-trackers.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "import/no-unassigned-import": {
       "count": 1
     }
@@ -3144,9 +2569,6 @@
   "src/systems/__tests__/dungeon-world-2.test.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 40
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -3158,13 +2580,10 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "src/systems/__tests__/dungeon-world-homebrew.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "import/avoid-namespace-import": {
       "count": 1
     },
@@ -3174,9 +2593,6 @@
   },
   "src/systems/__tests__/dungeon-world-library.test.ts": {
     "@typescript-eslint/max-params": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "unicorn/consistent-function-scoping": {
@@ -3190,14 +2606,8 @@
     "@typescript-eslint/max-params": {
       "count": 2
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 28
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
     },
     "no-negated-condition": {
       "count": 1
@@ -3207,20 +2617,11 @@
     }
   },
   "src/systems/__tests__/dungeon-world.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 10
-    },
     "import/no-unassigned-import": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
   "src/systems/__tests__/systems.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 117
-    },
     "@typescript-eslint/no-shadow": {
       "count": 1
     },
@@ -3237,7 +2638,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 5
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
@@ -3263,9 +2664,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/blades-in-the-dark/Sheet.tsx": {
@@ -3283,17 +2681,12 @@
       "count": 1
     }
   },
-  "src/systems/blades-in-the-dark/extension.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/systems/blades-in-the-dark/index.ts": {
     "@typescript-eslint/max-params": {
       "count": 3
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 17
+      "count": 12
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -3313,9 +2706,6 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 13
-    },
-    "no-nested-ternary": {
       "count": 1
     }
   },
@@ -3332,7 +2722,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 295
+      "count": 262
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
@@ -3344,17 +2734,12 @@
       "count": 1
     }
   },
-  "src/systems/dnd55e/extension.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/systems/dnd55e/index.ts": {
     "@typescript-eslint/max-params": {
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 142
+      "count": 98
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 27
@@ -3365,22 +2750,16 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 2
-    },
     "no-implicit-coercion": {
       "count": 1
     },
     "no-nested-ternary": {
       "count": 6
-    },
-    "unicorn/no-array-reduce": {
-      "count": 1
     }
   },
   "src/systems/dnd55e/origins.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 6
+      "count": 5
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -3405,60 +2784,36 @@
   "src/systems/dnd55e/srdClasses.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/dnd55e/srdFeats.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
   "src/systems/dnd55e/srdMagicItems.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/dnd55e/srdMonsters.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
   "src/systems/dnd55e/srdSpells.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/dungeon-world-2/BondsSection.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-nested-ternary": {
       "count": 1
     }
   },
   "src/systems/dungeon-world-2/ClassChange.tsx": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "no-implicit-coercion": {
       "count": 3
@@ -3467,9 +2822,6 @@
   "src/systems/dungeon-world-2/ItemUse.tsx": {
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/dungeon-world-2/MoveForms.tsx": {
@@ -3477,7 +2829,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 5
@@ -3509,19 +2861,9 @@
       "count": 2
     }
   },
-  "src/systems/dungeon-world-2/bondSpecs.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/systems/dungeon-world-2/bondStore.ts": {
     "@typescript-eslint/max-params": {
       "count": 2
-    }
-  },
-  "src/systems/dungeon-world-2/bonds.ts": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/dungeon-world-2/campaign.ts": {
@@ -3529,7 +2871,7 @@
       "count": 7
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -3540,23 +2882,15 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-nested-ternary": {
       "count": 3
     }
   },
   "src/systems/dungeon-world-2/commands.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 4
+      "count": 3
     },
     "no-implicit-coercion": {
-      "count": 1
-    }
-  },
-  "src/systems/dungeon-world-2/extension.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -3565,7 +2899,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 22
+      "count": 15
     },
     "@typescript-eslint/no-useless-default-assignment": {
       "count": 1
@@ -3576,7 +2910,7 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 15
+      "count": 10
     },
     "@typescript-eslint/prefer-destructuring": {
       "count": 1
@@ -3585,9 +2919,6 @@
       "count": 6
     },
     "consistent-return": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "max-lines": {
@@ -3604,12 +2935,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    },
     "unicorn/no-array-callback-reference": {
       "count": 1
     }
@@ -3622,46 +2947,25 @@
       "count": 1
     }
   },
-  "src/systems/dungeon-world-2/sourceMoveNames.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/systems/dungeon-world-2/startingOptions.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/systems/dungeon-world-2/stats.ts": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/dungeon-world-2/wealth.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 4
-    }
-  },
-  "src/systems/dungeon-world/extension.ts": {
-    "import/prefer-default-export": {
-      "count": 1
+      "count": 3
     }
   },
   "src/systems/dungeon-world/index.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 21
+      "count": 20
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "max-lines": {
       "count": 1
@@ -3676,12 +2980,6 @@
   "src/systems/effects.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "default-case": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/systems/extensionTypes.ts": {
@@ -3690,11 +2988,6 @@
     },
     "makeamove/no-redundant-type-synonyms": {
       "count": 3
-    }
-  },
-  "src/systems/extensions.ts": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/systems/index.ts": {
@@ -3706,14 +2999,11 @@
     },
     "max-depth": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/systems/tokenStats.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 2
+      "count": 1
     },
     "no-nested-ternary": {
       "count": 1
@@ -3733,15 +3023,9 @@
   "src/table/CampaignDialogHost.tsx": {
     "@eslint-react/naming-convention-ref-name": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/CardParts.tsx": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "no-duplicate-imports": {
       "count": 1
     },
@@ -3764,9 +3048,6 @@
     },
     "consistent-return": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "max-lines": {
       "count": 1
@@ -3793,9 +3074,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/ChatExtras.tsx": {
@@ -3809,7 +3087,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 11
+      "count": 10
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -3857,9 +3135,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
     }
@@ -3890,9 +3165,6 @@
     },
     "consistent-return": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/ChatPopups.tsx": {
@@ -3900,7 +3172,7 @@
       "count": 6
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 3
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -3915,9 +3187,6 @@
       "count": 2
     },
     "import/dynamic-import-chunkname": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "no-implicit-coercion": {
@@ -3939,28 +3208,14 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/table/ConfirmDialog.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/FloatingWindows.tsx": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 4
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/FolderTree.tsx": {
@@ -3968,9 +3223,6 @@
       "count": 1
     },
     "@eslint-react/use-state": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "unicorn/no-array-callback-reference": {
@@ -3990,9 +3242,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 1
     }
@@ -4006,9 +3255,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "max-lines": {
       "count": 1
@@ -4027,18 +3273,12 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-nested-ternary": {
       "count": 1
     }
   },
   "src/table/LinkPopups.tsx": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "no-duplicate-imports": {
@@ -4059,7 +3299,7 @@
       "count": 3
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
@@ -4068,9 +3308,6 @@
       "count": 2
     },
     "consistent-return": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "max-lines": {
@@ -4085,7 +3322,7 @@
       "count": 3
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 5
+      "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -4098,9 +3335,6 @@
     },
     "consistent-return": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "no-implicit-coercion": {
       "count": 3
@@ -4120,9 +3354,6 @@
       "count": 1
     },
     "consistent-return": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "no-implicit-coercion": {
@@ -4145,9 +3376,6 @@
     "consistent-return": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
     },
@@ -4156,36 +3384,6 @@
     }
   },
   "src/table/Palette.tsx": {
-    "@eslint-react/naming-convention-ref-name": {
-      "count": 4
-    },
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 1
-    },
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
-    "@typescript-eslint/no-shadow": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
-    },
-    "consistent-return": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 3
     }
@@ -4204,20 +3402,9 @@
       "count": 1
     }
   },
-  "src/table/PlayerCharacterPanel.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/table/QuickDice.tsx": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 6
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "unicorn/no-array-callback-reference": {
       "count": 3
@@ -4226,9 +3413,6 @@
   "src/table/ReferencePanel.tsx": {
     "@eslint-react/naming-convention-ref-name": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/RelationshipWeb.tsx": {
@@ -4236,16 +3420,13 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 10
+      "count": 6
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 10
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 1
@@ -4289,20 +3470,14 @@
     "@eslint-react/naming-convention-ref-name": {
       "count": 4
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 5
-    },
     "@typescript-eslint/no-shadow": {
       "count": 7
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
+      "count": 5
     },
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 6
     },
     "consistent-return": {
       "count": 2
@@ -4318,9 +3493,6 @@
     },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 3
-    },
-    "no-implicit-coercion": {
-      "count": 1
     },
     "no-nested-ternary": {
       "count": 3
@@ -4342,9 +3514,6 @@
     "consistent-return": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
@@ -4358,17 +3527,11 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/SceneSettingsFields.tsx": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/SelectionBar.tsx": {
@@ -4377,9 +3540,6 @@
     },
     "@typescript-eslint/max-params": {
       "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 5
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -4393,9 +3553,6 @@
     "import/no-unassigned-import": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 1
     },
@@ -4403,23 +3560,15 @@
       "count": 1
     }
   },
-  "src/table/ShapeGlyph.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/table/Sidebar.tsx": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 15
+      "count": 13
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 1
@@ -4441,9 +3590,6 @@
     "import/dynamic-import-chunkname": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
     }
@@ -4461,9 +3607,6 @@
     "consistent-return": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 1
     },
@@ -4476,9 +3619,6 @@
       "count": 1
     },
     "import/no-unassigned-import": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "no-implicit-coercion": {
@@ -4497,9 +3637,6 @@
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
     },
     "no-implicit-coercion": {
       "count": 2
@@ -4530,9 +3667,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-duplicate-imports": {
       "count": 1
     },
@@ -4548,32 +3682,20 @@
   "src/table/chatContentExtensions.ts": {
     "import/no-named-as-default": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/dice/__tests__/physics.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 106
-    },
     "@typescript-eslint/no-shadow": {
       "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
-    "max-lines-per-function": {
-      "count": 3
-    },
     "unicorn/no-array-reduce": {
       "count": 1
     }
   },
   "src/table/dice/__tests__/tray.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 54
-    },
     "@typescript-eslint/no-shadow": {
       "count": 1
     },
@@ -4585,17 +3707,11 @@
     "@typescript-eslint/max-params": {
       "count": 1
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 6
-    },
     "@typescript-eslint/parameter-properties": {
       "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
-    },
-    "no-implicit-coercion": {
-      "count": 1
     },
     "no-param-reassign": {
       "count": 2
@@ -4609,7 +3725,7 @@
   },
   "src/table/dice/painter.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 36
+      "count": 30
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
@@ -4623,7 +3739,7 @@
       "count": 4
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 53
+      "count": 39
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
@@ -4643,16 +3759,13 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 3
-    },
     "unicorn/no-array-callback-reference": {
       "count": 1
     }
   },
   "src/table/dice/shapes.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 45
+      "count": 29
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -4669,10 +3782,7 @@
       "count": 3
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 9
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 7
     }
   },
   "src/table/dockStrip.ts": {
@@ -4683,16 +3793,6 @@
       "count": 1
     },
     "consistent-return": {
-      "count": 1
-    }
-  },
-  "src/table/effectOptions.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/table/onScreenRect.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -4713,25 +3813,16 @@
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/table/rollDieHelpers.ts": {
     "@typescript-eslint/consistent-type-imports": {
       "count": 1
     },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 6
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
     "import/dynamic-import-chunkname": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "promise/prefer-await-to-callbacks": {
@@ -4745,12 +3836,6 @@
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
     },
@@ -4758,15 +3843,7 @@
       "count": 1
     }
   },
-  "src/table/sheets.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/table/useActingCharacter.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 1
     }
@@ -4779,13 +3856,13 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 6
+      "count": 5
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 12
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "no-promise-executor-return": {
       "count": 3
@@ -4794,11 +3871,6 @@
       "count": 5
     },
     "react-hooks/todo": {
-      "count": 1
-    }
-  },
-  "src/table/useDraft.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -4824,9 +3896,6 @@
     "consistent-return": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -4850,9 +3919,6 @@
     "consistent-return": {
       "count": 10
     },
-    "max-lines-per-function": {
-      "count": 4
-    },
     "no-implicit-coercion": {
       "count": 1
     },
@@ -4870,12 +3936,7 @@
   },
   "src/tutorial/dungeon.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 72
-    }
-  },
-  "src/tutorial/goals.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
+      "count": 60
     }
   },
   "src/tutorial/progress.ts": {
@@ -4883,19 +3944,8 @@
       "count": 1
     }
   },
-  "src/ui/Avatar.tsx": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/ui/BlobImage.tsx": {
     "consistent-return": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -4911,9 +3961,6 @@
     },
     "import/avoid-importing-barrel-files": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/ui/ColourPicker.tsx": {
@@ -4927,7 +3974,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 27
+      "count": 24
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
@@ -4936,9 +3983,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "jsx-a11y/no-aria-hidden-on-focusable": {
@@ -4957,26 +4001,20 @@
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/ui/ContextMenu.tsx": {
     "@eslint-react/naming-convention-ref-name": {
       "count": 5
     },
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    },
     "@typescript-eslint/max-params": {
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 3
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -4997,9 +4035,6 @@
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/ui/FilterableMenu.tsx": {
@@ -5017,9 +4052,6 @@
     }
   },
   "src/ui/FolderName.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "react-doctor/no-autofocus": {
       "count": 1
     }
@@ -5029,9 +4061,6 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5048,9 +4077,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5075,14 +4101,8 @@
     "@eslint-react/naming-convention-ref-name": {
       "count": 1
     },
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
-    },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 7
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 5
@@ -5094,9 +4114,6 @@
       "count": 1
     },
     "consistent-return": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "unicorn/prefer-dom-node-dataset": {
@@ -5144,15 +4161,7 @@
     }
   },
   "src/ui/__tests__/icons.test.tsx": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
-    }
-  },
-  "src/ui/__tests__/resizeRect.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
       "count": 2
     }
   },
@@ -5161,14 +4170,6 @@
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/ui/blobImageContext.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5196,7 +4197,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 59
+      "count": 53
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 32
@@ -5211,11 +4212,6 @@
       "count": 1
     }
   },
-  "src/ui/keys.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/ui/menuOverlay.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -5223,19 +4219,8 @@
     "consistent-return": {
       "count": 2
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
-    }
-  },
-  "src/ui/menuTrigger.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/ui/morph.ts": {
@@ -5264,16 +4249,8 @@
       "count": 1
     }
   },
-  "src/ui/paneLayout.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/ui/paneLevel.ts": {
     "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5284,7 +4261,7 @@
   },
   "src/ui/popup.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 6
+      "count": 5
     },
     "@typescript-eslint/no-shadow": {
       "count": 2
@@ -5311,7 +4288,7 @@
   },
   "src/ui/reorder.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 11
+      "count": 4
     },
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -5321,16 +4298,10 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 9
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/ui/replay.ts": {
     "@typescript-eslint/no-dynamic-delete": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5347,16 +4318,13 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 66
+      "count": 65
     },
     "consistent-return": {
       "count": 1
     }
   },
   "src/ui/suppressClick.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
@@ -5366,9 +4334,6 @@
       "count": 6
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5385,19 +4350,11 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-promise-executor-return": {
       "count": 1
     },
     "promise/avoid-new": {
       "count": 2
-    }
-  },
-  "src/ui/useConstant.ts": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/ui/useQuery.ts": {
@@ -5436,25 +4393,7 @@
     "consistent-return": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "react-hooks/todo": {
-      "count": 1
-    }
-  },
-  "src/ui/viewport.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/ui/wheel.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/ui/whenNear.ts": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5471,9 +4410,6 @@
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 2
     },
@@ -5486,9 +4422,6 @@
       "count": 1
     },
     "default-case": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     },
     "react-hooks/todo": {
@@ -5585,9 +4518,6 @@
     "consistent-return": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "jsx-a11y/no-noninteractive-element-interactions": {
       "count": 1
     },
@@ -5597,14 +4527,6 @@
   },
   "src/workspace/EntityGraphic.tsx": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/workspace/EntryActionButtons.tsx": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5616,20 +4538,12 @@
       "count": 1
     }
   },
-  "src/workspace/GraphicDialogs.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/workspace/Inventory.tsx": {
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/workspace/LinkChip.tsx": {
@@ -5638,14 +4552,6 @@
     },
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 2
-    },
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
-  "src/workspace/MoveBody.tsx": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/workspace/RichTextField.tsx": {
@@ -5656,9 +4562,6 @@
       "count": 1
     },
     "import/no-rename-default": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5680,9 +4583,6 @@
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
@@ -5703,9 +4603,6 @@
     "makeamove/test-structure": {
       "count": 2
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 1
     },
@@ -5714,13 +4611,7 @@
     }
   },
   "src/workspace/__tests__/layoutModel.test.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 16
-    },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
@@ -5758,20 +4649,12 @@
     "complexity": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 4
     }
   },
   "src/workspace/campaignContext.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    }
-  },
-  "src/workspace/campaignSheets.tsx": {
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -5794,11 +4677,6 @@
   "src/workspace/commands/__tests__/search.test.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 2
-    }
-  },
-  "src/workspace/commands/all.ts": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/workspace/commands/campaign.ts": {
@@ -5831,7 +4709,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 5
+      "count": 1
     },
     "@typescript-eslint/no-shadow": {
       "count": 2
@@ -5864,7 +4742,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
@@ -5903,15 +4781,7 @@
       "count": 2
     }
   },
-  "src/workspace/commands/recent.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/workspace/commands/scenes.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
@@ -5921,7 +4791,7 @@
   },
   "src/workspace/commands/search.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/prefer-destructuring": {
       "count": 1
@@ -5978,7 +4848,7 @@
       "count": 4
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 7
+      "count": 5
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -5990,9 +4860,6 @@
       "count": 4
     },
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "no-implicit-coercion": {
@@ -6012,7 +4879,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 5
+      "count": 4
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -6029,17 +4896,12 @@
       "count": 1
     }
   },
-  "src/workspace/entryWindowState.ts": {
-    "import/prefer-default-export": {
-      "count": 1
-    }
-  },
   "src/workspace/layoutModel.ts": {
     "@typescript-eslint/max-params": {
       "count": 4
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -6055,9 +4917,6 @@
     }
   },
   "src/workspace/libraryActions.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 1
     }
@@ -6082,18 +4941,12 @@
     "default-case": {
       "count": 1
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-useless-return": {
       "count": 1
     }
   },
   "src/workspace/linkProxy.ts": {
     "@typescript-eslint/max-params": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -6161,6 +5014,9 @@
     "max-lines": {
       "count": 1
     },
+    "max-lines-per-function": {
+      "count": 1
+    },
     "no-implicit-coercion": {
       "count": 2
     },
@@ -6171,16 +5027,10 @@
   "src/workspace/richTextExtensions.ts": {
     "import/no-named-as-default": {
       "count": 1
-    },
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/workspace/sheetModel.ts": {
     "@eslint-react/no-unnecessary-use-prefix": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -6235,25 +5085,14 @@
     }
   },
   "src/workspace/tokenDrag.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
     },
-    "import/prefer-default-export": {
-      "count": 1
-    },
     "no-implicit-coercion": {
       "count": 2
-    }
-  },
-  "src/workspace/tools.ts": {
-    "import/prefer-default-export": {
-      "count": 1
     }
   },
   "src/workspace/trackerButtons.ts": {
@@ -6266,18 +5105,12 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
       "count": 3
     }
   },
   "src/workspace/usePopupDialog.ts": {
     "@eslint-react/naming-convention-ref-name": {
-      "count": 1
-    },
-    "import/prefer-default-export": {
       "count": 1
     }
   },
@@ -6296,9 +5129,6 @@
     },
     "import/no-rename-default": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     },
     "new-cap": {
       "count": 2

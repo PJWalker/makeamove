@@ -18,7 +18,6 @@ export const TOOL_IDS = [
   "select",
   "pan",
   "draw",
-  "erase",
   "shape",
   "text",
   "ruler",
@@ -35,12 +34,22 @@ export type ToolId = (typeof TOOL_IDS)[number];
 /** The range of pen widths, in screen px. */
 export const PEN_WIDTH_RANGE = { min: 1, max: 24 } as const;
 
+/** Whether the pen turns strokes into the shapes they look like: always, when they're near enough to one, or never. */
+export type SmartShapes = "always" | "auto" | "off";
+
+export const SMART_SHAPES: { id: SmartShapes; label: string }[] = [
+  { id: "always", label: "Always" },
+  { id: "auto", label: "Auto" },
+  { id: "off", label: "Off" },
+];
+
 interface PenSettings {
   colour: string;
   /** Stroke width in screen px, so the brush is the same size on screen at any zoom. */
   width: number;
   /** The layer it draws in, or "auto": over the fog for a player, over tokens for the GM. */
   layer: PenLayer | "auto";
+  smartShapes: SmartShapes;
 }
 
 /** The layers the pen, Shapes and Text tools put things in. */
@@ -58,10 +67,6 @@ export const PEN_LAYERS: { id: PenLayer; label: string; title: string }[] = [
   { id: "over", label: "Over Tokens", title: "Over tokens, and under the fog of war" },
   { id: "aboveFog", label: "Over Fog", title: "Over the fog of war, so players see it everywhere" },
 ];
-
-/** Eraser radius in screen px. */
-export const ERASER_RADIUS = 14;
-
 /** What the Lights tool places: a lamp, or an area of solid light or dark. */
 export type LightToolMode = AreaTone | "lamp";
 
@@ -98,7 +103,7 @@ export type SelectKind =
   | "text"
   | "token"
   | "wall";
-export const kindOf = (element: SceneElement): SelectKind =>
+export const kindOf = (element: Pick<SceneElement, "type">): SelectKind =>
   element.type === "area" ? "light" : element.type;
 const SELECT_KINDS = new Set([
   "token",
@@ -147,13 +152,17 @@ export class SceneTools {
     this.toolOrder = local.value("toolOrder", listOf(oneOf(...TOOL_IDS), "tool order"));
     // Gold, like the UI accent.
     const penRead = settingsOver<PenSettings>(
-      { colour: "#f0bb3b", width: 6, layer: "auto" },
+      { colour: "#f0bb3b", width: 6, layer: "auto", smartShapes: "auto" },
       "pen",
     );
     this.pen = local.value("pen", (v) => {
       const pen = penRead(v);
       const known = pen.layer === "auto" || PEN_LAYERS.some((l) => l.id === pen.layer);
-      return known ? pen : { ...pen, layer: "auto" };
+      return {
+        ...pen,
+        layer: known ? pen.layer : "auto",
+        smartShapes: SMART_SHAPES.some((s) => s.id === pen.smartShapes) ? pen.smartShapes : "auto",
+      };
     });
     this.shapeTool = local.value(
       "shapeTool",

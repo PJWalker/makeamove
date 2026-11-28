@@ -8,6 +8,7 @@ import type { TokenElement } from "../../scene/types";
 import type { CampaignContext } from "../campaignContext";
 import { CONTEXT, EMPTY, fill } from "./slots";
 import type { Signature, Word } from "./slots";
+import { scanSentenceWords } from "./sentenceMatch";
 import type { Action, AnyTableCommand, Offer, Target, TargetKind } from "./types";
 import { actionFor, registered } from "./views";
 
@@ -21,10 +22,14 @@ import { actionFor, registered } from "./views";
 
 /** Something a name can stand for: a character, its or others' tokens on the open scene, or the selection. */
 export interface Entity {
+  id: string;
   name: string;
   /** The name's words, lower case, as they're matched. */
   words: string[];
+  kind: "character" | "selection" | "token";
   characterId?: string;
+  /** True when this is the player's own acting character. */
+  isSelf?: boolean;
   /** A character the player plays, who can act. */
   actor: boolean;
   /** Its tokens on the open scene. */
@@ -45,9 +50,6 @@ export interface Reading {
   completions: Entity[];
 }
 
-/** Words that read naturally in a sentence but say nothing: "hack and slash at the goblin". */
-const FILLER = new Set(["a", "an", "at", "on", "the", "to", "with"]);
-
 /** How many words of a name the palette offers to complete. */
 const COMPLETED_WORDS = 3;
 
@@ -61,10 +63,14 @@ export function entities(context: CampaignContext): Entity[] {
     (element): element is TokenElement => element.type === "token",
   );
   const tokensOf = (id: string) => tokens.flatMap((t) => (t.characterId === id ? [t.id] : []));
+  const selfId = actingCharacterId(campaign);
   const out: Entity[] = listCharacters(campaign).map((c) => ({
+    id: c.id,
     name: c.name,
     words: wordsOf(c.name),
+    kind: "character",
     characterId: c.id,
+    ...(c.id === selfId && canEdit(campaign, c) ? { isSelf: true } : {}),
     actor: canEdit(campaign, c),
     tokenIds: tokensOf(c.id),
   }));
@@ -75,8 +81,10 @@ export function entities(context: CampaignContext): Entity[] {
     const key = t.name.trim().toLowerCase();
     if (!key) continue;
     const e = byName.get(key) ?? {
+      id: `token:${key}`,
       name: t.name.trim(),
       words: wordsOf(key),
+      kind: "token" as const,
       actor: false,
       tokenIds: [],
     };
@@ -85,16 +93,101 @@ export function entities(context: CampaignContext): Entity[] {
   }
   out.push(...byName.values());
   const selected = o?.controller.selection.value ?? [];
-  out.push({ name: "Selected", words: ["selected"], actor: false, tokenIds: selected });
-  const me = getCharacter(campaign, actingCharacterId(campaign));
+  out.push({
+    id: "selected",
+    name: "Selected",
+    words: ["selected"],
+    kind: "selection",
+    actor: false,
+    tokenIds: selected,
+  });
+  const me = getCharacter(campaign, selfId);
   if (me && canEdit(campaign, me))
-    out.push({ name: me.name, words: ["me"], characterId: me.id, actor: true, tokenIds: [] });
+    out.push({
+      id: `me:${me.id}`,
+      name: me.name,
+      words: ["me"],
+      kind: "character",
+      characterId: me.id,
+      actor: true,
+      tokenIds: [],
+    });
   return out.filter((e) => e.words.length > 0);
 }
 
-/** Whether `words` from `at` start with all of `name`. */
-const startsWith = (words: string[], at: number, name: string[]) =>
-  name.every((w, index) => words[at + index] === w);
+/** Distinct entities shown in the palette's Subject and Object pickers. */
+export function pickerEntities(known: Entity[]): Entity[] {
+  return known.filter((e) => {
+    if (e.id.startsWith("me:")) return false;
+    if (e.kind === "selection" && e.tokenIds.length === 0) return false;
+    return true;
+  });
+}
+
+/** Map a list of canvas element IDs (selection or targets) to the best matching Entity. */
+function entityForIds(
+  context: CampaignContext,
+  ids: readonly string[],
+  known: Entity[],
+): Entity | null {
+  if (ids.length === 0) return null;
+  const o = context.canvas.canvasCommands.value;
+  const elements = ids
+    .map((id) => o?.controller.element(id))
+    .filter((e): e is NonNullable<typeof e> => Boolean(e));
+  const tokens = elements.filter((e): e is TokenElement => e.type === "token");
+
+  if (tokens.length === ids.length && tokens.length > 0) {
+    const charId = tokens[0]!.characterId;
+    if (charId && tokens.every((t) => t.characterId === charId)) {
+      const charEntity = known.find((e) => e.id === charId);
+      if (charEntity) return charEntity;
+    }
+    const firstName = tokens[0]!.name.trim();
+    const key = firstName.toLowerCase();
+    if (key && tokens.every((t) => t.name.trim().toLowerCase() === key)) {
+      return {
+        id: `token:${key}`,
+        name: tokens.length === 1 ? firstName : `${String(tokens.length)} ${firstName}`,
+        words: wordsOf(key),
+        kind: "token",
+        actor: false,
+        tokenIds: [...ids],
+      };
+    }
+  }
+
+  return {
+    id: "selected",
+    name: ids.length === 1 ? "Selected" : `${String(ids.length)} selected`,
+    words: ["selected"],
+    kind: "selection",
+    actor: false,
+    tokenIds: [...ids],
+  };
+}
+
+/** Initial Subject and Object when the palette opens: selection -> Subject (else self), target/hover -> Object. */
+export function initialSlots(
+  context: CampaignContext,
+  known: Entity[],
+): { subject: Entity | null; object: Entity | null } {
+  const o = context.canvas.canvasCommands.value;
+  const selected = o?.controller.selection.value ?? [];
+  const self = known.find((e) => e.isSelf) ?? null;
+  const subject = entityForIds(context, selected, known) ?? self;
+
+  const targetIds = o?.controller.targets.value ?? [];
+  const hovered = o?.controller.hoveredToken.value;
+  let objectIds: readonly string[] = targetIds;
+  if (objectIds.length === 0 && hovered) objectIds = [hovered];
+  const rawObject = entityForIds(context, objectIds, known);
+  const sameAsSubject =
+    rawObject?.id === subject?.id && rawObject?.tokenIds.join(",") === subject?.tokenIds.join(",");
+  const object = sameAsSubject ? null : rawObject;
+
+  return { subject, object };
+}
 
 /**
  * Read a sentence: whole names, longest first, are names; filler words are
@@ -103,26 +196,15 @@ const startsWith = (words: string[], at: number, name: string[]) =>
 export function readSentence(text: string, known: Entity[]): Reading {
   const words = wordsOf(text);
   const longestFirst = known.toSorted((a, b) => b.words.length - a.words.length);
-  const names: Named[] = [];
-  const verb: string[] = [];
-  let lastIsName = false;
-  for (let index = 0; index < words.length;) {
-    const entity = longestFirst.find((e) => startsWith(words, index, e.words));
-    if (entity) {
-      names.push({ entity, beforeVerb: verb.length === 0 });
-      index += entity.words.length;
-      lastIsName = true;
-      continue;
-    }
-    const word = words[index]!;
-    if (!FILLER.has(word)) verb.push(word);
-    index++;
-    lastIsName = false;
-  }
+  const scanned = scanSentenceWords(words, longestFirst);
+  const names: Named[] = scanned.matches.map((match) => ({
+    entity: longestFirst[match.entityIndex]!,
+    beforeVerb: match.beforeVerb,
+  }));
   return {
     names,
-    verb: verb.join(" "),
-    completions: lastIsName || /\s$/.test(text) ? [] : completing(words, known),
+    verb: scanned.verb.join(" "),
+    completions: scanned.lastIsName || /\s$/.test(text) ? [] : completing(words, known),
   };
 }
 
@@ -164,6 +246,7 @@ interface Verb {
   command: AnyTableCommand;
   signature: Signature;
   takes: TargetKind[];
+  preposition?: string;
   offers: (actor: string | undefined, object: Target | undefined) => Offer<unknown>[];
 }
 
@@ -206,7 +289,8 @@ function verbs(context: CampaignContext): Verb[] {
       out.push({
         command,
         signature: { subject: "required", object: sentence.object },
-        takes: ["selection"],
+        takes: sentence.takes ?? ["selection"],
+        ...(sentence.preposition ? { preposition: sentence.preposition } : {}),
         offers: (actor, object) => (actor ? sentence.offers(context, actor, object) : []),
       });
     }
@@ -298,6 +382,87 @@ export function sentenceActions(
       if (context.commands.permits(verb.command, offer.params) !== true) continue;
       const action = actionFor(context, verb.command, { ...offer, ...(detail ? { detail } : {}) });
       if (!out.has(action.id)) out.set(action.id, checkedRun(context, action));
+    }
+  }
+  return [...out.values()];
+}
+
+/** Explicit Subject and Object slots from the palette. */
+export interface SvoSlots {
+  subject: Entity | null;
+  object: Entity | null;
+}
+
+/** How a verb reads explicit Subject and Object slots from the palette. */
+function readsSlots(context: CampaignContext, verb: Verb, { subject, object }: SvoSlots) {
+  const targetOf = (e: Entity) =>
+    verb.takes.map((kind) => asTarget(context, e, kind)).find((t) => t !== undefined);
+  const noContext = { subject: false, object: false };
+
+  if (verb.signature.subject !== "none") {
+    const entries: { entity: Entity; slot: "object" | "subject"; beforeVerb: boolean }[] = [];
+    if (subject) entries.push({ entity: subject, slot: "subject", beforeVerb: true });
+    if (object && verb.signature.object !== "none")
+      entries.push({ entity: object, slot: "object", beforeVerb: false });
+    const words: Word[] = entries.map(({ entity, beforeVerb }) => ({
+      actor: entity.actor && entity.characterId !== undefined,
+      object: targetOf(entity) !== undefined,
+      beforeVerb,
+    }));
+    const f = fill(verb.signature, words, noContext);
+    if (!f.ok) return undefined;
+    const actor = f.subject >= 0 ? entries[f.subject]?.entity.characterId : undefined;
+    const objTarget =
+      f.object >= 0 && entries[f.object] ? targetOf(entries[f.object]!.entity) : undefined;
+    return {
+      actor,
+      object: objTarget,
+      uses: {
+        subject: f.subject >= 0 && entries[f.subject]?.slot === "subject",
+        object: f.object >= 0 && entries[f.object]?.slot === "object",
+      },
+    };
+  }
+
+  for (const [slotName, entity] of [
+    ["subject", subject],
+    ["object", object],
+  ] as const) {
+    if (!entity) continue;
+    const target = targetOf(entity);
+    if (!target) continue;
+    if (fill(verb.signature, [{ actor: false, object: true, beforeVerb: true }], noContext).ok) {
+      return {
+        actor: undefined,
+        object: target,
+        uses: { subject: slotName === "subject", object: slotName === "object" },
+      };
+    }
+  }
+  return undefined;
+}
+
+/** Actions bound to the palette's explicit Subject and Object slots. */
+export function svoActions(context: CampaignContext, slots: SvoSlots, known: Entity[]): Action[] {
+  const out = new Map<string, Action>();
+  for (const verb of verbs(context)) {
+    const read = readsSlots(context, verb, slots);
+    if (!read) continue;
+    const { actor, object: objTarget, uses } = read;
+    const detail = [
+      actor && getCharacter(context.campaign, actor)?.name,
+      objTarget && targetName(context, objTarget, known),
+    ]
+      .filter(Boolean)
+      .join(" → ");
+    for (const offer of verb.offers(actor, objTarget)) {
+      if (context.commands.permits(verb.command, offer.params) !== true) continue;
+      const action = actionFor(context, verb.command, {
+        ...offer,
+        ...(detail ? { detail } : {}),
+        ...(verb.preposition && !offer.preposition ? { preposition: verb.preposition } : {}),
+      });
+      if (!out.has(action.id)) out.set(action.id, { ...checkedRun(context, action), uses });
     }
   }
   return [...out.values()];

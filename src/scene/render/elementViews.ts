@@ -5,7 +5,7 @@ import { strokeOutline, hasRealPressure } from "../stroke";
 import { AREA_COLOURS, FOG_COLOURS, isPlainToken } from "../types";
 import type { SceneElement, ShapeGeometry, ShapePaint, TextStyle, Transform } from "../types";
 import type { PeerBlobs } from "../../media/images";
-import { EffectView } from "./effects";
+import EffectView from "./effects";
 import { SdfText } from "./sdfText";
 import type { SdfTextOptions } from "./sdfText";
 import { ACCENT, cabin, flat, fraunces, INK, textFont } from "./style";

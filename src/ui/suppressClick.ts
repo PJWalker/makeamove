@@ -1,5 +1,5 @@
 /** Suppress the click synthesized after a completed drag. */
-export function suppressNextClick() {
+function suppressNextClick() {
   const swallow = (event: Event) => {
     event.stopPropagation();
   };
@@ -8,3 +8,5 @@ export function suppressNextClick() {
     globalThis.removeEventListener("click", swallow, true);
   }, 0);
 }
+
+export default suppressNextClick;

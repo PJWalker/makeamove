@@ -5,7 +5,7 @@ import type { Campaign } from "../campaign/campaign";
 import { useWindowPointer, useWindowRect } from "../workspace/panelLayout";
 import type { FloatingWindow, PanelId } from "../workspace/panelLayout";
 import { RESIZE_DIRS } from "../ui/resizeRect";
-import { WindowControls } from "../workspace/WindowControls";
+import WindowControls from "../workspace/WindowControls";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";
 import { PanelActionsProvider, PanelActionsSlot } from "./PanelActions";
@@ -15,7 +15,7 @@ import { PanelContent, PanelIcon, PaneToggle } from "./panels";
 /** Size of the tab a window morphs into. */
 const TAB = 44;
 
-export function FloatingWindows({ campaign }: { campaign: Campaign }) {
+function FloatingWindows({ campaign }: { campaign: Campaign }) {
   const context = useCampaign();
   const windows = useQuery(context.panels.floatingWindows);
   return createPortal(
@@ -175,3 +175,5 @@ function useWindowPresentation(stored: FloatingWindow & { id: PanelId }, campaig
     onHeaderPointerDown,
   };
 }
+
+export default FloatingWindows;

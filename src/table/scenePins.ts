@@ -1,7 +1,7 @@
 import { parseLink } from "../features/notes/links";
 import { linkTarget } from "../features/notes/targets";
 import { watch } from "../lib/store";
-import type { SceneController } from "../scene/controller";
+import type SceneController from "../scene/controller";
 import type { PinRequest } from "../scene/gestures/types";
 import type { CampaignContext } from "../workspace/campaignContext";
 

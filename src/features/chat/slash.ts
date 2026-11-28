@@ -1,4 +1,5 @@
 import { NotationError, parse } from "../dice/notation";
+import parseDurationText from "./durationParse";
 
 /*
  * The pieces slash commands are typed with: dice formulas, durations,
@@ -49,20 +50,7 @@ export function diceFormula(text: string): string | null {
 
 /** A duration like 90, 90s, 5m, 1h30m or 2:30, in seconds; null if it isn't one. */
 export function parseDuration(text: string): number | null {
-  const t = text.trim().toLowerCase();
-  const clock = /^(\d+):([0-5]\d)(?::([0-5]\d))?$/.exec(t);
-  if (clock) {
-    const first = clock[1];
-    const second = clock[2];
-    if (!first || !second) return null;
-    return clock[3] === undefined
-      ? +first * 60 + +second
-      : +first * 3600 + +second * 60 + +clock[3];
-  }
-  if (/^\d+$/.test(t)) return +t;
-  const parts = /^(?:(\d+)h)?\s*(?:(\d+)m(?:in)?)?\s*(?:(\d+)s(?:ec)?)?$/.exec(t);
-  if (!parts || !(parts[1] || parts[2] || parts[3])) return null;
-  return +(parts[1] ?? 0) * 3600 + +(parts[2] ?? 0) * 60 + +(parts[3] ?? 0);
+  return parseDurationText(text.trim().toLowerCase());
 }
 
 /** A label, without the quotes it may be typed in. */

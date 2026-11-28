@@ -5,13 +5,13 @@ import { STEPS } from "../tutorial/steps";
 import type { Anchor, Step } from "../tutorial/steps";
 import type { TutorialProgress } from "../tutorial/progress";
 import { watchWorld } from "../tutorial/watch";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { IconClose } from "../ui/icons";
 import { withTransition } from "../ui/transition";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";
 import type { CampaignContext } from "../workspace/campaignContext";
-import { TOOLS } from "../workspace/tools";
+import TOOLS from "../workspace/tools";
 
 /** Where in the page each kind of anchor is. */
 function anchorSelector(anchor: Anchor): string {

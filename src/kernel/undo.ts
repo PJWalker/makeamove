@@ -10,7 +10,7 @@ import type { Steps } from "./steps";
  * stack's redo, as one history would.
  */
 
-export class UndoHistory {
+export default class UndoHistory {
   /** Which stack (by id) holds each undoable and redoable step, oldest first. */
   #steps: Steps = { undo: [], redo: [] };
   /** The tracked stacks, by id. */

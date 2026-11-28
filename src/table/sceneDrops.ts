@@ -1,5 +1,5 @@
 import { toScreen } from "../scene/camera";
-import type { SceneController } from "../scene/controller";
+import type SceneController from "../scene/controller";
 import type { SceneElement } from "../scene/types";
 import type { Campaign } from "../campaign/campaign";
 import { canEdit, getCharacter } from "../features/characters/api";
@@ -21,7 +21,7 @@ function clearDropHint(context: CampaignContext) {
  * and pins dropped on the canvas, the character under a point, item tokens dragged onto sheets, and copies of
  * template characters. Returns the function that takes it all down again.
  */
-export function bindSceneDrops(
+function bindSceneDrops(
   context: CampaignContext,
   campaign: Campaign,
   ctl: SceneController,
@@ -97,8 +97,8 @@ export function bindSceneDrops(
     });
     return true;
   };
-  // A duplicated copy's token gets a copy of its own, from the same template.
-  ctl.afterDuplicate = (ids) => {
+  // A copied token, duplicated or pasted, gets a character of its own, from the same template.
+  ctl.afterCopy = (ids) => {
     const patches: [string, Partial<SceneElement>][] = [];
     for (const id of ids) {
       const element = ctl.scene.get(id);
@@ -121,3 +121,5 @@ export function bindSceneDrops(
     ctl.onItemTokenDrop = null;
   };
 }
+
+export default bindSceneDrops;

@@ -16,7 +16,7 @@ vi.mock("../../features/notes/targets", () => ({ linkLabel: dependencies.linkLab
 
 // Tests share modules, so another file may have loaded these with the real ones they use.
 vi.resetModules();
-const { LinkNavigation } = await import(
+const { default: LinkNavigation } = await import(
   /* webpackChunkName: "linkNavigation" */ "../linkNavigation"
 );
 const { LibraryView } = await import(/* webpackChunkName: "libraryView" */ "../libraryView");

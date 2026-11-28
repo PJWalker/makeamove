@@ -12,15 +12,15 @@ import { LAYERS } from "./types";
 import type { Layer, PinElement, SceneElement, TextLook, TokenElement, Transform } from "./types";
 import { pinLook } from "./pins";
 import type { PinLook, PinSight } from "./pins";
-import { ConditionLayer } from "./render/conditions";
+import ConditionLayer from "./render/conditions";
 import { DraftLayer } from "./render/draft";
 import type { Draft } from "./render/draft";
 import { mapText } from "./render/elementViews";
 import { loadSdfFonts } from "./render/sdfFont";
 import { measureSdfText } from "./render/sdfText";
 import { CANVAS_FONTS } from "./render/style";
-import { ElementLayer } from "./render/elements";
-import { GridLayer } from "./render/grid";
+import ElementLayer from "./render/elements";
+import GridLayer from "./render/grid";
 import { stack } from "./fog";
 import type { Stratum } from "./fog";
 import { FogOfWarLayer } from "./render/fogOfWar";
@@ -29,10 +29,10 @@ import { LightingLayer } from "./render/lighting";
 import type { Lighting } from "./render/lighting";
 import { OverlayLayer } from "./render/overlay";
 import type { OverlayState } from "./render/overlay";
-import { PresenceLayer } from "./render/presence";
+import PresenceLayer from "./render/presence";
 import type { RenderPart, RenderState } from "./render/state";
 import { releaseTextures } from "./render/textures";
-import { TokenLabelLayer } from "./render/tokenLabels";
+import TokenLabelLayer from "./render/tokenLabels";
 import { isDowned } from "./downed";
 
 /** What a pin leads to, as this device has it. */
@@ -61,7 +61,7 @@ const CLEAN: Record<RenderPart, boolean> = {
  * own module in render/; this class holds the state they draw from and
  * decides which of them to redraw.
  */
-export class SceneRenderer implements RenderState {
+export default class SceneRenderer implements RenderState {
   readonly app = new Application();
 
   /** `peers` supplies the images this device lacks. */
@@ -110,14 +110,13 @@ export class SceneRenderer implements RenderState {
   grid: Grid = DEFAULT_GRID;
   /** Live transforms while dragging; committed to the CRDT on release. */
   readonly previews = new Map<string, Transform>();
-  /** Elements to hide for now, such as strokes the eraser has passed over. */
+  /** Elements to hide for now, such as text while it's edited. */
   readonly hidden = new Set<string>();
   overlayState: OverlayState = {
     selected: [],
     handles: false,
     group: null,
     marquee: null,
-    eraser: null,
     rangeFrom: null,
   };
   draft: Draft | null = null;
@@ -240,7 +239,15 @@ export class SceneRenderer implements RenderState {
       });
   }
 
-  setElements(elements: SceneElement[]) {
+  /**
+   * The elements to draw, bottom to top. `fade` names those just shown to
+   * this player, to fade in, and those just hidden, to fade out.
+   */
+  setElements(
+    elements: SceneElement[],
+    fade?: { revealed: ReadonlySet<string>; concealed: ReadonlySet<string> },
+  ) {
+    this.elementLayer.fadeNext(fade?.revealed ?? new Set(), fade?.concealed ?? new Set());
     this.elementList = elements;
     this.elementsById = new Map(elements.map((e) => [e.id, e]));
     this.invalidate("elements", "overlay");
@@ -270,8 +277,7 @@ export class SceneRenderer implements RenderState {
     const d = this.dirty;
     if (d.elements) this.elementLayer.sync();
     else if (d.previews) this.elementLayer.syncPreviews();
-    const falling = this.elementLayer.syncDowned();
-    const effects = this.elementLayer.animate();
+    const moving = this.elementLayer.play();
     if (d.camera) {
       this.world.position.set(this.camera.x, this.camera.y);
       this.world.scale.set(this.camera.zoom);
@@ -299,13 +305,15 @@ export class SceneRenderer implements RenderState {
     }
     // Targets ride on tokens, so presence redraws with anything else.
     const flickering = this.lightingLayer.flicker();
-    const animating = this.presence.draw(this.draft, this.overlayState.rangeFrom) || flickering;
+    const animating =
+      this.presence.draw(this.draft, this.overlayState.rangeFrom, this.overlayState.selected) ||
+      flickering;
     this.dirty = { ...CLEAN };
     this.app.render();
     if (animating) this.invalidate("presence");
     if (this.conditions.animating) this.invalidate("overlay");
     if (this.tokenLabels.animating) this.invalidate("overlay");
-    if (falling || effects) this.invalidate();
+    if (moving) this.invalidate();
   }
 
   /** The size text takes when drawn on the map, in world px. */

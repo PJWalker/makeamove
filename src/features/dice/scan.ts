@@ -165,7 +165,7 @@ function pickAt(s: string, i: number): PickFound {
   return none;
 }
 
-/* eslint-disable max-depth, max-lines-per-function, complexity, @typescript-eslint/restrict-template-expressions --
+/* eslint-disable max-depth, complexity, @typescript-eslint/restrict-template-expressions --
    one function, so the proof follows the whole scan; the old regex parser carried the same suppressions */
 /** Scan a formula into terms, or say what's wrong with it. */
 export function scan(formula: string): Scan {
@@ -277,4 +277,4 @@ export function scan(formula: string): Scan {
   }
   return { terms, error: "" };
 }
-/* eslint-enable max-depth, max-lines-per-function, complexity, @typescript-eslint/restrict-template-expressions */
+/* eslint-enable max-depth, complexity, @typescript-eslint/restrict-template-expressions */

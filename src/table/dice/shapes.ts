@@ -1,18 +1,18 @@
 import {
   BoxGeometry,
   BufferGeometry,
-  CylinderGeometry,
   DodecahedronGeometry,
-  EdgesGeometry,
   Float32BufferAttribute,
   IcosahedronGeometry,
   OctahedronGeometry,
   Quaternion,
   TetrahedronGeometry,
   Vector3,
-} from "three";
+} from "three/webgpu";
 import { discHull } from "./physics";
+import { roundedDisc, roundedSolid } from "./rounding";
 import type { DieHull } from "./physics";
+import type { DieLook } from "./types";
 
 /*
  * The solids the dice are made of: their geometry, the hull the physics rolls,
@@ -25,6 +25,9 @@ export const SCALE = 24;
 /** A chip's radius and thickness, in units. */
 const CHIP_RADIUS = 0.95;
 const CHIP_THICKNESS = 0.22;
+/** How far the edges of dice and chips are rounded off, in units. */
+const DIE_ROUNDING = 0.09;
+const CHIP_ROUNDING = 0.06;
 
 const Z = new Vector3(0, 0, 1);
 const Y = new Vector3(0, 1, 0);
@@ -38,8 +41,8 @@ export interface Face {
 }
 
 export interface Shape {
+  /** The solid as drawn, its edges rounded; the faces, labels and hull are the sharp solid's. */
   geometry: BufferGeometry;
-  edges: EdgesGeometry;
   faces: Face[];
   hull: DieHull;
   /** The pose that turns the first face to the viewer, its label upright. */
@@ -128,10 +131,6 @@ function hullOf(planes: Plane[]): DieHull {
   return { vertices: vertices.map((v) => v.toArray()), faces };
 }
 
-const SIDES = new Set([4, 6, 8, 10, 12, 20]);
-/** The solid a die is drawn as: its own for the standard dice, else a d20. */
-const solidFor = (sides: number) => (SIDES.has(sides) ? sides : 20);
-
 function geometryFor(solid: number): BufferGeometry {
   if (solid === 4) return new TetrahedronGeometry(1.15);
   if (solid === 6) return new BoxGeometry(1.3, 1.3, 1.3).toNonIndexed();
@@ -142,8 +141,8 @@ function geometryFor(solid: number): BufferGeometry {
 }
 
 const shapes = new Map<number, Shape>();
-export function shapeFor(sides: number): Shape {
-  const solid = solidFor(sides);
+/** The solid of a d4, d6, d8, d10, d12 or d20 (looks.ts draws any other as a chip). */
+export function shapeFor(solid: number): Shape {
   const known = shapes.get(solid);
   if (known) return known;
   const geometry = geometryFor(solid);
@@ -176,8 +175,11 @@ export function shapeFor(sides: number): Shape {
     };
   });
   const shape: Shape = {
-    geometry,
-    edges: new EdgesGeometry(geometry),
+    geometry: roundedSolid(
+      geometry,
+      planes.map((plane) => plane.normal),
+      DIE_ROUNDING,
+    ),
     faces,
     hull: {
       ...hullOf(planes),
@@ -190,27 +192,32 @@ export function shapeFor(sides: number): Shape {
   return shape;
 }
 
-/** The number on each face of a die whose first face shows `first`, counting on from it. */
-export const faceValue = (first: number, index: number, sides: number) =>
-  ((first - 1 + index) % sides) + 1;
+/** Which of a die's labels a face of it shows, when its first face shows label `first`: they count on round the die. */
+export const labelOnFace = (first: number, face: number, sides: number) => (first + face) % sides;
 
-/** The number the first face shows, so the face `rotation` turns most towards the viewer shows `value`. */
-export function firstFaceFor(sides: number, value: number, rotation: Quaternion) {
-  const towards = shapeFor(sides).faces.map(
-    (face) => face.normal.clone().applyQuaternion(rotation).z,
-  );
+/**
+ * The label the first of `faces` (their outward normals) shows, so the face
+ * `rotation` turns most towards the viewer shows label `shown` of `sides`.
+ */
+export function firstLabelFor(
+  faces: readonly Vector3[],
+  { sides, shown }: Pick<DieLook, "shown" | "sides">,
+  rotation: Quaternion,
+) {
+  const towards = faces.map((normal) => normal.clone().applyQuaternion(rotation).z);
   const top = towards.indexOf(Math.max(...towards));
-  return ((((value - 1 - top) % sides) + sides) % sides) + 1;
+  return (((shown - top) % sides) + sides) % sides;
 }
 
-let chipGeometry: CylinderGeometry | undefined;
+let chipGeometry: BufferGeometry | undefined;
 /** A chip: a flat disc, its faces towards and away from the viewer. Groups: rim, front, back. */
 export function chipShape() {
   if (chipGeometry) return chipGeometry;
-  chipGeometry = new CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_THICKNESS, 48);
-  chipGeometry.rotateX(Math.PI / 2);
+  chipGeometry = roundedDisc(CHIP_RADIUS, CHIP_THICKNESS, CHIP_ROUNDING);
   return chipGeometry;
 }
+/** A chip's faces: towards the viewer, then away. A chip of more sides than these flicks through them as it rolls. */
+export const CHIP_FACES = [Z, Z.clone().negate()];
 export const CHIP_LABEL_SIZE = CHIP_RADIUS * 1.3;
 export const CHIP_FACE_OFFSET = CHIP_THICKNESS / 2 + 0.003;
 

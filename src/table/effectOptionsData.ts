@@ -12,7 +12,7 @@ import {
   IconSnow,
 } from "../ui/icons";
 import type { Icon } from "../ui/icons";
-import { ShapeGlyph } from "./ShapeGlyph";
+import ShapeGlyph from "./ShapeGlyph";
 
 const EFFECT_ICONS: Record<EffectKind, Icon> = {
   rain: IconRain,

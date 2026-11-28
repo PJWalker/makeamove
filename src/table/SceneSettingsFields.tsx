@@ -3,11 +3,11 @@ import type { SceneDoc as SceneDocument, SceneLighting } from "../scene/sceneDoc
 import { DEFAULT_CANVAS_COLOUR } from "../campaign/campaign";
 import type { Campaign } from "../campaign/campaign";
 import { useQuery } from "../ui/useQuery";
-import { ColourPicker } from "../ui/ColourPicker";
+import ColourPicker from "../ui/ColourPicker";
 import { Segmented } from "../ui/Segmented";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { FOG_MODES } from "../scene/fog";
-import { CommitInput } from "../ui/CommitInput";
+import CommitInput from "../ui/CommitInput";
 import { canvasColour } from "../workspace/canvasState";
 import { useCampaign } from "../workspace/campaignContext";
 import { forgetExplored, setGrid, setLighting, updateScene } from "../workspace/commands/scenes";
@@ -17,7 +17,7 @@ import type { Grid } from "../scene/grid";
 const number_ = (v: string, fallback: number) =>
   Number.isFinite(Number.parseFloat(v)) ? Number.parseFloat(v) : fallback;
 
-export function SceneSettingsFields({
+function SceneSettingsFields({
   campaign,
   sceneId,
   scene,
@@ -132,41 +132,14 @@ export function SceneSettingsFields({
           </div>
         )}
       </section>
-      <section className="form-section" aria-label="Appearance">
-        <h4 className="form-heading">Appearance</h4>
-        <div className="field">
-          Canvas colour
-          <span className="colour-row">
-            <Segmented
-              label="Canvas colour"
-              value={auto ? "auto" : "custom"}
-              options={[
-                {
-                  id: "auto",
-                  label: "Auto",
-                  title: "A dark shade of the map’s colour",
-                },
-                { id: "custom", label: "Custom" },
-              ]}
-              disabled={!editable}
-              onChange={(v) =>
-                context.execute(updateScene, {
-                  id: sceneId,
-                  patch: { canvasColour: v === "auto" ? null : shown },
-                })
-              }
-            />
-            <ColourPicker
-              label="Pick a canvas colour"
-              value={shown}
-              disabled={!editable}
-              onChange={(next) =>
-                context.execute(updateScene, { id: sceneId, patch: { canvasColour: next } })
-              }
-            />
-          </span>
-        </div>
-      </section>
+      <AppearanceSection
+        auto={auto}
+        shown={shown}
+        editable={editable}
+        onCanvasColour={(canvasColourValue) =>
+          context.execute(updateScene, { id: sceneId, patch: { canvasColour: canvasColourValue } })
+        }
+      />
       <section className="form-section" aria-label="Lighting">
         <h4 className="form-heading">Lighting</h4>
         <div className="field">
@@ -213,34 +186,101 @@ export function SceneSettingsFields({
           />
         </div>
       </section>
-      <section className="form-section" aria-label="Fog of War">
-        <h4 className="form-heading">Fog of war</h4>
-        <div className="field">
-          Reveal
-          <Segmented
-            label="Fog of war"
-            value={lighting.fog}
-            options={FOG_MODES}
-            disabled={!editable}
-            onChange={(fog) => setLightingOf({ fog })}
-          />
-        </div>
-        {lighting.fog !== "none" && (
-          <p className="muted">
-            Draw shapes that are always revealed or always hidden with the Fog of War tool.
-          </p>
-        )}
-        {lighting.fog === "auto" && (
-          <Button
-            variant="secondary"
-            disabled={!explored || !can(context, forgetExplored, { id: sceneId })}
-            onClick={() => context.execute(forgetExplored, { id: sceneId })}
-          >
-            Cover Explored Areas
-          </Button>
-        )}
-      </section>
+      <FogSettingsSection
+        fog={lighting.fog}
+        editable={editable}
+        canForget={explored && can(context, forgetExplored, { id: sceneId })}
+        onFog={(fog) => setLightingOf({ fog })}
+        onForget={() => context.execute(forgetExplored, { id: sceneId })}
+      />
       {!editable && <p className="muted">Only the GM can change scene settings.</p>}
     </section>
   );
 }
+
+function AppearanceSection({
+  auto,
+  shown,
+  editable,
+  onCanvasColour,
+}: {
+  auto: boolean;
+  shown: string;
+  editable: boolean;
+  onCanvasColour: (value: string | null) => void;
+}) {
+  return (
+    <section className="form-section" aria-label="Appearance">
+      <h4 className="form-heading">Appearance</h4>
+      <div className="field">
+        Canvas colour
+        <span className="colour-row">
+          <Segmented
+            label="Canvas colour"
+            value={auto ? "auto" : "custom"}
+            options={[
+              {
+                id: "auto",
+                label: "Auto",
+                title: "A dark shade of the map’s colour",
+              },
+              { id: "custom", label: "Custom" },
+            ]}
+            disabled={!editable}
+            onChange={(v) => {
+              onCanvasColour(v === "auto" ? null : shown);
+            }}
+          />
+          <ColourPicker
+            label="Pick a canvas colour"
+            value={shown}
+            disabled={!editable}
+            onChange={onCanvasColour}
+          />
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function FogSettingsSection({
+  fog,
+  editable,
+  canForget,
+  onFog,
+  onForget,
+}: {
+  fog: SceneLighting["fog"];
+  editable: boolean;
+  canForget: boolean;
+  onFog: (fog: SceneLighting["fog"]) => void;
+  onForget: () => void;
+}) {
+  return (
+    <section className="form-section" aria-label="Fog of War">
+      <h4 className="form-heading">Fog of war</h4>
+      <div className="field">
+        Reveal
+        <Segmented
+          label="Fog of war"
+          value={fog}
+          options={FOG_MODES}
+          disabled={!editable}
+          onChange={onFog}
+        />
+      </div>
+      {fog !== "none" && (
+        <p className="muted">
+          Draw shapes that are always revealed or always hidden with the Fog of War tool.
+        </p>
+      )}
+      {fog === "auto" && (
+        <Button variant="secondary" disabled={!canForget} onClick={onForget}>
+          Cover Explored Areas
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export default SceneSettingsFields;

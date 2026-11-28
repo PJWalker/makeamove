@@ -7,7 +7,7 @@ import type { ChatMessage } from "../features/chat/types";
 import { markRead } from "../features/chat/unread";
 import { linkLabel } from "../features/notes/targets";
 import { toScreen } from "../scene/camera";
-import type { SceneController } from "../scene/controller";
+import type SceneController from "../scene/controller";
 import { pinInside } from "../scene/edgePin";
 import { bounds } from "../scene/geometry";
 import { growFrom, leave } from "../ui/morph";
