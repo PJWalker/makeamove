@@ -41,7 +41,11 @@ function along(spine: readonly Vec3[], t: number): [Vec3, Vec3] {
 /** Lays the dragon down; returns where the light of its smouldering breath is. */
 export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
   const { random, pick, tube, ellipsoid, patch, speck } = sculpt;
+  // Lit from far off, so painted a little brighter than its hide really is.
   const hide = pick(HIDES);
+  const scales = scale(hide.scales, 1.5);
+  const belly = scale(hide.belly, 1.5);
+  const wing = scale(hide.wing, 1.5);
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const place = ([x, y, z]: Vec3): Vec3 => add(at, scale([x * c + z * s, y, z * c - x * s], size));
   const curl = random() < 0.5 ? -1 : 1;
@@ -77,7 +81,7 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
   for (let index = 0; index + 1 < spine.length; index++) {
     const [from, to] = [spine[index] ?? head, spine[index + 1] ?? head];
     const [thick, next] = [thickness[index] ?? 0.3, thickness[index + 1] ?? 0.3];
-    tube(place(from), place(to), [thick * size, next * size], hide.scales, {
+    tube(place(from), place(to), [thick * size, next * size], scales, {
       vary: 0.22,
       folds: 9,
       motion: MOTION.idle,
@@ -89,7 +93,7 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
         place(ridge),
         place(add(ridge, [0, 0.18 + thick * 0.4, -0.05])),
         [thick * 0.16 * size, 0.003],
-        hide.wing,
+        wing,
         {
           motion: MOTION.idle,
           phase: 0.4,
@@ -105,7 +109,7 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
       place(add(from, [0, -low, 0.12])),
       place(add(to, [0, -low, 0.12])),
       [low * size, low * 0.9 * size],
-      hide.belly,
+      belly,
       {
         vary: 0.15,
         folds: 14,
@@ -116,14 +120,14 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
   // The head: skull, a long snout, the jaw beneath, and horns swept back.
   const [, forward] = along(spine, 1);
   const side = normalize(cross(forward, [0, 1, 0]));
-  ellipsoid(place(head), [0.32 * size, 0.28 * size, 0.32 * size], hide.scales, { vary: 0.2 });
+  ellipsoid(place(head), [0.32 * size, 0.28 * size, 0.32 * size], scales, { vary: 0.2 });
   const snout = add(head, scale(forward, 0.75));
-  tube(place(head), place(snout), [0.27 * size, 0.13 * size], hide.scales, { folds: 8, vary: 0.2 });
+  tube(place(head), place(snout), [0.27 * size, 0.13 * size], scales, { folds: 8, vary: 0.2 });
   tube(
     place(add(head, [0, -0.14, 0])),
     place(add(snout, [0, -0.1, 0])),
     [0.2 * size, 0.09 * size],
-    hide.belly,
+    belly,
   );
   for (const flank of [-1, 1]) {
     const root = add(head, add(scale(side, flank * 0.17), [0, 0.2, -0.08]));
@@ -138,7 +142,7 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
       add(head, add(scale(side, flank * 0.27), add(scale(forward, 0.12), [0, 0.1, 0]))),
     );
     if (random() < 0.3) speck(eye, [0.05 * size, 0.018 * size, 0.05 * size], EYE, 0.9);
-    else ellipsoid(eye, [0.05 * size, 0.012 * size, 0.05 * size], hide.wing);
+    else ellipsoid(eye, [0.05 * size, 0.012 * size, 0.05 * size], wing);
   }
   const nostrils = place(add(snout, scale(forward, 0.05)));
   for (let index = 0; index < 50; index++) {
@@ -158,8 +162,8 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
       add(root, [flank * (0.6 + bone * 0.25) * curl, 0.5 - bone * 0.35, -1.4 - bone * 0.55]),
     );
     const elbow = add(root, [flank * 0.3 * curl, 0.9, -0.3]);
-    tube(place(root), place(elbow), [0.1 * size, 0.07 * size], hide.scales);
-    for (const tip of bones) tube(place(elbow), place(tip), [0.05 * size, 0.012 * size], hide.wing);
+    tube(place(root), place(elbow), [0.1 * size, 0.07 * size], scales);
+    for (const tip of bones) tube(place(elbow), place(tip), [0.05 * size, 0.012 * size], wing);
     for (let bone = 0; bone + 1 < bones.length; bone++) {
       const [first, second] = [
         sub(bones[bone] ?? elbow, elbow),
@@ -175,7 +179,7 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
           facing,
           first,
           [0.12 * size, 0.04 * size],
-          scale(hide.wing, 0.8 + random() * 0.4),
+          scale(wing, 0.8 + random() * 0.4),
           0.8,
           0.4,
           MOTION.idle,
@@ -189,8 +193,8 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
   for (const flank of [-1, 1]) {
     const hip = add(chest, add(scale(side, flank * 0.55), [0, -0.1, 0]));
     const paw = add(hip, add(scale(forward, 0.9), add(scale(side, flank * 0.25), [0, -0.45, 0])));
-    tube(place(hip), place(paw), [0.24 * size, 0.13 * size], hide.scales, { folds: 6 });
-    ellipsoid(place(paw), [0.18 * size, 0.1 * size, 0.2 * size], hide.scales);
+    tube(place(hip), place(paw), [0.24 * size, 0.13 * size], scales, { folds: 6 });
+    ellipsoid(place(paw), [0.18 * size, 0.1 * size, 0.2 * size], scales);
     for (let claw = -1; claw <= 1; claw++) {
       const root = add(paw, add(scale(forward, 0.16), scale(side, claw * 0.08)));
       tube(

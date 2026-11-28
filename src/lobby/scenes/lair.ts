@@ -8,7 +8,7 @@ import { BONE, BRONZE, DARK_STEEL, GOLD, palette, sculptor, STEEL, WOOD } from "
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
 import type { Light, SceneRecipe } from "../sceneRecipe";
-import { add, hex, normalize, scale } from "../splat";
+import { add, hex, MOTION, normalize, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
 
 /*
@@ -216,6 +216,26 @@ function braziers(sculpt: Sculptor, first: number): Light[] {
   });
 }
 
+/** Light falling through a crack in the roof onto the hoard, dust drifting in it; returns its light. */
+function shaft({ random, spread, speck }: Sculptor, under: Vec3): Light {
+  const top = add(under, [0, 11, 0]);
+  for (let index = 0; index < 160; index++) {
+    const t = random();
+    speck(add(top, [spread(0.4 + t), -t * 11, spread(0.4 + t)]), 0.015, [0.9, 0.85, 0.7], 0.6, {
+      motion: MOTION.drift,
+      phase: random(),
+    });
+  }
+  speck(top, 0.6, [0.5, 0.48, 0.42], 0.7);
+  return {
+    at: add(under, [0, 6, 0]),
+    colour: scale([1, 0.88, 0.7], 2.4),
+    reach: 13,
+    period: 30,
+    scouts: [],
+  };
+}
+
 function lair(random: () => number, splats: Splat[]) {
   const heaps = heapsOf(random);
   const hollow: Hollow = {
@@ -256,6 +276,8 @@ function lair(random: () => number, splats: Splat[]) {
     period: 5,
     scouts: [],
   });
+  const hoard = home?.at ?? [0, 0, CHAMBER.z];
+  scene.push(shaft(fine, add(hoard, [(random() - 0.5) * 3, 0, 2 + random() * 2])));
   // Out over the hoard.
   const scouts = scouting(() => {
     const z = -9 - random() * 16;

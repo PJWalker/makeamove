@@ -140,8 +140,8 @@ function walls(
       add([x, y, z], scale(facing, mortar ? -0.02 : Math.min(0.03, inBlock * 0.1))),
       facing,
       [0, spread(0.1), 1],
-      [size * (1.4 + random()), size * (0.4 + random() * 0.2)],
-      scale(shade(paint, 0.1), roof),
+      [size * (1.4 + random()), size * (0.7 + random() * 0.3)],
+      scale(shade(paint, 0.1), roof * 0.8),
       0.6 + random() * 0.35,
       random(),
     );
