@@ -7,6 +7,7 @@ import type { Hollow, Section } from "../rock";
 import { BONE, BRONZE, DARK_STEEL, GOLD, palette, sculptor, STEEL, WOOD } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
+import { strays } from "../strays";
 import type { Light, SceneRecipe } from "../sceneRecipe";
 import { add, hex, MOTION, normalize, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
@@ -267,15 +268,11 @@ function lair(random: () => number, splats: Splat[]) {
     at: home ? [home.at[0], home.high * 0.55, home.at[2]] : [0, 0, CHAMBER.z],
     turn: (random() - 0.5) * 1.4,
     size: 1.15 + random() * 0.35,
+    // Now and then it's awake, and breathing at the party.
+    prey: random() < 0.35 ? [section(-1).middle, 0.9, -1] : undefined,
   });
   const scene = braziers(fine, 0);
-  scene.push({
-    at: breath,
-    colour: scale([1, 0.35, 0.08], 2.2),
-    reach: 7,
-    period: 5,
-    scouts: [],
-  });
+  scene.push({ ...breath, period: 5, scouts: [] });
   const hoard = home?.at ?? [0, 0, CHAMBER.z];
   scene.push(shaft(fine, add(hoard, [(random() - 0.5) * 3, 0, 2 + random() * 2])));
   // Out over the hoard.
@@ -287,6 +284,7 @@ function lair(random: () => number, splats: Splat[]) {
     const at = z + (random() * 2 - 1) * 1.2;
     return [section(at).middle + (random() * 2 - 1) * 2.6, 0, at];
   };
+  strays(people, () => spot(-8 - random() * 4));
   const lights = party(people, [spot(2.4), spot(0), spot(-2.6), spot(-5)], {
     scouts,
     first: scene.length,

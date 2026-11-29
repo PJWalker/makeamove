@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import type { Sculptor } from "./sculpt";
 import type { Light } from "./sceneRecipe";
-import { add, hex, scale } from "./splat";
+import { add, hex, MOTION, scale } from "./splat";
 import type { Vec3 } from "./splat";
 
 /*
@@ -42,18 +42,25 @@ interface Place {
   hour: Hour;
 }
 
-/** Stars scattered over the sky, `count` of them, above `low`. */
+/** Stars scattered over the whole sky, however wide the window, `count` of them for a sky as far off as the forest's, above `low`. */
 function stars(
   { random, spread, speck }: Sculptor,
   { middle, far, low = 10 }: Place,
   count: number,
 ) {
-  for (let index = 0; index < count; index++) {
+  // How far off the sky is from the viewer, and so how wide and high it has to reach.
+  const off = 5.2 - far;
+  const wide = off * 1.2;
+  const high = off * 0.55;
+  const many = Math.round(count * (off / 56) ** 2);
+  for (let index = 0; index < many; index++) {
+    const bright = random() ** 3;
     speck(
-      [middle + spread(44), low + random() * 26, far - random() * 6],
-      0.04 + random() * 0.05,
-      [0.8, 0.85, 1.1],
-      0.8,
+      [middle + spread(wide), low + random() * high, far - random() * 6],
+      off * (0.0011 + bright * 0.0016),
+      scale([0.8, 0.85, 1.1], 1.6 + bright * 2.4),
+      0.9,
+      { motion: MOTION.twinkle, phase: random() },
     );
   }
 }
@@ -94,7 +101,7 @@ export function sky(sculpt: Sculptor, place: Place): Sky {
     };
   }
   if (hour === "dusk") {
-    stars(sculpt, place, Math.floor((place.stars ?? 160) * 0.25));
+    stars(sculpt, place, Math.floor((place.stars ?? 220) * 0.25));
     horizon(sculpt, place, random() < 0.5 ? [0.2, 0.08, 0.03] : [0.18, 0.05, 0.07]);
     const sun: Vec3 = [middle + spread(18), low + 0.5 + random() * 2, far + 2];
     speck(sun, 1.4, [2.4, 1.3, 0.5], 1);
@@ -111,7 +118,7 @@ export function sky(sculpt: Sculptor, place: Place): Sky {
       ambient: [0.035, 0.03, 0.045],
     };
   }
-  stars(sculpt, place, place.stars ?? 160);
+  stars(sculpt, place, place.stars ?? 220);
   if (random() < 0.2) return { light: undefined, colour: undefined, ambient: undefined };
   const moon: Vec3 = [middle + spread(14), low + 1 + random() * 5, far + 2];
   const size = 0.9 + random() * 0.8;

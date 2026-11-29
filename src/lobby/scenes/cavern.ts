@@ -5,6 +5,7 @@ import type { Hollow, Section } from "../rock";
 import { fbm, palette, sculptor } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
+import { strays } from "../strays";
 import type { Light, SceneRecipe } from "../sceneRecipe";
 import { add, MOTION, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
@@ -116,7 +117,7 @@ function flowing({ random, spread, pick, speck, patch }: Sculptor, shape: Cavern
         pick(fluid.surface),
         0.85,
         random(),
-        MOTION.idle,
+        MOTION.flow,
       );
     } else {
       speck(
@@ -125,7 +126,7 @@ function flowing({ random, spread, pick, speck, patch }: Sculptor, shape: Cavern
         scale(fluid.glow, 0.1 + (heat - 0.38) * 0.6),
         0.6,
         {
-          motion: MOTION.seethe,
+          motion: random() < 0.7 ? MOTION.flow : MOTION.seethe,
           phase: random(),
         },
       );
@@ -170,7 +171,7 @@ function falls({ random, spread, speck }: Sculptor, shape: Cavern, fluid: Fluid)
       speck(
         [x + spread(wide), high, z + spread(wide * 0.6)],
         [0.09, 0.22, 0.09],
-        scale(fluid.glow, fluid === LAVA ? 0.5 : 0.25),
+        scale(fluid.glow, fluid === LAVA ? 0.3 : 0.18),
         0.55,
         {
           motion: MOTION.pour,
@@ -178,11 +179,18 @@ function falls({ random, spread, speck }: Sculptor, shape: Cavern, fluid: Fluid)
         },
       );
     }
-    for (let index = 0; index < 50; index++) {
+    // Where it lands, churning, brightest in the middle and fading into the river around.
+    for (let index = 0; index < 140; index++) {
+      const out = random() ** 0.7;
+      const angle = random() * Math.PI * 2;
       speck(
-        [x + spread(0.8), 0.05 + random() * 0.2, z + spread(0.6)],
-        0.12,
-        scale(fluid.glow, 0.4),
+        [
+          x + Math.cos(angle) * out * 1.6,
+          0.02 + random() * 0.12 * (1 - out),
+          z + Math.sin(angle) * out * 1.1,
+        ],
+        0.1 + out * 0.08,
+        scale(fluid.glow, 0.1 + 0.22 * (1 - out)),
         0.6,
         {
           motion: MOTION.seethe,
@@ -285,6 +293,7 @@ function deepCavern(random: () => number, splats: Splat[]) {
     const at = z + (random() * 2 - 1) * 1.2;
     return [shape.path(at) + (random() * 2 - 1) * 0.6, 0, at];
   };
+  strays(people, () => spot(-10 - random() * 5));
   const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], { scouts });
   return { lights: [...lights, ...glows], ambient: fluid.ambient };
 }

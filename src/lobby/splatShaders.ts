@@ -30,17 +30,15 @@ import {
   sqrt,
   texture,
   textureLoad,
-  uniform,
-  uniformArray,
   varyingProperty,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import { Matrix3, Vector2, Vector3 } from "three/webgpu";
 import type { DataTexture, Node } from "three/webgpu";
 import { BRUSHES } from "./brushAtlas";
 import { MOTION, STRIDE } from "./splat";
+import type { SplatUniforms } from "./splatUniforms";
 
 /*
  * The shaders that draw a cloud of splats (splatCloud.ts), in TSL, so three
@@ -67,54 +65,6 @@ const DRIFT = -0.7;
 const GLOW_EXTENT = 2.5;
 
 /** A light as the cloud sees it; its vectors are shared, so moving them moves the light. */
-export interface SplatLight {
-  at: Vector3;
-  /** How far it has wandered from where it started, which the splats that belong to it follow. */
-  moved: Vector3;
-  colour: Vector3;
-  reach: number;
-}
-
-/** The values the shaders take from the stage, updated each frame. */
-export function splatUniforms(lights: readonly SplatLight[]) {
-  return {
-    viewport: uniform(new Vector2(1, 1)),
-    /** The projection's scale along each screen axis. */
-    focal: uniform(new Vector2(1, 1)),
-    /** The camera's rotation, from its own axes into the world's. */
-    cameraTurn: uniform(new Matrix3()),
-    time: uniform(0),
-    drawProgress: uniform(1),
-    lightAt: uniformArray<"vec3">(
-      lights.map((light) => light.at),
-      "vec3",
-    ),
-    lightMoved: uniformArray<"vec3">(
-      lights.map((light) => light.moved),
-      "vec3",
-    ),
-    lightColour: uniformArray<"vec3">(
-      lights.map((light) => light.colour),
-      "vec3",
-    ),
-    lightReach: uniformArray<"float">(
-      lights.map((light) => light.reach),
-      "float",
-    ),
-    flicker: uniformArray<"float">(
-      lights.map(() => 1),
-      "float",
-    ),
-    ambient: uniform(new Vector3()),
-    haze: uniform(new Vector3()),
-    /** How thick the air is: 1 for a cave's, less for clear air. */
-    fog: uniform(1),
-    /** How hard the wind blows, 0 to 1: it carries snow and leaves, and stirs cloth. */
-    wind: uniform(0.3),
-  };
-}
-export type SplatUniforms = ReturnType<typeof splatUniforms>;
-
 type FloatNode = Node<"float">;
 type Vec3Node = Node<"vec3">;
 
@@ -333,7 +283,7 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
         opacity.mulAssign(sin(cycle.mul(Math.PI)));
       })
       .ElseIf(motion.x.equal(MOTION.firefly), () => {
-        const turn = time.mul(fract(phase.mul(13)).mul(0.3).add(0.25)).add(phase.mul(TAU));
+        const turn = time.mul(fract(phase.mul(13)).mul(0.16).add(0.12)).add(phase.mul(TAU));
         at.addAssign(
           vec3(
             sin(turn)
@@ -344,11 +294,11 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
           ),
         );
         // Mostly dark, with a soft flash every few seconds.
-        const blink = fract(time.div(fract(phase.mul(7)).mul(3).add(2.5)).add(phase));
+        const blink = fract(time.div(fract(phase.mul(7)).mul(4).add(4)).add(phase));
         opacity.mulAssign(smoothstep(0, 0.12, blink).mul(smoothstep(0.5, 0.18, blink)));
       })
       .ElseIf(motion.x.equal(MOTION.seethe), () => {
-        const swell = sin(time.mul(0.6).add(phase.mul(TAU)).add(wander.mul(3)))
+        const swell = sin(time.mul(0.35).add(phase.mul(TAU)).add(wander.mul(3)))
           .mul(0.5)
           .add(0.5);
         at.y.addAssign(swell.mul(0.03));
@@ -356,22 +306,57 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
         tint.mulAssign(swell.mul(0.7).add(0.65));
       })
       .ElseIf(motion.x.equal(MOTION.pour), () => {
-        const cycle = fract(time.mul(0.45).add(phase));
+        const cycle = fract(time.mul(0.28).add(phase));
         at.y.assign(centre.y.mul(float(1).sub(cycle.mul(cycle))));
+        // Spreading and dimming as it nears the bottom, so it meets what it falls into softly.
+        size.assign(cycle.mul(0.6).add(1));
+        tint.mulAssign(float(1).sub(smoothstep(0.55, 1, cycle).mul(0.55)));
         opacity.mulAssign(smoothstep(0, 0.08, cycle).mul(smoothstep(1, 0.85, cycle)));
       })
       .ElseIf(motion.x.equal(MOTION.snow), () => {
-        const cycle = fract(time.mul(0.07).add(phase));
+        const cycle = fract(time.mul(0.045).add(phase));
         at.addAssign(
           vec3(
-            sin(time.mul(0.9).add(phase.mul(TAU)))
+            sin(time.mul(0.6).add(phase.mul(TAU)))
               .mul(0.25)
               .add(cycle.mul(u.wind.mul(9).add(0.3))),
             cycle.mul(-6),
-            cos(time.mul(0.7).add(phase.mul(17))).mul(0.2),
+            cos(time.mul(0.45).add(phase.mul(17))).mul(0.2),
           ),
         );
         opacity.mulAssign(smoothstep(0, 0.1, cycle).mul(smoothstep(1, 0.85, cycle)));
+      })
+      .ElseIf(motion.x.equal(MOTION.flow), () => {
+        // Downstream (towards the viewer) a stretch at a time, fading in and out at its ends.
+        const cycle = fract(time.mul(0.06).add(phase));
+        const wave = sin(centre.z.mul(1.3).add(centre.x.mul(2.1)).sub(time.mul(1.1)))
+          .mul(0.5)
+          .add(0.5);
+        at.addAssign(
+          vec3(
+            sin(time.mul(0.4).add(phase.mul(TAU))).mul(0.04),
+            wave.mul(0.05),
+            cycle.mul(2.4).sub(1.2),
+          ),
+        );
+        opacity.mulAssign(smoothstep(0, 0.15, cycle).mul(smoothstep(1, 0.85, cycle)));
+        tint.mulAssign(wave.mul(0.5).add(0.75));
+      })
+      .ElseIf(motion.x.equal(MOTION.breath), () => {
+        const cycle = fract(time.mul(0.4).add(phase));
+        const sway = vec3(
+          sin(time.mul(2.3).add(phase.mul(TAU))),
+          cos(time.mul(1.9).add(phase.mul(17))),
+          0,
+        );
+        at.addAssign(facing.mul(cycle).add(sway.mul(cycle.mul(0.35))));
+        size.assign(cycle.mul(5).add(0.7));
+        opacity.mulAssign(smoothstep(0, 0.06, cycle).mul(smoothstep(1, 0.55, cycle)));
+        tint.mulAssign(float(1).sub(cycle.mul(0.55)));
+      })
+      .ElseIf(motion.x.equal(MOTION.twinkle), () => {
+        const shimmer = sin(time.mul(fract(phase.mul(17)).mul(1.6).add(0.8)).add(phase.mul(TAU)));
+        tint.mulAssign(shimmer.mul(0.3).add(0.85));
       });
 
     const seen = modelViewMatrix.mul(vec4(at, 1)).toVar();
@@ -379,6 +364,9 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     const shade = vec3(0).toVar();
     If(glow.greaterThan(0.5), () => {
       shade.assign(tint.mul(brightness));
+      If(light.greaterThanEqual(0), () => {
+        shade.mulAssign(u.lightTint.element(light));
+      });
     }).Else(() => {
       const normal = normalize(facing);
       const lit = vec3(u.ambient).toVar();

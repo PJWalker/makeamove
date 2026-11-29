@@ -179,7 +179,8 @@ export function sculptor(random: () => number, splats: Splat[], density: number)
       motion = MOTION.still,
       phase = 0,
       lit = false,
-    }: { light?: number; motion?: Motion; phase?: number; lit?: boolean } = {},
+      heading = [0, 0, 1],
+    }: { light?: number; motion?: Motion; phase?: number; lit?: boolean; heading?: Vec3 } = {},
   ) => {
     const [x, y, z] = typeof size === "number" ? [size, size, size] : size;
     splats.push({
@@ -191,7 +192,7 @@ export function sculptor(random: () => number, splats: Splat[], density: number)
       ],
       colour,
       opacity,
-      facing: [0, 0, 1],
+      facing: heading,
       glow: !lit,
       light,
       motion,

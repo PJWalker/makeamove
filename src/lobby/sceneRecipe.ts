@@ -15,6 +15,8 @@ export interface Light {
   period: number;
   /** Places it flies off to scout now and then, as the wisp does; see `lightDrift`. */
   scouts: Vec3[];
+  /** Whether it slowly changes colour, as the wizard's light does. */
+  shifting?: boolean;
 }
 
 export interface Built {

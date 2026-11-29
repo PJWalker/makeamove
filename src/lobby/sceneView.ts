@@ -5,12 +5,30 @@ import { lightDrift } from "./backdropScene";
 import type { SceneKind } from "./backdropScene";
 import type { SceneResult } from "./sceneWorker";
 import { hex } from "./splat";
+import type { Vec3 } from "./splat";
 import splatCloud from "./splatCloud";
 
 /*
  * One backdrop scene, built off the main thread (sceneWorker.ts), ready to
  * draw: its splat cloud and its lights, which flicker and wander.
  */
+
+/** The colour a changing light was made in, and the others it passes through, slowly, in turn. */
+const MADE_IN: Vec3 = [0.42, 0.68, 1];
+const HUES: Vec3[] = [MADE_IN, [0.72, 0.45, 1], [0.38, 1, 0.62], [1, 0.72, 0.32], [1, 0.42, 0.68]];
+/** Seconds a changing light takes to move from one colour to the next. */
+const HUE_SECONDS = 7;
+
+/** A changing light's colour at a moment, relative to the colour it was made in. */
+function hueAt(seconds: number, index: number): Vec3 {
+  const along = seconds / HUE_SECONDS + index * 1.7;
+  const step = Math.floor(along);
+  const blend = (1 - Math.cos((along - step) * Math.PI)) / 2;
+  const from = HUES[step % HUES.length] ?? MADE_IN;
+  const to = HUES[(step + 1) % HUES.length] ?? MADE_IN;
+  const channel = (at: 0 | 1 | 2) => (from[at] + (to[at] - from[at]) * blend) / MADE_IN[at];
+  return [channel(0), channel(1), channel(2)];
+}
 
 /** How brightly a light burns at a moment: a slow swell with quicker flutters over it. */
 const flickerAt = (seconds: number, period: number, index: number) =>
@@ -34,6 +52,8 @@ export function sceneView(
     at: new Vector3(...light.at),
     moved: new Vector3(),
     colour: new Vector3(...light.colour),
+    made: new Vector3(...light.colour),
+    tint: new Vector3(1, 1, 1),
     drift: lightDrift(light, seed),
   }));
   const cloud = splatCloud(splats, brushes, lights);
@@ -62,6 +82,10 @@ export function sceneView(
         light.moved.set(...light.drift(Math.max(0, since)));
         light.at.copy(light.start).add(light.moved);
         uniforms.flicker.array[index] = flickerAt(seconds, light.period, index);
+        if (light.shifting) {
+          light.tint.set(...hueAt(seconds, index));
+          light.colour.copy(light.made).multiply(light.tint);
+        }
       }
     },
     dispose: () => {

@@ -3,6 +3,7 @@ import { party } from "../party";
 import { BONE, fbm, palette, sculptor, SNOW, WOOD } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
+import { strays } from "../strays";
 import type { SceneRecipe } from "../sceneRecipe";
 import { hourOf, sky } from "../sky";
 import type { Hour } from "../sky";
@@ -227,6 +228,7 @@ function mountain(random: () => number, splats: Splat[]) {
     const x = ridge.crest(at) + (random() * 2 - 1) * 0.9;
     return [x, ridge.ground(x, at), at];
   };
+  strays(people, () => spot(-9 - random() * 4));
   const places = [spot(1.6), spot(-1.2), spot(-4), spot(-6.8)] as const;
   const lights = party(people, places, { scouts, daylight: hour === "day" });
   if (overhead.light) lights.push(overhead.light);

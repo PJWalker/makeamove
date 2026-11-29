@@ -3,6 +3,7 @@ import { party } from "../party";
 import { BONE, fbm, palette, sculptor, SNOW } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
+import { strays } from "../strays";
 import type { SceneRecipe } from "../sceneRecipe";
 import { hourOf, sky } from "../sky";
 import type { Hour } from "../sky";
@@ -418,6 +419,7 @@ function forest(random: () => number, splats: Splat[]) {
     const z = -9 - random() * 20;
     return [trail(z) + (random() - 0.5) * 6, 1.2 + random() * 2.4, z];
   });
+  strays(people, () => spot(-10 - random() * 5));
   const places = [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)] as const;
   const lights = party(people, places, { scouts, daylight: hour === "day" });
   if (overhead.light) lights.push(overhead.light);

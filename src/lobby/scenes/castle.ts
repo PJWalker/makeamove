@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { flame, TORCHLIGHT } from "../fire";
 import { party } from "../party";
-import { BRONZE, DARK_STEEL, GOLD, palette, sculptor, STEEL, WOOD } from "../sculpt";
+import { DARK_STEEL, GOLD, palette, sculptor, WOOD } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
+import { armour, strays } from "../strays";
 import type { Light, SceneRecipe } from "../sceneRecipe";
 import { add, hex, MOTION, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
@@ -239,21 +240,12 @@ function windows({ random, spread, speck }: Sculptor, stair: Stair) {
   }
 }
 
-/** A suit of armour standing on a landing, or a statue's plinth if not. */
-function armour({ random, ellipsoid, tube }: Sculptor, stair: Stair) {
+/** A suit of armour standing on a landing. */
+function standing(sculpt: Sculptor, stair: Stair) {
+  const { random } = sculpt;
   const z = -4 - random() * 10;
   const side = random() < 0.5 ? -1 : 1;
-  const base: Vec3 = [stair.middle(z) + side * (stair.halfWidth - 0.45), stair.height(z), z];
-  const at = (p: Vec3) => add(base, p);
-  for (const leg of [-1, 1])
-    tube(at([leg * 0.1, 0, 0]), at([leg * 0.1, 0.85, 0]), [0.07, 0.08], STEEL);
-  ellipsoid(at([0, 1.2, 0]), [0.24, 0.32, 0.16], STEEL);
-  for (const arm of [-1, 1])
-    tube(at([arm * 0.28, 1.42, 0]), at([arm * 0.32, 0.9, 0.04]), [0.06, 0.05], STEEL);
-  ellipsoid(at([0, 1.68, 0]), [0.12, 0.15, 0.13], STEEL);
-  ellipsoid(at([0, 1.58, 0]), [0.13, 0.025, 0.14], BRONZE);
-  tube(at([0.36, 0, 0.1]), at([0.36, 2.3, 0.1]), [0.02, 0.02], WOOD);
-  tube(at([0.36, 2.3, 0.1]), at([0.36, 2.55, 0.1]), [0.05, 0.002], STEEL);
+  armour(sculpt, [stair.middle(z) + side * (stair.halfWidth - 0.45), stair.height(z), z]);
 }
 
 function castle(random: () => number, splats: Splat[]) {
@@ -266,7 +258,7 @@ function castle(random: () => number, splats: Splat[]) {
   walls(masonry, stair, stone);
   banners(masonry, stair, house);
   windows(masonry, stair);
-  if (random() < 0.6) armour(masonry, stair);
+  if (random() < 0.6) standing(masonry, stair);
   const scene = sconces(masonry, stair, 0);
   // Up the stair ahead.
   const scouts = scouting(() => {
@@ -285,6 +277,7 @@ function castle(random: () => number, splats: Splat[]) {
       at,
     ];
   };
+  strays(people, () => spot(-10 - random() * 5));
   const lights = party(people, [spot(2.2), spot(-0.6), spot(-3.4), spot(-6.2)], {
     scouts,
     first: scene.length,

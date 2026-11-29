@@ -93,7 +93,12 @@ export function party(
     const wizardly = index === 3;
     if (wizardly && hold === "torch") wisp(sculpt, at, first + lights.length);
     const glow = wizardly && hold === "weapon" ? STAFFLIGHT : (GLOWS[index] ?? STAFFLIGHT);
-    lights.push({ ...glow, at, scouts: wizardly && hold === "torch" ? scouts : [] });
+    lights.push({
+      ...glow,
+      at,
+      scouts: wizardly && hold === "torch" ? scouts : [],
+      shifting: wizardly,
+    });
   }
   return lights;
 }

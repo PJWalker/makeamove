@@ -29,6 +29,12 @@ export const MOTION = {
   pour: 9,
   /** Drifts down from where it sits, swaying in the wind, and again: falling snow. */
   snow: 10,
+  /** Drifts downstream along the river, bobbing on waves, and again: the surface of a flow. */
+  flow: 11,
+  /** Brightens and dims a little, slowly and out of step with the others: a star. */
+  twinkle: 12,
+  /** Blasts out from where it sits along its heading (`facing`), spreading and fading: a dragon's breath. */
+  breath: 13,
 } as const;
 export type Motion = (typeof MOTION)[keyof typeof MOTION];
 

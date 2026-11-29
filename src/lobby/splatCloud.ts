@@ -19,8 +19,9 @@ import {
 import type { Matrix4, PerspectiveCamera } from "three/webgpu";
 import { BRUSH, BRUSHES } from "./brushAtlas";
 import { STRIDE } from "./splat";
-import { PER_ROW, splatFragment, splatUniforms, splatVertex, TEXELS } from "./splatShaders";
-import type { SplatLight } from "./splatShaders";
+import { PER_ROW, splatFragment, splatVertex, TEXELS } from "./splatShaders";
+import { splatUniforms } from "./splatUniforms";
+import type { SplatLight } from "./splatUniforms";
 import splatSorter from "./splatSort";
 
 /*
