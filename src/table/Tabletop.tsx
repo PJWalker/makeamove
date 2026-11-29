@@ -38,7 +38,7 @@ function Tabletop({ campaign }: { campaign: Campaign }) {
     campaign.members,
     () => campaign.isGm() && !!systemOf(campaign).gmReference?.length,
   );
-  // The GM shadow is the GM's alone.
+  // Scribe is the GM's alone.
   const gm = useQuery(campaign.members, () => campaign.isGm());
   // My Character is there once this device has claimed one.
   const playing = useQuery(campaign.members, () => !!playedCharacterId(campaign));

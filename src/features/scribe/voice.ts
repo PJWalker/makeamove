@@ -3,9 +3,9 @@ import { installSpeech, listenLocally, speechAvailability } from "../../platform
 import type { Listening } from "../../platform/localSpeech";
 
 /*
- * Listening to the GM for the shadow: the GM's own microphone, transcribed on
+ * Listening to the GM for the scribe: the GM's own microphone, transcribed on
  * this device. It only listens once the GM turns it on, and stops when they
- * turn it off or the shadow closes. Without on-device recognition it can't
+ * turn it off or the scribe closes. Without on-device recognition it can't
  * be turned on at all.
  */
 
@@ -35,7 +35,7 @@ const ERRORS: Record<string, string> = {
   "language-not-supported": "This language can't be recognised on this device",
 };
 
-export class ShadowVoice {
+export class ScribeVoice {
   readonly status = store<VoiceStatus>({ kind: "off" });
   readonly #onPhrase: (text: string) => void;
   readonly #speech: Speech;

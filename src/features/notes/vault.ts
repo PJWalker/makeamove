@@ -8,8 +8,8 @@ import { dataName } from "../../platform/dataEpoch";
 import SyncSession from "../../sync/session";
 import type { JoinRoom } from "../../sync/transport";
 import joinPublicRoom from "../../sync/publicRoom";
-import { shadowShape } from "../shadow/schema";
-import type { ShadowStore } from "../shadow/schema";
+import { scribeShape } from "../scribe/schema";
+import type { ScribeStore } from "../scribe/schema";
 import { noteEntry } from "./schema";
 
 /*
@@ -38,8 +38,8 @@ export const vaultShape = {
   notes: collection(noteEntry, "GM-only note"),
   /** `characterId/field` -> a character's GM-only rich text. */
   characterText: collection(text()),
-  /** The GM shadow's memory (shadow/schema.ts). */
-  ...shadowShape,
+  /** The Scribe's memory (scribe/schema.ts). */
+  ...scribeShape,
 };
 
 export class Vault {
@@ -47,8 +47,8 @@ export class Vault {
   readonly meta: Root<typeof vaultShape>["meta"];
   readonly notes: Root<typeof vaultShape>["notes"];
   readonly characterText: Root<typeof vaultShape>["characterText"];
-  /** The GM shadow's memory. */
-  readonly shadow: ShadowStore;
+  /** The Scribe's memory. */
+  readonly scribe: ScribeStore;
   private readonly persistence: IndexeddbPersistence;
   private session: SyncSession | null = null;
   private destroyed = false;
@@ -60,7 +60,7 @@ export class Vault {
     this.doc = new Y.Doc({ guid: vaultGuid(campaignId) });
     const root = rootOf(this.doc, vaultShape);
     ({ meta: this.meta, notes: this.notes, characterText: this.characterText } = root);
-    this.shadow = {
+    this.scribe = {
       shadowState: root.shadowState,
       shadowLog: root.shadowLog,
       shadowFacts: root.shadowFacts,
