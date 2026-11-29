@@ -143,6 +143,14 @@
       "count": 1
     }
   },
+  "scripts/ci.ts": {
+    "import/extensions": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 4
+    }
+  },
   "scripts/dependencyGraph.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 7
@@ -333,6 +341,14 @@
       "count": 1
     }
   },
+  "scripts/parallel.ts": {
+    "import/no-nodejs-modules": {
+      "count": 1
+    },
+    "promise/avoid-new": {
+      "count": 1
+    }
+  },
   "scripts/renderInBrowser.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -442,6 +458,17 @@
     },
     "no-nested-ternary": {
       "count": 1
+    }
+  },
+  "scripts/verify.ts": {
+    "import/extensions": {
+      "count": 1
+    },
+    "import/no-nodejs-modules": {
+      "count": 5
+    },
+    "no-console": {
+      "count": 3
     }
   },
   "src/app/App.tsx": {
