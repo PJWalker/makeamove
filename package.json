@@ -13,7 +13,7 @@
     "ci:local": "npm run -s ci && npm run -s test:browser:local",
     "ci:install": "npm ci --dry-run --ignore-scripts --no-audit --no-fund --loglevel=error",
     "lint": "npm run -s lint:eslint -- . && vp fmt eslint-suppressions.json && npm run -s typecheck && npm run -s doctor",
-    "lint:eslint": "eslint --prune-suppressions --no-warn-ignored --concurrency=auto",
+    "lint:eslint": "eslint --prune-suppressions --no-warn-ignored --concurrency=auto --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "check:changed": "jiti scripts/lint.ts",
     "typecheck": "tsc -b",
     "check:systems": "npx jiti scripts/check-systems.ts",
