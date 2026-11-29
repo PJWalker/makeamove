@@ -54,5 +54,6 @@ describe.each(SCENE_KINDS)("the %s scene", (kind) => {
     expect(pack(buildScene(kind, "first seed").splats)).not.toEqual(
       pack(buildScene(kind, "second seed").splats),
     );
-  });
+    // Four full scene builds take a couple of seconds alone, more under coverage.
+  }, 30_000);
 });
