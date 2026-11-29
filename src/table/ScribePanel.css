@@ -1,0 +1,113 @@
+@layer layout {
+  /* The Scribe */
+  .scribe-panel {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    & section,
+    & details {
+      padding-inline: var(--space-3);
+    }
+    & h3 {
+      margin: 0 0 var(--space-1);
+      font-family: var(--font-display);
+      font-size: 1em;
+    }
+  }
+  .scribe-bar {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-sunken);
+  }
+  .scribe-status {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    color: var(--text-muted);
+    & progress {
+      width: 100%;
+    }
+  }
+  .scribe-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .scribe-listening {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .scribe-listening-dot {
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    background: var(--danger);
+    animation: scribe-pulse 1.6s ease-in-out infinite;
+  }
+  .scribe-error {
+    margin: 0;
+    padding-inline: var(--space-3);
+    color: var(--danger);
+  }
+  .scribe-list,
+  .scribe-facts {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .scribe-item {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-2);
+    & > :first-child {
+      flex: 1;
+    }
+    & dt {
+      font-weight: 600;
+    }
+    & dd {
+      margin: 0;
+      color: var(--text-muted);
+    }
+    &[data-resolved] > span {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+  }
+  .scribe-forgotten h3 {
+    color: var(--danger);
+  }
+  .scribe-summary {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+  .scribe-heard ol {
+    margin: var(--space-1) 0 0;
+    padding-inline-start: 1.2em;
+    color: var(--text-muted);
+  }
+  .scribe-forget {
+    justify-self: start;
+    margin-inline: var(--space-3);
+  }
+}
+
+@keyframes scribe-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scribe-listening-dot {
+    animation: none;
+  }
+}

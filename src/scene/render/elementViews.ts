@@ -3,31 +3,15 @@ import type { ColorSource } from "pixi.js";
 import { shapeOutline } from "../geometry";
 import { strokeOutline, hasRealPressure } from "../stroke";
 import { AREA_COLOURS, FOG_COLOURS, isPlainToken } from "../types";
-import type { SceneElement, ShapeGeometry, ShapePaint, TextStyle, Transform } from "../types";
+import type { SceneElement, ShapeGeometry, ShapePaint, TextStyle } from "../types";
 import type { PeerBlobs } from "../../media/images";
 import EffectView from "./effects";
 import { SdfText } from "./sdfText";
 import type { SdfTextOptions } from "./sdfText";
 import { ACCENT, cabin, flat, fraunces, INK, textFont } from "./style";
 import { iconTextureFor, textureFor } from "./textures";
-
-/** An element's drawing: its root in a layer, and how to move it to a transform. */
-export interface View {
-  root: Container;
-  /** Changes when the element needs rebuilding rather than just moving. */
-  key: string;
-  apply: (t: Transform) => void;
-  dropHighlight?: Graphics;
-  dropFlash?: Graphics;
-  /** A token's body, turned over and greyed when it's down. */
-  pose?: Container;
-  /** What only the GM sees: a wall, a lamp or area, an effect's outline. */
-  helper?: Container;
-  /** A pin's name, under it: its target's title, set as it changes (ElementLayer.syncPins). */
-  pinLabel?: SdfText;
-  /** Play out a moving effect as it is at `time`, in seconds. */
-  animate?: (time: number) => void;
-}
+import { buildMapView } from "./mapView";
+import type { View } from "./view";
 
 /**
  * A map pin, drawn PIN.size px across about its centre and scaled: a teardrop
@@ -40,9 +24,6 @@ const PIN_SVG = `<svg xmlns="http://www.w3.org/2000/svg">
   <path d="M0 46C-18 22-34 6-34-14a34 34 0 0 1 68 0c0 20-16 36-34 60z" fill="#f0bb3b" stroke="#14161c" stroke-width="5" stroke-linejoin="round"/>
   <circle cx="0" cy="-14" r="12" fill="#14161c"/>
 </svg>`;
-
-/** Graphics only free their own geometry when told to destroy their context. */
-export const DESTROY_VIEW = { children: true, context: true } as const;
 
 /** What an element's view is drawn from, apart from its transform: a change means a rebuild. */
 export function contentKey(element: SceneElement): string {
@@ -129,49 +110,7 @@ export function buildView(
   const root = new Container({ cullable: true });
   switch (element.type) {
     case "map": {
-      const placeholder = new Graphics()
-        .rect(-0.5, -0.5, 1, 1)
-        .fill({ color: 0xff_ff_ff, alpha: 0.06 });
-      root.addChild(placeholder);
-      let sprite: Sprite | null = null;
-      let missing: SdfText | null = null;
-      let size = { w: element.w, h: element.h };
-      void textureFor(element.image.hash, peers).then((tex) => {
-        if (root.destroyed) return;
-        if (!tex) {
-          // Not on this device; from M2 a peer will send it.
-          placeholder.clear().rect(-0.5, -0.5, 1, 1).fill({ color: 0xff_ff_ff, alpha: 0.12 });
-          missing = new SdfText({
-            text: "Image not on this device",
-            font: cabin(400),
-            size: 28,
-            fill: 0xff_ff_ff,
-            anchor: 0.5,
-          });
-          missing.alpha = 0.7;
-          missing.scale.set(Math.min(size.w, size.h) / 900);
-          root.addChild(missing);
-          invalidate();
-          return;
-        }
-        sprite = new Sprite({ texture: tex, anchor: 0.5 });
-        sprite.setSize(size.w, size.h);
-        root.addChild(sprite);
-        placeholder.visible = false;
-        invalidate();
-      });
-      return {
-        root,
-        key,
-        apply: (t) => {
-          size = t;
-          root.position.set(t.x, t.y);
-          root.rotation = t.rot;
-          placeholder.scale.set(t.w, t.h);
-          sprite?.setSize(t.w, t.h);
-          missing?.scale.set(Math.min(t.w, t.h) / 900);
-        },
-      };
+      return buildMapView(element, root, key, invalidate, peers);
     }
 
     case "token": {

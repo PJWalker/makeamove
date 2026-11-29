@@ -66,6 +66,15 @@ export function actionFor(
     ...(offer.mine ? { mine: true } : {}),
     ...(offer.open ? { open: offer.open } : {}),
     ...("verb" in offer ? { verb: callKey(command.id, offer.verb) } : {}),
+    ...(offer.preposition ? { preposition: offer.preposition } : {}),
+    ...(offer.args?.length ? { args: offer.args } : {}),
+    ...(offer.withArgs
+      ? {
+          runWithArgs: (values: Record<string, unknown>) => {
+            invoke(context, command, offer.withArgs!(values));
+          },
+        }
+      : {}),
   };
 }
 

@@ -9,6 +9,7 @@ import type {
   StatDef,
 } from "../../systems/types";
 import { commaListOf } from "../../lib/list";
+import { cappedRaise, SCORE_CAP as MAX_SCORE_CAP, sumPointBuy } from "./scoreMath";
 
 /*
  * The rules of the guided creation and advancement flow, apart from its UI:
@@ -98,13 +99,8 @@ export function pointsSpent(
   scores: Record<string, number>,
   buy: NonNullable<ScoreMethods["pointBuy"]>,
 ): number | null {
-  let total = 0;
-  for (const v of Object.values(scores)) {
-    const cost = buy.costs[v];
-    if (cost === undefined) return null;
-    total += cost;
-  }
-  return total;
+  const costs = Object.entries(buy.costs).map(([score, cost]) => ({ score: Number(score), cost }));
+  return sumPointBuy(Object.values(scores), costs);
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
@@ -209,7 +205,7 @@ export function validBoost(
 }
 
 /** The highest a stat can be raised to by creation and levelling. */
-export const SCORE_CAP = 20;
+export const SCORE_CAP = MAX_SCORE_CAP;
 
 /** Scores plus increases, capped. */
 export function raise(
@@ -219,7 +215,7 @@ export function raise(
 ): Record<string, number> {
   const out = { ...scores };
   for (const [k, n] of Object.entries(by))
-    out[k] = Math.min(caps[k] ?? SCORE_CAP, (out[k] ?? 10) + n);
+    out[k] = cappedRaise(out[k] ?? 10, n, caps[k] ?? SCORE_CAP);
   return out;
 }
 

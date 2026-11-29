@@ -8,7 +8,7 @@ import CampaignConnection from "../connection";
 describe("CampaignConnection", () => {
   let network: MemoryNetwork;
   const connection = (doc: Y.Doc, self: Device) =>
-    new CampaignConnection("campaign", doc, store(self), network.joinAs(self.id));
+    new CampaignConnection("campaign", doc, store(self), network.joinAs(self.id), () => false);
   const settle = () => network.room("campaign", "room-key").settle();
 
   beforeEach(() => {

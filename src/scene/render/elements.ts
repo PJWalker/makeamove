@@ -9,8 +9,9 @@ import type { Layer, PinElement, TokenElement } from "../types";
 import type { PinLook } from "../pins";
 import { reducedMotion } from "../../ui/transition";
 import { easeOut } from "../barChange";
-import { buildView, contentKey, DESTROY_VIEW } from "./elementViews";
-import type { View } from "./elementViews";
+import { buildView, contentKey } from "./elementViews";
+import { DESTROY_VIEW } from "./view";
+import type { View } from "./view";
 import type { RenderState } from "./state";
 
 /** How opaque the GM sees what's hidden from players. */
@@ -127,6 +128,12 @@ export default class ElementLayer {
       animating = !still;
     }
     return animating;
+  }
+
+  /** Let views that draw by what's on screen (maps) follow the camera. */
+  track(resolution: number) {
+    const s = this.state;
+    for (const view of this.views.values()) view.track?.(s.camera, s.size, resolution);
   }
 
   sync() {

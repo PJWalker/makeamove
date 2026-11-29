@@ -1,9 +1,9 @@
 import { newId } from "../../lib/ids";
-import type { Duration } from "../characters/types";
 import type { Combatant, CombatMaps } from "./schema";
 import { passedOn, stepBack, stepForward } from "./turns";
 
 export type { Combatant, CombatMaps } from "./schema";
+export { tickDurations } from "./turns";
 
 /*
  * The turn tracker (design: core change 11). One fight at a time per
@@ -99,7 +99,10 @@ export function nextTurn(m: CombatMaps): TurnChange {
 export function previousTurn(m: CombatMaps) {
   const order = turnOrder(m.combatants);
   if (order.length === 0) return;
-  const at = { index: order.findIndex((c) => c.id === turnOf(m)), round: roundOf(m) };
+  const at = {
+    index: order.findIndex((c) => c.id === turnOf(m)),
+    round: roundOf(m),
+  };
   const step = stepBack(order.length, at);
   if (step === at) return;
   m.combatants.transact(() => {
@@ -114,23 +117,4 @@ export function endCombat(m: CombatMaps) {
     m.combat.patch({ round: 0, turn: undefined });
     m.combatants.clear();
   });
-}
-
-/**
- * Count down the durations that tick at this point of this combatant's turn.
- * Returns the durations left and the conditions that ran out.
- */
-export function tickDurations(
-  durations: Record<string, Duration>,
-  combatant: string,
-  tick: "end" | "start",
-): { left: Record<string, Duration>; expired: string[] } {
-  const left: Record<string, Duration> = {};
-  const expired: string[] = [];
-  for (const [condition, d] of Object.entries(durations)) {
-    if (d.of !== combatant || d.tick !== tick) left[condition] = d;
-    else if (d.rounds > 1) left[condition] = { ...d, rounds: d.rounds - 1 };
-    else expired.push(condition);
-  }
-  return { left, expired };
 }

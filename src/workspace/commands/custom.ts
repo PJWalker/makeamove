@@ -2,6 +2,7 @@ import type { Campaign } from "../../campaign/campaign";
 import type { SlotLook } from "../../campaign/schema";
 import { device } from "../../platform/device";
 import IS_MAC from "../../platform/os";
+import { findActionForCombo, rebindEntries } from "./keybind";
 
 export type { SlotLook } from "../../campaign/schema";
 
@@ -57,15 +58,23 @@ export function rebind(
   id: string,
   combo: string | null,
 ): Record<string, string> {
+  const entries = Object.entries(all).map(([action, c]) => ({
+    action,
+    combo: c,
+  }));
   const next: Record<string, string> = {};
-  for (const [k, v] of Object.entries(all)) if (k !== id && v !== combo) next[k] = v;
-  if (combo) next[id] = combo;
+  for (const entry of rebindEntries(entries, id, combo ?? "")) next[entry.action] = entry.combo;
   return next;
 }
 
 /** The action a combo runs, if any. */
 export function actionForCombo(all: Record<string, string>, combo: string): string | undefined {
-  return Object.keys(all).find((id) => all[id] === combo);
+  const entries = Object.entries(all).map(([action, c]) => ({
+    action,
+    combo: c,
+  }));
+  const found = findActionForCombo(entries, combo);
+  return found === "" ? undefined : found;
 }
 
 const MODIFIERS = new Set(["Control", "Alt", "Shift", "Meta", "CapsLock", "Fn", "OS"]);
@@ -90,7 +99,10 @@ export function comboOf(
   return [...parts, key].join("+");
 }
 
-const BRACKETS: Record<string, string> = { BracketLeft: "[", BracketRight: "]" };
+const BRACKETS: Record<string, string> = {
+  BracketLeft: "[",
+  BracketRight: "]",
+};
 
 /** The key of a press, without modifiers: letters, digits and brackets by physical key, so Shift doesn't change them. */
 function keyName(e: Pick<KeyboardEvent, "code" | "key">): string {
@@ -114,8 +126,18 @@ export function platformCombo(combo: string, mac = IS_MAC): string {
   const mods = new Set(parts.slice(0, -1).map((m) => (m === "Mod" ? (mac ? "Meta" : "Ctrl") : m)));
   return [...["Ctrl", "Alt", "Shift", "Meta"].filter((m) => mods.has(m)), key].join("+");
 }
-const MAC_GLYPHS: Record<string, string> = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Meta: "⌘" };
-const ARROWS: Record<string, string> = { Up: "↑", Down: "↓", Left: "←", Right: "→" };
+const MAC_GLYPHS: Record<string, string> = {
+  Ctrl: "⌃",
+  Alt: "⌥",
+  Shift: "⇧",
+  Meta: "⌘",
+};
+const ARROWS: Record<string, string> = {
+  Up: "↑",
+  Down: "↓",
+  Left: "←",
+  Right: "→",
+};
 
 /** A combo as people read it: ⌥⇧R on a Mac, Alt+Shift+R elsewhere. */
 export function showCombo(combo: string, mac = IS_MAC): string {

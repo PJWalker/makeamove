@@ -1,3 +1,4 @@
+//@ backend dafny
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 /*
  * Picks how many device pixels the cave is drawn with, per CSS pixel, from
@@ -12,19 +13,25 @@
  * cave is paused.
  */
 
-/** The resolutions to choose from, in device pixels per CSS pixel. */
-export const SCALES = [0.5, 0.75, 1, 1.25, 1.5] as const;
-const START = SCALES.indexOf(1);
+//@ type real
+type Real = number;
+
+/** The resolutions to choose from, in quarters of a device pixel per CSS pixel. */
+const SCALE_QUARTERS = [2, 3, 4, 5, 6];
+const QUARTER: Real = 4;
+const START = 2;
 /** Measurements judged together. */
 const WINDOW = 30;
 /** GPU milliseconds per frame: above SLOW is too long, below FAST leaves room to sharpen. */
-const GPU = { slow: 10, fast: 4 };
+const GPU_SLOW: Real = 10;
+const GPU_FAST: Real = 4;
 /** Milliseconds between drawn frames that mean the cave is falling behind its 30 a second. */
-const BEHIND = 1000 / 24;
+const BEHIND: Real = 1000 / 24;
 /** A gap this long means the browser held frames back, not that the cave was slow. */
-const THROTTLED = 250;
+const THROTTLED: Real = 250;
 /** How many windows in a row it takes to step down, or up. */
-const STEADY = { down: 2, up: 3 };
+const STEADY_DOWN = 2;
+const STEADY_UP = 3;
 
 /** What a measurement is: GPU time spent drawing a frame, or the gap since the last frame drawn. */
 export type FrameMeasure = "gpu" | "interval";
@@ -42,54 +49,132 @@ export interface Governor {
   gaveUp: boolean;
 }
 
-export const governor = (): Governor => ({
-  rung: START,
-  samples: [],
-  slow: 0,
-  fast: 0,
-  gaveUp: false,
-});
+function scaleAt(rung: number): Real {
+  //@ verify
+  //@ requires 0 <= rung && rung < SCALE_QUARTERS.length
+  return SCALE_QUARTERS[rung]! / QUARTER;
+}
+
+export function governor(): Governor {
+  //@ verify
+  //@ ensures 0 <= \result.rung && \result.rung < SCALE_QUARTERS.length
+  //@ ensures \result.samples.length === 0
+  //@ ensures \result.slow === 0 && \result.fast === 0 && !\result.gaveUp
+  return {
+    rung: START,
+    samples: [],
+    slow: 0,
+    fast: 0,
+    gaveUp: false,
+  };
+}
 
 /** Lets a governor that gave up try again, from the resolution it reached. */
-export const retry = (state: Governor): Governor => ({
-  ...state,
-  samples: [],
-  slow: 0,
-  fast: 0,
-  gaveUp: false,
-});
+export function retry(state: Governor): Governor {
+  //@ verify
+  //@ requires 0 <= state.rung && state.rung < SCALE_QUARTERS.length
+  //@ ensures \result.rung === state.rung
+  //@ ensures \result.samples.length === 0
+  //@ ensures \result.slow === 0 && \result.fast === 0 && !\result.gaveUp
+  return {
+    ...state,
+    samples: [],
+    slow: 0,
+    fast: 0,
+    gaveUp: false,
+  };
+}
 
 /** The scale a governor has settled on, no finer than the screen can show. */
-export function governedScale(state: Governor, devicePixelRatio: number): number {
-  const scale = SCALES[state.rung] ?? 1;
-  return Math.min(scale, Math.max(devicePixelRatio, SCALES[0]));
+export function governedScale(state: Governor, devicePixelRatio: Real): Real {
+  //@ verify
+  //@ requires 0 <= state.rung && state.rung < SCALE_QUARTERS.length
+  //@ ensures scaleAt(0) <= \result
+  //@ ensures \result <= scaleAt(state.rung)
+  //@ ensures \result <= Math.max(devicePixelRatio, scaleAt(0))
+  const scale =
+    state.rung >= 0 && state.rung < SCALE_QUARTERS.length ? scaleAt(state.rung) : scaleAt(START);
+  return Math.min(scale, Math.max(devicePixelRatio, scaleAt(0)));
 }
 
 function verdict(median: number, measure: FrameMeasure): "fast" | "fine" | "slow" {
+  //@ verify
+  //@ ensures measure === "interval" ==> \result !== "fast"
+  //@ ensures measure === "interval" ==> (\result === "slow" <==> median > BEHIND)
+  //@ ensures measure === "gpu" ==> (\result === "slow" <==> median > GPU_SLOW)
+  //@ ensures measure === "gpu" ==> (\result === "fast" <==> median < GPU_FAST)
   if (measure === "interval") return median > BEHIND ? "slow" : "fine";
-  if (median > GPU.slow) return "slow";
-  return median < GPU.fast ? "fast" : "fine";
+  if (median > GPU_SLOW) return "slow";
+  return median < GPU_FAST ? "fast" : "fine";
+}
+
+function finestRung(devicePixelRatio: Real): number {
+  //@ verify
+  //@ ensures 0 <= \result && \result < SCALE_QUARTERS.length
+  const cap = Math.max(1, devicePixelRatio);
+  let i = SCALE_QUARTERS.length - 1;
+  while (i > 0) {
+    //@ invariant 0 <= i && i < SCALE_QUARTERS.length
+    //@ decreases i
+    if (scaleAt(i) <= cap) return i;
+    i--;
+  }
+  return 0;
+}
+
+function medianOf(samples: readonly number[]): number {
+  //@ verify
+  //@ requires samples.length > 0
+  let sorted: number[] = [];
+  let i = 0;
+  while (i < samples.length) {
+    //@ invariant 0 <= i && i <= samples.length
+    //@ invariant sorted.length === i
+    //@ decreases samples.length - i
+    const x = samples[i]!;
+    let j = 0;
+    while (j < sorted.length && sorted[j]! <= x) {
+      //@ invariant 0 <= j && j <= sorted.length
+      //@ decreases sorted.length - j
+      j++;
+    }
+    sorted = [...sorted.slice(0, j), x, ...sorted.slice(j)];
+    i++;
+  }
+  return sorted[Math.floor(sorted.length / 2)]!;
 }
 
 /** Takes one measurement into account. */
-export function govern(
-  state: Governor,
-  { milliseconds, measure }: FrameSample,
-  devicePixelRatio: number,
-): Governor {
-  if (state.gaveUp || (measure === "interval" && milliseconds > THROTTLED)) return state;
-  const samples = [...state.samples, milliseconds];
+export function govern(state: Governor, sample: FrameSample, devicePixelRatio: Real): Governor {
+  //@ verify
+  //@ requires 0 <= state.rung && state.rung < SCALE_QUARTERS.length
+  //@ requires state.samples.length < WINDOW
+  //@ requires 0 <= state.slow && state.slow < STEADY_DOWN
+  //@ requires 0 <= state.fast && state.fast < STEADY_UP
+  //@ requires !(state.slow > 0 && state.fast > 0)
+  //@ ensures 0 <= \result.rung && \result.rung < SCALE_QUARTERS.length
+  //@ ensures \result.samples.length < WINDOW
+  //@ ensures 0 <= \result.slow && \result.slow < STEADY_DOWN
+  //@ ensures 0 <= \result.fast && \result.fast < STEADY_UP
+  //@ ensures !(\result.slow > 0 && \result.fast > 0)
+  //@ ensures state.gaveUp ==> \result === state
+  //@ ensures sample.measure === "interval" && sample.milliseconds > THROTTLED ==> \result === state
+  //@ ensures sample.measure === "interval" ==> \result.rung <= state.rung
+  //@ ensures !state.gaveUp && \result.gaveUp ==> state.rung === 0 && \result.rung === 0
+  if (state.gaveUp || (sample.measure === "interval" && sample.milliseconds > THROTTLED)) {
+    return state;
+  }
+  const samples = [...state.samples, sample.milliseconds];
   if (samples.length < WINDOW) return { ...state, samples };
-  const sorted = samples.toSorted((a, b) => a - b);
-  const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
-  const judged = verdict(median, measure);
+  const median = medianOf(samples);
+  const judged = verdict(median, sample.measure);
   const slow = judged === "slow" ? state.slow + 1 : 0;
-  const finest = SCALES.findLastIndex((scale) => scale <= Math.max(1, devicePixelRatio));
+  const finest = finestRung(devicePixelRatio);
   const fast = judged === "fast" && state.rung < finest ? state.fast + 1 : 0;
-  if (slow >= STEADY.down) {
+  if (slow >= STEADY_DOWN) {
     if (state.rung === 0) return { ...state, samples: [], slow: 0, fast: 0, gaveUp: true };
     return { ...state, rung: state.rung - 1, samples: [], slow: 0, fast: 0 };
   }
-  if (fast >= STEADY.up) return { ...state, rung: state.rung + 1, samples: [], slow: 0, fast: 0 };
+  if (fast >= STEADY_UP) return { ...state, rung: state.rung + 1, samples: [], slow: 0, fast: 0 };
   return { ...state, samples: [], slow, fast };
 }

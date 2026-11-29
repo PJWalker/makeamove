@@ -9,6 +9,12 @@ import { commaListOf, formatCommaList } from "../../lib/list";
 import { getState, setState } from "../../features/chat/messageState";
 import { systemCampaignData, setSystemCampaignData } from "../../campaign/campaign";
 import type { Campaign } from "../../campaign/campaign";
+import {
+  computeCrewTierCost,
+  stepAttributeAdvance,
+  stepCrewTier,
+  stepCrewUpgrade,
+} from "./progressionRules";
 import { ATTRIBUTES } from "./index";
 
 export function advanceAttribute(
@@ -20,18 +26,21 @@ export function advanceAttribute(
   const character = getCharacter(campaign, characterId);
   const attribute = ATTRIBUTES.find((entry) => entry.id === attributeId);
   const mastery = commaListOf(systemCampaignData(campaign)["crewUpgrades"]).includes("mastery");
-  const cap = mastery ? 4 : 3;
   if (
     systemOf(campaign).id !== "blades-in-the-dark" ||
     !character ||
-    !attribute?.actions.includes(actionId) ||
-    Number(character.data[`${attributeId}Xp`] ?? 0) < 6 ||
-    (character.scores[actionId] ?? 0) >= cap
+    !attribute?.actions.includes(actionId)
   )
     return false;
+  const next = stepAttributeAdvance(
+    Number(character.data[`${attributeId}Xp`] ?? 0),
+    character.scores[actionId] ?? 0,
+    mastery,
+  );
+  if (!next) return false;
   campaign.doc.transact(() => {
-    setScore(campaign, characterId, actionId, (character.scores[actionId] ?? 0) + 1);
-    setData(campaign, characterId, `${attributeId}Xp`, 0);
+    setScore(campaign, characterId, actionId, next.score);
+    setData(campaign, characterId, `${attributeId}Xp`, next.xp);
   });
   return true;
 }
@@ -78,19 +87,17 @@ export function buyCrewUpgrade(campaign: Campaign, upgrade: string): boolean {
   const allowed = system.campaignFields
     ?.find((field) => field.id === "crewUpgrades")
     ?.options?.some((option) => option.id === upgrade);
+  if (system.id !== "blades-in-the-dark" || !allowed) return false;
   const state = systemCampaignData(campaign);
-  const owned = commaListOf(state["crewUpgrades"]);
-  const cost = upgrade === "mastery" ? 4 : upgrade === "cohort" ? 2 : 1;
-  if (
-    system.id !== "blades-in-the-dark" ||
-    !allowed ||
-    owned.includes(upgrade) ||
-    Number(state["crewUpgradePoints"] ?? 0) < cost
-  )
-    return false;
+  const next = stepCrewUpgrade(
+    Number(state["crewUpgradePoints"] ?? 0),
+    commaListOf(state["crewUpgrades"]),
+    upgrade,
+  );
+  if (!next) return false;
   campaign.doc.transact(() => {
-    setSystemCampaignData(campaign, "crewUpgrades", formatCommaList([...owned, upgrade]));
-    setSystemCampaignData(campaign, "crewUpgradePoints", Number(state["crewUpgradePoints"]) - cost);
+    setSystemCampaignData(campaign, "crewUpgrades", formatCommaList(next.owned));
+    setSystemCampaignData(campaign, "crewUpgradePoints", next.points);
   });
   return true;
 }
@@ -98,33 +105,35 @@ export function buyCrewUpgrade(campaign: Campaign, upgrade: string): boolean {
 export function crewTierCost(campaign: Campaign) {
   const state = systemCampaignData(campaign);
   const abilities = commaListOf(state["crewAbilities"]);
-  return {
-    rep: Math.max(
-      6,
-      12 -
-        Number(state["crewTurf"] ?? 0) -
-        (abilities.includes("fiends") ? Number(state["crewWanted"] ?? 0) : 0),
-    ),
-    coin: (Number(state["crewTier"] ?? 0) + 1) * (abilities.includes("patron") ? 4 : 8),
-  };
+  return computeCrewTierCost({
+    tier: Number(state["crewTier"] ?? 0),
+    turf: Number(state["crewTurf"] ?? 0),
+    wanted: Number(state["crewWanted"] ?? 0),
+    hasFiends: abilities.includes("fiends"),
+    hasPatron: abilities.includes("patron"),
+  });
 }
 
 export function advanceCrewTier(campaign: Campaign): boolean {
   if (systemOf(campaign).id !== "blades-in-the-dark") return false;
   const state = systemCampaignData(campaign);
   const cost = crewTierCost(campaign);
-  const weak = state["crewHold"] === "weak";
-  if (
-    Number(state["crewRep"] ?? 0) < cost.rep ||
-    (!weak && (Number(state["crewCoin"] ?? 0) < cost.coin || Number(state["crewTier"] ?? 0) >= 4))
-  )
-    return false;
+  const next = stepCrewTier(
+    {
+      tier: Number(state["crewTier"] ?? 0),
+      hold: state["crewHold"] === "weak" ? "weak" : "strong",
+      rep: Number(state["crewRep"] ?? 0),
+      coin: Number(state["crewCoin"] ?? 0),
+    },
+    cost,
+  );
+  if (!next) return false;
   campaign.doc.transact(() => {
-    setSystemCampaignData(campaign, "crewRep", 0);
-    setSystemCampaignData(campaign, "crewHold", weak ? "strong" : "weak");
-    if (!weak) {
-      setSystemCampaignData(campaign, "crewTier", Number(state["crewTier"]) + 1);
-      setSystemCampaignData(campaign, "crewCoin", Number(state["crewCoin"]) - cost.coin);
+    setSystemCampaignData(campaign, "crewRep", next.rep);
+    setSystemCampaignData(campaign, "crewHold", next.hold);
+    if (next.tier !== Number(state["crewTier"] ?? 0)) {
+      setSystemCampaignData(campaign, "crewTier", next.tier);
+      setSystemCampaignData(campaign, "crewCoin", next.coin);
     }
   });
   return true;

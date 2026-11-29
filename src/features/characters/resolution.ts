@@ -15,6 +15,7 @@ import {
   systemOf,
   updateItem,
 } from "./api";
+import { soakDamage } from "./damageMath";
 import { planMove, resolveDifficulty, rollModesFor } from "./moves";
 import { derive } from "./store";
 import type { CharacterView } from "./types";
@@ -101,7 +102,9 @@ export function applyDamage(
   if (options.shieldItemId && (!shield || healing)) return;
   const derived = derive(c, system);
   const max = derived.values[system.resources.find((r) => r.id === "hp")?.max ?? "maxHp"];
-  let damage: { hp: number; resources?: { id: string; by: number }[] } = { hp: amount };
+  let damage: { hp: number; resources?: { id: string; by: number }[] } = {
+    hp: amount,
+  };
   // A shield takes the whole blow; otherwise the system may soften it.
   if (shield) damage = { hp: 0 };
   else if (!healing && system.resolveDamage)
@@ -111,15 +114,15 @@ export function applyDamage(
   campaign.doc.transact(() => {
     if (healing) bumpResource(campaign, c.id, "hp", amount, max);
     else {
-      if (shield) updateItem(campaign, c.id, shield.id, { usesLeft: (shield.usesLeft ?? 1) - 1 });
-      let left = damage.hp;
-      if (system.tempHp) {
-        const temporary = Number(c.data[system.tempHp] ?? 0);
-        const soaked = Math.min(temporary, left);
-        if (soaked) setData(campaign, c.id, system.tempHp, temporary - soaked);
-        left -= soaked;
-      }
-      if (left) bumpResource(campaign, c.id, "hp", -left);
+      if (shield)
+        updateItem(campaign, c.id, shield.id, {
+          usesLeft: (shield.usesLeft ?? 1) - 1,
+        });
+      const temporary = system.tempHp ? Math.max(0, Number(c.data[system.tempHp] ?? 0)) : 0;
+      const result = soakDamage(Math.max(0, hpBefore), temporary, Math.max(0, damage.hp));
+      if (system.tempHp && result.soaked > 0)
+        setData(campaign, c.id, system.tempHp, result.nextTempHp);
+      if (result.hpDamage > 0) bumpResource(campaign, c.id, "hp", -result.hpDamage);
       const maxOf = new Map(system.resources.map((r) => [r.id, r.max]));
       for (const { id, by } of damage.resources ?? []) {
         const max = maxOf.get(id);
