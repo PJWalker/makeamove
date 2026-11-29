@@ -51,3 +51,4 @@ src/workspace/commands/emptyRank.ts
 src/features/chat/rollMath.ts
 src/workspace/commands/sentenceMatch.ts
 src/features/dice/pool.ts
+src/media/tiles.ts

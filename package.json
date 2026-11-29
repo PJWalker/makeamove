@@ -35,7 +35,8 @@
     "generate:rules": "jiti scripts/generateRules.ts",
     "doctor": "react-doctor --yes --no-telemetry",
     "prepare": "vp config",
-    "generate:icons": "jiti scripts/generateIcons.ts"
+    "generate:icons": "jiti scripts/generateIcons.ts",
+    "bench:map": "jiti scripts/benchMap.ts"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",

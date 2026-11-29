@@ -283,6 +283,7 @@ export default class SceneRenderer implements RenderState {
       this.world.scale.set(this.camera.zoom);
       d.grid = d.overlay = true;
     }
+    this.elementLayer.track(this.app.renderer.resolution);
     if (d.elements || d.previews) d.overlay = true;
     if (d.grid) this.gridLayer.draw(this);
     if (d.elements || d.previews || d.camera || d.lighting) {

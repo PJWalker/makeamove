@@ -1,16 +1,12 @@
 import { getBlob, putBlob } from "../platform/blobs";
+import sha256 from "../lib/hash";
 import { workerClient } from "../lib/workerRpc";
+import type { BlobReference } from "./blobReference";
 import type { Greyscale } from "./greyscale";
 import type { ImageGrid } from "./gridDetect";
 import type { ImageWorkerResult, ImageWorkerTask } from "./imageWorkerProtocol";
 
-/** An image in the blob store; the CRDT holds only this reference. */
-export interface BlobReference {
-  hash: string;
-  mime: string;
-  width: number;
-  height: number;
-}
+export type { BlobReference, TileSet } from "./blobReference";
 
 /** What an entity (a character, an item, a move) is pictured as: an image, or a built-in icon. */
 export type EntityGraphic =
@@ -35,17 +31,39 @@ const runImageTask = workerClient<ImageWorkerTask, ImageWorkerResult>(
 );
 
 /**
- * Import an image file: decode it, cap its size, re-encode it as WebP and
- * store it by hash. Only the returned reference goes into the CRDT.
+ * Import an image file: decode it, re-encode it as WebP (and a big one as
+ * tiles too) and store it by hash. Only the returned reference goes into
+ * the CRDT.
  */
 export async function importImage(file: Blob): Promise<BlobReference> {
-  const { blob, width, height, colour } = await runImageTask({
+  const { blob, width, height, colour, tiles } = await runImageTask({
     type: "import",
     blob: file,
   });
   const hash = await putBlob(blob);
   colours.set(hash, colour);
-  return { hash, mime: blob.type, width, height };
+  const reference = { hash, mime: blob.type, width, height };
+  if (!tiles) return reference;
+  // Matching tiles (plain floor, say) are the same blob: store each once, as two writes at once would fight over it.
+  const levels = await Promise.all(
+    tiles.map((level) => Promise.all(level.map(async (tile) => sha256(await tile.arrayBuffer())))),
+  );
+  const unique = new Map<string, Blob>();
+  for (const [index, level] of levels.entries())
+    for (const [at, tileHash] of level.entries()) unique.set(tileHash, tiles[index]![at]!);
+  await Promise.all([...unique.values()].map((tile) => putBlob(tile)));
+  return { ...reference, tiles: { levels } };
+}
+
+/** Decode a stored image without keeping it, such as a map tile; null if neither this device nor a peer has it. */
+export async function decodeImage(
+  hash: string,
+  peers?: PeerBlobs | null,
+): Promise<ImageBitmap | null> {
+  const blob = await loadBlob(hash, peers);
+  if (!blob) return null;
+  const { bitmap } = await runImageTask({ type: "decode", blob });
+  return bitmap;
 }
 
 /**
