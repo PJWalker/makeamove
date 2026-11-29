@@ -8,6 +8,18 @@ jobs:
   verify:
     # Regenerates the Dafny for every file in LemmaScript-files.txt, proves it,
     # and fails if a committed .dfy / .dfy.gen is out of date.
-    uses: midspiral/LemmaScript/.github/workflows/verify.yml@main
-    with:
-      backend: dafny
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dafny-lang/setup-dafny-action@v1
+        with:
+          dafny-version: "4.11.0"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify LemmaScript proofs
+        run: bun run verify

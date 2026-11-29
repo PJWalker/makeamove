@@ -68,7 +68,7 @@ function readOrEmpty(file: string): string {
 }
 
 const shared = [
-  readOrEmpty("package-lock.json"),
+  readOrEmpty("bun.lock"),
   execFileSync("dafny", ["--version"], { encoding: "utf8" }),
 ];
 
