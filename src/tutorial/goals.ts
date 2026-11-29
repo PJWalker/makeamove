@@ -16,6 +16,8 @@ export type Tally = SceneElement["type"] | "message" | "note" | "roll";
 export type Goal =
   /** Take one of something away. */
   | { kind: "fewer"; of: Tally }
+  /** Lock one of the dungeon's pieces in place. */
+  | { kind: "locked"; piece: PieceKey }
   /** Make one more of something. */
   | { kind: "more"; of: Tally }
   /** Move one of the dungeon's pieces. */
@@ -27,10 +29,11 @@ export type Goal =
   /** Pick a tool. */
   | { kind: "tool"; tool: ToolId };
 
-/** Where one of the dungeon's pieces is, and whether it's open if it's a door. */
+/** Where one of the dungeon's pieces is, whether it's locked, and whether it's open if it's a door. */
 export interface PieceState {
   x: number;
   y: number;
+  locked: boolean;
   open: boolean;
 }
 
@@ -59,16 +62,18 @@ function tallySnapshot(goal: Goal, before: World, now: World) {
 }
 
 function pieceSnapshot(goal: Goal, before: World, now: World) {
-  if (goal.kind !== "moved" && goal.kind !== "opened") {
+  if (goal.kind !== "moved" && goal.kind !== "opened" && goal.kind !== "locked") {
     return {
       hasBeforePiece: false,
       beforeX: 0,
       beforeY: 0,
       beforeOpen: false,
+      beforeLocked: false,
       hasNowPiece: false,
       nowX: 0,
       nowY: 0,
       nowOpen: false,
+      nowLocked: false,
     };
   }
   const was = before.pieces[goal.piece];
@@ -78,10 +83,12 @@ function pieceSnapshot(goal: Goal, before: World, now: World) {
     beforeX: was?.x ?? 0,
     beforeY: was?.y ?? 0,
     beforeOpen: was?.open ?? false,
+    beforeLocked: was?.locked ?? false,
     hasNowPiece: is !== undefined,
     nowX: is?.x ?? 0,
     nowY: is?.y ?? 0,
     nowOpen: is?.open ?? false,
+    nowLocked: is?.locked ?? false,
   };
 }
 
