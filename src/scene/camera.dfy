@@ -65,9 +65,14 @@ lemma zoomAt_ensures(cam: Camera, at: CameraPoint, factor: real)
   ensures (toWorld(zoomAt(cam, at, factor), at).x == toWorld(cam, at).x)
   ensures (toWorld(zoomAt(cam, at, factor), at).y == toWorld(cam, at).y)
 {
+  clampZoom_ensures(cam.zoom * factor);
   var next := zoomAt(cam, at, factor);
   var w := toWorld(cam, at);
+  assert next.zoom > 0.0;
+  assert (at.x - next.x) == w.x * next.zoom;
   assert (at.y - next.y) == w.y * next.zoom;
+  assert (w.x * next.zoom) / next.zoom == w.x;
+  assert (w.y * next.zoom) / next.zoom == w.y;
 }
 
 function visibleWorld(cam: Camera, width: real, height: real): Rect
@@ -99,6 +104,8 @@ lemma fitCamera_ensures(bounds: Rect, width: real, height: real, padding: real, 
   ensures ((visibleWorld(fitCamera(bounds, width, height, padding, maxZoom), width, height).y + (visibleWorld(fitCamera(bounds, width, height, padding, maxZoom), width, height).h / (2 as real))) == (bounds.y + (bounds.h / (2 as real))))
 {
   var cam := fitCamera(bounds, width, height, padding, maxZoom);
+  clampZoom_ensures(MathMinReal(maxZoom, MathMinReal(((width - ((2 as real) * padding)) / MathMaxReal((1 as real), bounds.w)), ((height - ((2 as real) * padding)) / MathMaxReal((1 as real), bounds.h)))));
+  assert cam.zoom > 0.0;
   var cx := bounds.x + bounds.w / 2.0;
   var cy := bounds.y + bounds.h / 2.0;
   assert (-cam.x + width / 2.0) == cx * cam.zoom;
@@ -106,6 +113,23 @@ lemma fitCamera_ensures(bounds: Rect, width: real, height: real, padding: real, 
   var view := visibleWorld(cam, width, height);
   assert (view.x + view.w / 2.0) * cam.zoom == cx * cam.zoom;
   assert (view.y + view.h / 2.0) * cam.zoom == cy * cam.zoom;
+  CancelPositive(view.x + view.w / 2.0, cx, cam.zoom);
+  CancelPositive(view.y + view.h / 2.0, cy, cam.zoom);
+}
+
+lemma CancelPositive(a: real, b: real, z: real)
+  requires z > 0.0
+  requires a * z == b * z
+  ensures a == b
+{
+  assert (a - b) * z == 0.0;
+  if a != b {
+    if a > b {
+      assert (a - b) * z > 0.0;
+    } else {
+      assert (b - a) * z > 0.0;
+    }
+  }
 }
 
 const MIN_ZOOM: real := 0.05
