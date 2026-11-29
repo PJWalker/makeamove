@@ -21,6 +21,20 @@ export const MOTION = {
   drip: 5,
   /** A subtle full-body idle, separate from environmental motion. */
   idle: 6,
+  /** Wanders in a slow loop about where it sits, glowing on and off: a firefly. */
+  firefly: 7,
+  /** Swells and brightens slowly where it lies, then settles: molten rock. */
+  seethe: 8,
+  /** Falls from where it sits to the floor, faster and faster, and again: a stream of something pouring. */
+  pour: 9,
+  /** Drifts down from where it sits, swaying in the wind, and again: falling snow. */
+  snow: 10,
+  /** Drifts downstream along the river, bobbing on waves, and again: the surface of a flow. */
+  flow: 11,
+  /** Brightens and dims a little, slowly and out of step with the others: a star. */
+  twinkle: 12,
+  /** Blasts out from where it sits along its heading (`facing`), spreading and fading: a dragon's breath. */
+  breath: 13,
 } as const;
 export type Motion = (typeof MOTION)[keyof typeof MOTION];
 

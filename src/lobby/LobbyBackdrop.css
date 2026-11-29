@@ -1,9 +1,9 @@
 @layer components {
   /*
-   * The lobby's backdrop (CaveBackdrop.tsx): a canvas covering the lobby.
-   * The picture fades into the dark at the top by itself (caveGrade.ts).
+   * The lobby's backdrop (LobbyBackdrop.tsx): a canvas covering the lobby.
+   * The picture fades into the dark at the top by itself (backdropGrade.ts).
    */
-  .cave-backdrop {
+  .lobby-backdrop {
     position: fixed;
     z-index: 0;
     inset: 0;
@@ -11,17 +11,21 @@
     pointer-events: none;
     background: #04050a;
   }
-  .cave-canvas {
+  .lobby-backdrop-canvas {
     display: block;
     width: 100%;
     height: 100%;
   }
-  .cave-playback {
-    pointer-events: auto;
+  .lobby-backdrop-controls {
     z-index: 2;
     position: absolute;
     right: max(var(--space-3), env(safe-area-inset-right));
     bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    display: flex;
+    gap: var(--space-2);
+  }
+  .lobby-backdrop-button {
+    pointer-events: auto;
     display: grid;
     width: 36px;
     height: 36px;
@@ -37,15 +41,15 @@
       background 160ms var(--ease),
       transform 160ms var(--ease);
   }
-  .cave-playback:hover,
-  .cave-playback:focus-visible {
+  .lobby-backdrop-button:hover,
+  .lobby-backdrop-button:focus-visible {
     opacity: 1;
   }
-  .cave-playback:active {
+  .lobby-backdrop-button:active {
     transform: scale(0.94);
   }
   @media (prefers-reduced-motion: reduce) {
-    .cave-playback {
+    .lobby-backdrop-button {
       transition: none;
     }
   }
