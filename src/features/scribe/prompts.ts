@@ -2,14 +2,14 @@ import { arrayOf, isBoolean, isObject, isString, objectOf } from "../../lib/guar
 import type { Line } from "./feed";
 
 /*
- * What the shadow asks the on-device model, and how it reads the answers.
+ * What the scribe asks the on-device model, and how it reads the answers.
  * Each prompt carries everything it needs, so each runs in a fresh session
  * and the context never fills up with past turns.
  */
 
-export const SYSTEM_PROMPT = `You are the GM's shadow: a quiet assistant to the game master of a tabletop roleplaying game. You read what happens at the table and help the GM run it. Only the GM sees what you write. Be brief and concrete. Never invent rules. Write in English.`;
+export const SYSTEM_PROMPT = `You are the GM's scribe: a quiet assistant to the game master of a tabletop roleplaying game. You read what happens at the table and help the GM run it. Only the GM sees what you write. Be brief and concrete. Never invent rules. Write in English.`;
 
-/** What the shadow knows going in, kept short. */
+/** What the scribe knows going in, kept short. */
 export interface Briefing {
   summary: string;
   /** Known names, so it adds to them rather than starting new ones. */
@@ -24,7 +24,7 @@ const listed = (items: string[]) =>
   items.length > 0 ? items.map((s) => `- ${s}`).join("\n") : "(none)";
 const transcript = (lines: Line[]) => lines.map((l) => l.text).join("\n");
 
-/** `earlier` is recent context the shadow has already looked at; `fresh` is what's new. */
+/** `earlier` is recent context the scribe has already looked at; `fresh` is what's new. */
 export function analysisPrompt(b: Briefing, earlier: Line[], fresh: Line[]): string {
   return `The story so far:
 ${b.summary || "(nothing yet)"}

@@ -1,6 +1,6 @@
 @layer layout {
-  /* The GM shadow */
-  .shadow-panel {
+  /* The Scribe */
+  .scribe-panel {
     display: grid;
     align-content: start;
     gap: var(--space-3);
@@ -15,13 +15,13 @@
       font-size: 1em;
     }
   }
-  .shadow-bar {
+  .scribe-bar {
     display: grid;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
     background: var(--surface-sunken);
   }
-  .shadow-status {
+  .scribe-status {
     display: grid;
     gap: var(--space-1);
     margin: 0;
@@ -30,12 +30,12 @@
       width: 100%;
     }
   }
-  .shadow-controls {
+  .scribe-controls {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
   }
-  .shadow-listening {
+  .scribe-listening {
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -43,27 +43,27 @@
     color: var(--danger);
     font-weight: 600;
   }
-  .shadow-listening-dot {
+  .scribe-listening-dot {
     width: 0.6em;
     height: 0.6em;
     border-radius: 50%;
     background: var(--danger);
-    animation: shadow-pulse 1.6s ease-in-out infinite;
+    animation: scribe-pulse 1.6s ease-in-out infinite;
   }
-  .shadow-error {
+  .scribe-error {
     margin: 0;
     padding-inline: var(--space-3);
     color: var(--danger);
   }
-  .shadow-list,
-  .shadow-facts {
+  .scribe-list,
+  .scribe-facts {
     display: grid;
     gap: var(--space-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .shadow-item {
+  .scribe-item {
     display: flex;
     align-items: start;
     justify-content: space-between;
@@ -83,31 +83,31 @@
       color: var(--text-muted);
     }
   }
-  .shadow-forgotten h3 {
+  .scribe-forgotten h3 {
     color: var(--danger);
   }
-  .shadow-summary {
+  .scribe-summary {
     margin: 0;
     white-space: pre-wrap;
   }
-  .shadow-heard ol {
+  .scribe-heard ol {
     margin: var(--space-1) 0 0;
     padding-inline-start: 1.2em;
     color: var(--text-muted);
   }
-  .shadow-forget {
+  .scribe-forget {
     justify-self: start;
     margin-inline: var(--space-3);
   }
 }
 
-@keyframes shadow-pulse {
+@keyframes scribe-pulse {
   50% {
     opacity: 0.35;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shadow-listening-dot {
+  .scribe-listening-dot {
     animation: none;
   }
 }

@@ -1,5 +1,5 @@
 /*
- * The shadow's rolling window over the session. Recent lines go to the model
+ * The scribe's rolling window over the session. Recent lines go to the model
  * as they are; when they no longer fit its context, the oldest are folded
  * into a running summary. Proved with LemmaScript: what's left after folding
  * fits the budget (unless everything was folded), and no more lines are

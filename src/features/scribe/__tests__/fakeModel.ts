@@ -1,5 +1,5 @@
 import type { ModelAvailability, ModelSession } from "../../../platform/localAi";
-import type { ShadowModel } from "../shadow";
+import type { ScribeModel } from "../scribe";
 
 /** Roughly how many characters make a token, for the fake's context usage. */
 const CHARS_PER_TOKEN = 4;
@@ -10,7 +10,7 @@ const CONTEXT_WINDOW = 4096;
 
 /** An on-device model that answers from a script, and remembers what it was asked. */
 // eslint-disable-next-line import/prefer-default-export -- named, like the rest of the app's modules
-export class FakeModel implements ShadowModel {
+export class FakeModel implements ScribeModel {
   readonly prompts: string[] = [];
   reply = JSON.stringify({ ideas: [], facts: [], threads: [] });
   summary = "A summary.";
@@ -24,7 +24,7 @@ export class FakeModel implements ShadowModel {
 
   availability = () => Promise.resolve(this.available);
 
-  create: ShadowModel["create"] = (_system, { onProgress }) => {
+  create: ScribeModel["create"] = (_system, { onProgress }) => {
     if (this.available === "unavailable") return Promise.reject(new Error("unavailable"));
     if (this.available !== "available") {
       for (const step of DOWNLOAD_STEPS) onProgress(step);

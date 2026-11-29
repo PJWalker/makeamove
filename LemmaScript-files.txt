@@ -18,7 +18,7 @@ src/scene/fog.ts
 src/scene/pins.ts
 src/scene/alignMap.ts
 src/media/peaks.ts
-src/features/shadow/window.ts
+src/features/scribe/window.ts
 src/workspace/commands/slots.ts
 src/systems/dungeon-world-2/wealth.ts
 src/lobby/resolution.ts

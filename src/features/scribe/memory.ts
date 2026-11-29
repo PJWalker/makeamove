@@ -1,10 +1,10 @@
 import { newId } from "../../lib/ids";
 import type { Line } from "./feed";
 import type { Analysis, Briefing } from "./prompts";
-import type { ShadowStore } from "./schema";
+import type { ScribeStore } from "./schema";
 
 /*
- * Reading and writing the shadow's memory (schema.ts) as plain values.
+ * Reading and writing the scribe's memory (schema.ts) as plain values.
  */
 
 /** An open thread that hasn't come up in this many lines counts as forgotten. */
@@ -32,7 +32,7 @@ export interface IdeaView {
   text: string;
   at: string;
 }
-export interface ShadowView {
+export interface ScribeView {
   summary: string;
   ideas: IdeaView[];
   threads: ThreadView[];
@@ -40,7 +40,7 @@ export interface ShadowView {
   heard: Line[];
 }
 
-export function shadowView(s: ShadowStore): ShadowView {
+export function scribeView(s: ScribeStore): ScribeView {
   const read = s.shadowState.get("linesRead");
   return {
     summary: s.shadowState.get("summary"),
@@ -66,9 +66,9 @@ export function shadowView(s: ShadowStore): ShadowView {
   };
 }
 
-/** What the shadow knows going in. */
-export function briefing(s: ShadowStore): Briefing {
-  const v = shadowView(s);
+/** What the scribe knows going in. */
+export function briefing(s: ScribeStore): Briefing {
+  const v = scribeView(s);
   return {
     summary: v.summary,
     names: v.facts.slice(0, BRIEF.names).map((f) => f.name),
@@ -81,7 +81,7 @@ export function briefing(s: ShadowStore): Briefing {
 }
 
 /** The non-chat lines after stamp `after`, of one source or all. */
-export function logLines(s: ShadowStore, after: string, source?: "combat" | "voice"): Line[] {
+export function logLines(s: ScribeStore, after: string, source?: "combat" | "voice"): Line[] {
   return s.shadowLog
     .values()
     .filter((m) => m.get("at") > after && (!source || m.get("source") === source))
@@ -89,12 +89,12 @@ export function logLines(s: ShadowStore, after: string, source?: "combat" | "voi
     .sort((a, b) => (a.at < b.at ? -1 : 1));
 }
 
-export function addLogLine(s: ShadowStore, line: Line, source: "combat" | "voice") {
+export function addLogLine(s: ScribeStore, line: Line, source: "combat" | "voice") {
   s.shadowLog.set(newId(), { ...line, source });
 }
 
 /** Record that `lines` have been looked at, and what the model made of them. */
-export function remember(s: ShadowStore, lines: Line[], a: Analysis) {
+export function remember(s: ScribeStore, lines: Line[], a: Analysis) {
   const last = lines.at(-1);
   if (!last) return;
   s.shadowState.transact(() => {
@@ -120,7 +120,7 @@ export function remember(s: ShadowStore, lines: Line[], a: Analysis) {
 }
 
 /** Mark lines through `through` as folded into `summary`, and drop the combat lines among them. */
-export function folded(s: ShadowStore, summary: string, through: string) {
+export function folded(s: ScribeStore, summary: string, through: string) {
   s.shadowState.transact(() => {
     s.shadowState.patch({ summary, foldedThrough: through });
     for (const [id, m] of s.shadowLog.entries())
@@ -128,20 +128,20 @@ export function folded(s: ShadowStore, summary: string, through: string) {
   });
 }
 
-export function dismissIdea(s: ShadowStore, id: string) {
+export function dismissIdea(s: ScribeStore, id: string) {
   s.shadowIdeas.get(id)?.patch({ dismissed: true });
 }
 
-export function setThreadResolved(s: ShadowStore, id: string, resolved: boolean) {
+export function setThreadResolved(s: ScribeStore, id: string, resolved: boolean) {
   s.shadowThreads.get(id)?.patch({ resolved, seenLine: s.shadowState.get("linesRead") });
 }
 
-export function forgetFact(s: ShadowStore, id: string) {
+export function forgetFact(s: ScribeStore, id: string) {
   s.shadowFacts.delete(id);
 }
 
 /** Forget everything: the summary, what it's heard, and what it's learned. */
-export function forgetAll(s: ShadowStore) {
+export function forgetAll(s: ScribeStore) {
   s.shadowState.transact(() => {
     s.shadowState.patch({ summary: "", foldedThrough: "", readThrough: "", linesRead: 0 });
     s.shadowLog.clear();

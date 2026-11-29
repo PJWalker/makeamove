@@ -202,8 +202,8 @@ export const STEPS: readonly Step[] = [
   {
     id: "shadow",
     section: "Running the Game",
-    title: "Your GM Shadow",
-    text: "GM Shadow watches the session and keeps track of the people, places and plot threads that come up, and suggests complications. It runs on Chrome's built-in AI on your device, so nothing it reads leaves it, and only you see what it writes.",
+    title: "Your Scribe",
+    text: "Scribe watches the session and keeps track of the people, places and plot threads that come up, and suggests complications. It runs on Chrome's built-in AI on your device, so nothing it reads leaves it, and only you see what it writes.",
     goal: { kind: "read" },
     anchors: [{ panel: "shadow" }],
   },

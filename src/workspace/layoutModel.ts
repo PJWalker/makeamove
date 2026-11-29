@@ -37,6 +37,7 @@ export type PanelId =
   | "pc"
   | "reference"
   | "scene"
+  // Scribe: the id keeps its old name (GM Shadow), so saved layouts still find it.
   | "shadow";
 export type DockItemId = PanelId | `entity:${string}`;
 export type Side = "left" | "right";

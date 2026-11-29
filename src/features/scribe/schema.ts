@@ -3,20 +3,23 @@ import { collection, lww, record } from "../../data/schema";
 import type { Root } from "../../data/schema";
 
 /*
- * What the GM shadow remembers. It lives in the GM vault (notes/vault.ts),
+ * What the Scribe remembers. It lives in the GM vault (notes/vault.ts),
  * which is stored only on GM devices and syncs only between them, so none of
  * it can reach a player.
  *
  * Times are hybrid-logical-clock stamps, comparable with chat messages'.
+ *
+ * The keys keep the name the feature had before (GM Shadow), so memory
+ * already stored still loads.
  */
 
-export const shadowShape = {
+export const scribeShape = {
   shadowState: record({
     /** The story so far: everything before `foldedThrough`, summarised. */
     summary: lww(isString).or(""),
     /** The stamp of the last line folded into the summary. */
     foldedThrough: lww(isString).or(""),
-    /** The stamp of the last line the shadow has looked at. */
+    /** The stamp of the last line the scribe has looked at. */
     readThrough: lww(isString).or(""),
     /** How many lines it has looked at in all. */
     linesRead: lww(isNumber).or(0),
@@ -28,7 +31,7 @@ export const shadowShape = {
       text: lww(isString).or(""),
       source: lww(oneOf("voice", "combat")).or("voice"),
     }),
-    "shadow log line",
+    "scribe log line",
   ),
   /** People, places and things by lower-cased name, with what's been learned about them. */
   shadowFacts: collection(
@@ -36,7 +39,7 @@ export const shadowShape = {
       name: lww(isString).or(""),
       facts: lww(arrayOf(isString)).or([]),
     }),
-    "shadow fact",
+    "scribe fact",
   ),
   /** Plot threads by lower-cased title. */
   shadowThreads: collection(
@@ -55,8 +58,8 @@ export const shadowShape = {
       at: lww(isString).or(""),
       dismissed: lww(isBoolean).or(false),
     }),
-    "shadow idea",
+    "scribe idea",
   ),
 };
 
-export type ShadowStore = Root<typeof shadowShape>;
+export type ScribeStore = Root<typeof scribeShape>;

@@ -1,12 +1,12 @@
 import { messageText } from "../chat/content";
-import { shadowReadsMessage } from "../chat/types";
+import { scribeReadsMessage } from "../chat/types";
 import type { ChatMessage, MoveMessage, RollMessage, TextMessage } from "../chat/types";
 import { plainText } from "../../data/richText";
 
 /*
- * The session as the shadow reads it: one short line of plain text per
+ * The session as the scribe reads it: one short line of plain text per
  * event, in stamp order. Chat messages the GM can't see (whispers between
- * players) are left out (chat/audience.ts proves `shadowReads`).
+ * players) are left out (chat/audience.ts proves `scribeReads`).
  */
 
 export interface Line {
@@ -40,7 +40,7 @@ const moved = (m: MoveMessage) => {
   return `${m.characterName} made the move ${m.moveName}${roll}${result}${outcome ? `: ${outcome}` : ""}`;
 };
 
-/** A chat message as one line for the shadow, or null if it has nothing for it. */
+/** A chat message as one line for the scribe, or null if it has nothing for it. */
 function lineText(m: ChatMessage): string | null {
   if (m.kind === "text") return said(m);
   if (m.kind === "roll") return rolled(m);
@@ -49,11 +49,11 @@ function lineText(m: ChatMessage): string | null {
   return `${m.name} started a ${m.kind === "timer" ? "timer" : "count"}: ${m.label}`;
 }
 
-/** What the GM `gm` would want the shadow to read of `messages`, after stamp `after`. */
+/** What the GM `gm` would want the scribe to read of `messages`, after stamp `after`. */
 export function chatLines(messages: readonly ChatMessage[], gm: string, after: string): Line[] {
   const lines: Line[] = [];
   for (const m of messages) {
-    if (m.hlc <= after || !shadowReadsMessage(m, gm)) continue;
+    if (m.hlc <= after || !scribeReadsMessage(m, gm)) continue;
     const text = lineText(m);
     if (text) lines.push({ at: m.hlc, text: clip(text) });
   }

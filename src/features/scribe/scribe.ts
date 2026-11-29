@@ -6,8 +6,8 @@ import type { ModelAvailability, ModelSession } from "../../platform/localAi";
 import type { ChatMessage } from "../chat/types";
 import { chatLines, merged } from "./feed";
 import type { Line } from "./feed";
-import { addLogLine, briefing, folded, logLines, remember, shadowView } from "./memory";
-import type { ShadowView } from "./memory";
+import { addLogLine, briefing, folded, logLines, remember, scribeView } from "./memory";
+import type { ScribeView } from "./memory";
 import {
   ANALYSIS_SCHEMA,
   analysisPrompt,
@@ -15,22 +15,22 @@ import {
   readAnalysis,
   SYSTEM_PROMPT,
 } from "./prompts";
-import type { ShadowStore } from "./schema";
-import { ShadowVoice } from "./voice";
+import type { ScribeStore } from "./schema";
+import { ScribeVoice } from "./voice";
 import type { Speech } from "./voice";
 import { foldCount } from "./window";
 
 /*
- * The GM shadow: watches the session and, on the GM's device, asks Chrome's
+ * The Scribe: watches the session and, on the GM's device, asks Chrome's
  * on-device model for complications, the people and places that come up, and
- * plot threads. It reads the session through `ShadowSource`, which has no
+ * plot threads. It reads the session through `ScribeSource`, which has no
  * way to write to it, and writes only to its memory in the GM vault, so
  * nothing it makes can reach a player. The model runs on this device, so
  * nothing it reads leaves it.
  */
 
-export interface ShadowSource {
-  /** The GM's device id: the shadow reads only what this device sees. */
+export interface ScribeSource {
+  /** The GM's device id: the scribe reads only what this device sees. */
   readonly gm: string;
   readonly messages: ReadonlyStore<readonly ChatMessage[]>;
   /** Whose turn it is, as a line ("Round 2: Goblin's turn"), or null outside combat. */
@@ -39,8 +39,8 @@ export interface ShadowSource {
   close?: () => void;
 }
 
-/** The on-device model, as the shadow uses it; tests pass a fake. */
-export interface ShadowModel {
+/** The on-device model, as the scribe uses it; tests pass a fake. */
+export interface ScribeModel {
   availability: () => Promise<ModelAvailability>;
   create: (
     system: string,
@@ -49,19 +49,19 @@ export interface ShadowModel {
 }
 
 /** What tests swap in for the device's own model and speech. */
-export interface ShadowOptions {
-  model?: ShadowModel;
+export interface ScribeOptions {
+  model?: ScribeModel;
   speech?: Speech;
 }
 
-const localModel: ShadowModel = { availability: modelAvailability, create: createModelSession };
+const localModel: ScribeModel = { availability: modelAvailability, create: createModelSession };
 
 /**
- * Where the shadow is: "downloadable" means the model needs downloading,
+ * Where the scribe is: "downloadable" means the model needs downloading,
  * which needs a click; "ready" means it can run, and is watching if
  * `watching` is on.
  */
-export type ShadowStatus =
+export type ScribeStatus =
   | { kind: "checking" }
   | { kind: "downloadable" }
   | { kind: "downloading"; progress: number }
@@ -70,7 +70,7 @@ export type ShadowStatus =
   | { kind: "thinking" }
   | { kind: "unavailable" };
 
-const STATUS_FOR: Record<ModelAvailability, ShadowStatus> = {
+const STATUS_FOR: Record<ModelAvailability, ScribeStatus> = {
   available: { kind: "ready" },
   downloadable: { kind: "downloadable" },
   downloading: { kind: "downloadable" },
@@ -87,17 +87,17 @@ const REPLY_RESERVE = 600;
 /** A cautious guess at token counts, if the model can't measure them. */
 const CHARS_PER_TOKEN = 3;
 
-export class Shadow {
-  readonly status = store<ShadowStatus>({ kind: "checking" });
+export class Scribe {
+  readonly status = store<ScribeStatus>({ kind: "checking" });
   /** Whether it's following the session. Off until the GM turns it on. */
   readonly watching = store(false);
   /** The GM's microphone, off until they turn it on. */
-  readonly voice: ShadowVoice;
+  readonly voice: ScribeVoice;
   /** What it remembers, kept current. */
-  readonly view: ReadonlyStore<ShadowView>;
-  readonly #source: ShadowSource;
-  readonly #memory: ShadowStore;
-  readonly #model: ShadowModel;
+  readonly view: ReadonlyStore<ScribeView>;
+  readonly #source: ScribeSource;
+  readonly #memory: ScribeStore;
+  readonly #model: ScribeModel;
   readonly #clock: HybridClock;
   readonly #abort = new AbortController();
   readonly #costs = new Map<string, number>();
@@ -109,11 +109,11 @@ export class Shadow {
   #asked = 0;
 
   constructor(
-    source: ShadowSource,
-    memory: ShadowStore,
-    { model = localModel, speech }: ShadowOptions = {},
+    source: ScribeSource,
+    memory: ScribeStore,
+    { model = localModel, speech }: ScribeOptions = {},
   ) {
-    this.voice = new ShadowVoice(
+    this.voice = new ScribeVoice(
       (text) => {
         this.hear(text);
       },
@@ -123,10 +123,10 @@ export class Shadow {
     this.#memory = memory;
     this.#model = model;
     this.#clock = new HybridClock(source.gm);
-    const view = store(shadowView(memory));
+    const view = store(scribeView(memory));
     this.view = view;
     const refresh = () => {
-      view.value = shadowView(memory);
+      view.value = scribeView(memory);
     };
     this.#stops.push(
       ...[
@@ -223,7 +223,7 @@ export class Shadow {
   #fail(error: unknown) {
     if (this.#abort.signal.aborted) return;
     const message = error instanceof Error ? error.message : String(error);
-    console.error("GM shadow:", error);
+    console.error("Scribe:", error);
     this.status.value = { kind: "error", message };
   }
 
