@@ -725,9 +725,6 @@
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "@typescript-eslint/parameter-properties": {
-      "count": 4
     }
   },
   "src/campaign/folderBackup.ts": {
@@ -1443,9 +1440,6 @@
   },
   "src/features/notes/vault.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    },
-    "@typescript-eslint/parameter-properties": {
       "count": 2
     },
     "import/avoid-namespace-import": {
@@ -2623,17 +2617,11 @@
     "@typescript-eslint/max-params": {
       "count": 1
     },
-    "@typescript-eslint/parameter-properties": {
-      "count": 4
-    },
     "max-classes-per-file": {
       "count": 1
     },
     "unicorn/explicit-length-check": {
       "count": 2
-    },
-    "unicorn/prefer-spread": {
-      "count": 1
     }
   },
   "src/sync/__tests__/peerClock.test.ts": {

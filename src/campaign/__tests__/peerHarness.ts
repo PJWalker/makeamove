@@ -51,6 +51,8 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 export interface PeerHarnessOptions {
   /** Deliver messages in a shuffled order from this seed, rather than in the order sent. */
   seed?: number;
+  /** Enable the in-memory store-and-forward mailbox alongside live rooms. */
+  mailbox?: boolean;
 }
 
 export class Peer {
@@ -98,6 +100,7 @@ export class Peer {
     this.open = await Campaign.open(this.harness.campaignId, {
       device: this.identity,
       joinRoom: this.harness.network.joinAs(this.id),
+      ...(this.harness.useMailbox && { openMailbox: this.harness.network.mailboxAs(this.id) }),
     });
   }
 
@@ -142,10 +145,12 @@ export class Peer {
 export class PeerHarness {
   readonly network: MemoryNetwork;
   readonly peers = new Map<string, Peer>();
+  readonly useMailbox: boolean;
   campaignId = "";
   roomKey = "";
 
-  constructor({ seed }: PeerHarnessOptions = {}) {
+  constructor({ seed, mailbox = false }: PeerHarnessOptions = {}) {
+    this.useMailbox = mailbox;
     const next = seed === undefined ? null : random(seed);
     this.network = new MemoryNetwork({
       deliverTo: (member, deliver) => {

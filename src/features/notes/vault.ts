@@ -6,6 +6,8 @@ import type { Root } from "../../data/schema";
 import { newSecret } from "../../lib/ids";
 import { dataName } from "../../platform/dataEpoch";
 import SyncSession from "../../sync/session";
+import type { OpenMailbox } from "../../sync/mailbox";
+import openPublicMailbox from "../../sync/publicMailbox";
 import type { JoinRoom } from "../../sync/transport";
 import joinPublicRoom from "../../sync/publicRoom";
 import { scribeShape } from "../scribe/schema";
@@ -49,14 +51,21 @@ export class Vault {
   readonly characterText: Root<typeof vaultShape>["characterText"];
   /** The Scribe's memory. */
   readonly scribe: ScribeStore;
+  readonly campaignId: string;
+  private readonly joinRoom: JoinRoom;
+  private readonly openMailbox: OpenMailbox | undefined;
   private readonly persistence: IndexeddbPersistence;
   private session: SyncSession | null = null;
   private destroyed = false;
 
   private constructor(
-    readonly campaignId: string,
-    private readonly joinRoom: JoinRoom,
+    campaignId: string,
+    joinRoom: JoinRoom,
+    openMailbox: OpenMailbox | undefined,
   ) {
+    this.campaignId = campaignId;
+    this.joinRoom = joinRoom;
+    this.openMailbox = openMailbox;
     this.doc = new Y.Doc({ guid: vaultGuid(campaignId) });
     const root = rootOf(this.doc, vaultShape);
     ({ meta: this.meta, notes: this.notes, characterText: this.characterText } = root);
@@ -70,8 +79,14 @@ export class Vault {
     this.persistence = new IndexeddbPersistence(vaultDbName(campaignId), this.doc);
   }
 
-  static async open(campaignId: string, joinRoom: JoinRoom = joinPublicRoom): Promise<Vault> {
-    const v = new Vault(campaignId, joinRoom);
+  static async open(
+    campaignId: string,
+    joinRoom: JoinRoom = joinPublicRoom,
+    openMailbox: OpenMailbox | undefined = joinRoom === joinPublicRoom
+      ? openPublicMailbox
+      : undefined,
+  ): Promise<Vault> {
+    const v = new Vault(campaignId, joinRoom, openMailbox);
     await v.persistence.whenSynced;
     if (!v.meta.has("key")) v.meta.set("key", newSecret());
     return v;
@@ -92,11 +107,20 @@ export class Vault {
       // Offline or blocked: the vault still works on this device.
       return;
     }
+    let mailbox;
+    if (this.openMailbox) {
+      try {
+        mailbox = await this.openMailbox(vaultGuid(this.campaignId), this.key);
+      } catch {
+        // Store-and-forward is optional; live WebRTC sync still carries on.
+      }
+    }
     if (this.destroyed || this.session) {
       transport.close();
+      mailbox?.close();
       return;
     }
-    this.session = new SyncSession(this.doc, transport);
+    this.session = new SyncSession(this.doc, transport, mailbox);
   }
 
   /** The connection to the campaign's other GM devices, while there is one. */

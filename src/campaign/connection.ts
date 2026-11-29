@@ -8,6 +8,7 @@ import SyncSession from "../sync/session";
 import { PeerClock } from "../sync/peerClock";
 import { SoundCues } from "../features/sound/cues";
 import type { Device } from "../platform/device";
+import type { OpenMailbox } from "../sync/mailbox";
 import type { JoinRoom } from "../sync/transport";
 import { getBlob, putBlob } from "../platform/blobs";
 
@@ -25,13 +26,25 @@ export default class CampaignConnection {
   private session: SyncSession | null = null;
   private blobs: BlobExchange | null = null;
 
+  private readonly id: string;
+  private readonly document: Y.Doc;
+  private readonly device: ReadonlyStore<Device>;
+  private readonly joinRoom: JoinRoom;
+  private readonly openMailbox: OpenMailbox | undefined;
+
   constructor(
-    private readonly id: string,
-    private readonly document: Y.Doc,
-    private readonly device: ReadonlyStore<Device>,
-    private readonly joinRoom: JoinRoom,
+    id: string,
+    document: Y.Doc,
+    device: ReadonlyStore<Device>,
+    joinRoom: JoinRoom,
     isGm: (deviceId: string) => boolean,
+    openMailbox?: OpenMailbox,
   ) {
+    this.id = id;
+    this.document = document;
+    this.device = device;
+    this.joinRoom = joinRoom;
+    this.openMailbox = openMailbox;
     this.clock = new PeerClock(() => this.device.value.id, isGm);
     this.cues = new SoundCues(isGm, () => this.clock.now());
   }
@@ -44,12 +57,21 @@ export default class CampaignConnection {
     } catch {
       return false;
     }
+    let mailbox;
+    if (this.openMailbox) {
+      try {
+        mailbox = await this.openMailbox(this.id, roomKey);
+      } catch {
+        // Store-and-forward is optional; live WebRTC sync still carries on.
+      }
+    }
     if (isDestroyed()) {
       transport.close();
+      mailbox?.close();
       return false;
     }
 
-    const session = new SyncSession(this.document, transport);
+    const session = new SyncSession(this.document, transport, mailbox);
     this.session = session;
     const refresh = () => {
       this.peerCount.value = session.peerIds().length;

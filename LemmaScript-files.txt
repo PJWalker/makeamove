@@ -55,3 +55,4 @@ src/media/tiles.ts
 src/features/sound/timeline.ts
 src/sync/clockSkew.ts
 src/lobby/slideshow.ts
+src/sync/nostrChunk.ts

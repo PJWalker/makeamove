@@ -3,6 +3,8 @@ import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import type * as Y from "yjs";
+import type { Mailbox } from "./mailbox";
+import MailboxSync from "./mailboxSync";
 import type { Transport } from "./transport";
 
 /*
@@ -44,6 +46,7 @@ export default class SyncSession {
     { awareness: awarenessProtocol.Awareness; stop: () => void; heard: Set<string> }
   >();
   private readonly stopRoot: () => void;
+  private readonly mailboxSync: MailboxSync | null;
   /** Called when peers connect or disconnect, or their presence changes. */
   onChange: (() => void) | null = null;
   /** Blob-channel traffic and new peers, for the blob exchange. */
@@ -55,8 +58,10 @@ export default class SyncSession {
   constructor(
     readonly root: Y.Doc,
     private readonly transport: Transport,
+    mailbox?: Mailbox,
   ) {
     this.awareness = new awarenessProtocol.Awareness(root);
+    this.mailboxSync = mailbox ? new MailboxSync(mailbox, REMOTE) : null;
     this.attach(root);
 
     const onSubdocs = ({ loaded, removed }: { loaded: Set<Y.Doc>; removed: Set<Y.Doc> }) => {
@@ -110,11 +115,13 @@ export default class SyncSession {
   private attach(document: Y.Doc) {
     if (this.docs.has(document.guid)) return;
     this.docs.set(document.guid, document);
+    this.mailboxSync?.attach(document);
     const onUpdate = (update: Uint8Array, origin: unknown) => {
       if (origin === REMOTE) return;
       const enc = this.header(document.guid, SYNC);
       syncProtocol.writeUpdate(enc, update);
       this.transport.send("sync", encoding.toUint8Array(enc));
+      this.mailboxSync?.record(document.guid, update, origin);
     };
     document.on("update", onUpdate);
     this.cleanups.set(document.guid, () => {
@@ -127,6 +134,7 @@ export default class SyncSession {
     this.cleanups.get(document.guid)?.();
     this.cleanups.delete(document.guid);
     this.docs.delete(document.guid);
+    this.mailboxSync?.detach(document.guid);
     this.dropAwareness(document.guid);
   }
 
@@ -253,6 +261,7 @@ export default class SyncSession {
   }
 
   destroy() {
+    this.mailboxSync?.destroy();
     for (const guid of this.docAwareness.keys()) this.dropAwareness(guid);
     this.stopRoot();
     for (const c of this.cleanups.values()) c();

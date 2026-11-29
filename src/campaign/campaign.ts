@@ -6,6 +6,8 @@ import { newId, newSecret } from "../lib/ids";
 import { commaListOf, formatCommaList } from "../lib/list";
 import { device } from "../platform/device";
 import type { Device } from "../platform/device";
+import type { OpenMailbox } from "../sync/mailbox";
+import openPublicMailbox from "../sync/publicMailbox";
 import type { JoinRoom } from "../sync/transport";
 import joinPublicRoom from "../sync/publicRoom";
 import type { ReadonlyStore } from "../lib/store";
@@ -77,6 +79,7 @@ export const DEFAULT_CANVAS_COLOUR = "#2b3a55";
 export interface CampaignHost {
   device?: ReadonlyStore<Device>;
   joinRoom?: JoinRoom;
+  openMailbox?: OpenMailbox;
 }
 
 export class Campaign {
@@ -124,6 +127,7 @@ export class Campaign {
   /** The device this campaign is open on. */
   readonly device: ReadonlyStore<Device>;
   private readonly joinRoom: JoinRoom;
+  private readonly openMailbox: OpenMailbox | undefined;
   private readonly persistence: IndexeddbPersistence;
   private destroyed = false;
   private rejoinCleanups: (() => void)[] = [];
@@ -151,6 +155,8 @@ export class Campaign {
     this.id = id;
     this.device = host.device ?? device;
     this.joinRoom = host.joinRoom ?? joinPublicRoom;
+    // Use the public Nostr mailbox only with the public room transport unless a caller supplies one.
+    this.openMailbox = host.openMailbox ?? (host.joinRoom ? undefined : openPublicMailbox);
     this.doc = new Y.Doc({ guid: id });
     this.root = rootOf(this.doc, campaignShape);
     ({
@@ -176,8 +182,13 @@ export class Campaign {
     this.systemData = new SystemData(this.root.ext, () => this.systemId);
     this.persistence = new IndexeddbPersistence(campaignDatabaseName(id), this.doc);
     this.chat = new ChatLog(this.root.chat, id, this.device.value.id);
-    this.connection = new CampaignConnection(id, this.doc, this.device, this.joinRoom, (deviceId) =>
-      this.isGm(deviceId),
+    this.connection = new CampaignConnection(
+      id,
+      this.doc,
+      this.device,
+      this.joinRoom,
+      (deviceId) => this.isGm(deviceId),
+      this.openMailbox,
     );
   }
 
@@ -188,7 +199,7 @@ export class Campaign {
     c.watchMeta();
     c.upgradeSystemData();
     await c.chat.start();
-    if (c.isGm()) c.vault.value = await Vault.open(id, c.joinRoom);
+    if (c.isGm()) c.vault.value = await Vault.open(id, c.joinRoom, c.openMailbox);
     return c;
   }
 
