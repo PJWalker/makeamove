@@ -51,7 +51,7 @@ export const STEPS: readonly Step[] = [
     id: "palette",
     section: "Playing",
     title: "Say What to Do",
-    text: 'Press Ctrl+K (Cmd+K on a Mac), or click the search button, to open the command palette. Type "hero lock" to lock the Hero in place. Names say who does what to whom; your selection and target fill any slot you leave out. Tab and the arrow keys move between slots.',
+    text: 'Press Ctrl+K (Cmd+K on a Mac), or click the search button, to open the command palette. Your selection\'s the subject, so with the Hero still selected, type "lock" and press Enter. Tab and the arrow keys move between slots.',
     goal: { kind: "locked", piece: "hero" },
     anchors: [{ ui: "palette" }],
   },
