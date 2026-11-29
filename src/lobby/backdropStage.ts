@@ -194,11 +194,12 @@ export function stageBackdrop(
       if (resort) cloud.sortFor(camera.matrixWorldInverse);
       view.at(seconds, seconds - painted);
     }
-    // The sky behind turns from the last scene's to this one's as the strokes fly.
-    const turning = leaving ? current.view.cloud.uniforms.morph.value : 1;
+    // The sky behind turns from the last scene's to this one's as it paints in.
+    const turning = leaving ? current.view.cloud.uniforms.drawProgress.value : 1;
     const [from, to] = [leaving?.view.sky ?? current.view.sky, current.view.sky];
     renderer.setClearColor(clear.setRGB(...from).lerp(clearTo.setRGB(...to), turning));
     pipeline.render();
+    void grade.adapt(renderer, seconds);
     if (timed && !measuring) void measureGpu(seconds);
   };
 

@@ -61,6 +61,8 @@ export const TEXELS = STRIDE / 4;
 const TAU = 6.283_185_3;
 /** How long each stroke takes to paint in, as a share of the whole picture's. */
 const STROKE = 0.38;
+/** How far, in its own lengths, a stroke slides along itself while it is drawn in or out. */
+const DRIFT = -0.7;
 /** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
 const GLOW_EXTENT = 2.5;
 
@@ -148,9 +150,11 @@ function splatScreenOffset(
     phase: FloatNode;
     extent: FloatNode;
     corner: Node<"vec2">;
+    /** How far the stroke is shifted along its length, in lengths, as it's drawn in or out. */
+    drift: FloatNode;
   },
 ) {
-  const { seen, spread, at, time, phase, extent, corner } = params;
+  const { seen, spread, at, time, phase, extent, corner, drift } = params;
   // Each screen axis is a row of the Jacobian of the projection, turned
   // back into the world: the outline's covariance is then their products
   // through the ellipsoid's.
@@ -174,7 +178,7 @@ function splatScreenOffset(
   const angle = flowField(at, time).add(fract(phase.mul(19)).mul(0.12));
   const axis = vec2(cos(angle), sin(angle));
   return axis
-    .mul(corner.x.mul(major))
+    .mul(corner.x.add(drift).mul(major))
     .add(vec2(axis.y.negate(), axis.x).mul(corner.y.mul(minor)))
     .mul(extent);
 }
@@ -405,7 +409,11 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
       .toVar();
     const extent = select(glow.greaterThan(0.5), GLOW_EXTENT, 1);
     const corner = positionGeometry.xy;
-    const offset = splatScreenOffset(u, { seen, spread, at, time, phase, extent, corner });
+    // Strokes slide a little along their length as they're drawn in, and back as they're drawn out.
+    const drift = float(1)
+      .sub(clamp(stroke, 0, 1))
+      .mul(DRIFT);
+    const offset = splatScreenOffset(u, { seen, spread, at, time, phase, extent, corner, drift });
 
     passed.colour.assign(vec4(pow(max(shade, 0), vec3(1 / 2.2)), opacity));
     passed.offset.assign(corner.mul(extent));
