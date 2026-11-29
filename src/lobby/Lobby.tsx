@@ -83,53 +83,51 @@ function Lobby({ error }: { error: string | null }) {
 
   return (
     <main className="lobby">
-      <LobbyBackdrop />
-      <div className="lobby-inner">
-        <header className="lobby-header">
-          <h1>Make a Move</h1>
-        </header>
+      <section className="lobby-hero" aria-labelledby="lobby-title">
+        <LobbyBackdrop />
+        <div className="lobby-inner">
+          <h1 id="lobby-title" className="lobby-title">
+            Make a Move
+          </h1>
 
-        {error && (
-          <p className="lobby-error" role="alert">
-            {error}
-          </p>
-        )}
+          {error && (
+            <p className="lobby-error" role="alert">
+              {error}
+            </p>
+          )}
 
-        {ready && list.length === 0 && <Welcome onCreate={create} />}
-        {ready && list.length > 0 && (
-          <section className="panel window lobby-section" aria-labelledby="your-campaigns">
-            <div className="lobby-section-header">
+          {ready && list.length > 0 && (
+            <section className="panel window lobby-section" aria-labelledby="your-campaigns">
               <h2 id="your-campaigns" className="eyebrow">
                 Your Campaigns
               </h2>
-              <Button variant="primary" icon={IconAdd} onClick={create}>
-                New Campaign
-              </Button>
-            </div>
-            <ul className="campaign-list">
-              {list.map((c) => (
-                <CampaignRow key={c.id} c={c} />
-              ))}
-            </ul>
-          </section>
-        )}
+              <ul className="campaign-list">
+                {list.map((c) => (
+                  <CampaignRow key={c.id} c={c} />
+                ))}
+              </ul>
+            </section>
+          )}
 
-        {failed && (
-          <p className="lobby-error" role="alert">
-            {failed}
-          </p>
-        )}
-        {ready && <ImportActions hasCampaigns={list.length > 0} />}
+          {failed && (
+            <p className="lobby-error" role="alert">
+              {failed}
+            </p>
+          )}
+          {ready && <LobbyActions onCreate={create} focus={list.length === 0} />}
+        </div>
+      </section>
 
-        {creating && (
-          <NewCampaignDialog
-            onClose={() => {
-              setCreating(false);
-            }}
-          />
-        )}
-        {invite && <JoinInviteDialog invite={invite} />}
-      </div>
+      <About />
+
+      {creating && (
+        <NewCampaignDialog
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      )}
+      {invite && <JoinInviteDialog invite={invite} />}
     </main>
   );
 }
@@ -162,14 +160,37 @@ const FEATURES = [
   },
 ];
 
-/** The lobby with no campaigns: what the table offers and the way in. */
-function Welcome({ onCreate }: { onCreate: () => void }) {
+/** The way in, over the backdrop: kept to the bare actions so the scene shows. */
+function LobbyActions({ onCreate, focus }: { onCreate: () => void; focus: boolean }) {
   return (
-    <section className="lobby-welcome" aria-labelledby="welcome-title">
-      <h2 id="welcome-title" className="welcome-title">
-        Start Your First Campaign
+    <div className="lobby-actions">
+      <Button
+        variant="primary"
+        className="lobby-cta"
+        icon={IconAdd}
+        onClick={onCreate}
+        autoFocus={focus}
+      >
+        Create a Campaign
+      </Button>
+      <div className="lobby-secondary-actions">
+        <Button variant="ghost" icon={IconImport} onClick={() => void runBackup(importBackupFile)}>
+          Import Backup…
+        </Button>
+        <TourButton />
+      </div>
+    </div>
+  );
+}
+
+/** Below the backdrop: what the table offers, and the rarer ways in. */
+function About() {
+  return (
+    <section className="lobby-about" aria-labelledby="about-title">
+      <h2 id="about-title" className="eyebrow">
+        About Make a Move
       </h2>
-      <ul className="welcome-features">
+      <ul className="lobby-features">
         {FEATURES.map(({ Icon, title, description }) => (
           <li key={title}>
             <Icon size={28} />
@@ -178,16 +199,21 @@ function Welcome({ onCreate }: { onCreate: () => void }) {
           </li>
         ))}
       </ul>
-      <Button variant="primary" className="welcome-cta" icon={IconAdd} onClick={onCreate} autoFocus>
-        Create a Campaign
-      </Button>
-      <TutorialButton />
+      {canUseFolders() && (
+        <Button
+          variant="ghost"
+          icon={IconBackupFolder}
+          onClick={() => void runBackup(importFromFolder)}
+        >
+          Import from Folder…
+        </Button>
+      )}
     </section>
   );
 }
 
 /** Make a campaign with the tutorial's tiny dungeon in it, and open it. */
-function TutorialButton() {
+function TourButton() {
   const [busy, setBusy] = useState(false);
   return (
     <Button
@@ -199,28 +225,8 @@ function TutorialButton() {
         void createTutorialCampaign(device.value.name || "GM").then(goToCampaign);
       }}
     >
-      Learn with the Tutorial
+      Take a Tour
     </Button>
-  );
-}
-
-function ImportActions({ hasCampaigns }: { hasCampaigns: boolean }) {
-  return (
-    <div className="lobby-imports">
-      {hasCampaigns && <TutorialButton />}
-      <Button variant="ghost" icon={IconImport} onClick={() => void runBackup(importBackupFile)}>
-        Import Backup…
-      </Button>
-      {canUseFolders() && (
-        <Button
-          variant="ghost"
-          icon={IconBackupFolder}
-          onClick={() => void runBackup(importFromFolder)}
-        >
-          Import from Folder…
-        </Button>
-      )}
-    </div>
   );
 }
 
