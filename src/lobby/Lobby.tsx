@@ -5,7 +5,6 @@ import {
   IconBackupFolder,
   IconDelete,
   IconDraw,
-  IconExpand,
   IconExport,
   IconFog,
   IconHelp,
@@ -84,45 +83,19 @@ function Lobby({ error }: { error: string | null }) {
 
   return (
     <main className="lobby">
-      <section className="lobby-hero" aria-labelledby="lobby-title">
-        <LobbyBackdrop />
-        <div className="lobby-hero-content">
-          <h1 id="lobby-title">Make a Move</h1>
-          <div className="lobby-hero-actions">
-            <Button
-              variant="primary"
-              icon={IconAdd}
-              onClick={create}
-              autoFocus={ready && list.length === 0}
-            >
-              Create a Campaign
-            </Button>
-            <Button
-              variant="ghost"
-              icon={IconImport}
-              onClick={() => void runBackup(importBackupFile)}
-            >
-              Import Backup…
-            </Button>
-            <TutorialButton />
-          </div>
-          {error && (
-            <p className="lobby-error" role="alert">
-              {error}
-            </p>
-          )}
-          {failed && (
-            <p className="lobby-error" role="alert">
-              {failed}
-            </p>
-          )}
-        </div>
-        <a className="lobby-more" href="#lobby-more" aria-label="More below">
-          <IconExpand size={20} />
-        </a>
-      </section>
+      <LobbyBackdrop />
+      <div className="lobby-inner">
+        <header className="lobby-header">
+          <h1>Make a Move</h1>
+        </header>
 
-      <div className="lobby-inner" id="lobby-more">
+        {error && (
+          <p className="lobby-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {ready && list.length === 0 && <Welcome onCreate={create} />}
         {ready && list.length > 0 && (
           <section className="panel window lobby-section" aria-labelledby="your-campaigns">
             <div className="lobby-section-header">
@@ -140,18 +113,13 @@ function Lobby({ error }: { error: string | null }) {
             </ul>
           </section>
         )}
-        <Features />
-        {canUseFolders() && (
-          <div className="lobby-imports">
-            <Button
-              variant="ghost"
-              icon={IconBackupFolder}
-              onClick={() => void runBackup(importFromFolder)}
-            >
-              Import from Folder…
-            </Button>
-          </div>
+
+        {failed && (
+          <p className="lobby-error" role="alert">
+            {failed}
+          </p>
         )}
+        {ready && <ImportActions hasCampaigns={list.length > 0} />}
 
         {creating && (
           <NewCampaignDialog
@@ -194,14 +162,14 @@ const FEATURES = [
   },
 ];
 
-/** What the table offers, below the backdrop. */
-function Features() {
+/** The lobby with no campaigns: what the table offers and the way in. */
+function Welcome({ onCreate }: { onCreate: () => void }) {
   return (
-    <section className="lobby-features" aria-labelledby="features-title">
-      <h2 id="features-title" className="eyebrow">
-        At the Table
+    <section className="lobby-welcome" aria-labelledby="welcome-title">
+      <h2 id="welcome-title" className="welcome-title">
+        Start Your First Campaign
       </h2>
-      <ul className="lobby-features-list">
+      <ul className="welcome-features">
         {FEATURES.map(({ Icon, title, description }) => (
           <li key={title}>
             <Icon size={28} />
@@ -210,6 +178,10 @@ function Features() {
           </li>
         ))}
       </ul>
+      <Button variant="primary" className="welcome-cta" icon={IconAdd} onClick={onCreate} autoFocus>
+        Create a Campaign
+      </Button>
+      <TutorialButton />
     </section>
   );
 }
@@ -227,8 +199,28 @@ function TutorialButton() {
         void createTutorialCampaign(device.value.name || "GM").then(goToCampaign);
       }}
     >
-      Take a Tour
+      Learn with the Tutorial
     </Button>
+  );
+}
+
+function ImportActions({ hasCampaigns }: { hasCampaigns: boolean }) {
+  return (
+    <div className="lobby-imports">
+      {hasCampaigns && <TutorialButton />}
+      <Button variant="ghost" icon={IconImport} onClick={() => void runBackup(importBackupFile)}>
+        Import Backup…
+      </Button>
+      {canUseFolders() && (
+        <Button
+          variant="ghost"
+          icon={IconBackupFolder}
+          onClick={() => void runBackup(importFromFolder)}
+        >
+          Import from Folder…
+        </Button>
+      )}
+    </div>
   );
 }
 

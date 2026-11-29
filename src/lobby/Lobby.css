@@ -5,79 +5,33 @@
     height: 100%;
     overflow-y: auto;
     background: var(--canvas-bg);
-    scroll-behavior: smooth;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .lobby {
-      scroll-behavior: auto;
-    }
-  }
-  /*
-   * The first screen is the backdrop (LobbyBackdrop.tsx), with as little over
-   * it as can be: the title and the ways in, up in the dark where the picture
-   * fades out. Everything else is further down, past the animation.
-   */
-  .lobby-hero {
-    position: relative;
-    display: grid;
-    align-content: start;
-    height: 100svh;
-    overflow: hidden;
-  }
-  .lobby-hero-content {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    justify-items: center;
-    gap: var(--space-4);
-    padding: 8vh var(--space-4) 0;
-    text-align: center;
-  }
-  .lobby-hero h1 {
-    font-family: var(--font-display);
-    font-size: var(--text-display);
-    letter-spacing: -0.01em;
-    font-weight: 700;
-    color: var(--accent);
-    text-shadow: 0 2px 16px #000;
-  }
-  .lobby-hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-2);
-    animation: lobby-rise 600ms var(--ease) both;
-  }
-  .lobby-hero-actions > :first-child {
-    box-shadow: 0 4px 24px #000a;
-  }
-  .lobby-more {
-    position: absolute;
-    z-index: 2;
-    bottom: max(var(--space-3), env(safe-area-inset-bottom));
-    left: 50%;
-    translate: -50% 0;
-    display: grid;
-    width: 36px;
-    height: 36px;
-    place-items: center;
-    border-radius: 50%;
-    color: oklch(92% 0.02 82);
-    opacity: 0.56;
-    transition: opacity 160ms var(--ease);
-  }
-  .lobby-more:hover,
-  .lobby-more:focus-visible {
-    opacity: 1;
   }
   .lobby-inner {
     position: relative;
     z-index: 1;
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-4);
     width: min(760px, 100% - 2 * var(--space-4));
     margin-inline: auto;
-    padding-block: var(--space-6);
+    padding-block: 10vh var(--space-6);
+  }
+  .lobby-header {
+    display: grid;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    text-align: center;
+  }
+  .lobby-header h1 {
+    font-family: var(--font-display);
+    font-size: var(--text-display);
+    letter-spacing: -0.01em;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .lobby-header p {
+    color: var(--text-muted);
+    max-width: 46ch;
+    margin-inline: auto;
   }
   .lobby-error {
     padding: var(--space-3) var(--space-4);
@@ -102,12 +56,27 @@
     gap: var(--space-2);
   }
 
-  .lobby-features {
+  /*
+   * The empty lobby: no panel, so the cave and its party stay in view. The
+   * words sit in the dark above them, lit by the torches below.
+   */
+  .lobby-welcome {
     display: grid;
-    gap: var(--space-3);
+    justify-items: center;
+    gap: var(--space-5);
     text-align: center;
   }
-  .lobby-features-list {
+  .welcome-title {
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: 700;
+    color: var(--text);
+    text-shadow:
+      0 2px 12px #000,
+      0 0 24px oklch(80% 0.12 82 / 0.35);
+    animation: welcome-rise 600ms var(--ease) both;
+  }
+  .welcome-features {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--space-3);
@@ -116,7 +85,7 @@
     padding: 0;
     list-style: none;
   }
-  .lobby-features-list li {
+  .welcome-features li {
     display: grid;
     align-content: start;
     justify-items: center;
@@ -129,74 +98,80 @@
     color: var(--text);
     font-size: var(--text-sm);
     font-weight: 600;
-    animation: lobby-rise 600ms var(--ease) both;
+    animation: welcome-rise 600ms var(--ease) both;
     transition:
       translate 200ms var(--ease),
       color 200ms var(--ease);
   }
-  .lobby-features-list li strong {
+  .welcome-features li strong {
     font-size: var(--text-sm);
   }
-  .lobby-features-list li span {
+  .welcome-features li span {
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 1.45;
   }
-  .lobby-features-list li:nth-child(2) {
+  .welcome-features li:nth-child(2) {
     animation-delay: 90ms;
   }
-  .lobby-features-list li:nth-child(3) {
+  .welcome-features li:nth-child(3) {
     animation-delay: 180ms;
   }
-  .lobby-features-list li:nth-child(4) {
+  .welcome-features li:nth-child(4) {
     animation-delay: 270ms;
   }
-  .lobby-features-list li:nth-child(5) {
+  .welcome-features li:nth-child(5) {
     animation-delay: 360ms;
   }
-  .lobby-features-list li svg {
+  .welcome-features li svg {
     color: var(--accent);
     transition: rotate 300ms var(--ease);
   }
-  .lobby-features-list li:hover {
+  .welcome-features li:hover {
     translate: 0 -2px;
     color: var(--text);
   }
-  .lobby-features-list li:hover svg {
+  .welcome-features li:hover svg {
     rotate: -8deg;
   }
   @media (max-width: 680px) {
-    .lobby-features-list {
+    .welcome-features {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .lobby-features-list li:last-child {
+    .welcome-features li:last-child {
       grid-column: 1 / -1;
       width: calc(50% - var(--space-2) / 2);
       justify-self: center;
     }
   }
   @media (max-width: 420px) {
-    .lobby-features-list {
+    .welcome-features {
       grid-template-columns: 1fr;
     }
-    .lobby-features-list li:last-child {
+    .welcome-features li:last-child {
       grid-column: auto;
       width: 100%;
     }
   }
-  @keyframes lobby-rise {
+  .welcome-cta {
+    box-shadow: 0 4px 24px #000a;
+    font-size: var(--text-lg);
+    padding-inline: var(--space-5);
+    min-height: 44px;
+  }
+  @keyframes welcome-rise {
     from {
       opacity: 0;
       translate: 0 8px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .lobby-hero-actions,
-    .lobby-features-list li {
+    .welcome-title,
+    .welcome-features li {
       animation: none;
     }
-    .lobby-features-list li,
-    .lobby-features-list li svg {
+    .welcome-features li,
+    .welcome-features li svg {
       transition: none;
     }
   }

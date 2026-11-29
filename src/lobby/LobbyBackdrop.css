@@ -1,10 +1,10 @@
 @layer components {
   /*
-   * The lobby's backdrop (LobbyBackdrop.tsx): a canvas covering its first screen.
+   * The lobby's backdrop (LobbyBackdrop.tsx): a canvas covering the lobby.
    * The picture fades into the dark at the top by itself (backdropGrade.ts).
    */
   .lobby-backdrop {
-    position: absolute;
+    position: fixed;
     z-index: 0;
     inset: 0;
     overflow: hidden;
