@@ -1,25 +1,25 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { party } from "../party";
-import { BONE, fbm, palette, sculptor, WOOD } from "../sculpt";
+import { BONE, fbm, palette, sculptor, SNOW, WOOD } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
 import type { SceneRecipe } from "../sceneRecipe";
-import nightSky from "../sky";
+import { hourOf, sky } from "../sky";
+import type { Hour } from "../sky";
 import { add, hex, MOTION, normalize, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
 
 /*
- * A snowy mountain top at night: the party trudging up a narrow ridge of
- * snow towards the summit cairn, rock breaking through where it's steep, the
- * peaks of the range below them under the moon, and snow blowing past. Each
- * mountain has its own ridge, its own range, its own summit, and perhaps the
- * northern lights.
+ * A snowy mountain top, by day, at dusk or at night: the party trudging up
+ * a narrow ridge of snow towards the summit cairn, rock breaking through
+ * where it's steep, the peaks of the range below them, and snow blowing
+ * past, gently or in a gale. Each mountain has its own ridge, its own range,
+ * its own summit, and perhaps the northern lights.
  */
 
 const NEAR = 8;
 const FAR = -40;
 
-const SNOW = palette(["#c8d0dc", "#b0bac8", "#d8dee6", "#9ca8b8"]);
 const ROCK = palette(["#3a3a40", "#2c2c32", "#4a4646", "#24242a"]);
 const AURORA = palette(["#3aff9a", "#5ad0ff", "#b05aff"]);
 
@@ -169,10 +169,10 @@ function boulders({ random, spread, pick, ellipsoid, tube }: Sculptor, ridge: Ri
   }
 }
 
-/** Snow blowing past, and the northern lights across the sky some nights. */
-function weather({ random, spread, speck }: Sculptor, ridge: Ridge) {
+/** Snow blowing past, if it's snowing, and the northern lights across the sky some nights. */
+function weather({ random, spread, speck }: Sculptor, ridge: Ridge, hour: Hour) {
   const heavy = random();
-  for (let index = 0; index < 400 + heavy * 900; index++) {
+  for (let index = 0; index < (heavy < 0.2 ? 0 : heavy * 1500); index++) {
     const z = 6 - random() ** 1.5 * 34;
     speck(
       [ridge.crest(z) + spread(9) - 1.1, ridge.rise(z) + random() * 7, z],
@@ -186,7 +186,7 @@ function weather({ random, spread, speck }: Sculptor, ridge: Ridge) {
       },
     );
   }
-  if (random() < 0.45) {
+  if (hour === "night" && random() < 0.45) {
     const colour = AURORA[Math.floor(random() * AURORA.length)] ?? AURORA[0];
     const [bend, high] = [random() * 6.3, 14 + random() * 6];
     for (let index = 0; index < 500; index++) {
@@ -214,8 +214,9 @@ function mountain(random: () => number, splats: Splat[]) {
   range(land, ridge.crest(FAR));
   summit(land, ridge);
   boulders(land, ridge);
-  weather(land, ridge);
-  const moon = nightSky(land, { middle: ridge.crest(FAR), far: FAR - 50, stars: 260, low: 4 });
+  const hour = hourOf(random);
+  weather(land, ridge, hour);
+  const overhead = sky(land, { middle: ridge.crest(FAR), far: FAR - 50, stars: 260, low: 4, hour });
   // Up the ridge ahead, and out over the drop either side.
   const scouts = scouting(() => {
     const z = -8 - random() * 14;
@@ -226,9 +227,16 @@ function mountain(random: () => number, splats: Splat[]) {
     const x = ridge.crest(at) + (random() * 2 - 1) * 0.9;
     return [x, ridge.ground(x, at), at];
   };
-  const lights = party(people, [spot(1.6), spot(-1.2), spot(-4), spot(-6.8)], { scouts });
-  if (moon) lights.push(moon);
-  return { lights, ambient: [0.014, 0.017, 0.03] as Vec3, fog: 0.3 };
+  const places = [spot(1.6), spot(-1.2), spot(-4), spot(-6.8)] as const;
+  const lights = party(people, places, { scouts, daylight: hour === "day" });
+  if (overhead.light) lights.push(overhead.light);
+  return {
+    lights,
+    ambient: overhead.ambient ?? ([0.014, 0.017, 0.03] as Vec3),
+    fog: 0.3,
+    sky: overhead.colour,
+    wind: 0.1 + random() * 0.9,
+  };
 }
 
 export default mountain satisfies SceneRecipe;

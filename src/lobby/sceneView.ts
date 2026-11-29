@@ -21,11 +21,11 @@ const flickerAt = (seconds: number, period: number, index: number) =>
 
 export type SceneView = ReturnType<typeof sceneView>;
 
-/** Sets a scene up, its far dark fading into `dark` (a CSS colour); its lights' motion is timed from when it was made. */
+/** Sets a scene up, its far dark fading into its sky, or `dark` (a CSS colour); its lights' motion is timed from when it was made. */
 export function sceneView(
   kind: SceneKind,
   seed: string,
-  { splats, brushes, lights: built, ambient, fog }: SceneResult,
+  { splats, brushes, lights: built, ambient, fog, sky, wind }: SceneResult,
   dark: string,
 ) {
   const lights = built.map((light) => ({
@@ -40,10 +40,14 @@ export function sceneView(
   const { uniforms } = cloud;
   uniforms.ambient.value.set(...ambient);
   uniforms.fog.value = fog;
-  // The clear colour, in linear light, so the far dark meets it seamlessly.
-  uniforms.haze.value.set(...hex(dark));
+  uniforms.wind.value = wind;
+  // The sky behind, or the clear colour, in linear light, so the far dark meets it seamlessly.
+  const behind = sky ?? hex(dark);
+  uniforms.haze.value.set(...behind);
   return {
     kind,
+    /** What shows behind it, in linear light. */
+    sky: behind,
     cloud,
     /** Its splats, packed, for the next scene's strokes to fly in from. */
     data: splats,

@@ -34,6 +34,8 @@ export interface BackdropScene {
   lights: Light[];
   ambient: Vec3;
   fog: number;
+  sky: Vec3 | undefined;
+  wind: number;
   party: string[];
 }
 
@@ -43,8 +45,8 @@ export const freshSeed = () => `${Date.now().toString(36)}-${Math.random().toStr
 export function buildScene(kind: SceneKind, seed = freshSeed()): BackdropScene {
   const splats: Splat[] = [];
   const built: Built = RECIPES[kind](seededRandom(seed), splats);
-  const { lights, ambient, fog = 1 } = built;
-  return { kind, splats, lights, ambient, fog, party: PARTY };
+  const { lights, ambient, fog = 1, sky, wind = 0.3 } = built;
+  return { kind, splats, lights, ambient, fog, sky, wind, party: PARTY };
 }
 
 /** The wisp bobs about the wizard's hand, and now and then flies off to scout one of `places`. */

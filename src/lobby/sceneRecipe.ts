@@ -24,6 +24,10 @@ export interface Built {
   ambient: Vec3;
   /** How thick the air is, 1 for a cave's; less lets far things show more clearly. */
   fog?: number;
+  /** The colour of the open sky and the far haze, in linear RGB; the lobby's dark if there's none. */
+  sky?: Vec3 | undefined;
+  /** How hard the wind blows, from 0 for still air to 1 for a gale. */
+  wind?: number;
 }
 
 /** Lays a scene's splats into `splats`, from one stream of random numbers. */

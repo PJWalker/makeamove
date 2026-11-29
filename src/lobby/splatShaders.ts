@@ -111,6 +111,8 @@ export function splatUniforms(lights: readonly SplatLight[]) {
     haze: uniform(new Vector3()),
     /** How thick the air is: 1 for a cave's, less for clear air. */
     fog: uniform(1),
+    /** How hard the wind blows, 0 to 1: it carries snow and leaves, and stirs cloth. */
+    wind: uniform(0.3),
   };
 }
 export type SplatUniforms = ReturnType<typeof splatUniforms>;
@@ -317,7 +319,9 @@ export function splatVertex(
       .ElseIf(motion.x.equal(MOTION.idle), () => {
         at.addAssign(
           vec3(
-            sin(time.mul(0.55).add(phase.mul(TAU))).mul(0.018),
+            sin(time.mul(u.wind.mul(1.2).add(0.4)).add(phase.mul(TAU))).mul(
+              u.wind.mul(0.04).add(0.008),
+            ),
             0,
             cos(time.mul(0.45).add(phase.mul(TAU))).mul(0.008),
           ),
@@ -385,7 +389,7 @@ export function splatVertex(
           vec3(
             sin(time.mul(0.9).add(phase.mul(TAU)))
               .mul(0.25)
-              .add(cycle.mul(2.2)),
+              .add(cycle.mul(u.wind.mul(9).add(0.3))),
             cycle.mul(-6),
             cos(time.mul(0.7).add(phase.mul(17))).mul(0.2),
           ),

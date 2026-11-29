@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, max-lines-per-function, no-console */
 import { pass } from "three/tsl";
 import {
+  Color,
   PerspectiveCamera,
   RenderPipeline,
   Scene,
@@ -166,6 +167,7 @@ export function stageBackdrop(
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
+  const [clear, clearTo] = [new Color(), new Color()];
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
@@ -199,6 +201,10 @@ export function stageBackdrop(
       if (resort) cloud.sortFor(camera.matrixWorldInverse);
       view.at(seconds, seconds - painted);
     }
+    // The sky behind turns from the last scene's to this one's as the strokes fly.
+    const turning = leaving ? current.view.cloud.uniforms.morph.value : 1;
+    const [from, to] = [leaving?.view.sky ?? current.view.sky, current.view.sky];
+    renderer.setClearColor(clear.setRGB(...from).lerp(clearTo.setRGB(...to), turning));
     pipeline.render();
     if (timed && !measuring) void measureGpu(seconds);
   };

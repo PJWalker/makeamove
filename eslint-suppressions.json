@@ -1552,7 +1552,7 @@
   },
   "src/lobby/scenes/forest.ts": {
     "@typescript-eslint/max-params": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lobby/sculpt.ts": {

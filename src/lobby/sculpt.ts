@@ -216,3 +216,5 @@ export const BRONZE = hex("#a07a3a");
 export const GOLD = hex("#b08a3a");
 export const SKIN = hex("#c8a080");
 export const BONE = hex("#d8c8a0");
+/** Snow, as it lies on the ground. */
+export const SNOW = palette(["#c8d0dc", "#b0bac8", "#d8dee6", "#9ca8b8"]);

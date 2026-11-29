@@ -9,10 +9,11 @@ import { add, hex, MOTION, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
 
 /*
- * Inside a castle: the party climbing a broad stone stair between walls of
- * dressed stone, lit by torches in sconces, under banners and past windows
- * full of moonlight. Each castle has its own steps and landings, its own
- * stone, its own house colours, and perhaps a carpet up the middle.
+ * Inside a castle: the party on a stone stair between walls of dressed
+ * stone, lit by torches in sconces, under banners and past windows full of
+ * moonlight. Each castle has its own stair, broad or narrow, going up or
+ * down, straight or winding round, with steps big or small, and its own
+ * landings, stone, house colours, and perhaps a carpet down the middle.
  */
 
 const NEAR = 8;
@@ -35,10 +36,13 @@ const HOUSES = [
 ] as const;
 const MOONGLOW: Vec3 = [0.35, 0.45, 0.75];
 
-/** This castle's stair: how high the steps are at a depth, and how wide the stairwell is. */
+/** This castle's stair: up or down, straight or turning, broad or narrow, with steps big or small. */
 function stairOf(random: () => number) {
-  const rise = 0.14 + random() * 0.04;
-  const tread = 0.4 + random() * 0.08;
+  const tread = 0.3 + random() * 0.3;
+  const rise = tread * (0.28 + random() * 0.24);
+  const way = random() < 0.7 ? 1 : -1;
+  // Turning one way or the other, as a stair winding round a tower does, or straight.
+  const bend = random() < 0.5 ? 0 : (random() < 0.5 ? -1 : 1) * (0.005 + random() * 0.008);
   const landings = Array.from({ length: 1 + Math.floor(random() * 2) }, (_, index) => ({
     from: -4 - index * 11 - random() * 5,
     long: 1.4 + random() * 1.6,
@@ -52,10 +56,14 @@ function stairOf(random: () => number) {
   return {
     rise,
     tread,
-    halfWidth: 2.6 + random() * 1.2,
+    halfWidth: 1.5 + random() ** 0.8 * 2.5,
+    /** 1 going up, -1 going down. */
+    way,
+    /** Where the middle of the stair is across, at a depth. */
+    middle: (z: number) => bend * Math.max(0, FOOT - 1 - z) ** 2,
     wall: 6 + random() * 2,
     /** The height of the step under a depth. */
-    height: (z: number) => Math.floor(climbed(z) / tread) * rise,
+    height: (z: number) => way * Math.floor(climbed(z) / tread) * rise,
     /** Whether a depth is the front edge of a step. */
     nosing: (z: number) => climbed(z) % tread < 0.05 && climbed(z) > 0,
     climbed,
@@ -80,19 +88,20 @@ function steps(
     const x = spread(stair.halfWidth);
     const onCarpet = carpet !== undefined && Math.abs(x) < carpetHalf;
     const edging = onCarpet && Math.abs(x) > carpetHalf - 0.07;
+    const across = stair.middle(z) + x;
     const size = (0.03 + random() * 0.03) * (0.5 + depth * 1.6);
     const riser = random() < stair.rise / (stair.rise + stair.tread);
     const y = stair.height(z);
     const at: Vec3 = riser
-      ? [x, y - random() * stair.rise, z + (stair.climbed(z) % stair.tread)]
-      : [x, y + spread(0.01), z];
+      ? [across, y - stair.way * random() * stair.rise, z + (stair.climbed(z) % stair.tread)]
+      : [across, y + spread(0.01), z];
     const paint = onCarpet ? carpet[edging ? 1 : 0] : pick(stone);
     // Risers face away from the light above, and each tread is shadowed where it meets the next riser.
     const shadowed = riser || stair.climbed(z) % stair.tread > stair.tread - 0.06 ? 0.5 : 1;
     const worn = (onCarpet ? 1 : 1 + 0.2 * Math.exp(-x * x)) * shadowed;
     patch(
       at,
-      riser ? [0, 0, 1] : [spread(0.1), 1, spread(0.1)],
+      riser ? [0, 0, stair.way] : [spread(0.1), 1, spread(0.1)],
       [1, 0, 0],
       [size * (1.4 + random()), size * (0.4 + random() * 0.2)],
       scale(shade(paint, onCarpet ? 0.08 : 0.12), worn),
@@ -119,7 +128,7 @@ function walls(
     // Up the wall, then round the vault from one side to the middle.
     const vault = Math.max(0, up - stair.wall) / 2.4;
     const angle = (vault * Math.PI) / 2;
-    const x = side * stair.halfWidth * Math.cos(angle);
+    const x = stair.middle(z) + side * stair.halfWidth * Math.cos(angle);
     const y = base + Math.min(up, stair.wall) + Math.sin(angle) * stair.halfWidth * 0.7;
     const course = Math.floor(y / block.high);
     const along = z / block.long + (course % 2) * 0.5;
@@ -154,7 +163,11 @@ function sconces(sculpt: Sculptor, stair: Stair, first: number): Light[] {
   const lights: Light[] = [];
   let side = random() < 0.5 ? -1 : 1;
   for (let z = -2 - random() * 3; lights.length < 3 && z > -26; z -= 5 + random() * 4) {
-    const at: Vec3 = [side * (stair.halfWidth - 0.18), stair.height(z) + 2 + random() * 0.4, z];
+    const at: Vec3 = [
+      stair.middle(z) + side * (stair.halfWidth - 0.18),
+      stair.height(z) + 2 + random() * 0.4,
+      z,
+    ];
     tube(add(at, [side * 0.18, -0.3, 0]), add(at, [0, -0.06, 0]), [0.025, 0.02], DARK_STEEL);
     ellipsoid(at, [0.07, 0.05, 0.07], DARK_STEEL);
     tube(add(at, [0, -0.2, 0]), add(at, [0, 0.12, 0]), [0.03, 0.035], WOOD);
@@ -180,7 +193,7 @@ function banners(
   for (let z = -1 - random() * 4; z > -30; z -= 3.5 + random() * 4) {
     if (random() < 0.3) continue;
     const side = random() < 0.5 ? -1 : 1;
-    const x = side * (stair.halfWidth - 0.08);
+    const x = stair.middle(z) + side * (stair.halfWidth - 0.08);
     const top = stair.height(z) + stair.wall - 0.6 - random();
     const long = 1.8 + random() * 1.4;
     tube([x, top, z - 0.5], [x, top, z + 0.5], [0.025, 0.025], GOLD);
@@ -198,7 +211,7 @@ function banners(
 function windows({ random, spread, speck }: Sculptor, stair: Stair) {
   const side = random() < 0.5 ? -1 : 1;
   for (let z = -3 - random() * 4; z > -30; z -= 6 + random() * 5) {
-    const x = side * (stair.halfWidth + 0.02);
+    const x = stair.middle(z) + side * (stair.halfWidth + 0.02);
     const sill = stair.height(z) + 2.4;
     const tall = 1.6 + random() * 0.8;
     for (let index = 0; index < 60; index++) {
@@ -230,7 +243,7 @@ function windows({ random, spread, speck }: Sculptor, stair: Stair) {
 function armour({ random, ellipsoid, tube }: Sculptor, stair: Stair) {
   const z = -4 - random() * 10;
   const side = random() < 0.5 ? -1 : 1;
-  const base: Vec3 = [side * (stair.halfWidth - 0.45), stair.height(z), z];
+  const base: Vec3 = [stair.middle(z) + side * (stair.halfWidth - 0.45), stair.height(z), z];
   const at = (p: Vec3) => add(base, p);
   for (const leg of [-1, 1])
     tube(at([leg * 0.1, 0, 0]), at([leg * 0.1, 0.85, 0]), [0.07, 0.08], STEEL);
@@ -258,11 +271,19 @@ function castle(random: () => number, splats: Splat[]) {
   // Up the stair ahead.
   const scouts = scouting(() => {
     const z = -8 - random() * 16;
-    return [(random() - 0.5) * stair.halfWidth, stair.height(z) + 1.4 + random() * 2, z];
+    return [
+      stair.middle(z) + (random() - 0.5) * stair.halfWidth,
+      stair.height(z) + 1.4 + random() * 2,
+      z,
+    ];
   });
   const spot = (z: number): Vec3 => {
     const at = z + (random() * 2 - 1) * 1.2;
-    return [(random() * 2 - 1) * (stair.halfWidth - 0.7), stair.height(at), at];
+    return [
+      stair.middle(at) + (random() * 2 - 1) * Math.max(0.3, stair.halfWidth - 0.8),
+      stair.height(at),
+      at,
+    ];
   };
   const lights = party(people, [spot(2.2), spot(-0.6), spot(-3.4), spot(-6.2)], {
     scouts,
