@@ -36,7 +36,7 @@ interface Fluid {
 }
 
 const LAVA: Fluid = {
-  glow: [1.6, 0.42, 0.06],
+  glow: [1.2, 0.32, 0.045],
   light: scale([1, 0.32, 0.07], 2),
   surface: palette(["#1a1210", "#2a1a14", "#120e0e"]),
   glowing: 0.62,

@@ -422,7 +422,8 @@ export function splatVertex(
         .mul(select(glow.greaterThan(0.5), 0.03, 0.05))
         .mul(u.fog),
     );
-    shade.assign(mix(u.haze, shade, fog));
+    // A glow adds light, so the haze dims it; a stroke covers, so the haze shows in its place.
+    shade.assign(select(glow.greaterThan(0.5), shade.mul(fog), mix(u.haze, shade, fog)));
 
     // The ellipsoid's outline on screen: its covariance, carried through the
     // camera and the perspective divide (linearised at its centre).
