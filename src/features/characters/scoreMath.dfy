@@ -63,6 +63,13 @@ method sumPointBuy(scores: seq<int>, costs: seq<CostEntry>) returns (res: Option
         return None;
     }
   }
-  assert forall k: int :: 0 <= k < |scores| ==> !(forall j: int :: 0 <= j < |costs| ==> costs[j].score != scores[k]);
+  // Ground terms for the quantifier triggers: one costs[_] entry lets Z3 reach
+  // scores[i] inside the postcondition's nested forall.
+  if |scores| > 0 {
+    var s0 := scores[0];
+    if |costs| > 0 {
+      var c0 := costs[0];
+    }
+  }
   return Some(total);
 }
