@@ -4,21 +4,20 @@ import type { SystemData } from "../../campaign/systemStore";
 import { isObject } from "../../lib/guards";
 import { relationshipsOf, removeRelationship } from "../../features/characters/relationships";
 import type { RelationshipDepthDef } from "../types";
+import { FULL_DEPTH, planAdvanceBond, planForgeBond } from "./bondRules";
+import type { SharedBond } from "./bondRules";
 
 /*
  * Bonds: once two PCs' relationships both reach full Depth, they forge a
  * shared Bond, kept in the campaign's system data by pair.
  */
 
-export const DW2_RELATIONSHIP_DEPTH: RelationshipDepthDef = { label: "Depth", max: 3 };
-const FULL = DW2_RELATIONSHIP_DEPTH.max;
+export const DW2_RELATIONSHIP_DEPTH: RelationshipDepthDef = {
+  label: "Depth",
+  max: FULL_DEPTH,
+};
 
-export interface SharedBond {
-  first: string;
-  second: string;
-  type: string;
-  advancedMoves: string[];
-}
+export type { SharedBond } from "./bondRules";
 
 const isBond = (v: unknown): v is SharedBond =>
   isObject<SharedBond>(v) && Array.isArray(v.advancedMoves);
@@ -50,26 +49,27 @@ export function forgeBond(
   /** Give a character XP: for each advanced move the old Bond loses. */
   awardXp: (characterId: string, xp: number) => void,
 ): boolean {
-  if (first === second || !characters.has(first) || !characters.has(second)) return false;
+  if (!characters.has(first) || !characters.has(second)) return false;
   const firstDepth = relationshipsOf(characters, first).find((r) => r.to === second)?.depth ?? 0;
   const secondDepth = relationshipsOf(characters, second).find((r) => r.to === first)?.depth ?? 0;
-  if (firstDepth < FULL || secondDepth < FULL) return false;
-
-  const [pairFirst, pairSecond] = [first, second].sort();
   const existing = bondBetween(systemData, first, second);
-  const bond: SharedBond = {
-    first: pairFirst!,
-    second: pairSecond!,
+  const planned = planForgeBond({
+    first,
+    second,
+    firstDepth,
+    secondDepth,
     type,
-    advancedMoves: existing?.type === type ? existing.advancedMoves : [],
-  };
+    hasExisting: existing !== undefined,
+    existingType: existing?.type ?? "",
+    existingMoves: existing?.advancedMoves ?? [],
+  });
+  if (!planned) return false;
   const bonds = bondsOf(systemData);
   characters.transact(() => {
-    bonds.set(pairKey(first, second), bond);
+    bonds.set(pairKey(first, second), planned.bond);
     removeRelationship(characters, first, second);
     removeRelationship(characters, second, first);
-    if (existing && existing.type !== type && existing.advancedMoves.length > 0)
-      for (const id of [first, second]) awardXp(id, existing.advancedMoves.length);
+    if (planned.refundXp > 0) for (const id of [first, second]) awardXp(id, planned.refundXp);
   });
   return true;
 }
@@ -84,14 +84,17 @@ export function advanceBond(
   const bonds = bondsOf(systemData);
   const key = pairKey(first, second);
   const current = bonds.get(key);
-  if (!current || current.advancedMoves.includes(moveId)) return false;
+  if (!current) return false;
   const firstDepth = relationshipsOf(characters, first).find((r) => r.to === second)?.depth ?? 0;
   const secondDepth = relationshipsOf(characters, second).find((r) => r.to === first)?.depth ?? 0;
-  if (firstDepth < FULL || secondDepth < FULL) return false;
-  bonds.set(key, {
-    ...current,
-    advancedMoves: [...current.advancedMoves, moveId],
+  const next = planAdvanceBond({
+    bond: current,
+    firstDepth,
+    secondDepth,
+    moveId,
   });
+  if (!next) return false;
+  bonds.set(key, next);
   removeRelationship(characters, first, second);
   removeRelationship(characters, second, first);
   return true;

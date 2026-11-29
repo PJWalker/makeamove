@@ -20,17 +20,8 @@ import {
   playerOf,
   releaseCharacter,
 } from "../api";
-import {
-  editHotbar,
-  hotbarSlots,
-  insertAt,
-  MAX_SLOTS,
-  moveTo,
-  pin,
-  placeAt,
-  shift,
-  unpin,
-} from "../hotbar";
+import { editHotbar, hotbarSlots } from "../hotbar";
+import { pin } from "../hotbarSlots";
 
 async function setUp() {
   device.value = { id: "gm", name: "Gwen" };
@@ -90,30 +81,6 @@ describe("player characters", () => {
 });
 
 describe("hotbar editing", () => {
-  it("pins once, caps the length, unpins and reorders", () => {
-    expect(pin(["a"], "a")).toEqual(["a"]);
-    expect(pin(["a"], "b")).toEqual(["a", "b"]);
-    expect(
-      pin(
-        Array.from({ length: MAX_SLOTS }, (_, index) => String(index)),
-        "x",
-      ),
-    ).toHaveLength(MAX_SLOTS);
-    expect(unpin(["a", "b"], "a")).toEqual(["b"]);
-    expect(shift(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
-    expect(shift(["a", "b"], "a", -1)).toEqual(["a", "b"]);
-  });
-
-  it("moves a slot to a drop position", () => {
-    expect(moveTo(["a", "b", "c"], "a", 3)).toEqual(["b", "c", "a"]);
-    expect(moveTo(["a", "b", "c"], "c", 0)).toEqual(["c", "a", "b"]);
-    expect(placeAt(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
-    expect(placeAt(["a", "b", "c"], "c", 1)).toEqual(["a", "c", "b"]);
-    expect(insertAt(["a", "b"], "x", 1)).toEqual(["a", "x", "b"]);
-    expect(insertAt(["a", "b"], "b", 0)).toEqual(["b", "a"]);
-    expect(moveTo(["a", "b", "c"], "a", 1)).toEqual(["a", "b", "c"]);
-  });
-
   it("pins with no character selected", async () => {
     const campaign = await setUp();
     expect(editHotbar(campaign, (slots) => pin(slots, "cmd:fit"))).toBe(true);

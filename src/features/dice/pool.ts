@@ -1,3 +1,4 @@
+//@ backend dafny
 /**
  * Something picked from the dice tray: a die, a +1 or −1 token, or a token
  * adding one of the character's stats (its label and current value).
@@ -6,6 +7,68 @@ export type TrayPick =
   | { kind: "die"; sides: number }
   | { kind: "modifier"; value: -1 | 1 }
   | { kind: "stat"; stat: string; value: number };
+
+export interface DieCount {
+  sides: number;
+  count: number;
+}
+
+export interface StatPick {
+  stat: string;
+  value: number;
+}
+
+export interface GroupedPool {
+  dice: DieCount[];
+  modifier: number;
+  stats: StatPick[];
+}
+
+function findDieSides(dice: readonly DieCount[], sides: number): number {
+  //@ verify
+  //@ ensures \result === -1 || (0 <= \result && \result < dice.length && dice[\result].sides === sides)
+  //@ ensures \result === -1 ==> forall(i, 0 <= i && i < dice.length ==> dice[i].sides !== sides)
+  let i = 0;
+  while (i < dice.length) {
+    //@ invariant 0 <= i && i <= dice.length
+    //@ invariant forall(k, 0 <= k && k < i ==> dice[k].sides !== sides)
+    //@ decreases dice.length - i
+    if (dice[i]!.sides === sides) return i;
+    i++;
+  }
+  return -1;
+}
+
+/** Group tray picks into distinct die counts (first-seen order), net modifier, and stat picks. */
+export function groupPoolPicks(picked: readonly TrayPick[]): GroupedPool {
+  //@ verify
+  //@ ensures forall(i, 0 <= i && i < \result.dice.length ==> \result.dice[i].count >= 1)
+  //@ ensures forall(i, forall(j, 0 <= i && i < j && j < \result.dice.length ==> \result.dice[i].sides !== \result.dice[j].sides))
+  let dice: DieCount[] = [];
+  let modifier = 0;
+  let stats: StatPick[] = [];
+  let i = 0;
+  while (i < picked.length) {
+    //@ invariant 0 <= i && i <= picked.length
+    //@ invariant forall(k, 0 <= k && k < dice.length ==> dice[k].count >= 1)
+    //@ invariant forall(a, forall(b, 0 <= a && a < b && b < dice.length ==> dice[a].sides !== dice[b].sides))
+    //@ decreases picked.length - i
+    const pick = picked[i]!;
+    if (pick.kind === "die") {
+      const at = findDieSides(dice, pick.sides);
+      dice =
+        at === -1
+          ? [...dice, { sides: pick.sides, count: 1 }]
+          : dice.with(at, { sides: pick.sides, count: dice[at]!.count + 1 });
+    } else if (pick.kind === "modifier") {
+      modifier += pick.value;
+    } else {
+      stats = [...stats, { stat: pick.stat, value: pick.value }];
+    }
+    i++;
+  }
+  return { dice, modifier, stats };
+}
 
 /** A number written with its sign, as a chip shows it: "+1", "−2". */
 export const signed = (value: number) => (value < 0 ? `−${-value}` : `+${value}`);
@@ -38,15 +101,10 @@ export const samePick = (a: TrayPick, b: TrayPick) => pickName(a) === pickName(b
  * d20, d6, +1, STR, d20, +1 → "2d20+1d6+2+3[STR]". Empty when there's nothing to roll.
  */
 export function poolFormula(picked: TrayPick[]): string {
-  const counts = new Map<number, number>();
-  let modifier = 0;
-  const stats: string[] = [];
-  for (const pick of picked) {
-    if (pick.kind === "die") counts.set(pick.sides, (counts.get(pick.sides) ?? 0) + 1);
-    else if (pick.kind === "modifier") modifier += pick.value;
-    else stats.push(`${pick.value < 0 ? "-" : "+"}${Math.abs(pick.value)}[${pick.stat}]`);
-  }
-  const terms = [...counts].map(([sides, n]) => `+${n}d${sides}`);
+  const { dice, modifier, stats } = groupPoolPicks(picked);
+  const terms = dice.map(({ sides, count }) => `+${count}d${sides}`);
   if (modifier) terms.push(`${modifier < 0 ? "-" : "+"}${Math.abs(modifier)}`);
-  return [...terms, ...stats].join("").replace(/^\+/, "");
+  for (const s of stats) terms.push(`${s.value < 0 ? "-" : "+"}${Math.abs(s.value)}[${s.stat}]`);
+  const raw = terms.join("");
+  return raw.startsWith("+") ? raw.slice(1) : raw;
 }

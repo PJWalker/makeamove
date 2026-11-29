@@ -9,7 +9,6 @@ import {
   removeCombatant,
   roundOf,
   startCombat,
-  tickDurations,
   turnOf,
   turnOrder,
 } from "../combat";
@@ -37,27 +36,26 @@ describe("the turn tracker", () => {
   // Turn stepping, rounds and passing the turn on are proved in turns.ts; this checks the tracker uses them.
   it("moves the turn through the tracker, and ends cleanly", () => {
     const { m, ids } = fight({ init: 20 }, { init: 10 });
-    expect(startCombat(m)).toEqual({ ended: null, started: ids[0], newRound: true });
-    expect(nextTurn(m)).toEqual({ ended: ids[0]!, started: ids[1]!, newRound: false });
-    expect(nextTurn(m)).toEqual({ ended: ids[1]!, started: ids[0]!, newRound: true });
+    expect(startCombat(m)).toEqual({
+      ended: null,
+      started: ids[0],
+      newRound: true,
+    });
+    expect(nextTurn(m)).toEqual({
+      ended: ids[0]!,
+      started: ids[1]!,
+      newRound: false,
+    });
+    expect(nextTurn(m)).toEqual({
+      ended: ids[1]!,
+      started: ids[0]!,
+      newRound: true,
+    });
     previousTurn(m);
     expect([roundOf(m), turnOf(m)]).toEqual([1, ids[1]!]);
     removeCombatant(m, ids[1]!);
     expect(turnOf(m)).toBe(ids[0]!);
     endCombat(m);
     expect([roundOf(m), turnOf(m), m.combatants.size]).toEqual([0, null, 0]);
-  });
-
-  it("counts down durations on the right turn, and expires them", () => {
-    const durations = {
-      stunned: { rounds: 1, tick: "start" as const, of: "a" },
-      prone: { rounds: 2, tick: "end" as const, of: "a" },
-      blinded: { rounds: 1, tick: "end" as const, of: "b" },
-    };
-    expect(tickDurations(durations, "a", "start")).toEqual({
-      left: { prone: durations.prone, blinded: durations.blinded },
-      expired: ["stunned"],
-    });
-    expect(tickDurations(durations, "a", "end").left["prone"]?.rounds).toBe(1);
   });
 });

@@ -4,6 +4,8 @@ import { dataName } from "../../platform/dataEpoch";
 import { deleteValue, readValue, writeValue } from "../../platform/keyval";
 import { isString } from "../../lib/guards";
 import { LINK_NODE } from "./links";
+import { positionOfRun } from "./runPosition";
+import type { TextRun } from "./runPosition";
 
 /*
  * Note search, on this device: each page's plain text with a prebuilt Fuse
@@ -22,17 +24,10 @@ export interface NoteNode {
   content?: NoteNode[] | undefined;
 }
 
-/**
- * Where a stretch of the text starts and the editor position it starts at:
- * a run of text counts up from there, a link chip's label all sits on the
- * chip, and a break between blocks has no position (-1).
- */
-type Run = [offset: number, position: number, atom: 0 | 1];
-
 interface IndexedPage {
   id: string;
   text: string;
-  runs: Run[];
+  runs: TextRun[];
 }
 
 interface Stored {
@@ -61,23 +56,23 @@ const SAVE_MS = 1000;
 const TEXT_BLOCKS = new Set(["paragraph", "heading", "codeBlock"]);
 
 /** A page's plain text, and where in the editor each stretch of it is. */
-export function flattenNote(root: NoteNode): { text: string; runs: Run[] } {
+export function flattenNote(root: NoteNode): { text: string; runs: TextRun[] } {
   let text = "";
-  const runs: Run[] = [];
-  const append = (value: string, position: number, atom: 0 | 1) => {
+  const runs: TextRun[] = [];
+  const append = (value: string, position: number, atom: boolean) => {
     if (!value) return;
-    runs.push([text.length, position, atom]);
+    runs.push({ offset: text.length, position, atom });
     text += value;
   };
   let textBlocks = 0;
   const walk = (node: NoteNode, position: number): number => {
     if (node.type === "text") {
-      append(node.text ?? "", position, 0);
+      append(node.text ?? "", position, false);
       return node.text?.length ?? 0;
     }
     if (node.type === LINK_NODE) {
       const label = node.attrs?.["text"] || node.attrs?.["label"] || node.attrs?.["id"];
-      if (isString(label)) append(`@${label}`, position, 1);
+      if (isString(label)) append(`@${label}`, position, true);
       return 1;
     }
     if (node.type === "doc") {
@@ -85,7 +80,7 @@ export function flattenNote(root: NoteNode): { text: string; runs: Run[] } {
       for (const child of node.content ?? []) next += walk(child, next);
       return next - position;
     }
-    if (node.type && TEXT_BLOCKS.has(node.type) && textBlocks++) append("\n", -1, 1);
+    if (node.type && TEXT_BLOCKS.has(node.type) && textBlocks++) append("\n", -1, true);
     const children = node.content ?? [];
     if (children.length === 0) return 1;
     let next = position + 1;
@@ -96,19 +91,7 @@ export function flattenNote(root: NoteNode): { text: string; runs: Run[] } {
   return { text, runs };
 }
 
-/** The editor position of a character of the text, or -1 between blocks. */
-function positionOf(runs: Run[], offset: number) {
-  let lo = 0;
-  let hi = runs.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (runs[mid]![0] <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  const run = runs[lo];
-  if (!run || run[1] < 0) return -1;
-  return run[2] ? run[1] : run[1] + offset - run[0];
-}
+const positionOf = positionOfRun;
 
 const WORD = /[\p{L}\p{N}'’]/u;
 
@@ -209,7 +192,13 @@ export class NoteTextIndex {
         const from = positionOf(item.runs, start);
         const last = positionOf(item.runs, end);
         return from >= 0 && last >= 0
-          ? [{ from, to: last + 1, snippet: snippet(item.text, start, end + 1) }]
+          ? [
+              {
+                from,
+                to: last + 1,
+                snippet: snippet(item.text, start, end + 1),
+              },
+            ]
           : [];
       }),
     }));
@@ -223,7 +212,10 @@ export class NoteTextIndex {
     const pages = [...this.pages.values()];
     const index = Fuse.createIndex(OPTIONS.keys!, pages);
     this.fuse = new Fuse(pages, OPTIONS, index);
-    void writeValue(this.key, { pages, index: index.toJSON() } satisfies Stored).catch(() => {});
+    void writeValue(this.key, {
+      pages,
+      index: index.toJSON(),
+    } satisfies Stored).catch(() => {});
   }
 
   private changed() {
