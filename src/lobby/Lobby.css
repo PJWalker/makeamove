@@ -1,10 +1,17 @@
 @layer components {
-  /* Lobby */
+  /*
+   * Lobby: a first screen that is mostly backdrop, with only the title and
+   * the way in over it, then what the table offers below.
+   */
   .lobby {
     position: relative;
     height: 100%;
     overflow-y: auto;
     background: var(--canvas-bg);
+  }
+  .lobby-hero {
+    position: relative;
+    min-height: 100svh;
   }
   .lobby-inner {
     position: relative;
@@ -13,25 +20,17 @@
     gap: var(--space-4);
     width: min(760px, 100% - 2 * var(--space-4));
     margin-inline: auto;
-    padding-block: 10vh var(--space-6);
+    padding-block: 8vh var(--space-6);
   }
-  .lobby-header {
-    display: grid;
-    gap: var(--space-2);
-    margin-bottom: var(--space-3);
-    text-align: center;
-  }
-  .lobby-header h1 {
+  .lobby-title {
     font-family: var(--font-display);
     font-size: var(--text-display);
     letter-spacing: -0.01em;
     font-weight: 700;
     color: var(--accent);
-  }
-  .lobby-header p {
-    color: var(--text-muted);
-    max-width: 46ch;
-    margin-inline: auto;
+    text-align: center;
+    text-shadow: 0 2px 16px #000;
+    animation: lobby-rise 600ms var(--ease) backwards;
   }
   .lobby-error {
     padding: var(--space-3) var(--space-4);
@@ -43,40 +42,39 @@
     gap: var(--space-3);
     padding: var(--space-4) var(--space-5) var(--space-5);
   }
-  .lobby-section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
+  .lobby-actions {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    animation: lobby-rise 600ms 120ms var(--ease) backwards;
   }
-  .lobby-imports {
+  .lobby-secondary-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: var(--space-2);
+    text-shadow: 0 1px 8px #000;
+  }
+  .lobby-cta {
+    box-shadow: 0 4px 24px #000a;
+    font-size: var(--text-lg);
+    padding-inline: var(--space-5);
+    min-height: 44px;
   }
 
-  /*
-   * The empty lobby: no panel, so the cave and its party stay in view. The
-   * words sit in the dark above them, lit by the torches below.
-   */
-  .lobby-welcome {
+  /* Below the backdrop, scrolled to. */
+  .lobby-about {
+    position: relative;
+    z-index: 1;
     display: grid;
     justify-items: center;
-    gap: var(--space-5);
+    gap: var(--space-4);
+    width: min(960px, 100% - 2 * var(--space-4));
+    margin-inline: auto;
+    padding-block: var(--space-6) calc(2 * var(--space-6));
     text-align: center;
   }
-  .welcome-title {
-    font-family: var(--font-display);
-    font-size: var(--text-xl);
-    font-weight: 700;
-    color: var(--text);
-    text-shadow:
-      0 2px 12px #000,
-      0 0 24px oklch(80% 0.12 82 / 0.35);
-    animation: welcome-rise 600ms var(--ease) both;
-  }
-  .welcome-features {
+  .lobby-features {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--space-3);
@@ -85,7 +83,7 @@
     padding: 0;
     list-style: none;
   }
-  .welcome-features li {
+  .lobby-features li {
     display: grid;
     align-content: start;
     justify-items: center;
@@ -93,86 +91,47 @@
     min-width: 0;
     padding: var(--space-4) var(--space-3);
     border: 1px solid oklch(80% 0.12 82 / 0.22);
-    background: rgb(8 9 16 / 0.55);
-    backdrop-filter: blur(6px);
     color: var(--text);
     font-size: var(--text-sm);
     font-weight: 600;
-    animation: welcome-rise 600ms var(--ease) both;
-    transition:
-      translate 200ms var(--ease),
-      color 200ms var(--ease);
   }
-  .welcome-features li strong {
-    font-size: var(--text-sm);
-  }
-  .welcome-features li span {
+  .lobby-features li span {
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 1.45;
   }
-  .welcome-features li:nth-child(2) {
-    animation-delay: 90ms;
-  }
-  .welcome-features li:nth-child(3) {
-    animation-delay: 180ms;
-  }
-  .welcome-features li:nth-child(4) {
-    animation-delay: 270ms;
-  }
-  .welcome-features li:nth-child(5) {
-    animation-delay: 360ms;
-  }
-  .welcome-features li svg {
+  .lobby-features li svg {
     color: var(--accent);
-    transition: rotate 300ms var(--ease);
-  }
-  .welcome-features li:hover {
-    translate: 0 -2px;
-    color: var(--text);
-  }
-  .welcome-features li:hover svg {
-    rotate: -8deg;
   }
   @media (max-width: 680px) {
-    .welcome-features {
+    .lobby-features {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .welcome-features li:last-child {
+    .lobby-features li:last-child {
       grid-column: 1 / -1;
       width: calc(50% - var(--space-2) / 2);
       justify-self: center;
     }
   }
   @media (max-width: 420px) {
-    .welcome-features {
+    .lobby-features {
       grid-template-columns: 1fr;
     }
-    .welcome-features li:last-child {
+    .lobby-features li:last-child {
       grid-column: auto;
       width: 100%;
     }
   }
-  .welcome-cta {
-    box-shadow: 0 4px 24px #000a;
-    font-size: var(--text-lg);
-    padding-inline: var(--space-5);
-    min-height: 44px;
-  }
-  @keyframes welcome-rise {
+  @keyframes lobby-rise {
     from {
       opacity: 0;
       translate: 0 8px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .welcome-title,
-    .welcome-features li {
+    .lobby-title,
+    .lobby-actions {
       animation: none;
-    }
-    .welcome-features li,
-    .welcome-features li svg {
-      transition: none;
     }
   }
 
