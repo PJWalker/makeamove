@@ -52,7 +52,8 @@ import {
   setRelationship as relate,
   setRelationshipDepth as setDepth,
 } from "../../features/characters/relationships";
-import type { ConditionState, CoreField } from "../../features/characters/sheet";
+import type { ConditionState } from "../../features/characters/conditionState";
+import type { CoreField } from "../../features/characters/sheet";
 import { sessionMoveUsed } from "../../features/characters/sessionMoves";
 import { actionsFor, derive } from "../../features/characters/store";
 import type {
@@ -442,7 +443,45 @@ export const toggleCondition = command<{ id: string; condition: string }>({
   id: "character.toggleCondition",
   params: objectOf({ id: isString, condition: isString }),
   title: "Toggle Condition",
+  aliases: ["condition", "mark"],
   permission: mayEdit,
+  sentence: {
+    object: "none",
+    offers: (context, characterId) => {
+      const { conditions } = systemOf(context.campaign);
+      const [first] = conditions;
+      if (!first) return [];
+      return [
+        {
+          params: { id: characterId, condition: first.id },
+          title: "Toggle Condition",
+          detail: "Mark or clear a condition",
+          verb: { condition: "" },
+          args: [
+            {
+              key: "condition",
+              label: "Condition",
+              placeholder: "Choose condition…",
+              required: true,
+              options: conditions.map((c) => ({
+                id: c.id,
+                label: c.name,
+                ...(c.text ? { detail: c.text } : {}),
+                value: c.id,
+              })),
+            },
+          ],
+          withArgs: (values) => {
+            const chosen = values["condition"];
+            return {
+              id: characterId,
+              condition: isString(chosen) ? chosen : first.id,
+            };
+          },
+        },
+      ];
+    },
+  },
   run: ({ campaign }, { id, condition }) => {
     toggleCharacterCondition(campaign, id, condition);
   },
@@ -604,11 +643,13 @@ export const startMove = command<{
   // "Mira hack and slash goblin": the character's own moves, at the tokens named.
   sentence: {
     object: "optional",
+    preposition: "at",
     offers: (context, characterId, object) => {
       const targets = object?.kind === "selection" ? tokenTargets(context, object.ids) : undefined;
       return movesOf(context, getCharacter(context.campaign, characterId)).map((m) => ({
         params: { move: m.id, characterId, ...(targets ? { targets } : {}) },
         verb: { move: m.id },
+        preposition: "at",
         mine: true,
         ...(m.tags ? { tags: m.tags } : {}),
       }));
@@ -804,7 +845,60 @@ export const giveItem = command<{
   id: "item.give",
   params: objectOf({ characterId: isString, item: isPlain<ItemDef>, equip: optional(isBoolean) }),
   title: (_, { item }) => `Give ${item.name}`,
+  aliases: ["give", "hand", "pass"],
   permission: (context, { characterId }) => editable(context, characterId),
+  sentence: {
+    object: "required",
+    preposition: "to",
+    takes: ["character"],
+    offers: (context, actorId, object) => {
+      if (object?.kind !== "character") return [];
+      const giver = getCharacter(context.campaign, actorId);
+      const fromInventory = giver?.inventory ?? [];
+      const fallbackItems = systemOf(context.campaign).items;
+      const options =
+        fromInventory.length > 0
+          ? fromInventory.map((item) => ({
+              id: item.id,
+              label: item.name,
+              ...(item.tags.length > 0 ? { detail: item.tags.join(", ") } : {}),
+              value: item,
+            }))
+          : fallbackItems.map((item) => ({
+              id: item.id,
+              label: item.name,
+              ...(item.tags.length > 0 ? { detail: item.tags.join(", ") } : {}),
+              value: item,
+            }));
+      const [first] = options;
+      if (!first) return [];
+      return [
+        {
+          params: { characterId: object.id, item: first.value },
+          title: "Give",
+          detail: "Give an item",
+          verb: { item: "" },
+          preposition: "to",
+          args: [
+            {
+              key: "item",
+              label: "Item",
+              placeholder: "Choose item…",
+              required: true,
+              options,
+            },
+          ],
+          withArgs: (values) => {
+            const chosen = values["item"];
+            return {
+              characterId: object.id,
+              item: isObject<ItemDef>(chosen) ? chosen : first.value,
+            };
+          },
+        },
+      ];
+    },
+  },
   run: ({ campaign }, { characterId, item, equip }) => {
     addItemTo(campaign, characterId, item, equip);
   },

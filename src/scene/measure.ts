@@ -1,5 +1,6 @@
 import { hexAt, hexCentre } from "./grid";
 import type { DiagonalRule, Grid, Point } from "./grid";
+import { classifyRange, discreteSteps, hexDistance } from "./gridSteps";
 import { fromLocal, shapeOutline } from "./geometry";
 import type { ShapeGeometry, Transform } from "./types";
 
@@ -13,12 +14,8 @@ import type { ShapeGeometry, Transform } from "./types";
 
 /** How many cells a move of di × dj cells counts as. */
 export function steps(di: number, dj: number, rule: DiagonalRule): number {
-  const a = Math.abs(di);
-  const b = Math.abs(dj);
-  if (rule === "euclid") return Math.hypot(a, b);
-  const long = Math.max(a, b);
-  const short = Math.min(a, b);
-  return rule === "alternate" ? long + Math.floor(short / 2) : long;
+  if (rule === "euclid") return Math.hypot(Math.abs(di), Math.abs(dj));
+  return discreteSteps(di, dj, rule);
 }
 
 /** The square cell containing p. */
@@ -35,11 +32,8 @@ export const cellCentre = (grid: Grid, index: number, index_: number): Point => 
 });
 
 /** Hexes between two hexes in axial coordinates. */
-export const hexSteps = (a: { q: number; r: number }, b: { q: number; r: number }) => {
-  const dq = a.q - b.q;
-  const dr = a.r - b.r;
-  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
-};
+export const hexSteps = (a: { q: number; r: number }, b: { q: number; r: number }) =>
+  hexDistance(a, b);
 
 export interface Measure {
   /** Distance in the scene's units. */
@@ -130,9 +124,11 @@ export interface Range {
 
 /** Whether a distance is within a range, at long range, or out of it. */
 export function inRange(distance: number, range: Range): "long" | "normal" | "out" {
-  if (distance <= range.normal) return "normal";
-  if (range.long !== undefined && distance <= range.long) return "long";
-  return "out";
+  return classifyRange(distance, {
+    normal: range.normal,
+    hasLong: range.long !== undefined,
+    long: range.long ?? 0,
+  });
 }
 
 /**

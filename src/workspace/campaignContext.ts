@@ -4,8 +4,8 @@ import type { Campaign } from "../campaign/campaign";
 import { FolderBackup } from "../campaign/folderBackup";
 import { campaignUiDbName as campaignUiDatabaseName } from "../campaign/storage";
 import { ChatNotifications } from "../features/chat/notify";
-import { shadowFor } from "../features/shadow/source";
-import type { Shadow } from "../features/shadow/shadow";
+import { scribeFor } from "../features/scribe/source";
+import type { Scribe } from "../features/scribe/scribe";
 import { SceneTools } from "../scene/tools";
 import { tutorialProgress } from "../tutorial/progress";
 import type { TutorialProgress } from "../tutorial/progress";
@@ -57,7 +57,7 @@ export class CampaignContext implements CommandHost {
   readonly #origin = { commands: true };
   readonly #disposeUndo: () => void;
   #disposed = false;
-  #shadow: Shadow | null | undefined;
+  #scribe: Scribe | null | undefined;
 
   private constructor(campaign: Campaign, local: LocalDocument) {
     this.campaign = campaign;
@@ -83,10 +83,10 @@ export class CampaignContext implements CommandHost {
     return this.campaign.isGm();
   }
 
-  /** The GM shadow, made the first time it's asked for; none on a player's device. */
-  get shadow(): Shadow | null {
-    if (this.#shadow === undefined && !this.#disposed) this.#shadow = shadowFor(this.campaign);
-    return this.#shadow ?? null;
+  /** The Scribe, made the first time it's asked for; none on a player's device. */
+  get scribe(): Scribe | null {
+    if (this.#scribe === undefined && !this.#disposed) this.#scribe = scribeFor(this.campaign);
+    return this.#scribe ?? null;
   }
 
   transact<T>(function_: () => T, undoable: boolean): T {
@@ -133,7 +133,7 @@ export class CampaignContext implements CommandHost {
     if (this.#disposed) return;
     this.#disposed = true;
     this.chat.dispose();
-    this.#shadow?.destroy();
+    this.#scribe?.destroy();
     this.backup.dispose();
     this.windows.dispose();
     this.#disposeUndo();

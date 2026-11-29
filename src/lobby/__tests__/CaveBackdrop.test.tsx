@@ -4,6 +4,8 @@ import CaveBackdrop from "../CaveBackdrop";
 import { buildCave, lightDrift } from "../caveScene";
 import { MOTION, pack } from "../splat";
 
+const SLOW_TEST_MS = 30_000;
+
 describe("the lobby's cave backdrop", () => {
   it("keeps the canvas decorative and exposes its playback control", () => {
     const markup = renderToStaticMarkup(<CaveBackdrop />);
@@ -36,10 +38,15 @@ describe("the cave's splats", () => {
     expect(away.length).toBeLessThan(seconds.length / 2);
   });
 
-  it("draws a repeatable picture for a seed, but varies each default build", () => {
-    expect(pack(buildCave("fixed seed").splats)).toEqual(pack(buildCave("fixed seed").splats));
-    expect(pack(buildCave("first random seed").splats)).not.toEqual(
-      pack(buildCave("second random seed").splats),
-    );
-  });
+  // Builds four whole caves: about 1.5s alone, and several times that while `npm run ci` runs other checks alongside.
+  it(
+    "draws a repeatable picture for a seed, but varies each default build",
+    { timeout: SLOW_TEST_MS },
+    () => {
+      expect(pack(buildCave("fixed seed").splats)).toEqual(pack(buildCave("fixed seed").splats));
+      expect(pack(buildCave("first random seed").splats)).not.toEqual(
+        pack(buildCave("second random seed").splats),
+      );
+    },
+  );
 });

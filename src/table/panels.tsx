@@ -25,9 +25,9 @@ const LibrariesPanel = lazy(() => import("./LibrariesPanel"));
 const ReferencePanel = lazy(() => import("./ReferencePanel"));
 const NotesPanel = lazy(() => import("./NotesPanel"));
 const CombatPanel = lazy(() => import("./CombatPanel"));
-const ShadowPanel = lazy(() =>
-  import(/* webpackChunkName: "shadow-panel" */ "./ShadowPanel").then((module) => ({
-    default: module.ShadowPanel,
+const ScribePanel = lazy(() =>
+  import(/* webpackChunkName: "scribe-panel" */ "./ScribePanel").then((module) => ({
+    default: module.ScribePanel,
   })),
 );
 const ItemsPanel = lazy(() => import("./ItemsPanel"));
@@ -40,7 +40,7 @@ const PANEL_COMPONENTS: Record<PanelId, ComponentType<{ campaign: Campaign }>> =
   characters: CharactersPanel,
   libraries: LibrariesPanel,
   reference: ReferencePanel,
-  shadow: ShadowPanel,
+  shadow: ScribePanel,
   notes: NotesPanel,
   combat: CombatPanel,
   items: ItemsPanel,

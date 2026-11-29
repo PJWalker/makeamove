@@ -13,6 +13,7 @@ import type { Migrate } from "../data/migrate";
 import type { Roll } from "../features/dice/notation";
 import type { DiagonalRule } from "../scene/grid";
 import type { Range } from "../scene/measure";
+import { lookupAtLevel } from "./levelTable";
 import type { SystemCampaignRec, SystemCharacterRec } from "./schema";
 import type { EffectSource, Resolved } from "./effects";
 import type { Effect, EffectActive } from "./effectTypes";
@@ -439,13 +440,8 @@ export type ByLevel = Record<number, number> | number;
 /** A ByLevel value at a level: the entry for the highest level at or below it. */
 export function atLevel(value: ByLevel, level: number): number {
   if (typeof value === "number") return value;
-  let out = 0;
-  let best = -Infinity;
-  for (const [from, n] of Object.entries(value)) {
-    const at = Number(from);
-    if (at <= level && at > best) [best, out] = [at, n];
-  }
-  return out;
+  const entries = Object.entries(value).map(([from, n]) => ({ from: Number(from), value: n }));
+  return lookupAtLevel(entries, level);
 }
 
 /** A choice made when creating or advancing a character, kept in a data field. */

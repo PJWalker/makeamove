@@ -68,15 +68,15 @@ module.exports = {
       from: { path: "^src/media/", pathNot: TESTS },
       to: { path: "^src/", pathNot: "^src/(lib|platform|media)/" },
     },
-    // ── The GM shadow ──────────────────────────────────────────────────────
+    // ── The Scribe ──────────────────────────────────────────────────────
     {
-      name: "shadow-never-writes-shared-state",
+      name: "scribe-never-writes-shared-state",
       comment:
-        "The GM shadow (features/shadow) writes only to its memory in the GM vault. It reads the session through ShadowSource, and only source.ts may touch the campaign, to build that source. It never reaches sync, chat posting, commands or the workspace, so nothing it makes can reach a player.",
+        "The Scribe (features/scribe) writes only to its memory in the GM vault. It reads the session through ScribeSource, and only source.ts may touch the campaign, to build that source. It never reaches sync, chat posting, commands or the workspace, so nothing it makes can reach a player.",
       severity: "error",
       from: {
-        path: "^src/features/shadow/",
-        pathNot: [TESTS, "^src/features/shadow/source\\.ts$"],
+        path: "^src/features/scribe/",
+        pathNot: [TESTS, "^src/features/scribe/source\\.ts$"],
       },
       to: {
         path: [
@@ -84,16 +84,16 @@ module.exports = {
           "^src/campaign/",
           "^src/workspace/",
           "^src/kernel/",
-          "^src/features/(?!shadow/|chat/(types|content|audience)\\.ts$)",
+          "^src/features/(?!scribe/|chat/(types|content|audience)\\.ts$)",
         ],
       },
     },
     {
-      name: "shadow-source-only-reads",
+      name: "scribe-source-only-reads",
       comment:
-        "source.ts builds the shadow's read-only view of the campaign; it may not post, sync or run commands.",
+        "source.ts builds the scribe's read-only view of the campaign; it may not post, sync or run commands.",
       severity: "error",
-      from: { path: "^src/features/shadow/source\\.ts$" },
+      from: { path: "^src/features/scribe/source\\.ts$" },
       to: {
         path: [
           "^src/sync/",

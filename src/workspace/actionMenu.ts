@@ -1,4 +1,5 @@
-import { hotbarSlots, isPinned, MAX_SLOTS } from "../features/characters/hotbar";
+import { hotbarSlots, isPinned } from "../features/characters/hotbar";
+import { MAX_SLOTS } from "../features/characters/hotbarSlots";
 import { actingCharacterId } from "../features/characters/api";
 import { IconAdd, IconDelete, IconShortcut } from "../ui/icons";
 import type { MenuItem } from "../ui/ContextMenu";
