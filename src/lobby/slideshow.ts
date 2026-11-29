@@ -1,18 +1,19 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 /*
  * How the backdrop moves from one scene to the next (backdropStage.ts): every
- * SCENE_SECONDS of animation, or when the viewer asks, the strokes of the
- * scene on show come apart and fly off to make up the next, a different kind.
+ * SCENE_SECONDS of animation, or when the viewer asks, the scene on show
+ * unpaints itself stroke by stroke while the next, a different kind, is
+ * painted in over it.
  */
 
 /** Seconds of animation each scene is shown for before the next. */
 export const SCENE_SECONDS = 30;
 /** Seconds a scene takes to paint itself in. */
 export const PAINT_IN = 5;
-/** Seconds a scene takes to fade as the next one's strokes take its place. */
-export const PAINT_OUT = 0.8;
-/** Seconds the strokes take to fly from one scene to the next. */
-export const MORPH = 4.5;
+/** Seconds a scene takes to unpaint itself as the next comes in. */
+export const PAINT_OUT = 3;
+/** Seconds after the last scene starts unpainting that the next starts painting in. */
+export const OVERLAP = 1.1;
 
 /**
  * The index of the kind of scene to show after `current`, of `count` kinds,
@@ -41,6 +42,3 @@ export function paintProgress(seconds: number, fading?: number): number {
   if (left <= 0) return 0;
   return Math.min(painted, left >= 1 ? 1 : Math.min(1, -Math.log2(1 - left) / 10));
 }
-
-/** How far the strokes have flown from the last scene to this one, from 0 to 1, `seconds` after they set off. */
-export const morphProgress = (seconds: number) => clamp(seconds / MORPH);
