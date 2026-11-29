@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, new-cap */
 import {
+  atan,
   attribute,
   cameraProjectionMatrix,
   clamp,
@@ -62,6 +63,8 @@ const STROKE = 0.38;
 /** How far, in its own lengths, a stroke slides along itself while it is drawn in or out. */
 const DRIFT = -0.7;
 /** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
+/** How often, in seconds, an awake dragon breathes, and for what part of that. */
+export const BURST = { every: 9, lasts: 0.35 };
 const GLOW_EXTENT = 2.5;
 
 /** A light as the cloud sees it; its vectors are shared, so moving them moves the light. */
@@ -102,9 +105,11 @@ function splatScreenOffset(
     corner: Node<"vec2">;
     /** How far the stroke is shifted along its length, in lengths, as it's drawn in or out. */
     drift: FloatNode;
+    /** Whether the stroke runs downstream (along the world's depth) rather than with the flow of the rock. */
+    downstream: Node<"bool">;
   },
 ) {
-  const { seen, spread, at, time, phase, extent, corner, drift } = params;
+  const { seen, spread, at, time, phase, extent, corner, drift, downstream } = params;
   // Each screen axis is a row of the Jacobian of the projection, turned
   // back into the world: the outline's covariance is then their products
   // through the ellipsoid's.
@@ -125,7 +130,13 @@ function splatScreenOffset(
   const major = min(sqrt(middle.add(radius).mul(2.2)), 1024);
   const minor = min(sqrt(max(middle.sub(radius).mul(0.9), 0.14)), 1024);
   // Strokes follow the flow of the rock rather than the ellipsoid's own axes.
-  const angle = flowField(at, time).add(fract(phase.mul(19)).mul(0.12));
+  const angle = select(
+    downstream,
+    atan(dot(up, vec3(0, 0, 1)), dot(across, vec3(0, 0, 1))).add(
+      fract(phase.mul(19)).sub(0.5).mul(0.12),
+    ),
+    flowField(at, time).add(fract(phase.mul(19)).mul(0.12)),
+  );
   const axis = vec2(cos(angle), sin(angle));
   return axis
     .mul(corner.x.add(drift).mul(major))
@@ -344,6 +355,11 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
       })
       .ElseIf(motion.x.equal(MOTION.breath), () => {
         const cycle = fract(time.mul(0.4).add(phase));
+        // It breathes in bursts: only what left its mouth while it was breathing shows.
+        const left = fract(time.sub(cycle.div(0.4)).div(BURST.every));
+        opacity.mulAssign(
+          smoothstep(0, 0.04, left).mul(smoothstep(BURST.lasts, BURST.lasts - 0.05, left)),
+        );
         const sway = vec3(
           sin(time.mul(2.3).add(phase.mul(TAU))),
           cos(time.mul(1.9).add(phase.mul(17))),
@@ -401,7 +417,18 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     const drift = float(1)
       .sub(clamp(stroke, 0, 1))
       .mul(DRIFT);
-    const offset = splatScreenOffset(u, { seen, spread, at, time, phase, extent, corner, drift });
+    const downstream = motion.x.equal(MOTION.flow);
+    const offset = splatScreenOffset(u, {
+      seen,
+      spread,
+      at,
+      time,
+      phase,
+      extent,
+      corner,
+      drift,
+      downstream,
+    });
 
     passed.colour.assign(vec4(pow(max(shade, 0), vec3(1 / 2.2)), opacity));
     passed.offset.assign(corner.mul(extent));

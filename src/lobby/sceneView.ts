@@ -7,6 +7,7 @@ import type { SceneResult } from "./sceneWorker";
 import { hex } from "./splat";
 import type { Vec3 } from "./splat";
 import splatCloud from "./splatCloud";
+import { BURST } from "./splatShaders";
 
 /*
  * One backdrop scene, built off the main thread (sceneWorker.ts), ready to
@@ -28,6 +29,14 @@ function hueAt(seconds: number, index: number): Vec3 {
   const to = HUES[(step + 1) % HUES.length] ?? MADE_IN;
   const channel = (at: 0 | 1 | 2) => (from[at] + (to[at] - from[at]) * blend) / MADE_IN[at];
   return [channel(0), channel(1), channel(2)];
+}
+
+/** How strongly a light that comes in bursts burns at a moment, in step with the breath's splats (splatShaders.ts). */
+function burstAt(seconds: number) {
+  const along = (seconds / BURST.every) % 1;
+  const rise = Math.min(1, along / 0.04);
+  const fall = Math.min(1, Math.max(0, (BURST.lasts + 0.25 - along) / 0.2));
+  return 0.08 + 0.92 * Math.min(rise, fall);
 }
 
 /** How brightly a light burns at a moment: a slow swell with quicker flutters over it. */
@@ -81,7 +90,8 @@ export function sceneView(
       for (const [index, light] of lights.entries()) {
         light.moved.set(...light.drift(Math.max(0, since)));
         light.at.copy(light.start).add(light.moved);
-        uniforms.flicker.array[index] = flickerAt(seconds, light.period, index);
+        uniforms.flicker.array[index] =
+          flickerAt(seconds, light.period, index) * (light.bursting ? burstAt(seconds) : 1);
         if (light.shifting) {
           light.tint.set(...hueAt(seconds, index));
           light.colour.copy(light.made).multiply(light.tint);

@@ -50,8 +50,9 @@ const KEY = 0.2;
 const EXPOSURE = { least: 0.7, most: 2.2 };
 /** How quickly the exposure adjusts, per second. */
 const ADAPT = 1.4;
-/** Where the shoulder starts rolling the brightest colours off. */
-const KNEE = 0.72;
+/** Where the shoulder starts rolling the brightest colours off, and the brightest it lets them be: paint, not light. */
+const KNEE = 0.58;
+const CEILING = 0.93;
 
 /** The picture's mean log brightness, over a grid of points, as a 1x1 picture to read back. */
 function meter(picture: PassNode) {
@@ -69,11 +70,11 @@ function meter(picture: PassNode) {
   return rtt(vec4(total.div(METER.across * METER.down), 0, 0, 1), 1, 1, { type: FloatType });
 }
 
-/** Rolls brightness above the knee off smoothly towards 1. */
+/** Rolls brightness above the knee off smoothly towards the ceiling. */
 const shoulder = (light: Node<"float">) =>
   mix(
     light,
-    float(KNEE).add(float(1 - KNEE).mul(exp(light.sub(KNEE).div(KNEE - 1)).oneMinus())),
+    float(KNEE).add(float(CEILING - KNEE).mul(exp(light.sub(KNEE).div(KNEE - CEILING)).oneMinus())),
     step(KNEE, light),
   );
 
@@ -99,15 +100,25 @@ function backdropGrade(picture: PassNode) {
   const exposed = picture.rgb.mul(settings.exposure);
   const level = max(dot(exposed, LUMA), 0.0001);
   // The metering is kept in the picture, so it's drawn along with it, though it adds nothing.
-  const drawn = exposed.mul(shoulder(level).div(level)).add(metered.sample(vec2(0.5)).y);
+  const rolled = exposed.mul(shoulder(level).div(level)).add(metered.sample(vec2(0.5)).y);
+  const rolledLevel = dot(rolled, LUMA);
+  // Richer colour in the middle tones, as paint has, easing off in the shadows and highlights;
+  // and the brightest colours mixed towards a warm cream, never pure white.
+  const middling = smoothstep(0.02, 0.25, rolledLevel).mul(smoothstep(0.9, 0.5, rolledLevel));
+  const saturated = mix(vec3(rolledLevel), rolled, middling.mul(0.35).add(1));
+  const drawn = mix(
+    saturated,
+    vec3(1, 0.93, 0.8).mul(rolledLevel),
+    smoothstep(0.62, 0.9, rolledLevel).mul(0.45),
+  );
   const light = dot(drawn, LUMA);
   const bright = smoothstep(0.3, 0.9, light).mul(settings.strength);
   const shadow = smoothstep(0, 0.3, light).oneMinus().mul(settings.strength);
   // Highlights: hold red and green, pull blue down, towards yellow.
-  const warmed = drawn.mul(mix(vec3(1), vec3(1.05, 1.01, 0.78), bright));
-  // Shadows: tint towards indigo, and lift the blacks a touch into it.
-  const graded = mix(warmed, warmed.mul(vec3(0.86, 0.8, 1.3)), shadow).add(
-    vec3(0.012, 0.004, 0.035).mul(shadow),
+  const warmed = drawn.mul(mix(vec3(1), vec3(1.06, 1, 0.72), bright));
+  // Shadows: tint towards indigo, and lift the blacks into it, as a painted dark is never black.
+  const graded = mix(warmed, warmed.mul(vec3(0.82, 0.78, 1.38)), shadow).add(
+    vec3(0.02, 0.008, 0.05).mul(shadow),
   );
   const cell = floor(screenCoordinate.xy.div(settings.pixelRatio.mul(2)));
   const grain = paper(cell)

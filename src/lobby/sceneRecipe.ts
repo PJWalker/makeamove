@@ -17,6 +17,8 @@ export interface Light {
   scouts: Vec3[];
   /** Whether it slowly changes colour, as the wizard's light does. */
   shifting?: boolean;
+  /** Whether it blazes only in bursts, as a dragon's breath does. */
+  bursting?: boolean;
 }
 
 export interface Built {

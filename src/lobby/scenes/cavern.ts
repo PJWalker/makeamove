@@ -49,7 +49,7 @@ const WATER: Fluid = {
   glow: [0.3, 0.75, 1.1],
   light: scale([0.3, 0.6, 1], 1.1),
   surface: palette(["#0e1a22", "#122430", "#0a141a", "#16303a"]),
-  glowing: 0.12,
+  glowing: 0.3,
   rising: [0.5, 0.7, 0.8],
   haze: [0.05, 0.06, 0.07],
   ambient: [0.006, 0.01, 0.016],
@@ -132,6 +132,21 @@ function flowing({ random, spread, pick, speck, patch }: Sculptor, shape: Cavern
       );
     }
   }
+  // Highlights glinting on the surface, carried downstream.
+  for (let index = 0; index < 2400; index++) {
+    const z = FAR + (NEAR - FAR) * random() ** 0.8;
+    const depth = (NEAR - z) / (NEAR - FAR);
+    const bed = pick(shape.rivers);
+    const { from, to } = bed(z);
+    const size = (0.02 + random() * 0.03) * (0.5 + depth * 2);
+    speck(
+      [from + random() * (to - from), -0.04, z],
+      [size * 0.5, 0.01, size * 2.5],
+      scale(fluid.glow, 0.2 + random() * 0.25),
+      0.8,
+      { motion: MOTION.flow, phase: random() },
+    );
+  }
 }
 
 /** Cracks in the walls where the fire shows through, or veins of crystal glittering. */
@@ -171,7 +186,7 @@ function falls({ random, spread, speck }: Sculptor, shape: Cavern, fluid: Fluid)
       speck(
         [x + spread(wide), high, z + spread(wide * 0.6)],
         [0.09, 0.22, 0.09],
-        scale(fluid.glow, fluid === LAVA ? 0.3 : 0.18),
+        scale(fluid.glow, fluid === LAVA ? 0.16 : 0.07),
         0.55,
         {
           motion: MOTION.pour,
@@ -190,7 +205,7 @@ function falls({ random, spread, speck }: Sculptor, shape: Cavern, fluid: Fluid)
           z + Math.sin(angle) * out * 1.1,
         ],
         0.1 + out * 0.08,
-        scale(fluid.glow, 0.1 + 0.22 * (1 - out)),
+        scale(fluid.glow, (fluid === LAVA ? 0.1 : 0.05) + 0.1 * (1 - out)),
         0.6,
         {
           motion: MOTION.seethe,

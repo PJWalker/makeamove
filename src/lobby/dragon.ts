@@ -43,6 +43,7 @@ export interface Breath {
   at: Vec3;
   colour: Vec3;
   reach: number;
+  bursting?: boolean;
 }
 
 /** A point along a spine of points, `t` of the way, and which way it runs there. */
@@ -260,5 +261,5 @@ function breathe(
     );
   }
   speck(mouth, 0.3 * size, scale(colour, 0.6), 0.8);
-  return { at: add(mouth, scale(heading, 0.45)), colour: light, reach: 11 };
+  return { at: add(mouth, scale(heading, 0.45)), colour: light, reach: 11, bursting: true };
 }
