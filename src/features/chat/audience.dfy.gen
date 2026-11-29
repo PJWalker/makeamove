@@ -30,14 +30,14 @@ lemma seenBy_ensures(a: Audience, me: string, isGm: bool)
 {
 }
 
-function shadowReads(a: Audience, gm: string): bool
+function scribeReads(a: Audience, gm: string): bool
 {
   ((!(a.whisper) || (a.author == gm)) || (gm in a.to))
 }
 
-lemma shadowReads_ensures(a: Audience, gm: string)
-  ensures (shadowReads(a, gm) == seenBy(a, gm, true).full?)
-  ensures (a.whisper ==> (a.author != gm) ==> !((gm in a.to)) ==> !(shadowReads(a, gm)))
+lemma scribeReads_ensures(a: Audience, gm: string)
+  ensures (scribeReads(a, gm) == seenBy(a, gm, true).full?)
+  ensures (a.whisper ==> (a.author != gm) ==> !((gm in a.to)) ==> !(scribeReads(a, gm)))
 {
 }
 

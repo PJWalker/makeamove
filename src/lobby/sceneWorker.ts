@@ -22,6 +22,9 @@ export interface SceneResult {
   lights: Light[];
   ambient: Vec3;
   fog: number;
+  /** The open sky's colour, if it has one (sceneRecipe.ts). */
+  sky: Vec3 | undefined;
+  wind: number;
   /** The brush strokes the splats are painted with (brushAtlas.ts). */
   brushes: Uint8Array;
 }

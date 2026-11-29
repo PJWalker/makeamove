@@ -1,18 +1,21 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { party } from "../party";
-import { BONE, fbm, palette, sculptor } from "../sculpt";
+import { BONE, fbm, palette, sculptor, SNOW } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
-import nightSky from "../sky";
+import { strays } from "../strays";
 import type { SceneRecipe } from "../sceneRecipe";
+import { hourOf, sky } from "../sky";
+import type { Hour } from "../sky";
 import { add, hex, MOTION, normalize, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
 
 /*
- * A forest at night: the party following a trail between the trees by
- * torchlight and the moon, fireflies blinking in the undergrowth around them.
- * Each forest has its own trail, its own mix of pines, broadleaves, birches
- * and dead trees, and its own moon, or none behind the clouds.
+ * A forest: the party following a trail between the trees, by day, at dusk,
+ * or at night by torchlight and the moon, fireflies blinking in the
+ * undergrowth around them. Each forest has its own trail, its own mix of
+ * pines, broadleaves, birches and dead trees, its own season (green, or
+ * autumn's reds and golds falling, or bare and snowbound), and its own wind.
  */
 
 const NEAR = 8;
@@ -24,7 +27,51 @@ const NEEDLES = palette(["#1c3024", "#18281e", "#24382a"]);
 const LEAVES = palette(["#22381e", "#2c4222", "#1a2e1c", "#36462a"]);
 const BARK = palette(["#3a2c22", "#2e241e", "#463628", "#2a2622"]);
 const BIRCH = hex("#b8b4a8");
-const FIREFLY: Vec3 = [1.1, 1.3, 0.35];
+const AUTUMN = palette(["#8a3a14", "#a85a18", "#6a2010", "#b08020", "#7a4a1a", "#5a2a14"]);
+const FIREFLIES: Vec3[] = [
+  [1.1, 1.3, 0.35],
+  [0.4, 0.9, 1.4],
+  [1.4, 0.5, 0.9],
+  [1.5, 0.9, 0.3],
+];
+
+/** What the season does to the forest: the leaves on the trees, what lies on the ground, and what falls. */
+interface Season {
+  /** The trees' leaves, if they have any. */
+  leaves: Vec3[] | undefined;
+  /** What covers the ground off the trail. */
+  ground: Vec3[];
+  /** How much of the trail it covers too, 0 to 1. */
+  covering: number;
+  /** What falls from the trees or the sky, if anything. */
+  falling: { colour: Vec3[]; size: Vec3; count: number } | undefined;
+}
+
+function seasonOf(random: () => number): Season {
+  const roll = random();
+  if (roll < 0.4) return { leaves: LEAVES, ground: MOSS, covering: 0, falling: undefined };
+  if (roll < 0.8) {
+    return {
+      leaves: AUTUMN,
+      ground: AUTUMN,
+      covering: 0.35,
+      falling: { colour: AUTUMN, size: [0.05, 0.012, 0.04], count: 200 + random() * 500 },
+    };
+  }
+  return {
+    leaves: undefined,
+    ground: SNOW,
+    covering: 0.75,
+    falling: { colour: [[0.9, 0.92, 1]], size: [0.016, 0.016, 0.016], count: random() * 900 },
+  };
+}
+
+/** Where a tree stands, how tall, and what leaves it has, if any. */
+interface Planting {
+  root: Vec3;
+  tall: number;
+  leaves: Vec3[] | undefined;
+}
 
 /** The trail through this forest: where its middle is at a depth. */
 function trailOf(random: () => number) {
@@ -44,14 +91,18 @@ function groundOf(trail: Trail) {
   };
 }
 type Ground = ReturnType<typeof groundOf>;
+interface Land {
+  trail: Trail;
+  ground: Ground;
+}
 
 const depthOf = (z: number) => (NEAR - z) / (NEAR - FAR);
 
 /** The forest floor: earth along the trail, moss and leaf litter either side. */
 function forestFloor(
   { random, spread, pick, shade, patch }: Sculptor,
-  trail: Trail,
-  ground: Ground,
+  { trail, ground }: Land,
+  season: Season,
 ) {
   for (let index = 0; index < 46_000; index++) {
     const z = FAR + (NEAR - FAR) * random();
@@ -66,7 +117,7 @@ function forestFloor(
       normalize([spread(0.3), 1, spread(0.3)]),
       onTrail ? [0, 0, 1] : [spread(1), 0, spread(1)],
       [size * (2.2 + random() * 1.6), size * (0.4 + random() * 0.24)],
-      shade(pick(onTrail || random() < 0.3 ? EARTH : MOSS), 0.3),
+      shade(pick(random() < (onTrail ? season.covering : 0.7) ? season.ground : EARTH), 0.3),
       0.6 + random() * 0.35,
       random(),
     );
@@ -74,7 +125,7 @@ function forestFloor(
 }
 
 /** A pine: a straight trunk under tiers of needled cones, narrowing to the top. */
-function pine(sculpt: Sculptor, root: Vec3, tall: number) {
+function pine(sculpt: Sculptor, { root, tall }: Planting) {
   const { random, pick, tube } = sculpt;
   const top = add(root, [0, tall, 0]);
   tube(add(root, [0, -0.2, 0]), top, [0.08 * tall ** 0.8 * 0.3, 0.03], pick(BARK), { folds: 7 });
@@ -97,7 +148,7 @@ function pine(sculpt: Sculptor, root: Vec3, tall: number) {
 }
 
 /** A broadleaf: a leaning trunk forking into boughs, each carrying clumps of leaves. */
-function broadleaf(sculpt: Sculptor, root: Vec3, tall: number) {
+function broadleaf(sculpt: Sculptor, { root, tall, leaves }: Planting) {
   const { random, spread, pick, tube, ellipsoid } = sculpt;
   const fork = add(root, [spread(0.6), tall * (0.45 + random() * 0.15), spread(0.4)]);
   const thick = 0.12 + tall * 0.03;
@@ -113,13 +164,13 @@ function broadleaf(sculpt: Sculptor, root: Vec3, tall: number) {
       Math.sin(angle) * reach * 0.6,
     ]);
     tube(fork, end, [thick * 0.7, thick * 0.25], bark, { folds: 4 });
-    const clumps = 2 + Math.floor(random() * 3);
+    const clumps = leaves ? 2 + Math.floor(random() * 3) : 0;
     for (let clump = 0; clump < clumps; clump++) {
       const radius = 0.8 + random() * 0.8;
       ellipsoid(
         add(end, [spread(radius), spread(radius * 0.6), spread(radius)]),
         [radius, radius * (0.6 + random() * 0.3), radius],
-        pick(LEAVES),
+        pick(leaves ?? LEAVES),
         { vary: 0.3 },
       );
     }
@@ -127,7 +178,7 @@ function broadleaf(sculpt: Sculptor, root: Vec3, tall: number) {
 }
 
 /** A birch: pale and slender, marked with dark scars, with a light crown. */
-function birch(sculpt: Sculptor, root: Vec3, tall: number) {
+function birch(sculpt: Sculptor, { root, tall, leaves }: Planting) {
   const { random, spread, pick, tube, ellipsoid, patch } = sculpt;
   const lean: Vec3 = [spread(0.5), tall, spread(0.3)];
   tube(add(root, [0, -0.2, 0]), add(root, lean), [0.11, 0.05], BIRCH, { vary: 0.12 });
@@ -144,12 +195,12 @@ function birch(sculpt: Sculptor, root: Vec3, tall: number) {
       0.9,
     );
   }
-  for (let clump = 0; clump < 4; clump++) {
+  for (let clump = 0; clump < (leaves ? 4 : 0); clump++) {
     const radius = 0.5 + random() * 0.5;
     ellipsoid(
       add(root, add(scale(lean, 0.75 + random() * 0.25), [spread(0.8), 0, spread(0.6)])),
       [radius, radius * 1.3, radius],
-      pick(LEAVES),
+      pick(leaves ?? LEAVES),
       {
         vary: 0.35,
       },
@@ -158,7 +209,7 @@ function birch(sculpt: Sculptor, root: Vec3, tall: number) {
 }
 
 /** A dead tree: grey and bare, its branches forking twice. */
-function deadTree(sculpt: Sculptor, root: Vec3, tall: number) {
+function deadTree(sculpt: Sculptor, { root, tall }: Planting) {
   const { random, spread, tube } = sculpt;
   const grey = hex("#4a4642");
   const top = add(root, [spread(0.4), tall * 0.7, spread(0.3)]);
@@ -204,7 +255,11 @@ function pickTree(random: () => number, mix: [TreeKind, number][]): TreeKind {
 }
 
 /** Trees on either side of the trail; those further off are laid on more coarsely. */
-function trees(random: () => number, splats: Splat[], trail: Trail, ground: Ground) {
+function trees(
+  random: () => number,
+  splats: Splat[],
+  { trail, ground, season }: Land & { season: Season },
+) {
   const near = sculptor(random, splats, 16);
   const far = sculptor(random, splats, 6);
   const mix = mixOf(random);
@@ -215,19 +270,20 @@ function trees(random: () => number, splats: Splat[], trail: Trail, ground: Grou
     const x = trail(z) + side * (2.4 + random() ** 1.5 * 13);
     const root: Vec3 = [x, ground(x, z), z];
     const tall = 7 + random() * 8;
-    TREES[pickTree(random, mix)](z < -14 ? far : near, root, tall);
+    TREES[pickTree(random, mix)](z < -14 ? far : near, { root, tall, leaves: season.leaves });
   }
 }
 
 /** Ferns, bushes, fallen logs and rocks, and pale mushrooms that glow faintly. */
-function undergrowth(sculpt: Sculptor, trail: Trail, ground: Ground) {
+function undergrowth(sculpt: Sculptor, { trail, ground }: Land, season: Season) {
   const { random, spread, pick, patch, ellipsoid, tube, speck } = sculpt;
   const beside = (from: number, wide: number): Vec3 => {
     const z = 5 - random() * 30;
     const x = trail(z) + (random() < 0.5 ? -1 : 1) * (from + random() * wide);
     return [x, ground(x, z), z];
   };
-  for (let index = 0; index < 34; index++) {
+  const leafy = season.leaves ?? SNOW;
+  for (let index = 0; index < (season.leaves ? 34 : 0); index++) {
     const at = beside(1.4, 7);
     const fronds = 6 + Math.floor(random() * 6);
     for (let frond = 0; frond < fronds; frond++) {
@@ -239,7 +295,7 @@ function undergrowth(sculpt: Sculptor, trail: Trail, ground: Ground) {
         normalize([out[0] * -0.4, 1, out[2] * -0.4]),
         out,
         [long, 0.07],
-        pick(LEAVES),
+        pick(leafy),
         0.85,
       );
     }
@@ -249,7 +305,7 @@ function undergrowth(sculpt: Sculptor, trail: Trail, ground: Ground) {
     ellipsoid(
       add(beside(1.8, 9), [0, radius * 0.5, 0]),
       [radius * 1.3, radius * 0.8, radius],
-      pick(LEAVES),
+      pick(leafy),
       { vary: 0.35 },
     );
   }
@@ -285,21 +341,43 @@ function undergrowth(sculpt: Sculptor, trail: Trail, ground: Ground) {
 }
 
 /** Fireflies in the undergrowth and among the trees: each a spark and its haze, blinking together. */
-function fireflies({ random, spread, speck }: Sculptor, trail: Trail, ground: Ground) {
+function fireflies({ random, spread, pick, speck }: Sculptor, { trail, ground }: Land) {
   const count = 70 + Math.floor(random() * 140);
+  // One colour, or now and then two together.
+  const colours = [pick(FIREFLIES), pick(FIREFLIES)].slice(0, random() < 0.25 ? 2 : 1);
   const swarm = 0.4 + random() * 0.6;
   for (let index = 0; index < count; index++) {
     const z = 4 - random() * 32;
     const x = trail(z) + spread(3 + swarm * 7);
     const at: Vec3 = [x, ground(x, z) + 0.3 + random() * 2.4, z];
     const phase = random();
-    speck(at, 0.018, FIREFLY, 1, { motion: MOTION.firefly, phase });
-    speck(at, 0.12, scale(FIREFLY, 0.12), 0.6, { motion: MOTION.firefly, phase });
+    const colour = pick(colours);
+    speck(at, 0.018, colour, 1, { motion: MOTION.firefly, phase });
+    speck(at, 0.12, scale(colour, 0.12), 0.6, { motion: MOTION.firefly, phase });
+  }
+}
+
+/** Leaves or snow, coming down through the trees, blown about by the wind. */
+function falling(
+  { random, spread, pick, speck }: Sculptor,
+  { trail, ground }: Land,
+  season: Season,
+) {
+  if (!season.falling) return;
+  const { colour, size, count } = season.falling;
+  for (let index = 0; index < count; index++) {
+    const z = 6 - random() ** 1.5 * 34;
+    const x = trail(z) + spread(10) - 1.5;
+    speck([x, ground(x, z) + random() * 7, z], size, pick(colour), 0.9, {
+      motion: MOTION.snow,
+      phase: random(),
+      lit: true,
+    });
   }
 }
 
 /** Mist hanging low over the ground, only seen where light falls on it. */
-function mist({ random, spread, speck }: Sculptor, trail: Trail, ground: Ground) {
+function mist({ random, spread, speck }: Sculptor, { trail, ground }: Land) {
   for (let index = 0; index < 220; index++) {
     const z = 3 - random() * 36;
     const x = trail(z) + spread(9);
@@ -319,15 +397,19 @@ function mist({ random, spread, speck }: Sculptor, trail: Trail, ground: Ground)
 
 function forest(random: () => number, splats: Splat[]) {
   const trail = trailOf(random);
-  const ground = groundOf(trail);
-  const land = sculptor(random, splats, 260);
+  const land: Land = { trail, ground: groundOf(trail) };
+  const season = seasonOf(random);
+  const hour: Hour = hourOf(random);
+  const wind = random() ** 2 * 0.7;
+  const painting = sculptor(random, splats, 260);
   const people = sculptor(random, splats, 900);
-  forestFloor(land, trail, ground);
-  trees(random, splats, trail, ground);
-  undergrowth(land, trail, ground);
-  mist(land, trail, ground);
-  fireflies(land, trail, ground);
-  const moon = nightSky(land, { middle: trail(FAR), far: FAR });
+  forestFloor(painting, land, season);
+  trees(random, splats, { ...land, season });
+  undergrowth(painting, land, season);
+  mist(painting, land);
+  falling(painting, land, season);
+  if (hour !== "day" && season.leaves && random() < 0.75) fireflies(painting, land);
+  const overhead = sky(painting, { middle: trail(FAR), far: FAR, hour });
   const spot = (z: number): Vec3 => {
     const at = z + (random() * 2 - 1) * 1.4;
     return [trail(at) + (random() * 2 - 1) * 1.3, 0, at];
@@ -337,9 +419,17 @@ function forest(random: () => number, splats: Splat[]) {
     const z = -9 - random() * 20;
     return [trail(z) + (random() - 0.5) * 6, 1.2 + random() * 2.4, z];
   });
-  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], scouts);
-  if (moon) lights.push(moon);
-  return { lights, ambient: [0.008, 0.011, 0.022] as Vec3, fog: 0.8 };
+  strays(people, () => spot(-10 - random() * 5));
+  const places = [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)] as const;
+  const lights = party(people, places, { scouts, daylight: hour === "day" });
+  if (overhead.light) lights.push(overhead.light);
+  return {
+    lights,
+    ambient: overhead.ambient ?? ([0.008, 0.011, 0.022] as Vec3),
+    fog: 0.8,
+    sky: overhead.colour,
+    wind,
+  };
 }
 
 export default forest satisfies SceneRecipe;

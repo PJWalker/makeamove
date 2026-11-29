@@ -2,6 +2,8 @@ import type { Campaign } from "../../campaign/campaign";
 import type { Init } from "../../data/schema";
 import type { ResetEvent } from "../../systems/types";
 import type { DataValue } from "../../data/types";
+import { applyConditionState } from "./conditionState";
+import type { ConditionState } from "./conditionState";
 import { baseOf, getCharacter } from "./queries";
 import { derive, ensureSystemPart, systemPartOf } from "./store";
 import type { CharacterRec, SystemPart } from "./store";
@@ -122,8 +124,6 @@ export function toggleCondition(campaign: Campaign, id: string, condition: strin
   );
 }
 
-export type ConditionState = "clear" | "locked" | "marked";
-
 /** Set a condition's clear, marked, or protected state. */
 export function setConditionState(
   campaign: Campaign,
@@ -133,14 +133,19 @@ export function setConditionState(
 ) {
   const m = campaign.characters.get(id);
   if (!m) return;
-  const conditions = new Set(listOf(campaign, m, "conditions"));
-  const locked = new Set(listOf(campaign, m, "lockedConditions"));
-  if (state === "clear") conditions.delete(condition);
-  else conditions.add(condition);
-  if (state === "locked") locked.add(condition);
-  else locked.delete(condition);
+  const next = applyConditionState(
+    {
+      conditions: listOf(campaign, m, "conditions"),
+      lockedConditions: listOf(campaign, m, "lockedConditions"),
+    },
+    condition,
+    state,
+  );
   m.transact(() => {
-    m.patch({ conditions: [...conditions], lockedConditions: [...locked] });
+    m.patch({
+      conditions: next.conditions,
+      lockedConditions: next.lockedConditions,
+    });
     if (state === "clear") {
       const durations = { ...m.get("durations") };
       delete durations[condition];

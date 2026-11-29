@@ -14,6 +14,7 @@ function trysteroTransport(campaignId: string, roomKey: string): Transport {
   const actions = {
     sync: room.makeAction<Uint8Array>("sync"),
     blob: room.makeAction<Uint8Array>("blob"),
+    clock: room.makeAction<Uint8Array>("clock"),
   };
 
   const t: Transport = {
@@ -28,7 +29,7 @@ function trysteroTransport(campaignId: string, roomKey: string): Transport {
     onPeerLeave: null,
     close: () => void room.leave(),
   };
-  for (const channel of ["sync", "blob"] as const) {
+  for (const channel of ["sync", "blob", "clock"] as const) {
     actions[channel].onMessage = (data, { peerId }) =>
       t.onMessage?.(channel, new Uint8Array(data), peerId);
   }

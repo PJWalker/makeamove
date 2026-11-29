@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { regroup, withGroups } from "../groups";
+import { regroup } from "../groups";
 import { arrange } from "../stacking";
 import type { SceneElement } from "../types";
 
@@ -34,14 +34,6 @@ const els = [
 ];
 
 describe("groups", () => {
-  it("are picked whole", () => {
-    expect(withGroups(els, ["a"], null)).toEqual(["a", "c"]);
-  });
-
-  it("are picked one member at a time while open", () => {
-    expect(withGroups(els, ["a"], "g")).toEqual(["a"]);
-  });
-
   it("gather under their topmost member when made", () => {
     const patches = new Map(arrange(els, ["a", "c"], { to: "together" }));
     const order = els

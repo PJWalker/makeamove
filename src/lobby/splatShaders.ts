@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, new-cap */
 import {
+  atan,
   attribute,
   cameraProjectionMatrix,
   clamp,
@@ -30,17 +31,15 @@ import {
   sqrt,
   texture,
   textureLoad,
-  uniform,
-  uniformArray,
   varyingProperty,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import { Matrix3, Vector2, Vector3 } from "three/webgpu";
 import type { DataTexture, Node } from "three/webgpu";
 import { BRUSHES } from "./brushAtlas";
 import { MOTION, STRIDE } from "./splat";
+import type { SplatUniforms } from "./splatUniforms";
 
 /*
  * The shaders that draw a cloud of splats (splatCloud.ts), in TSL, so three
@@ -61,56 +60,14 @@ export const TEXELS = STRIDE / 4;
 const TAU = 6.283_185_3;
 /** How long each stroke takes to paint in, as a share of the whole picture's. */
 const STROKE = 0.38;
+/** How far, in its own lengths, a stroke slides along itself while it is drawn in or out. */
+const DRIFT = -0.7;
 /** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
+/** How often, in seconds, an awake dragon breathes, and for what part of that. */
+export const BURST = { every: 9, lasts: 0.35 };
 const GLOW_EXTENT = 2.5;
 
 /** A light as the cloud sees it; its vectors are shared, so moving them moves the light. */
-export interface SplatLight {
-  at: Vector3;
-  /** How far it has wandered from where it started, which the splats that belong to it follow. */
-  moved: Vector3;
-  colour: Vector3;
-  reach: number;
-}
-
-/** The values the shaders take from the stage, updated each frame. */
-export function splatUniforms(lights: readonly SplatLight[]) {
-  return {
-    viewport: uniform(new Vector2(1, 1)),
-    /** The projection's scale along each screen axis. */
-    focal: uniform(new Vector2(1, 1)),
-    /** The camera's rotation, from its own axes into the world's. */
-    cameraTurn: uniform(new Matrix3()),
-    time: uniform(0),
-    drawProgress: uniform(1),
-    lightAt: uniformArray<"vec3">(
-      lights.map((light) => light.at),
-      "vec3",
-    ),
-    lightMoved: uniformArray<"vec3">(
-      lights.map((light) => light.moved),
-      "vec3",
-    ),
-    lightColour: uniformArray<"vec3">(
-      lights.map((light) => light.colour),
-      "vec3",
-    ),
-    lightReach: uniformArray<"float">(
-      lights.map((light) => light.reach),
-      "float",
-    ),
-    flicker: uniformArray<"float">(
-      lights.map(() => 1),
-      "float",
-    ),
-    ambient: uniform(new Vector3()),
-    haze: uniform(new Vector3()),
-    /** How thick the air is: 1 for a cave's, less for clear air. */
-    fog: uniform(1),
-  };
-}
-export type SplatUniforms = ReturnType<typeof splatUniforms>;
-
 type FloatNode = Node<"float">;
 type Vec3Node = Node<"vec3">;
 
@@ -146,9 +103,13 @@ function splatScreenOffset(
     phase: FloatNode;
     extent: FloatNode;
     corner: Node<"vec2">;
+    /** How far the stroke is shifted along its length, in lengths, as it's drawn in or out. */
+    drift: FloatNode;
+    /** Whether the stroke runs downstream (along the world's depth) rather than with the flow of the rock. */
+    downstream: Node<"bool">;
   },
 ) {
-  const { seen, spread, at, time, phase, extent, corner } = params;
+  const { seen, spread, at, time, phase, extent, corner, drift, downstream } = params;
   // Each screen axis is a row of the Jacobian of the projection, turned
   // back into the world: the outline's covariance is then their products
   // through the ellipsoid's.
@@ -169,10 +130,16 @@ function splatScreenOffset(
   const major = min(sqrt(middle.add(radius).mul(2.2)), 1024);
   const minor = min(sqrt(max(middle.sub(radius).mul(0.9), 0.14)), 1024);
   // Strokes follow the flow of the rock rather than the ellipsoid's own axes.
-  const angle = flowField(at, time).add(fract(phase.mul(19)).mul(0.12));
+  const angle = select(
+    downstream,
+    atan(dot(up, vec3(0, 0, 1)), dot(across, vec3(0, 0, 1))).add(
+      fract(phase.mul(19)).sub(0.5).mul(0.12),
+    ),
+    flowField(at, time).add(fract(phase.mul(19)).mul(0.12)),
+  );
   const axis = vec2(cos(angle), sin(angle));
   return axis
-    .mul(corner.x.mul(major))
+    .mul(corner.x.add(drift).mul(major))
     .add(vec2(axis.y.negate(), axis.x).mul(corner.y.mul(minor)))
     .mul(extent);
 }
@@ -290,7 +257,9 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
       .ElseIf(motion.x.equal(MOTION.idle), () => {
         at.addAssign(
           vec3(
-            sin(time.mul(0.55).add(phase.mul(TAU))).mul(0.018),
+            sin(time.mul(u.wind.mul(1.2).add(0.4)).add(phase.mul(TAU))).mul(
+              u.wind.mul(0.04).add(0.008),
+            ),
             0,
             cos(time.mul(0.45).add(phase.mul(TAU))).mul(0.008),
           ),
@@ -325,7 +294,7 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
         opacity.mulAssign(sin(cycle.mul(Math.PI)));
       })
       .ElseIf(motion.x.equal(MOTION.firefly), () => {
-        const turn = time.mul(fract(phase.mul(13)).mul(0.3).add(0.25)).add(phase.mul(TAU));
+        const turn = time.mul(fract(phase.mul(13)).mul(0.16).add(0.12)).add(phase.mul(TAU));
         at.addAssign(
           vec3(
             sin(turn)
@@ -336,11 +305,11 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
           ),
         );
         // Mostly dark, with a soft flash every few seconds.
-        const blink = fract(time.div(fract(phase.mul(7)).mul(3).add(2.5)).add(phase));
+        const blink = fract(time.div(fract(phase.mul(7)).mul(4).add(4)).add(phase));
         opacity.mulAssign(smoothstep(0, 0.12, blink).mul(smoothstep(0.5, 0.18, blink)));
       })
       .ElseIf(motion.x.equal(MOTION.seethe), () => {
-        const swell = sin(time.mul(0.6).add(phase.mul(TAU)).add(wander.mul(3)))
+        const swell = sin(time.mul(0.35).add(phase.mul(TAU)).add(wander.mul(3)))
           .mul(0.5)
           .add(0.5);
         at.y.addAssign(swell.mul(0.03));
@@ -348,22 +317,62 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
         tint.mulAssign(swell.mul(0.7).add(0.65));
       })
       .ElseIf(motion.x.equal(MOTION.pour), () => {
-        const cycle = fract(time.mul(0.45).add(phase));
+        const cycle = fract(time.mul(0.28).add(phase));
         at.y.assign(centre.y.mul(float(1).sub(cycle.mul(cycle))));
+        // Spreading and dimming as it nears the bottom, so it meets what it falls into softly.
+        size.assign(cycle.mul(0.6).add(1));
+        tint.mulAssign(float(1).sub(smoothstep(0.55, 1, cycle).mul(0.55)));
         opacity.mulAssign(smoothstep(0, 0.08, cycle).mul(smoothstep(1, 0.85, cycle)));
       })
       .ElseIf(motion.x.equal(MOTION.snow), () => {
-        const cycle = fract(time.mul(0.07).add(phase));
+        const cycle = fract(time.mul(0.045).add(phase));
         at.addAssign(
           vec3(
-            sin(time.mul(0.9).add(phase.mul(TAU)))
+            sin(time.mul(0.6).add(phase.mul(TAU)))
               .mul(0.25)
-              .add(cycle.mul(2.2)),
+              .add(cycle.mul(u.wind.mul(9).add(0.3))),
             cycle.mul(-6),
-            cos(time.mul(0.7).add(phase.mul(17))).mul(0.2),
+            cos(time.mul(0.45).add(phase.mul(17))).mul(0.2),
           ),
         );
         opacity.mulAssign(smoothstep(0, 0.1, cycle).mul(smoothstep(1, 0.85, cycle)));
+      })
+      .ElseIf(motion.x.equal(MOTION.flow), () => {
+        // Downstream (towards the viewer) a stretch at a time, fading in and out at its ends.
+        const cycle = fract(time.mul(0.06).add(phase));
+        const wave = sin(centre.z.mul(1.3).add(centre.x.mul(2.1)).sub(time.mul(1.1)))
+          .mul(0.5)
+          .add(0.5);
+        at.addAssign(
+          vec3(
+            sin(time.mul(0.4).add(phase.mul(TAU))).mul(0.04),
+            wave.mul(0.05),
+            cycle.mul(2.4).sub(1.2),
+          ),
+        );
+        opacity.mulAssign(smoothstep(0, 0.15, cycle).mul(smoothstep(1, 0.85, cycle)));
+        tint.mulAssign(wave.mul(0.5).add(0.75));
+      })
+      .ElseIf(motion.x.equal(MOTION.breath), () => {
+        const cycle = fract(time.mul(0.4).add(phase));
+        // It breathes in bursts: only what left its mouth while it was breathing shows.
+        const left = fract(time.sub(cycle.div(0.4)).div(BURST.every));
+        opacity.mulAssign(
+          smoothstep(0, 0.04, left).mul(smoothstep(BURST.lasts, BURST.lasts - 0.05, left)),
+        );
+        const sway = vec3(
+          sin(time.mul(2.3).add(phase.mul(TAU))),
+          cos(time.mul(1.9).add(phase.mul(17))),
+          0,
+        );
+        at.addAssign(facing.mul(cycle).add(sway.mul(cycle.mul(0.35))));
+        size.assign(cycle.mul(5).add(0.7));
+        opacity.mulAssign(smoothstep(0, 0.06, cycle).mul(smoothstep(1, 0.55, cycle)));
+        tint.mulAssign(float(1).sub(cycle.mul(0.55)));
+      })
+      .ElseIf(motion.x.equal(MOTION.twinkle), () => {
+        const shimmer = sin(time.mul(fract(phase.mul(17)).mul(1.6).add(0.8)).add(phase.mul(TAU)));
+        tint.mulAssign(shimmer.mul(0.3).add(0.85));
       });
 
     const seen = modelViewMatrix.mul(vec4(at, 1)).toVar();
@@ -371,6 +380,9 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     const shade = vec3(0).toVar();
     If(glow.greaterThan(0.5), () => {
       shade.assign(tint.mul(brightness));
+      If(light.greaterThanEqual(0), () => {
+        shade.mulAssign(u.lightTint.element(light));
+      });
     }).Else(() => {
       const normal = normalize(facing);
       const lit = vec3(u.ambient).toVar();
@@ -391,7 +403,8 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
         .mul(select(glow.greaterThan(0.5), 0.03, 0.05))
         .mul(u.fog),
     );
-    shade.assign(mix(u.haze, shade, fog));
+    // A glow adds light, so the haze dims it; a stroke covers, so the haze shows in its place.
+    shade.assign(select(glow.greaterThan(0.5), shade.mul(fog), mix(u.haze, shade, fog)));
 
     // The ellipsoid's outline on screen: its covariance, carried through the
     // camera and the perspective divide (linearised at its centre).
@@ -400,7 +413,22 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
       .toVar();
     const extent = select(glow.greaterThan(0.5), GLOW_EXTENT, 1);
     const corner = positionGeometry.xy;
-    const offset = splatScreenOffset(u, { seen, spread, at, time, phase, extent, corner });
+    // Strokes slide a little along their length as they're drawn in, and back as they're drawn out.
+    const drift = float(1)
+      .sub(clamp(stroke, 0, 1))
+      .mul(DRIFT);
+    const downstream = motion.x.equal(MOTION.flow);
+    const offset = splatScreenOffset(u, {
+      seen,
+      spread,
+      at,
+      time,
+      phase,
+      extent,
+      corner,
+      drift,
+      downstream,
+    });
 
     passed.colour.assign(vec4(pow(max(shade, 0), vec3(1 / 2.2)), opacity));
     passed.offset.assign(corner.mul(extent));

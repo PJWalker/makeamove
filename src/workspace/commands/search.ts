@@ -1,5 +1,6 @@
 import Fuse from "fuse.js";
 import type { Action } from "./types";
+import { emptyQueryOrder } from "./emptyRank";
 
 const fuseOptions = {
   keys: [
@@ -41,12 +42,8 @@ export function rank(
 
   if (!typed) {
     // Nothing typed: recent actions, then the selected character's moves, then (if asked) the rest.
-    const fromRecent = recent.flatMap((key) => actions.filter((a) => recentKey(a) === key));
-    const remembered = new Set(recent);
-    const rest = actions.filter((a) => !remembered.has(recentKey(a)));
-    const mine = rest.filter((a) => a.mine);
-    const others = everything ? rest.filter((a) => !a.mine) : [];
-    return [...fromRecent, ...mine, ...others].slice(0, limit);
+    const items = actions.map((action) => ({ key: recentKey(action), mine: Boolean(action.mine) }));
+    return emptyQueryOrder({ items, recent, limit, everything }).map((index) => actions[index]!);
   }
 
   const registrationOrder = new Map(actions.map((action, index) => [action, index]));

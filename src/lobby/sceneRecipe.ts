@@ -15,6 +15,10 @@ export interface Light {
   period: number;
   /** Places it flies off to scout now and then, as the wisp does; see `lightDrift`. */
   scouts: Vec3[];
+  /** Whether it slowly changes colour, as the wizard's light does. */
+  shifting?: boolean;
+  /** Whether it blazes only in bursts, as a dragon's breath does. */
+  bursting?: boolean;
 }
 
 export interface Built {
@@ -24,6 +28,10 @@ export interface Built {
   ambient: Vec3;
   /** How thick the air is, 1 for a cave's; less lets far things show more clearly. */
   fog?: number;
+  /** The colour of the open sky and the far haze, in linear RGB; the lobby's dark if there's none. */
+  sky?: Vec3 | undefined;
+  /** How hard the wind blows, from 0 for still air to 1 for a gale. */
+  wind?: number;
 }
 
 /** Lays a scene's splats into `splats`, from one stream of random numbers. */

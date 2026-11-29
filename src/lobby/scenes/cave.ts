@@ -17,6 +17,7 @@ import type { Splat, Vec3 } from "../splat";
 import { rockFloor, rockWalls, spikes } from "../rock";
 import type { Hollow, Section } from "../rock";
 import { scouting } from "../sceneRecipe";
+import { strays } from "../strays";
 import type { SceneRecipe } from "../sceneRecipe";
 
 /*
@@ -282,10 +283,11 @@ function cave(random: () => number, splats: Splat[]) {
     const { middle } = section(z);
     return [middle + (random() - 0.5) * 3.2, 1.3 + random() * 2.2, z];
   });
+  strays(people, () => spot([(random() * 2 - 1) * 2, 0, -8.5]));
   const lights = party(
     people,
     [spot([-3.6, 0, 1.2]), spot([-1.2, 0, -1.8]), spot([1.2, 0, -4.8]), spot([3.6, 0, -7.2])],
-    scouts,
+    { scouts },
   );
   return { lights, ambient: [0.006, 0.007, 0.014] as Vec3 };
 }

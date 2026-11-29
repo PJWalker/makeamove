@@ -5,10 +5,11 @@ import { add, cross, hex, MOTION, normalize, scale, sub } from "./splat";
 import type { Vec3 } from "./splat";
 
 /*
- * A dragon asleep on its hoard: coiled round on itself, tail wrapped about,
- * wings folded along its back, its head laid down on the gold towards
- * whoever comes in, smoke curling from its nostrils. Each has its own
- * colours and size, lies its own way round, and may have one eye open.
+ * A dragon on its hoard: coiled round on itself, tail wrapped about, wings
+ * folded along its back. Asleep, its head lies on the gold towards whoever
+ * comes in, smoke curling from its nostrils, perhaps one eye open. Awake, it
+ * rears its head and breathes fire, acid or frost at them. Each has its own
+ * colours and size, and lies its own way round.
  */
 
 const HIDES = [
@@ -20,6 +21,12 @@ const HIDES = [
 ];
 const HORN = palette(["#c8b890", "#a89878"]);
 const EYE: Vec3 = [1.6, 0.9, 0.15];
+/** What an awake dragon breathes: its colour, and the light it throws. */
+const BREATHS = [
+  { colour: [1.6, 0.6, 0.12] as Vec3, light: scale([1, 0.4, 0.1], 3) },
+  { colour: [0.55, 1.5, 0.2] as Vec3, light: scale([0.4, 1, 0.15], 2.4) },
+  { colour: [0.7, 1, 1.6] as Vec3, light: scale([0.5, 0.75, 1], 2.6) },
+];
 
 export interface Lair {
   /** Where it lies, the middle of its coil, on the floor of the lair. */
@@ -27,6 +34,16 @@ export interface Lair {
   /** How far it's turned from facing the viewer, in radians. */
   turn: number;
   size: number;
+  /** Who it's awake and breathing at, if anyone. */
+  prey?: Vec3 | undefined;
+}
+
+/** Where its light is, and what colour. */
+export interface Breath {
+  at: Vec3;
+  colour: Vec3;
+  reach: number;
+  bursting?: boolean;
 }
 
 /** A point along a spine of points, `t` of the way, and which way it runs there. */
@@ -38,8 +55,8 @@ function along(spine: readonly Vec3[], t: number): [Vec3, Vec3] {
   return [add(from, scale(sub(to, from), place - index)), normalize(sub(to, from))];
 }
 
-/** Lays the dragon down; returns where the light of its smouldering breath is. */
-export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
+/** Lays the dragon down; returns the light of its breath, smouldering or blazing. */
+export function dragon(sculpt: Sculptor, { at, turn, size, prey }: Lair): Breath {
   const { random, pick, tube, ellipsoid, patch, speck } = sculpt;
   // Lit from far off, so painted a little brighter than its hide really is.
   const hide = pick(HIDES);
@@ -71,8 +88,10 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
     thickness.push(thick);
   }
   const shoulder = spine.at(-1) ?? [0, 0, 0];
-  const head: Vec3 = [curl * (0.6 + random() * 0.8), 0.38, 3 + random() * 0.6];
-  const crest = add(scale(add(shoulder, head), 0.5), [0, 0.9 + random() * 0.4, 0]);
+  const head: Vec3 = prey
+    ? [curl * (0.2 + random() * 0.4), 1.7 + random() * 0.5, 3.1 + random() * 0.4]
+    : [curl * (0.6 + random() * 0.8), 0.38, 3 + random() * 0.6];
+  const crest = add(scale(add(shoulder, head), 0.5), [0, (prey ? 1.4 : 0.9) + random() * 0.4, 0]);
   for (let index = 1; index <= 10; index++) {
     const t = index / 10;
     const u = 1 - t;
@@ -143,10 +162,11 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
     const eye = place(
       add(head, add(scale(side, flank * 0.27), add(scale(forward, 0.12), [0, 0.1, 0]))),
     );
-    if (random() < 0.3) speck(eye, [0.05 * size, 0.018 * size, 0.05 * size], EYE, 0.9);
+    if (prey || random() < 0.3) speck(eye, [0.05 * size, 0.022 * size, 0.05 * size], EYE, 0.9);
     else ellipsoid(eye, [0.05 * size, 0.012 * size, 0.05 * size], wing);
   }
   const nostrils = place(add(snout, scale(forward, 0.05)));
+  if (prey) return breathe(sculpt, { jaw: [head, snout], place, size, prey, belly });
   for (let index = 0; index < 50; index++) {
     speck(nostrils, 0.08 * size, [0.05, 0.045, 0.045], 0.12, {
       motion: MOTION.smoke,
@@ -207,5 +227,39 @@ export function dragon(sculpt: Sculptor, { at, turn, size }: Lair): Vec3 {
       );
     }
   }
-  return add(nostrils, [0, 0.2, 0]);
+  return { at: add(nostrils, [0, 0.2, 0]), colour: scale([1, 0.35, 0.08], 2.2), reach: 7 };
+}
+
+/** The jaw hanging open, and a blast of fire, acid or frost from it at `prey`; returns its light. */
+function breathe(
+  sculpt: Sculptor,
+  {
+    jaw: [head, snout],
+    place,
+    size,
+    prey,
+    belly,
+  }: { jaw: [Vec3, Vec3]; place: (p: Vec3) => Vec3; size: number; prey: Vec3; belly: Vec3 },
+): Breath {
+  const { random, spread, pick, tube, speck } = sculpt;
+  const { colour, light } = pick(BREATHS);
+  tube(
+    place(add(head, [0, -0.2, 0])),
+    place(add(snout, [0, -0.55, 0])),
+    [0.18 * size, 0.08 * size],
+    belly,
+  );
+  const mouth = place(add(snout, [0, -0.2, 0]));
+  const heading = sub(prey, mouth);
+  for (let index = 0; index < 700; index++) {
+    speck(
+      add(mouth, [spread(0.08), spread(0.08), spread(0.08)]),
+      0.07 * size,
+      scale(colour, 0.25 + random() * 0.25),
+      0.7,
+      { motion: MOTION.breath, phase: random(), heading },
+    );
+  }
+  speck(mouth, 0.3 * size, scale(colour, 0.6), 0.8);
+  return { at: add(mouth, scale(heading, 0.45)), colour: light, reach: 11, bursting: true };
 }

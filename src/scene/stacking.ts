@@ -1,5 +1,6 @@
 import { generateNKeysBetween } from "fractional-indexing";
 import { bounds, intersects } from "./geometry";
+import orderFrontBack from "./stackOrder";
 import { LAYERS } from "./types";
 import type { Layer, SceneElement } from "./types";
 
@@ -91,10 +92,14 @@ function reorder(
   moved: ReadonlySet<string>,
   to: Restack["to"],
 ): SceneElement[] {
-  const moving = list.filter((element) => moved.has(element.id));
-  const kept = list.filter((element) => !moved.has(element.id));
-  if (to === "front") return [...kept, ...moving];
-  if (to === "back") return [...moving, ...kept];
+  if (to === "front" || to === "back") {
+    const byId = new Map(list.map((element) => [element.id, element]));
+    return orderFrontBack(
+      list.map((element) => element.id),
+      [...moved],
+      to,
+    ).map((id) => byId.get(id)!);
+  }
   return step(list, moved, to === "forward");
 }
 

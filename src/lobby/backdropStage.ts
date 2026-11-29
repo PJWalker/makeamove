@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, max-lines-per-function, no-console */
 import { pass } from "three/tsl";
 import {
+  Color,
   PerspectiveCamera,
   RenderPipeline,
   Scene,
@@ -37,6 +38,8 @@ import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./sli
  * (playback.ts), and moves on only when asked.
  */
 
+/** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
+const SKY_FADE = 1.4;
 const DARK = "#04050a";
 const CLIP = { near: 0.1, far: 90 };
 /** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
@@ -161,6 +164,8 @@ export function stageBackdrop(
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
+  const [clear, clearTo] = [new Color(), new Color()];
+  let skyAt = -Infinity;
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
@@ -192,7 +197,13 @@ export function stageBackdrop(
       if (resort) cloud.sortFor(camera.matrixWorldInverse);
       view.at(seconds, seconds - painted);
     }
+    // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
+    const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
+    skyAt = seconds;
+    clear.lerp(clearTo.setRGB(...current.view.sky), 1 - Math.exp(-easing / SKY_FADE));
+    renderer.setClearColor(clear);
     pipeline.render();
+    void grade.adapt(renderer, seconds);
     if (timed && !measuring) void measureGpu(seconds);
   };
 

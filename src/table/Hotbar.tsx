@@ -1,7 +1,8 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { actingCharacterId } from "../features/characters/api";
-import { hotbarSlots, placeAt, shift, unpin } from "../features/characters/hotbar";
+import { hotbarSlots } from "../features/characters/hotbar";
+import { placeAt, shift, unpin } from "../features/characters/hotbarSlots";
 import { shortcutFor, showCombo, slotLook } from "../workspace/commands/custom";
 import { setSlots } from "../workspace/commands/campaign";
 import { findAction } from "../workspace/commands/views";

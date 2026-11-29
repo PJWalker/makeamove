@@ -1,3 +1,4 @@
+import { applyModifyOp, compareEffectKeys } from "./effectOrder";
 import type { Effect } from "./effectTypes";
 
 /*
@@ -23,8 +24,6 @@ export interface Resolved {
   bonuses: { source: string; stat?: string; moves?: string[]; value: number }[];
 }
 
-const PHASE = { set: 0, add: 1, multiply: 2, min: 3, max: 3 } as const;
-
 export function resolveEffects(base: Record<string, number>, sources: EffectSource[]): Resolved {
   const values = { ...base };
   const why: Record<string, string[]> = {};
@@ -32,7 +31,10 @@ export function resolveEffects(base: Record<string, number>, sources: EffectSour
   const tags = new Set<string>();
   const bonuses: Resolved["bonuses"] = [];
 
-  type Module = Extract<Effect, { type: "modify" }> & { from: string; order: number };
+  type Module = Extract<Effect, { type: "modify" }> & {
+    from: string;
+    order: number;
+  };
   const mods: Module[] = [];
   for (const s of sources) {
     for (const e of s.effects) {
@@ -61,35 +63,15 @@ export function resolveEffects(base: Record<string, number>, sources: EffectSour
     }
   }
 
-  mods.sort(
-    (a, b) =>
-      (a.priority ?? 0) - (b.priority ?? 0) || PHASE[a.op] - PHASE[b.op] || a.order - b.order,
+  mods.sort((a, b) =>
+    compareEffectKeys(
+      { priority: a.priority ?? 0, op: a.op, order: a.order },
+      { priority: b.priority ?? 0, op: b.op, order: b.order },
+    ),
   );
   for (const m of mods) {
     const before = values[m.path] ?? 0;
-    let after = before;
-    switch (m.op) {
-      case "set": {
-        after = m.value;
-        break;
-      }
-      case "add": {
-        after = before + m.value;
-        break;
-      }
-      case "multiply": {
-        after = before * m.value;
-        break;
-      }
-      case "min": {
-        after = Math.max(before, m.value);
-        break;
-      }
-      case "max": {
-        after = Math.min(before, m.value);
-        break;
-      }
-    }
+    const after = applyModifyOp(before, m.op, m.value);
     values[m.path] = after;
     if (after !== before) (why[m.path] ??= []).push(`${m.from}: ${before} → ${after}`);
   }

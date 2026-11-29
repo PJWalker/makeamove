@@ -5,23 +5,55 @@ import type { Hollow, Section } from "../rock";
 import { fbm, palette, sculptor } from "../sculpt";
 import type { Sculptor } from "../sculpt";
 import { scouting } from "../sceneRecipe";
+import { strays } from "../strays";
 import type { Light, SceneRecipe } from "../sceneRecipe";
 import { add, MOTION, scale } from "../splat";
 import type { Splat, Vec3 } from "../splat";
 
 /*
- * A fiery cavern: the party picking their way along a ledge of black rock
- * beside a river of lava, under walls veined with fire, through rising
- * embers and smoke. Each cavern has its own river, on one side or both, its
- * own falls of lava pouring from the walls, and its own rock.
+ * A deep cavern: the party picking their way along a ledge of black rock
+ * beside a river, of lava under walls veined with fire, through rising
+ * embers and smoke; or of dark water under walls glittering with crystals,
+ * through drifting spray. Each cavern has its own river, on one side or
+ * both, its own falls pouring from the walls, and its own rock.
  */
 
 const NEAR = 8;
 const FAR = -46;
 
-const LAVA: Vec3 = [1.6, 0.42, 0.06];
-const LAVALIGHT = scale([1, 0.32, 0.07], 2);
-const EMBER: Vec3 = [1.4, 0.5, 0.12];
+/** What runs in the river, and everything it colours: its glow, its light, the crust or ripples on it, what rises off it, and the air. */
+interface Fluid {
+  glow: Vec3;
+  light: Vec3;
+  /** The dark of its surface, where it isn't glowing. */
+  surface: Vec3[];
+  /** How much of the surface glows. */
+  glowing: number;
+  /** What rises off it: embers, or spray. */
+  rising: Vec3;
+  /** Smoke, or mist. */
+  haze: Vec3;
+  ambient: Vec3;
+}
+
+const LAVA: Fluid = {
+  glow: [1.2, 0.32, 0.045],
+  light: scale([1, 0.32, 0.07], 2),
+  surface: palette(["#1a1210", "#2a1a14", "#120e0e"]),
+  glowing: 0.62,
+  rising: [1.4, 0.5, 0.12],
+  haze: [0.04, 0.03, 0.03],
+  ambient: [0.016, 0.006, 0.004],
+};
+const WATER: Fluid = {
+  glow: [0.3, 0.75, 1.1],
+  light: scale([0.3, 0.6, 1], 1.1),
+  surface: palette(["#0e1a22", "#122430", "#0a141a", "#16303a"]),
+  glowing: 0.3,
+  rising: [0.5, 0.7, 0.8],
+  haze: [0.05, 0.06, 0.07],
+  ambient: [0.006, 0.01, 0.016],
+};
 
 /** This cavern's shape, and where its rivers of lava run. */
 function cavernOf(random: () => number) {
@@ -64,18 +96,17 @@ function cavernOf(random: () => number) {
 }
 type Cavern = ReturnType<typeof cavernOf>;
 
-/** The river of lava: a glowing surface that seethes, with crusts of cooling rock drifting on it. */
-function lavaRiver({ random, spread, pick, speck, patch }: Sculptor, shape: Cavern) {
-  const crust = palette(["#1a1210", "#2a1a14", "#120e0e"]);
+/** The river: lava seething under crusts of cooling rock, or dark water rippling, with glints of light. */
+function flowing({ random, spread, pick, speck, patch }: Sculptor, shape: Cavern, fluid: Fluid) {
   for (let index = 0; index < 9000; index++) {
     const z = FAR + (NEAR - FAR) * random();
     const depth = (NEAR - z) / (NEAR - FAR);
     if (random() > 1 - depth * 0.7) continue;
-    const river = shape.rivers[Math.floor(random() * shape.rivers.length)];
-    if (!river) continue;
-    const { from, to } = river(z);
+    const bed = shape.rivers[Math.floor(random() * shape.rivers.length)];
+    if (!bed) continue;
+    const { from, to } = bed(z);
     const x = from + random() * (to - from);
-    const heat = fbm([x * 0.6, 0, z * 0.6]);
+    const heat = fbm([x * 0.6, 0, z * 0.6]) - 0.62 + fluid.glowing;
     const size = (0.08 + random() * 0.1) * (0.4 + depth * 2.4);
     if (heat < 0.38) {
       patch(
@@ -83,27 +114,43 @@ function lavaRiver({ random, spread, pick, speck, patch }: Sculptor, shape: Cave
         [spread(0.2), 1, spread(0.2)],
         [spread(1), 0, 1],
         [size * 2.4, size * 1.2],
-        pick(crust),
+        pick(fluid.surface),
         0.85,
         random(),
+        MOTION.flow,
       );
     } else {
       speck(
         [x, -0.1, z],
         [size * 1.6, 0.02, size * 1.6],
-        scale(LAVA, 0.1 + (heat - 0.38) * 0.6),
+        scale(fluid.glow, 0.1 + (heat - 0.38) * 0.6),
         0.6,
         {
-          motion: MOTION.seethe,
+          motion: random() < 0.7 ? MOTION.flow : MOTION.seethe,
           phase: random(),
         },
       );
     }
   }
+  // Highlights glinting on the surface, carried downstream.
+  for (let index = 0; index < 2400; index++) {
+    const z = FAR + (NEAR - FAR) * random() ** 0.8;
+    const depth = (NEAR - z) / (NEAR - FAR);
+    const bed = pick(shape.rivers);
+    const { from, to } = bed(z);
+    const size = (0.02 + random() * 0.03) * (0.5 + depth * 2);
+    speck(
+      [from + random() * (to - from), -0.04, z],
+      [size * 0.5, 0.01, size * 2.5],
+      scale(fluid.glow, 0.2 + random() * 0.25),
+      0.8,
+      { motion: MOTION.flow, phase: random() },
+    );
+  }
 }
 
-/** Cracks in the walls where the fire shows through. */
-function veins({ random, speck }: Sculptor, hollow: Hollow) {
+/** Cracks in the walls where the fire shows through, or veins of crystal glittering. */
+function veins({ random, speck }: Sculptor, hollow: Hollow, fluid: Fluid) {
   for (let index = 0; index < 5000; index++) {
     const z = 4 - random() * 40;
     const at = wallPoint(hollow, z, random() * Math.PI);
@@ -114,7 +161,7 @@ function veins({ random, speck }: Sculptor, hollow: Hollow) {
     speck(
       add(at, [inward, 0, 0]),
       0.05 + random() * 0.04,
-      scale(LAVA, 0.1 + random() * 0.12),
+      scale(fluid.glow, 0.1 + random() * 0.12),
       0.7,
       {
         motion: MOTION.seethe,
@@ -124,8 +171,8 @@ function veins({ random, speck }: Sculptor, hollow: Hollow) {
   }
 }
 
-/** Falls of lava pouring from high in the walls into the river. */
-function lavaFalls({ random, spread, speck }: Sculptor, shape: Cavern) {
+/** Falls pouring from high in the walls into the river. */
+function falls({ random, spread, speck }: Sculptor, shape: Cavern, fluid: Fluid) {
   const count = 1 + Math.floor(random() * 3);
   for (let fall = 0; fall < count; fall++) {
     const river = shape.rivers[Math.floor(random() * shape.rivers.length)];
@@ -139,7 +186,7 @@ function lavaFalls({ random, spread, speck }: Sculptor, shape: Cavern) {
       speck(
         [x + spread(wide), high, z + spread(wide * 0.6)],
         [0.09, 0.22, 0.09],
-        scale(LAVA, 0.5),
+        scale(fluid.glow, fluid === LAVA ? 0.16 : 0.07),
         0.55,
         {
           motion: MOTION.pour,
@@ -147,11 +194,18 @@ function lavaFalls({ random, spread, speck }: Sculptor, shape: Cavern) {
         },
       );
     }
-    for (let index = 0; index < 50; index++) {
+    // Where it lands, churning, brightest in the middle and fading into the river around.
+    for (let index = 0; index < 140; index++) {
+      const out = random() ** 0.7;
+      const angle = random() * Math.PI * 2;
       speck(
-        [x + spread(0.8), 0.05 + random() * 0.2, z + spread(0.6)],
-        0.12,
-        scale(LAVA, 0.4),
+        [
+          x + Math.cos(angle) * out * 1.6,
+          0.02 + random() * 0.12 * (1 - out),
+          z + Math.sin(angle) * out * 1.1,
+        ],
+        0.1 + out * 0.08,
+        scale(fluid.glow, (fluid === LAVA ? 0.1 : 0.05) + 0.1 * (1 - out)),
         0.6,
         {
           motion: MOTION.seethe,
@@ -162,22 +216,26 @@ function lavaFalls({ random, spread, speck }: Sculptor, shape: Cavern) {
   }
 }
 
-/** Embers rising from the lava, and smoke rolling up off it. */
-function embersAndSmoke({ random, spread, speck }: Sculptor, shape: Cavern) {
+/** Embers rising from the lava and smoke rolling up off it, or spray and mist off the water. */
+function rising({ random, spread, speck }: Sculptor, shape: Cavern, fluid: Fluid) {
   for (let index = 0; index < 420; index++) {
     const river = shape.rivers[Math.floor(random() * shape.rivers.length)];
     if (!river) continue;
     const z = 6 - random() * 36;
     const { from, to } = river(z);
     const at: Vec3 = [from + random() * (to - from) + spread(1.5), random() * 4, z];
-    speck(at, 0.012 + random() * 0.012, EMBER, 0.9, { motion: MOTION.drift, phase: random() });
+    speck(at, 0.012 + random() * 0.012, fluid.rising, 0.9, {
+      motion: MOTION.drift,
+      phase: random(),
+      lit: fluid !== LAVA,
+    });
   }
   for (let index = 0; index < 160; index++) {
     const river = shape.rivers[Math.floor(random() * shape.rivers.length)];
     if (!river) continue;
     const z = 2 - random() * 30;
     const { from, to } = river(z);
-    speck([from + random() * (to - from), 0.6, z], 0.25, [0.04, 0.03, 0.03], 0.12, {
+    speck([from + random() * (to - from), 0.6, z], 0.25, fluid.haze, 0.12, {
       motion: MOTION.smoke,
       phase: random(),
       lit: true,
@@ -207,8 +265,9 @@ function columns(
   }
 }
 
-function fieryCavern(random: () => number, splats: Splat[]) {
+function deepCavern(random: () => number, splats: Splat[]) {
   const shape = cavernOf(random);
+  const fluid = random() < 0.6 ? LAVA : WATER;
   const hollow: Hollow = {
     near: NEAR,
     far: FAR,
@@ -222,11 +281,11 @@ function fieryCavern(random: () => number, splats: Splat[]) {
   const people = sculptor(random, splats, 900);
   rockWalls(rock, hollow);
   rockFloor(rock, hollow, 18);
-  spikes(rock, hollow, { hanging: 16, rising: 8, drip: scale(LAVA, 0.4) });
-  lavaRiver(rock, shape);
-  veins(rock, hollow);
-  lavaFalls(rock, shape);
-  embersAndSmoke(rock, shape);
+  spikes(rock, hollow, { hanging: 16, rising: 8, drip: scale(fluid.glow, 0.4) });
+  flowing(rock, shape, fluid);
+  veins(rock, hollow, fluid);
+  falls(rock, shape, fluid);
+  rising(rock, shape, fluid);
   columns(rock, shape, hollow.wallPaints);
   const glows: Light[] = [0, 1, 2].map((index) => {
     const z = 2 - index * 9 - random() * 5;
@@ -234,7 +293,7 @@ function fieryCavern(random: () => number, splats: Splat[]) {
     const { from, to } = river?.(z) ?? { from: 0, to: 0 };
     return {
       at: [(from + to) / 2, 0.8, z],
-      colour: LAVALIGHT,
+      colour: fluid.light,
       reach: 10,
       period: 6 + random() * 3,
       scouts: [],
@@ -249,8 +308,9 @@ function fieryCavern(random: () => number, splats: Splat[]) {
     const at = z + (random() * 2 - 1) * 1.2;
     return [shape.path(at) + (random() * 2 - 1) * 0.6, 0, at];
   };
-  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], scouts);
-  return { lights: [...lights, ...glows], ambient: [0.016, 0.006, 0.004] as Vec3 };
+  strays(people, () => spot(-10 - random() * 5));
+  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], { scouts });
+  return { lights: [...lights, ...glows], ambient: fluid.ambient };
 }
 
-export default fieryCavern satisfies SceneRecipe;
+export default deepCavern satisfies SceneRecipe;

@@ -6,13 +6,15 @@ import { pack } from "./splat";
 
 serveWorker<SceneTask, SceneResult>(
   ({ kind, seed }) => {
-    const { splats, lights, ambient, fog } = buildScene(kind, seed);
+    const { splats, lights, ambient, fog, sky, wind } = buildScene(kind, seed);
     return Promise.resolve({
       type: "build",
       splats: pack(splats),
       lights,
       ambient,
       fog,
+      sky,
+      wind,
       brushes: brushAtlas(),
     });
   },

@@ -179,7 +179,8 @@ export function sculptor(random: () => number, splats: Splat[], density: number)
       motion = MOTION.still,
       phase = 0,
       lit = false,
-    }: { light?: number; motion?: Motion; phase?: number; lit?: boolean } = {},
+      heading = [0, 0, 1],
+    }: { light?: number; motion?: Motion; phase?: number; lit?: boolean; heading?: Vec3 } = {},
   ) => {
     const [x, y, z] = typeof size === "number" ? [size, size, size] : size;
     splats.push({
@@ -191,7 +192,7 @@ export function sculptor(random: () => number, splats: Splat[], density: number)
       ],
       colour,
       opacity,
-      facing: [0, 0, 1],
+      facing: heading,
       glow: !lit,
       light,
       motion,
@@ -216,3 +217,5 @@ export const BRONZE = hex("#a07a3a");
 export const GOLD = hex("#b08a3a");
 export const SKIN = hex("#c8a080");
 export const BONE = hex("#d8c8a0");
+/** Snow, as it lies on the ground. */
+export const SNOW = palette(["#c8d0dc", "#b0bac8", "#d8dee6", "#9ca8b8"]);

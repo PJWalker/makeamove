@@ -2,6 +2,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import type { Campaign } from "../../campaign/campaign";
 import type { ItemDef } from "../../systems/types";
 import type { ItemInstance } from "./types";
+import { clearArtifactProgress, stepArtifactTrack } from "./artifactTrack";
 import { baseOf, getCharacter } from "./queries";
 import { instanceOf } from "./store";
 import { systemOf } from "./system";
@@ -69,30 +70,22 @@ export function markArtifactTrack(
   const found = artifactOf(campaign, characterId, itemId);
   if (!found) return false;
   const { item, artifact } = found;
-  const progress = item.artifactProgress ?? 0;
-  if (progress >= artifact.capacity) return false;
-  const nextProgress = progress + 1;
-  if (nextProgress < artifact.capacity) {
-    updateItem(campaign, characterId, itemId, { artifactProgress: nextProgress });
-    return true;
-  }
-
-  const unlocked = item.artifactUnlocked ?? [];
-  const unlockedMoves = new Set(unlocked);
-  const available = artifact.unlocks.filter((move) => !unlockedMoves.has(move.id));
-  if (available.length === 0) {
-    updateItem(campaign, characterId, itemId, { artifactProgress: artifact.capacity });
-    return true;
-  }
-  const selected =
-    artifact.unlockMode === "choose"
-      ? available.find((move) => move.id === unlockId)
-      : available[0];
-  if (!selected || (artifact.unlockMode === "choose" && !unlockId)) return false;
+  const next = stepArtifactTrack(
+    {
+      progress: item.artifactProgress ?? 0,
+      unlocked: item.artifactUnlocked ?? [],
+    },
+    {
+      capacity: artifact.capacity,
+      unlockMode: artifact.unlockMode,
+      unlockIds: artifact.unlocks.map((move) => move.id),
+    },
+    unlockId ?? "",
+  );
+  if (!next) return false;
   updateItem(campaign, characterId, itemId, {
-    artifactProgress: 0,
-    artifactUnlocked:
-      artifact.unlockMode === "sequential-replace" ? [selected.id] : [...unlocked, selected.id],
+    artifactProgress: next.progress,
+    artifactUnlocked: next.unlocked,
   });
   return true;
 }
@@ -104,9 +97,10 @@ export function clearArtifactTrack(
   amount = 1,
 ): boolean {
   const item = artifactOf(campaign, characterId, itemId)?.item;
-  const progress = item?.artifactProgress ?? 0;
-  if (!item || !Number.isInteger(amount) || amount < 1 || amount > progress) return false;
-  updateItem(campaign, characterId, itemId, { artifactProgress: progress - amount });
+  if (!item || !Number.isInteger(amount)) return false;
+  const next = clearArtifactProgress(item.artifactProgress ?? 0, amount);
+  if (next === null) return false;
+  updateItem(campaign, characterId, itemId, { artifactProgress: next });
   return true;
 }
 
@@ -114,7 +108,9 @@ export function clearArtifactTrack(
 export function spendItemUse(campaign: Campaign, characterId: string, itemId: string): boolean {
   const item = getCharacter(campaign, characterId)?.inventory.find((entry) => entry.id === itemId);
   if (item?.uses === undefined || (item.usesLeft ?? 0) <= 0) return false;
-  updateItem(campaign, characterId, itemId, { usesLeft: (item.usesLeft ?? 0) - 1 });
+  updateItem(campaign, characterId, itemId, {
+    usesLeft: (item.usesLeft ?? 0) - 1,
+  });
   return true;
 }
 

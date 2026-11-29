@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { actionForCombo, comboOf, firesWhileTyping, rebind, showCombo } from "../custom";
+import { comboOf, firesWhileTyping, showCombo } from "../custom";
 
 const key = (
   key: string,
@@ -29,12 +29,6 @@ describe("shortcuts", () => {
     expect(showCombo("Ctrl+Alt+Shift+Meta+R", true)).toBe("⌃⌥⇧⌘R");
     expect(showCombo("Meta+Up", false)).toBe("Win+↑");
     expect(showCombo("Shift++", false)).toBe("Shift++");
-  });
-  it("gives each combo to one action", () => {
-    const all = rebind({ a: "R", b: "Ctrl+K" }, "c", "R");
-    expect(all).toEqual({ b: "Ctrl+K", c: "R" });
-    expect(actionForCombo(all, "R")).toBe("c");
-    expect(rebind(all, "c", null)).toEqual({ b: "Ctrl+K" });
   });
   it("only fires while typing with Ctrl or Cmd", () => {
     expect(firesWhileTyping("R")).toBe(false);

@@ -747,6 +747,33 @@ const skip = (
   </>
 );
 export const IconNextTurn = glyph("next-turn", skip);
+/** A speaker. */
+const speaker = <path d="M3 9h4l5-4.5v15L7 15H3z" />;
+export const IconSound = glyph(
+  "sound",
+  <>
+    {speaker}
+    <path {...line} d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+  </>,
+);
+export const IconMute = glyph(
+  "mute",
+  <>
+    {speaker}
+    <path {...line} d="M15 9.5l5 5M20 9.5l-5 5" />
+  </>,
+);
+export const IconStop = glyph("stop", <rect x="5.5" y="5.5" width="13" height="13" />);
+/** A note on a stave's line: music. */
+export const IconMusic = glyph(
+  "music",
+  <>
+    <path d="M9 17.5V5l11-2v12.5" {...line} />
+    <circle cx="6.5" cy="17.5" r="2.8" />
+    <circle cx="17.5" cy="15.5" r="2.8" />
+  </>,
+);
+
 export const IconPreviousTurn = glyph(
   "previous-turn",
   <g transform="matrix(-1 0 0 1 24 0)">{skip}</g>,
@@ -910,13 +937,15 @@ export const IconCheck = glyph(
   "check",
   <path {...line} strokeWidth="2.5" pathLength={1} d="M4.5 12.5l5 5 10-11" />,
 );
-/** The GM shadow: a hooded figure whose eyes blink. */
-export const IconShadow = glyph(
-  "shadow",
+/** Scribe: a quill writing notes on a page; it scribbles when it plays. */
+export const IconScribe = glyph(
+  "scribe",
   <>
-    <path d="M12 2c-4.4 0-7 3.6-7 8.5V22h14V10.5C19 5.6 16.4 2 12 2z" />
-    <g className="eye" fill="black">
-      <path d="M8.5 11.2h2.6v1.6H8.5zM12.9 11.2h2.6v1.6h-2.6z" />
+    <rect {...faint} x="2.5" y="4" width="13" height="17" />
+    <path {...line} strokeWidth="1.5" d="M5.5 8.5h5M5.5 11.5h4M5.5 14.5h3" />
+    <g className="quill">
+      <path d="M13.4 14.6C11.8 10.4 14.6 5.4 22 2c-1.4 5.4-4 9.7-8.6 12.6z" />
+      <path {...line} strokeWidth="1.5" d="M10.5 18.5 17.5 8" />
     </g>
   </>,
 );
