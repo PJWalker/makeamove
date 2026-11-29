@@ -31,6 +31,7 @@ describe("panel layout", () => {
       "shadow",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
     expect(l.right.active).toBe("chat");
@@ -96,6 +97,7 @@ describe("panel layout", () => {
       "shadow",
       "items",
       "notes",
+      "sound",
     ]);
     expect(l.right.active).toBe("chat");
     expect(reorder(l, "members", 99).right.panels).toEqual([
@@ -105,6 +107,7 @@ describe("panel layout", () => {
       "shadow",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
   });
@@ -123,6 +126,7 @@ describe("panel layout", () => {
       "reference",
       "shadow",
       "items",
+      "sound",
     ]);
   });
 
@@ -155,6 +159,7 @@ describe("panel layout", () => {
       "shadow",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
   });
@@ -172,6 +177,7 @@ describe("panel layout", () => {
       "reference",
       "shadow",
       "items",
+      "sound",
       "libraries",
     ]);
   });
@@ -203,6 +209,7 @@ describe("panel layout", () => {
       "shadow",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
   });
@@ -250,6 +257,7 @@ describe("panel layout", () => {
       "shadow",
       "items",
       "notes",
+      "sound",
       "members",
     ]);
   });

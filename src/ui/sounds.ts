@@ -1,6 +1,7 @@
+import { audioContext } from "../media/audio";
+
 type UiSound = "close" | "critical" | "failure" | "message" | "open" | "press";
 
-let context: AudioContext | undefined;
 let noise: AudioBuffer | undefined;
 let lastImpact = -Infinity;
 
@@ -42,13 +43,6 @@ function repeatedTooSoon(sound: UiSound, now: number): boolean {
   return false;
 }
 
-function audio() {
-  if (!("AudioContext" in globalThis)) return;
-  context ??= new AudioContext();
-  if (context.state !== "running") void context.resume().catch(() => {});
-  return context;
-}
-
 function tone(
   sound: UiSound,
   startFrequency: number,
@@ -57,7 +51,7 @@ function tone(
   duration: number,
   volume: number,
 ) {
-  const current = audio();
+  const current = audioContext();
   if (!current) return;
   const play = () => {
     const oscillator = current.createOscillator();
@@ -83,7 +77,7 @@ function tone(
 }
 
 export function playUiSound(sound: UiSound) {
-  const current = audio();
+  const current = audioContext();
   if (!current) return;
   const now = current.currentTime;
   if (repeatedTooSoon(sound, now)) return;
@@ -97,7 +91,7 @@ export function playUiSound(sound: UiSound) {
 }
 
 export function playDiceImpact(strength: number) {
-  const current = audio();
+  const current = audioContext();
   if (current?.state !== "running") return;
 
   const now = current.currentTime;
@@ -140,13 +134,6 @@ export function playDiceImpact(strength: number) {
   impactTone.start(now);
   impactTone.stop(now + 0.055);
 }
-
-function activateAudio() {
-  audio();
-}
-
-document.addEventListener("pointerdown", activateAudio, { capture: true });
-document.addEventListener("keydown", activateAudio, { capture: true });
 
 function openSurfaces() {
   return new Set<Element>([

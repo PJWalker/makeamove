@@ -747,6 +747,33 @@ const skip = (
   </>
 );
 export const IconNextTurn = glyph("next-turn", skip);
+/** A speaker. */
+const speaker = <path d="M3 9h4l5-4.5v15L7 15H3z" />;
+export const IconSound = glyph(
+  "sound",
+  <>
+    {speaker}
+    <path {...line} d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+  </>,
+);
+export const IconMute = glyph(
+  "mute",
+  <>
+    {speaker}
+    <path {...line} d="M15 9.5l5 5M20 9.5l-5 5" />
+  </>,
+);
+export const IconStop = glyph("stop", <rect x="5.5" y="5.5" width="13" height="13" />);
+/** A note on a stave's line: music. */
+export const IconMusic = glyph(
+  "music",
+  <>
+    <path d="M9 17.5V5l11-2v12.5" {...line} />
+    <circle cx="6.5" cy="17.5" r="2.8" />
+    <circle cx="17.5" cy="15.5" r="2.8" />
+  </>,
+);
+
 export const IconPreviousTurn = glyph(
   "previous-turn",
   <g transform="matrix(-1 0 0 1 24 0)">{skip}</g>,

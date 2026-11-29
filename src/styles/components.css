@@ -72,6 +72,7 @@
 @import "../ui/OptionPicker.css";
 @import "../ui/PopupTabs.css";
 @import "../table/CombatPanel.css";
+@import "../table/SoundPanel.css";
 @import "../workspace/CreationParts.css";
 @import "../table/ItemsPanel.css";
 @import "../table/Relationships.css";

@@ -23,6 +23,7 @@ import {
   IconPlayerCharacter,
   IconReference,
   IconScribe,
+  IconSound,
 } from "../ui/icons";
 import type { Icon } from "../ui/icons";
 import {
@@ -55,6 +56,7 @@ export const PANELS: Record<PanelId, { label: string; Icon: Icon }> = {
   shadow: { label: "Scribe", Icon: IconScribe },
   items: { label: "Items", Icon: IconItems },
   notes: { label: "Notes", Icon: IconNotes },
+  sound: { label: "Sound", Icon: IconSound },
   members: { label: "Members", Icon: IconMembers },
 };
 

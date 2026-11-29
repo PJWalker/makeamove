@@ -208,6 +208,14 @@ export const STEPS: readonly Step[] = [
     anchors: [{ panel: "shadow" }],
   },
   {
+    id: "sound",
+    section: "Running the Game",
+    title: "Set the Mood",
+    text: "Open Sound. Add some music and it plays for everyone at the table, in time. Put short effects on the soundboard and play them with a click.",
+    goal: { kind: "read" },
+    anchors: [{ panel: "sound" }],
+  },
+  {
     id: "members",
     section: "Playing Together",
     title: "Invite Your Players",

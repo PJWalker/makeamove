@@ -5,6 +5,8 @@ import { colourOf, Presence } from "../scene/presence";
 import { PeerBlobs } from "../media/images";
 import { BlobExchange } from "../sync/blobs";
 import SyncSession from "../sync/session";
+import { PeerClock } from "../sync/peerClock";
+import { SoundCues } from "../features/sound/cues";
 import type { Device } from "../platform/device";
 import type { JoinRoom } from "../sync/transport";
 import { getBlob, putBlob } from "../platform/blobs";
@@ -15,6 +17,10 @@ export default class CampaignConnection {
   readonly online = store<ReadonlySet<string>>(new Set());
   /** Images this device lacks, fetched from peers while connected. */
   readonly peerBlobs = new PeerBlobs();
+  /** The table's shared clock: a GM's, as this device reckons it. */
+  readonly clock: PeerClock;
+  /** Soundboard plays, heard from the GM over presence. */
+  readonly cues: SoundCues;
   private cleanups: (() => void)[] = [];
   private session: SyncSession | null = null;
   private blobs: BlobExchange | null = null;
@@ -24,7 +30,11 @@ export default class CampaignConnection {
     private readonly document: Y.Doc,
     private readonly device: ReadonlyStore<Device>,
     private readonly joinRoom: JoinRoom,
-  ) {}
+    isGm: (deviceId: string) => boolean,
+  ) {
+    this.clock = new PeerClock(() => this.device.value.id, isGm);
+    this.cues = new SoundCues(isGm, () => this.clock.now());
+  }
 
   async connect(roomKey: string, isDestroyed: () => boolean): Promise<boolean> {
     if (this.session) return false;
@@ -54,6 +64,8 @@ export default class CampaignConnection {
     const exchange = this.blobs;
     this.peerBlobs.connect((hash) => exchange.fetch(hash));
     this.presence.attach(session.awareness);
+    this.cues.attach(session.awareness);
+    this.clock.attach(session);
     session.onChange = refresh;
     const stopIdentity = watch([this.device], () => {
       const currentDevice = this.device.value;
@@ -77,6 +89,8 @@ export default class CampaignConnection {
     this.cleanups = [];
     this.peerBlobs.connect(null);
     this.presence.detach();
+    this.cues.detach();
+    this.clock.detach();
     this.blobs?.close();
     this.blobs = null;
     this.session?.destroy();

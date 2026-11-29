@@ -38,7 +38,8 @@ export type PanelId =
   | "reference"
   | "scene"
   // Scribe: the id keeps its old name (GM Shadow), so saved layouts still find it.
-  | "shadow";
+  | "shadow"
+  | "sound";
 export type DockItemId = PanelId | `entity:${string}`;
 export type Side = "left" | "right";
 
@@ -54,6 +55,7 @@ export const PANEL_ORDER: PanelId[] = [
   "shadow",
   "items",
   "notes",
+  "sound",
   "members",
 ];
 
@@ -96,6 +98,7 @@ const DEFAULT_SIDE: Record<PanelId, Side> = {
   chat: "right",
   notes: "right",
   members: "right",
+  sound: "right",
   pc: "left",
   characters: "left",
   combat: "left",

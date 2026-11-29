@@ -6,6 +6,7 @@ import { campaignUiDbName as campaignUiDatabaseName } from "../campaign/storage"
 import { ChatNotifications } from "../features/chat/notify";
 import { scribeFor } from "../features/scribe/source";
 import type { Scribe } from "../features/scribe/scribe";
+import { SoundEngine } from "../features/sound/engine";
 import { SceneTools } from "../scene/tools";
 import { tutorialProgress } from "../tutorial/progress";
 import type { TutorialProgress } from "../tutorial/progress";
@@ -48,6 +49,8 @@ export class CampaignContext implements CommandHost {
   readonly tutorial: LocalValue<TutorialProgress | null>;
   /** Backing the campaign up to a folder on this device, once one is linked. */
   readonly backup: FolderBackup;
+  /** Plays the table's music and soundboard here; none where the browser has no Web Audio. */
+  readonly sound: SoundEngine | null;
   /** Every command this campaign offers; `execute` is the one way to change campaign state. */
   readonly commands: CommandRegistry<CampaignContext>;
   /** This player's undo history, over the campaign and the open scene. */
@@ -73,6 +76,13 @@ export class CampaignContext implements CommandHost {
     this.table = new TableState(campaign);
     this.tutorial = tutorialProgress(local);
     this.backup = new FolderBackup(campaign);
+    const { connection } = campaign;
+    this.sound = SoundEngine.create(
+      campaign,
+      () => connection.clock.now(),
+      connection.peerBlobs,
+      connection.cues,
+    );
     // Typing into one field over a second or so is one step; `undoGroup` decides what else joins.
     this.undoStack = undoStack(campaign.doc, this.#origin, 1000);
     this.#disposeUndo = this.history.track(this.undoStack);
@@ -135,6 +145,7 @@ export class CampaignContext implements CommandHost {
     this.chat.dispose();
     this.#scribe?.destroy();
     this.backup.dispose();
+    this.sound?.dispose();
     this.windows.dispose();
     this.#disposeUndo();
     this.undoStack.destroy();

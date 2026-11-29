@@ -31,6 +31,11 @@ const ScribePanel = lazy(() =>
   })),
 );
 const ItemsPanel = lazy(() => import("./ItemsPanel"));
+const SoundPanel = lazy(() =>
+  import(/* webpackChunkName: "sound-panel" */ "./SoundPanel").then((module) => ({
+    default: module.SoundPanel,
+  })),
+);
 
 const PANEL_COMPONENTS: Record<PanelId, ComponentType<{ campaign: Campaign }>> = {
   scene: ScenePanel,
@@ -44,6 +49,7 @@ const PANEL_COMPONENTS: Record<PanelId, ComponentType<{ campaign: Campaign }>> =
   notes: NotesPanel,
   combat: CombatPanel,
   items: ItemsPanel,
+  sound: SoundPanel,
   members: MemberList,
 };
 

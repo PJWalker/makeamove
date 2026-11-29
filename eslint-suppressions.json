@@ -1452,6 +1452,40 @@
       "count": 1
     }
   },
+  "src/features/sound/__tests__/cues.test.ts": {
+    "import/avoid-namespace-import": {
+      "count": 1
+    }
+  },
+  "src/features/sound/cues.ts": {
+    "@typescript-eslint/parameter-properties": {
+      "count": 2
+    }
+  },
+  "src/features/sound/engine.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 2
+    },
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 9
+    },
+    "@typescript-eslint/parameter-properties": {
+      "count": 3
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 1
+    }
+  },
+  "src/features/sound/music.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 2
+    }
+  },
+  "src/features/sound/schema.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 1
+    }
+  },
   "src/kernel/__tests__/commands.test.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 2
@@ -1610,6 +1644,28 @@
   "src/main.tsx": {
     "import/no-unassigned-import": {
       "count": 7
+    }
+  },
+  "src/media/audio.ts": {
+    "@typescript-eslint/no-empty-function": {
+      "count": 1
+    },
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 4
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 2
+    },
+    "consistent-return": {
+      "count": 1
+    }
+  },
+  "src/media/audio.worker.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 1
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
     }
   },
   "src/media/images.ts": {
@@ -2541,6 +2597,11 @@
       "count": 1
     }
   },
+  "src/sync/__tests__/peerClock.test.ts": {
+    "import/avoid-namespace-import": {
+      "count": 1
+    }
+  },
   "src/sync/__tests__/presence.test.ts": {
     "import/avoid-namespace-import": {
       "count": 1
@@ -2589,6 +2650,17 @@
   "src/sync/invite.ts": {
     "@typescript-eslint/restrict-plus-operands": {
       "count": 1
+    }
+  },
+  "src/sync/peerClock.ts": {
+    "@typescript-eslint/method-signature-style": {
+      "count": 2
+    },
+    "@typescript-eslint/parameter-properties": {
+      "count": 3
+    },
+    "import/avoid-namespace-import": {
+      "count": 2
     }
   },
   "src/sync/publicRoom.ts": {
@@ -3692,6 +3764,28 @@
       "count": 1
     }
   },
+  "src/table/SoundPanel.tsx": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 10
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 2
+    },
+    "import/prefer-default-export": {
+      "count": 1
+    },
+    "react-doctor/no-autofocus": {
+      "count": 2
+    }
+  },
+  "src/table/Soundboard.tsx": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 2
+    },
+    "import/prefer-default-export": {
+      "count": 1
+    }
+  },
   "src/table/Tabletop.tsx": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -4430,13 +4524,10 @@
       "count": 1
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 65
-    },
-    "consistent-return": {
-      "count": 1
     }
   },
   "src/ui/suppressClick.ts": {
