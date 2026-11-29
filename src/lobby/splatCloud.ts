@@ -67,16 +67,25 @@ function brushTexture(brushes: Uint8Array) {
   return texture;
 }
 
+/** Where each splat flies in from as the cloud replaces another, and what it looks like there: two texels a splat. */
+function morphTexture(rows: number) {
+  const texels = new Float32Array(PER_ROW * rows * 8);
+  const texture = new DataTexture(texels, PER_ROW * 2, rows, RGBAFormat, FloatType);
+  texture.needsUpdate = true;
+  return { texture, texels };
+}
+
 function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly SplatLight[]) {
   const count = data.length / STRIDE;
   const rows = Math.ceil(count / PER_ROW);
   const sort = splatSorter(data);
   const splats = splatTexture(data, rows);
+  const morph = morphTexture(rows);
   const brushStrip = brushTexture(brushes);
   const uniforms = splatUniforms(lights);
   const { geometry, order } = quadGeometry(count);
   const material = new NodeMaterial();
-  material.vertexNode = splatVertex(splats, lights.length, uniforms);
+  material.vertexNode = splatVertex({ splats, morphFrom: morph.texture }, lights.length, uniforms);
   material.fragmentNode = splatFragment(brushStrip);
   material.transparent = true;
   material.depthTest = false;
@@ -97,6 +106,21 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
       order.array.set(sort(view));
       order.needsUpdate = true;
     },
+    /**
+     * Sets each splat to fly in from one of `previous` (packed, as `data`),
+     * spread evenly over them, while `uniforms.morph` runs from 0 to 1.
+     */
+    flyFrom(previous: Float32Array) {
+      const before = previous.length / STRIDE;
+      if (before === 0) return;
+      for (let index = 0; index < count; index++) {
+        const source = Math.floor((index * before) / count) * STRIDE;
+        const target = index * 8;
+        morph.texels.set(previous.subarray(source, source + 3), target);
+        morph.texels.set(previous.subarray(source + 9, source + 13), target + 4);
+      }
+      morph.texture.needsUpdate = true;
+    },
     /** Takes in where the camera is, and how it projects, for this frame. */
     frame(camera: PerspectiveCamera) {
       uniforms.cameraTurn.value.setFromMatrix4(camera.matrixWorld);
@@ -107,6 +131,7 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
       geometry.dispose();
       material.dispose();
       splats.dispose();
+      morph.texture.dispose();
       brushStrip.dispose();
     },
   };

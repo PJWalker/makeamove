@@ -61,6 +61,8 @@ export const TEXELS = STRIDE / 4;
 const TAU = 6.283_185_3;
 /** How long each stroke takes to paint in, as a share of the whole picture's. */
 const STROKE = 0.38;
+/** The share of a move between scenes over which strokes set off, so they don't all go at once. */
+const MORPH_SPREAD = 0.45;
 /** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
 const GLOW_EXTENT = 2.5;
 
@@ -83,6 +85,8 @@ export function splatUniforms(lights: readonly SplatLight[]) {
     cameraTurn: uniform(new Matrix3()),
     time: uniform(0),
     drawProgress: uniform(1),
+    /** How far each stroke has flown from where it was in the last scene (`morphFrom`) to its own place, 0 to 1. */
+    morph: uniform(1),
     lightAt: uniformArray<"vec3">(
       lights.map((light) => light.at),
       "vec3",
@@ -178,7 +182,11 @@ function splatScreenOffset(
 }
 
 /** Where a splat's quad corner lands on screen, in clip space; it also fills `passed`. */
-export function splatVertex(splats: DataTexture, lights: number, u: SplatUniforms) {
+export function splatVertex(
+  { splats, morphFrom }: { splats: DataTexture; morphFrom: DataTexture },
+  lights: number,
+  u: SplatUniforms,
+) {
   return Fn(() => {
     const index = int(attribute("splat", "float"));
     const base = ivec2(index.mod(PER_ROW).mul(TEXELS), index.div(PER_ROW));
@@ -188,7 +196,6 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     const t2 = fetch(2);
     const t3 = fetch(3);
     const t4 = fetch(4);
-    const centre = t0.xyz;
     const tint = t2.yzw.toVar();
     const opacity = t3.x.toVar();
     const facing = t3.yzw;
@@ -197,6 +204,26 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     const light = int(motion.y.add(0.5)).sub(1);
     const phase = motion.z;
     const time: FloatNode = u.time;
+
+    // Moving between scenes: each stroke flies, in an arc and in its own
+    // time, from a stroke of the last scene to its place in this one, its
+    // colour turning from that stroke's to its own on the way.
+    const centre = t0.xyz.toVar();
+    If(u.morph.lessThan(1), () => {
+      const from0 = textureLoad(morphFrom, ivec2(index.mod(PER_ROW).mul(2), index.div(PER_ROW)));
+      const from1 = textureLoad(
+        morphFrom,
+        ivec2(index.mod(PER_ROW).mul(2).add(1), index.div(PER_ROW)),
+      );
+      const delay = fract(phase.mul(1.618).add(0.31)).mul(MORPH_SPREAD);
+      const flown = smoothstep(0, 1, clamp(u.morph.sub(delay).div(1 - MORPH_SPREAD), 0, 1));
+      const lift = fract(phase.mul(7.7)).mul(1.4).add(0.3);
+      centre.assign(
+        mix(from0.xyz, t0.xyz, flown).add(vec3(0, sin(flown.mul(Math.PI)).mul(lift), 0)),
+      );
+      tint.assign(mix(from1.xyz, tint, flown));
+      opacity.assign(mix(from1.w, opacity, flown));
+    });
 
     // Painting the picture in: each stroke starts at its own moment.
     const stagger = exponentialEaseOut(fract(phase.mul(1.618).add(length(centre).mul(0.031)))).mul(

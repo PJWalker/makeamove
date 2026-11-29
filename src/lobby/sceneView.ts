@@ -45,6 +45,8 @@ export function sceneView(
   return {
     kind,
     cloud,
+    /** Its splats, packed, for the next scene's strokes to fly in from. */
+    data: splats,
     /** Draws nothing until the renderer has the shaders ready. */
     compile: (renderer: WebGPURenderer, camera: PerspectiveCamera) => {
       const alone = new Scene();

@@ -21,7 +21,7 @@ import { sceneView } from "./sceneView";
 import type { SceneView } from "./sceneView";
 import { buildSceneOffThread } from "./sceneWorker";
 import { hex } from "./splat";
-import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./slideshow";
+import { morphProgress, nextKind, PAINT_IN, paintProgress, SCENE_SECONDS } from "./slideshow";
 
 /*
  * Puts the lobby's backdrop scenes (backdropScene.ts, built off the main
@@ -30,7 +30,7 @@ import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./sli
  * stroke by stroke, the torches flicker and smoke, the wisp flies off to
  * scout and back, and the viewer's eye follows the mouse a little, so the
  * scene shifts in depth. Every so often, or when the viewer asks, the next
- * scene is painted in over it (slideshow.ts). The finished picture is graded
+ * scene's strokes fly in from where the last one's were (slideshow.ts). The finished picture is graded
  * (backdropGrade.ts). It's drawn 30 times a second, or every frame while the
  * eye is moving, at a resolution chosen from how long frames take
  * (resolution.ts). Paused, or with reduced motion, it's a still picture
@@ -101,10 +101,15 @@ function softwareRendered(): boolean {
   return /swiftshader|llvmpipe|softpipe/i.test(name);
 }
 
-/** A scene on show: when it started painting in, and, once the next is coming, when it started unpainting. */
+/**
+ * A scene on show: when it started painting in, when its strokes started
+ * flying in from the last scene's if they did, and, once the next is coming,
+ * when it started to fade.
+ */
 interface Showing {
   view: SceneView;
   painted: number;
+  flying?: number | undefined;
   fading?: number;
 }
 
@@ -183,7 +188,9 @@ export function stageBackdrop(
       leaving.view.dispose();
       leaving = undefined;
     }
-    for (const { view, painted, fading } of showings()) {
+    for (const { view, painted, flying, fading } of showings()) {
+      view.cloud.uniforms.morph.value =
+        flying === undefined || state.reducedMotion ? 1 : morphProgress(seconds - flying);
       const { cloud } = view;
       cloud.uniforms.drawProgress.value = state.reducedMotion
         ? 1
@@ -305,7 +312,11 @@ export function stageBackdrop(
     upcoming = prepare(kind);
   };
 
-  /** Puts a scene on show: painted in over the last while animating, or straight away in a still picture. */
+  /**
+   * Puts a scene on show. While animating, the first paints itself in, and
+   * each after it flies in stroke by stroke from the one before, which fades
+   * as they leave it. In a still picture, it's simply there.
+   */
   function bringOn(view: SceneView) {
     const seconds = performance.now() / 1000;
     const animate = playbackMode(state) === "animate";
@@ -313,8 +324,12 @@ export function stageBackdrop(
     leaving = undefined;
     if (current && animate) leaving = { ...current, fading: seconds };
     else current?.view.dispose();
-    // A still picture shows it already painted in.
-    current = { view, painted: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - PAINT_IN };
+    if (leaving) view.cloud.flyFrom(leaving.view.data);
+    current = {
+      view,
+      painted: animate && !leaving ? seconds : seconds - PAINT_IN,
+      flying: leaving ? seconds : undefined,
+    };
     // Drawn over whatever it replaces.
     view.cloud.mesh.renderOrder = (leaving?.view.cloud.mesh.renderOrder ?? 0) + 1;
     scene.add(view.cloud.mesh);
