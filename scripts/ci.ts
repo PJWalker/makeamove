@@ -23,19 +23,18 @@ const CHECKS: readonly Check[] = [
   // Pruning rewrites eslint-suppressions.json, so it's formatted, then everything is checked.
   {
     name: "eslint",
-    command:
-      "npm run -s lint:eslint -- . && vp fmt eslint-suppressions.json && npm run -s format:check",
+    command: "bun run lint:eslint -- . && vp fmt eslint-suppressions.json && bun run format:check",
   },
-  { name: "verify", command: "npm run -s verify --if-present" },
-  { name: "test", command: "npm run -s test:coverage" },
-  { name: "typecheck", command: "npm run -s typecheck" },
+  { name: "verify", command: "bun run --if-present verify" },
+  { name: "test", command: "bun run test:coverage" },
+  { name: "typecheck", command: "bun run typecheck" },
   { name: "build", command: "vp build --logLevel warn" },
-  { name: "doctor", command: "npm run -s doctor" },
-  { name: "deps", command: "npm run -s deps" },
-  { name: "knip", command: "npm run -s knip" },
-  { name: "dup", command: "npm run -s dup" },
-  { name: "systems", command: "npm run -s check:systems" },
-  { name: "install", command: "npm run -s ci:install" },
+  { name: "doctor", command: "bun run doctor" },
+  { name: "deps", command: "bun run deps" },
+  { name: "knip", command: "bun run knip" },
+  { name: "dup", command: "bun run dup" },
+  { name: "systems", command: "bun run check:systems" },
+  { name: "install", command: "bun run ci:install" },
 ];
 
 async function run(check: Check): Promise<Outcome> {

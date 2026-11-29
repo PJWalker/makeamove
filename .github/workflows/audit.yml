@@ -4,15 +4,13 @@ on:
     - cron: "0 9 * * 1"
   workflow_dispatch:
   pull_request:
-    paths: [package.json, package-lock.json]
+    paths: [package.json, bun.lock]
 jobs:
   audit:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: lts/*
+      - uses: oven-sh/setup-bun@v2
       - name: Audit runtime dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: bun audit --prod --audit-level=high
