@@ -1,4 +1,5 @@
 import { Application, Container, CullerPlugin, extensions } from "pixi.js";
+import type { LinkRef as LinkReference } from "../features/notes/links";
 import type { PeerBlobs } from "../media/images";
 import type { TokenStat } from "../systems/types";
 import type { Camera } from "./camera";
@@ -8,25 +9,37 @@ import type { PresenceMark } from "./presence";
 import type { TokenMarks } from "./tokenMarks";
 import type { SelectKind } from "./tools";
 import { LAYERS } from "./types";
-import type { Layer, SceneElement, TextLook, Transform } from "./types";
-import { ConditionLayer } from "./render/conditions";
+import type { Layer, PinElement, SceneElement, TextLook, TokenElement, Transform } from "./types";
+import { pinLook } from "./pins";
+import type { PinLook, PinSight } from "./pins";
+import ConditionLayer from "./render/conditions";
 import { DraftLayer } from "./render/draft";
 import type { Draft } from "./render/draft";
 import { mapText } from "./render/elementViews";
 import { loadSdfFonts } from "./render/sdfFont";
 import { measureSdfText } from "./render/sdfText";
 import { CANVAS_FONTS } from "./render/style";
-import { ElementLayer } from "./render/elements";
-import { GridLayer } from "./render/grid";
+import ElementLayer from "./render/elements";
+import GridLayer from "./render/grid";
+import { stack } from "./fog";
+import type { Stratum } from "./fog";
+import { FogOfWarLayer } from "./render/fogOfWar";
+import type { FogOfWar } from "./render/fogOfWar";
 import { LightingLayer } from "./render/lighting";
 import type { Lighting } from "./render/lighting";
 import { OverlayLayer } from "./render/overlay";
 import type { OverlayState } from "./render/overlay";
-import { PresenceLayer } from "./render/presence";
+import PresenceLayer from "./render/presence";
 import type { RenderPart, RenderState } from "./render/state";
 import { releaseTextures } from "./render/textures";
-import { TokenLabelLayer } from "./render/tokenLabels";
+import TokenLabelLayer from "./render/tokenLabels";
 import { isDowned } from "./downed";
+
+/** What a pin leads to, as this device has it. */
+export interface PinTarget {
+  label: string;
+  gmOnly: boolean;
+}
 
 // Skip drawing elements that are off screen.
 extensions.add(CullerPlugin);
@@ -48,7 +61,7 @@ const CLEAN: Record<RenderPart, boolean> = {
  * own module in render/; this class holds the state they draw from and
  * decides which of them to redraw.
  */
-export class SceneRenderer implements RenderState {
+export default class SceneRenderer implements RenderState {
   readonly app = new Application();
 
   /** `peers` supplies the images this device lacks. */
@@ -63,7 +76,9 @@ export class SceneRenderer implements RenderState {
   private readonly gridLayer = new GridLayer();
   private readonly elementLayer = new ElementLayer(this, this.layers);
   private readonly lightingLayer = new LightingLayer(this);
+  private readonly fogLayer = new FogOfWarLayer(this);
   private readonly draftLayer = new DraftLayer();
+  private readonly proposalLayer = new DraftLayer();
   private readonly tokenLabels = new TokenLabelLayer(this);
   private readonly conditions = new ConditionLayer(this);
   private readonly presence = new PresenceLayer(this);
@@ -95,17 +110,18 @@ export class SceneRenderer implements RenderState {
   grid: Grid = DEFAULT_GRID;
   /** Live transforms while dragging; committed to the CRDT on release. */
   readonly previews = new Map<string, Transform>();
-  /** Elements to hide for now, such as strokes the eraser has passed over. */
+  /** Elements to hide for now, such as text while it's edited. */
   readonly hidden = new Set<string>();
   overlayState: OverlayState = {
     selected: [],
     handles: false,
     group: null,
     marquee: null,
-    eraser: null,
     rangeFrom: null,
   };
   draft: Draft | null = null;
+  /** What's proposed for adding, shown until it's added or dropped, whatever gestures come and go: walls found on a map. */
+  proposal: Draft | null = null;
   /** Show the GM's walls and lights (only the GM sees them). */
   showHelpers = false;
   /** The sorts of things whose GM helpers (lamps, areas, effect outlines) show: those the active tool can pick. */
@@ -124,6 +140,10 @@ export class SceneRenderer implements RenderState {
     top: 0,
   });
   onCameraChange: ((cam: Camera) => void) | null = null;
+  /** Told, each frame, of the pins hidden from this viewer (out of sight, or leading somewhere they can't see). */
+  onPinsHidden: ((ids: ReadonlySet<string>) => void) | null = null;
+  /** What a pin leads to, on this device: its title and whether it's a GM page, or null if it isn't here. */
+  private pinTarget: ((link: LinkReference) => PinTarget | null) | null = null;
 
   async init(host: HTMLElement) {
     await loadSdfFonts(CANVAS_FONTS);
@@ -151,16 +171,16 @@ export class SceneRenderer implements RenderState {
     this.app.stage.eventMode = "none";
     host.append(this.app.canvas);
     const lighting = this.lightingLayer;
-    this.world.addChild(
-      this.layers.map,
-      this.gridLayer.view,
-      this.layers.under,
-      this.layers.token,
-      this.layers.over,
-      lighting.tintLayer,
-      lighting.lightLayer,
-      lighting.fogLayer,
-    );
+    const strata: Record<Stratum, Container> = {
+      ...this.layers,
+      grid: this.gridLayer.view,
+      tint: lighting.tintLayer,
+      light: lighting.lightLayer,
+      sight: lighting.sightLayer,
+      fog: this.fogLayer.view,
+    };
+    // In the order fog.ts proves leaves only the layer above the fog showing over it.
+    this.world.addChild(...stack().map((s) => strata[s]));
     this.app.stage.addChild(
       this.world,
       this.tokenLabels.bars,
@@ -219,7 +239,15 @@ export class SceneRenderer implements RenderState {
       });
   }
 
-  setElements(elements: SceneElement[]) {
+  /**
+   * The elements to draw, bottom to top. `fade` names those just shown to
+   * this player, to fade in, and those just hidden, to fade out.
+   */
+  setElements(
+    elements: SceneElement[],
+    fade?: { revealed: ReadonlySet<string>; concealed: ReadonlySet<string> },
+  ) {
+    this.elementLayer.fadeNext(fade?.revealed ?? new Set(), fade?.concealed ?? new Set());
     this.elementList = elements;
     this.elementsById = new Map(elements.map((e) => [e.id, e]));
     this.invalidate("elements", "overlay");
@@ -249,34 +277,44 @@ export class SceneRenderer implements RenderState {
     const d = this.dirty;
     if (d.elements) this.elementLayer.sync();
     else if (d.previews) this.elementLayer.syncPreviews();
-    this.elementLayer.syncHidden(this.showHelpers, this.helpersShown);
-    const falling = this.elementLayer.syncDowned();
-    const effects = this.elementLayer.animate();
+    const moving = this.elementLayer.play();
     if (d.camera) {
       this.world.position.set(this.camera.x, this.camera.y);
       this.world.scale.set(this.camera.zoom);
       d.grid = d.overlay = true;
     }
+    this.elementLayer.track(this.app.renderer.resolution);
     if (d.elements || d.previews) d.overlay = true;
     if (d.grid) this.gridLayer.draw(this);
-    if (d.elements || d.previews || d.camera || d.lighting)
-      this.lightingLayer.draw(this.lighting, this.viewers);
+    if (d.elements || d.previews || d.camera || d.lighting) {
+      this.lightingLayer.draw(this.lighting, this.viewers, this.fogLayer.fog.mode !== "none");
+      this.fogLayer.draw(this.lightingLayer.sight, this.lightingLayer.box);
+    }
+    this.elementLayer.syncHidden(
+      this.showHelpers,
+      this.helpersShown,
+      (token) => !this.tokenShown(token),
+    );
+    this.syncPins();
     if (d.overlay) {
-      const unseen = (t: Transform) => this.lightingLayer.unseen(t);
+      const unseen = (t: Transform) => this.unseen(t);
       this.draftLayer.draw(this.draft, this.layers, this.camera.zoom);
+      this.proposalLayer.draw(this.proposal, this.layers, this.camera.zoom);
       this.overlay.draw(this.overlayState);
       this.tokenLabels.draw(this.hoverToken, this.hoverPointer, unseen);
       this.conditions.draw(this.tokenLabels.bars, this.hoverPointer, unseen);
     }
     // Targets ride on tokens, so presence redraws with anything else.
     const flickering = this.lightingLayer.flicker();
-    const animating = this.presence.draw(this.draft, this.overlayState.rangeFrom) || flickering;
+    const animating =
+      this.presence.draw(this.draft, this.overlayState.rangeFrom, this.overlayState.selected) ||
+      flickering;
     this.dirty = { ...CLEAN };
     this.app.render();
     if (animating) this.invalidate("presence");
     if (this.conditions.animating) this.invalidate("overlay");
     if (this.tokenLabels.animating) this.invalidate("overlay");
-    if (falling || effects) this.invalidate();
+    if (moving) this.invalidate();
   }
 
   /** The size text takes when drawn on the map, in world px. */
@@ -317,6 +355,67 @@ export class SceneRenderer implements RenderState {
     this.viewers = viewers;
     this.showHelpers = showHelpers;
     this.invalidate("lighting", "overlay");
+  }
+
+  /** Set the scene's fog of war, and whether this device sees under it (the GM's). */
+  setFog(fog: FogOfWar, seeAll: boolean) {
+    this.fogLayer.fog = fog;
+    this.fogLayer.seeAll = seeAll;
+    this.invalidate("lighting", "overlay");
+  }
+
+  /**
+   * Whether a token shows to this device, where it is now: one it sees
+   * through always does, any other only if it isn't out of sight or under fog.
+   */
+  tokenShown(token: TokenElement): boolean {
+    const t = this.previews.get(token.id) ?? token;
+    return this.fogLayer.showsToken(t, {
+      own: this.viewers?.includes(token.id) ?? false,
+      inSight: this.lightingLayer.inSight(t),
+      vision: this.lightingLayer.sight !== null,
+    });
+  }
+
+  /** Whether a token there is hidden from this device: out of its viewers' sight, or under fog. */
+  private unseen(t: Point): boolean {
+    const { sight } = this.lightingLayer;
+    return !this.fogLayer.clear(t, this.lightingLayer.inSight(t), sight !== null);
+  }
+
+  /** Where pins find what they lead to, as it changes. */
+  setPinTargets(target: (link: LinkReference) => PinTarget | null) {
+    this.pinTarget = target;
+    this.invalidate("elements");
+  }
+
+  /** What decides how a pin looks to this device (pins.ts): the GM (who sees the helpers), or a player and their tokens' sight. */
+  pinSight(pin: PinElement): PinSight {
+    const target = this.targetOf(pin);
+    return {
+      gm: this.showHelpers,
+      found: target !== null,
+      gmOnly: target?.gmOnly === true,
+      inSight: !this.unseen(this.previews.get(pin.id) ?? pin),
+    };
+  }
+
+  /** How a pin looks to this device. */
+  pinLookOf(pin: PinElement): PinLook {
+    return pinLook(this.pinSight(pin));
+  }
+
+  /** Show each pin as it looks to this device, and say which are hidden from it. */
+  private syncPins() {
+    const hidden = this.elementLayer.syncPins(
+      (pin) => this.pinLookOf(pin),
+      (pin) => this.targetOf(pin)?.label ?? "Missing",
+    );
+    if (hidden.size > 0) this.onPinsHidden?.(hidden);
+  }
+
+  private targetOf(pin: PinElement): PinTarget | null {
+    return this.pinTarget?.(pin.link) ?? null;
   }
 
   setHoverToken(id: string | null, pointer: Point | null = null) {

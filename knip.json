@@ -1,11 +1,13 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "ignoreFiles": [
+    ".agents/**",
     ".claude/hooks/react-doctor.mjs",
     "eslint/noRawYjs.config.js",
     "vitest.browser.config.ts"
   ],
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": ["@svgr/plugin-jsx", "@swc/core"],
-  "entry": ["scripts/icons/studio.ts"]
+  "entry": ["scripts/icons/studio.ts", "scripts/bench/mapScene.ts"],
+  "ignoreBinaries": ["dafny"]
 }

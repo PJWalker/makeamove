@@ -1,20 +1,19 @@
 import { describe, expect, it } from "vite-plus/test";
 import "fake-indexeddb/auto";
-import { dungeonWorld as dw } from "../dungeon-world";
+import dw from "../dungeon-world";
 import { checkSystem, defineSystem, getSystem, listSystems, NO_SYSTEM_ID } from "..";
 import { Campaign, createCampaign } from "../../campaign/campaign";
 import { systemOf } from "../../features/characters/api";
 import { device } from "../../platform/device";
 import { resolveEffects } from "../effects";
 import { bladesInTheDark as blades } from "../blades-in-the-dark";
-import { dungeonWorld2 as dw2 } from "../dungeon-world-2";
+import dw2 from "../dungeon-world-2";
 import { PATHS as DW2_PATHS, CLASS_CREATION_HINTS } from "../dungeon-world-2/rulebook";
 import { emptyRichText, plainText } from "../../data/richText";
-import { BONDS as DW2_BONDS } from "../dungeon-world-2/bonds";
+import DW2_BONDS from "../dungeon-world-2/bonds";
 import { STRUGGLES as DW2_STRUGGLES } from "../dungeon-world-2/struggles";
-import { addTreasureBoxes, purchaseAtWealth, wealthTierForBoxes } from "../dungeon-world-2/wealth";
 import { sourceEntries, systemLibrary, topLevelKeys, viewEntries } from "../../features/library";
-import { DW2_CLASS_SCORE_RULES } from "../dungeon-world-2/stats";
+import DW2_CLASS_SCORE_RULES from "../dungeon-world-2/stats";
 import { derive } from "../../features/characters/store";
 import type { CharacterView } from "../../features/characters/types";
 import { asksFirst, performMove, planMove } from "../../features/characters/moves";
@@ -553,18 +552,6 @@ describe("Dungeon World 2", () => {
     expect(made["startingItems"]).toBe("ancestral-longsword,shield,adventuring-gear,hearty-feast");
     expect(made["appearance1"]).toBe("Cultural raiment");
     expect(made["appearance2"]).toBe("Massive stature");
-  });
-
-  it("tracks the beta Wealth thresholds and purchase costs", () => {
-    expect(wealthTierForBoxes(4).name).toBe("Poor");
-    expect(wealthTierForBoxes(10).name).toBe("Modest");
-    expect(wealthTierForBoxes(18).name).toBe("Comfortable");
-    expect(wealthTierForBoxes(28).name).toBe("Rich");
-    expect(wealthTierForBoxes(40).name).toBe("Aristocratic");
-    expect(purchaseAtWealth(10, 1)).toBe(10);
-    expect(purchaseAtWealth(10, 2)).toBe(9);
-    expect(purchaseAtWealth(10, 3)).toBeNull();
-    expect(addTreasureBoxes(38, 5)).toBe(40);
   });
 
   it("includes the common Beta v3 gear catalog and exposes typed Wealth costs", () => {

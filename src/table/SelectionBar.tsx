@@ -1,29 +1,42 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { SceneController } from "../scene/controller";
+import type SceneController from "../scene/controller";
 import type { ElementPatch } from "../scene/sceneDoc";
 import { bounds } from "../scene/geometry";
 import { toScreen } from "../scene/camera";
 import { HANDLE_SIZE, ROTATE_HANDLE_GAP } from "../scene/render/handles";
-import { PEN_WIDTH_RANGE } from "../scene/tools";
+import { PEN_WIDTH_RANGE, PEN_LAYERS } from "../scene/tools";
+import type { SmartShapes, PenLayer } from "../scene/tools";
+import alignToGrid from "../scene/gridAlign";
+import { drawingInk, nearShape, shapeElement, shapeName } from "../scene/smartShapes";
 import { isPlainToken, sharedTextStyle } from "../scene/types";
-import type { EffectKind, SceneElement, TextStyle } from "../scene/types";
-import { ColourPicker } from "../ui/ColourPicker";
-import { CommitInput } from "../ui/CommitInput";
-import { Button } from "../ui/Button";
+import type { EffectKind, SceneElement, ShapeKind, TextStyle, FogForce } from "../scene/types";
+import ColourPicker from "../ui/ColourPicker";
+import Button from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
-import { IconLight, IconLock, IconReveal, IconSettings, IconUnlock } from "../ui/icons";
+import { IconLock, IconReveal, IconSettings, IconUnlock } from "../ui/icons";
+import type { Icon } from "../ui/icons";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";
-import { Counter } from "../workspace/sheetParts";
-import { bumpData, bumpResource } from "../workspace/commands/characters";
-import { canEdit, getCharacter, systemOf } from "../features/characters/api";
-import { derive } from "../features/characters/store";
-import type { TokenStat } from "../systems/types";
-import { TextStyleFields } from "./TextStyleFields";
-import { EFFECT_OPTIONS } from "./effectOptionsData";
-import { EffectSightToggles } from "./effectOptions";
+import ShapeGlyph from "./ShapeGlyph";
+import TextStyleFields from "./TextStyleFields";
+import { EFFECT_OPTIONS, FOG_FORCE_OPTIONS } from "./effectOptionsData";
+import EffectSightToggles from "./effectOptions";
+import { lightFields, wallFields } from "./visionFields";
+import { PinTargetField } from "./PinPicker";
+import TokenStats from "./TokenStats";
+import DetectWallsFields from "./DetectWallsFields";
+import AlignMapFields from "./AlignMapFields";
 import "./SelectionBar.css";
+
+/** Each shape's picture, as an icon for a button. */
+const SHAPE_ICONS: Record<ShapeKind, Icon> = {
+  rect: (properties) => <ShapeGlyph shape="rect" {...properties} />,
+  circle: (properties) => <ShapeGlyph shape="circle" {...properties} />,
+  line: (properties) => <ShapeGlyph shape="line" {...properties} />,
+  cone: (properties) => <ShapeGlyph shape="cone" {...properties} />,
+  polygon: (properties) => <ShapeGlyph shape="polygon" {...properties} />,
+};
 
 /** Screen px between the selection (and its rotate handle) and the bar. */
 const GAP = ROTATE_HANDLE_GAP + HANDLE_SIZE;
@@ -44,7 +57,7 @@ const every = <T extends SceneElement["type"]>(
  * everything selected, each change applying as it's made. It keeps out of the
  * way while a press is under way, and follows the selection as the camera moves.
  */
-export function SelectionBar({
+function SelectionBar({
   controller,
   onTokenOptions,
 }: {
@@ -93,12 +106,17 @@ function useSelectionBar(controller: SceneController) {
     const { offsetWidth: w, offsetHeight: h } = bar;
     const minY = host.top + inset.top + MARGIN;
     const above = host.top + top.y - GAP - h;
-    const y = above >= minY ? above : Math.max(minY, host.top + bottom.y + GAP);
+    const below = Math.max(minY, host.top + bottom.y + GAP);
+    // At the top of the view when the selection is too tall for either, as a map often is.
+    const fitsBelow = below + h <= host.bottom - MARGIN;
+    let y = minY;
+    if (above >= minY) y = above;
+    else if (fitsBelow) y = below;
     const minX = host.left + inset.left + MARGIN;
     const maxX = host.right - inset.right - MARGIN - w;
     const x = Math.max(minX, Math.min(maxX, host.left + top.x - w / 2));
     bar.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
-    bar.dataset["below"] = String(above < minY);
+    bar.dataset["below"] = String(above < minY && fitsBelow);
   });
 
   return { ref: reference, els, shown };
@@ -114,7 +132,14 @@ function Fields({
   sel: readonly SceneElement[];
   onTokenOptions: (id: string, from: Element) => void;
 }) {
-  return <>{useSelectionFields(controller, sel, onTokenOptions)}</>;
+  const detecting = useQuery(controller.wallDetection.state);
+  const aligning = useQuery(controller.aligning);
+  const fields = useSelectionFields(controller, sel, onTokenOptions);
+  if (detecting && sel.length === 1 && sel[0]!.id === detecting.mapId)
+    return <DetectWallsFields detector={controller.wallDetection} detection={detecting} />;
+  if (aligning && sel.length === 1 && sel[0]!.id === aligning.mapId)
+    return <AlignMapFields controller={controller} alignment={aligning} />;
+  return fields;
 }
 
 function useSelectionFields(
@@ -123,7 +148,8 @@ function useSelectionFields(
   onTokenOptions: (id: string, from: Element) => void,
 ) {
   const context = useCampaign();
-  return buildSelectionFields(controller, sel, onTokenOptions, (patch) => {
+  const { smartShapes } = useQuery(context.tools.pen);
+  return buildSelectionFields(controller, sel, onTokenOptions, smartShapes, (patch) => {
     context.tools.setTextStyle(patch);
   });
 }
@@ -132,6 +158,7 @@ function buildSelectionFields(
   controller: SceneController,
   sel: readonly SceneElement[],
   onTokenOptions: (id: string, from: Element) => void,
+  smartShapes: SmartShapes,
   setTextStyle: (patch: Partial<TextStyle>) => void,
 ) {
   const ids = sel.map((element) => element.id);
@@ -167,6 +194,21 @@ function buildSelectionFields(
         }}
         onChange={(patch) => {
           set(Object.fromEntries(Object.entries(patch).map(([k, on]) => [k, on || undefined])));
+        }}
+      />,
+    );
+  }
+  if (every(sel, "fog")) {
+    const { force } = sel[0]!;
+    fields.push(
+      <Segmented
+        key="fog"
+        label="Fog of War"
+        // None chosen when the shapes differ.
+        value={sel.every((element) => element.force === force) ? force : ("" as FogForce)}
+        options={FOG_FORCE_OPTIONS}
+        onChange={(next) => {
+          set({ force: next });
         }}
       />,
     );
@@ -217,18 +259,38 @@ function buildSelectionFields(
       />,
       <WidthField key="width" controller={controller} ids={ids} value={sel[0]!.width} />,
     );
-  if (every(sel, "drawing", "shape"))
+  if (one?.type === "drawing" && smartShapes !== "always") {
+    // A drawing near a shape can be made that shape, lined up with the grid as the pen would.
+    const near = nearShape(one);
+    const shape = near && alignToGrid(near, grid);
+    if (shape)
+      fields.push(
+        <Button
+          key="smart-shape"
+          variant="icon"
+          icon={SHAPE_ICONS[shape.shape]}
+          label={`Convert to ${shapeName(shape)}`}
+          onClick={() => {
+            const id = controller.scene.replace(one.id, shapeElement(drawingInk(one), shape));
+            if (id) controller.select([id]);
+          }}
+        />,
+      );
+  }
+  if (every(sel, "pin"))
+    fields.push(<PinTargetField key="pin-target" controller={controller} pins={sel} />);
+  if (every(sel, "drawing", "shape", "text"))
     fields.push(
       <Segmented
         key="layer"
         label="Layer"
-        value={first.layer === "under" ? "under" : "over"}
-        options={[
-          { id: "over", label: "Over Tokens" },
-          { id: "under", label: "Under Tokens" },
-        ]}
+        // None chosen when they differ.
+        value={
+          sel.every((element) => element.layer === first.layer) ? first.layer : ("" as PenLayer)
+        }
+        options={PEN_LAYERS}
         onChange={(layer) => {
-          controller.setLayer(ids, layer);
+          controller.arrange(ids, { to: "layer", layer });
         }}
       />,
     );
@@ -245,81 +307,8 @@ function buildSelectionFields(
         }}
       />,
     );
-  if (every(sel, "wall")) {
-    const doors = sel.every((w) => w.door);
-    fields.push(
-      <Segmented
-        key="door"
-        label="Wall or Door"
-        value={doors ? "door" : "wall"}
-        options={[
-          { id: "wall", label: "Wall" },
-          { id: "door", label: "Door" },
-        ]}
-        onChange={(kind) => {
-          set(kind === "door" ? { door: true, open: false } : { door: false });
-        }}
-      />,
-    );
-    if (doors)
-      fields.push(
-        <Segmented
-          key="open"
-          label="Door"
-          value={sel.every((w) => w.open) ? "open" : "closed"}
-          options={[
-            { id: "closed", label: "Closed" },
-            { id: "open", label: "Open" },
-          ]}
-          onChange={(state) => {
-            set({ open: state === "open" });
-          }}
-        />,
-      );
-  }
-  if (every(sel, "light")) {
-    const l = sel[0]!;
-    // Radii in the grid's units: bright out to one, dim out to the other.
-    const toUnits = (px: number) => String(Math.round((px / grid.size) * grid.unit * 10) / 10);
-    const toPx = (units: string) => (Number(units) / (grid.unit || 1)) * grid.size;
-    const radius = (key: "bright" | "dim", label: string) => (
-      <label key={key} className="selection-bar-number">
-        {label}
-        <CommitInput
-          type="number"
-          min={0}
-          step={grid.unit || 1}
-          aria-label={`${label} (${grid.unitName})`}
-          value={toUnits(l[key])}
-          onCommit={(v) => {
-            const px = toPx(v);
-            if (!Number.isFinite(px) || px < 0) return;
-            // Dim light reaches at least as far as bright.
-            set(
-              key === "bright"
-                ? { bright: px, dim: Math.max(px, l.dim) }
-                : { dim: px, bright: Math.min(px, l.bright) },
-            );
-          }}
-        />
-        <span className="muted">{grid.unitName}</span>
-      </label>
-    );
-    fields.push(
-      radius("bright", "Bright"),
-      radius("dim", "Dim"),
-      <Button
-        key="flicker"
-        variant="icon"
-        icon={IconLight}
-        label="Flicker"
-        pressed={sel.every((x) => x.flicker)}
-        onClick={() => {
-          set({ flicker: sel.every((x) => x.flicker) ? undefined : true });
-        }}
-      />,
-    );
-  }
+  if (every(sel, "wall")) fields.push(...wallFields(sel, set));
+  if (every(sel, "light")) fields.push(...lightFields(sel, grid, set));
   if (every(sel, "area"))
     fields.push(
       <Segmented
@@ -361,39 +350,6 @@ function buildSelectionFields(
       />,
     );
   return fields;
-}
-
-/**
- * What changes about a token's character in play (HP, stress), as its system
- * shows them on the token, to change from the token. Bars hidden from the
- * table only show to those who can change them.
- */
-function TokenStats({ characterId, hidden }: { characterId: string; hidden: boolean }) {
-  const context = useCampaign();
-  const { campaign } = context;
-  const character = useQuery(campaign.characters, () => getCharacter(campaign, characterId));
-  if (!character) return null;
-  const system = systemOf(campaign);
-  const editable = canEdit(campaign, character);
-  if (hidden && !editable) return null;
-  const change = ({ source, max }: TokenStat, by: number) => {
-    const { id } = character;
-    if ("resource" in source)
-      context.execute(bumpResource, { id, resource: source.resource, by, max });
-    else context.execute(bumpData, { id, key: source.data, by, max });
-  };
-  return system.tokenStats(character, derive(character, system)).map((stat) => (
-    <Counter
-      key={stat.id}
-      label={stat.label}
-      value={stat.value}
-      max={stat.max}
-      disabled={!editable}
-      onChange={(by) => {
-        change(stat, by);
-      }}
-    />
-  ));
 }
 
 /**
@@ -480,3 +436,5 @@ function WidthField({
     />
   );
 }
+
+export default SelectionBar;

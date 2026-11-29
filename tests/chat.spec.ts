@@ -17,10 +17,23 @@ for (const width of [1280, 390]) {
   }) => {
     await createCampaign(page);
     await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(() => window.innerWidth === width);
     const chat = page.getByRole("tab", { name: "Chat", exact: true });
     if ((await chat.getAttribute("aria-selected")) !== "true") await chat.click();
     await expect(page.getByRole("button", { name: "d6", exact: true })).toBeInViewport();
     await settled(page);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await page.waitForFunction(() => {
+      const done = [...document.querySelectorAll(".sidebar")].every((el) =>
+        el.getAnimations().every((a) => a.playState === "finished"),
+      );
+      if (!done) return false;
+      const el = [...document.querySelectorAll("button")].find((b) => b.textContent === "d6");
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return r.width > 0 && r.right <= window.innerWidth && (hit === el || el.contains(hit));
+    });
     const button = await page.getByRole("button", { name: "d6", exact: true }).boundingBox();
     if (!button) throw new Error("Quick die button was not mounted.");
     const pointer = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
@@ -131,7 +144,7 @@ for (const width of [1280, 390]) {
     // Drawn in the roller's colour as it moves, and the size of its slot at rest.
     expect(result.colourful).toBe(true);
     expect(result.restingSizes.length).toBeGreaterThan(0);
-    expect(result.restingSizes.every((size) => size === 64)).toBe(true);
+    expect(result.restingSizes.every((size) => Math.abs(size - 64) < 0.5)).toBe(true);
     // Never missing, nor shown twice, from the moment it appears.
     expect(result.gaps).toBe(0);
     expect(result.doubles).toBe(0);

@@ -12,7 +12,6 @@ import { shapeFor } from "../shapes";
  */
 
 const TRAY = { left: 0, top: 0, right: 10, bottom: 6 };
-// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- The standard dice.
 const SHAPES = [4, 6, 8, 10, 12, 20];
 const DICE_PER_ROLL = 6;
 const COLUMNS = 3;

@@ -5,8 +5,8 @@ import { musicOf, musicVolume, nowPlaying, playlistsOf, tracksIn } from "../feat
 import type { PlaylistView } from "../features/sound/music";
 import type { Repeat } from "../features/sound/timeline";
 import { useQuery } from "../ui/useQuery";
-import { Button } from "../ui/Button";
-import { CommitInput } from "../ui/CommitInput";
+import Button from "../ui/Button";
+import CommitInput from "../ui/CommitInput";
 import { List, ListGroup, ListRow } from "../ui/List";
 import { Segmented } from "../ui/Segmented";
 import {

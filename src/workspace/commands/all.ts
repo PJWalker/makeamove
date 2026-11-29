@@ -10,7 +10,7 @@ import { soundCommands } from "./sound";
 import type { AnyTableCommand } from "./types";
 
 /** Every command the table offers, in the order the palette lists them. */
-export const tableCommands: readonly AnyTableCommand[] = [
+const tableCommands: readonly AnyTableCommand[] = [
   ...coreCommands,
   ...characterCommands,
   ...sceneCommands,
@@ -21,3 +21,5 @@ export const tableCommands: readonly AnyTableCommand[] = [
   ...chatCommands,
   ...campaignCommands,
 ];
+
+export default tableCommands;

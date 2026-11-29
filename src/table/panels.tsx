@@ -5,63 +5,47 @@ import type { Campaign, MemberView } from "../campaign/campaign";
 import type { Role } from "../campaign/types";
 import { device } from "../platform/device";
 import { useQuery } from "../ui/useQuery";
-import { Avatar } from "../ui/Avatar";
-import { Button } from "../ui/Button";
+import Avatar from "../ui/Avatar";
+import Button from "../ui/Button";
 import { PANELS } from "../workspace/panelLayout";
 import type { PanelId } from "../workspace/panelLayout";
 import { playedCharacterId } from "../features/characters/api";
-import { CampaignEntityGraphic } from "../workspace/EntityGraphic";
+import CampaignEntityGraphic from "../workspace/EntityGraphic";
 import { allowBack, removeMember } from "../workspace/commands/campaign";
 import { can } from "../workspace/commands/views";
 import { useCampaign } from "../workspace/campaignContext";
 import { charactersLayout, notesLayout, scenesLayout } from "./panelLayouts";
 
-const ScenePanel = lazy(() =>
-  import("./ScenePanel").then((module) => ({ default: module.ScenePanel })),
-);
-const ChatPanel = lazy(() =>
-  import("./ChatPanel").then((module) => ({ default: module.ChatPanel })),
-);
-const PlayerCharacterPanel = lazy(() =>
-  import("./PlayerCharacterPanel").then((module) => ({
-    default: module.PlayerCharacterPanel,
+const ScenePanel = lazy(() => import("./ScenePanel"));
+const LayersPanel = lazy(() => import(/* webpackChunkName: "layers-panel" */ "./LayersPanel"));
+const ChatPanel = lazy(() => import("./ChatPanel"));
+const PlayerCharacterPanel = lazy(() => import("./PlayerCharacterPanel"));
+const CharactersPanel = lazy(() => import("./CharactersPanel"));
+const LibrariesPanel = lazy(() => import("./LibrariesPanel"));
+const ReferencePanel = lazy(() => import("./ReferencePanel"));
+const NotesPanel = lazy(() => import("./NotesPanel"));
+const CombatPanel = lazy(() => import("./CombatPanel"));
+const ScribePanel = lazy(() =>
+  import(/* webpackChunkName: "scribe-panel" */ "./ScribePanel").then((module) => ({
+    default: module.ScribePanel,
   })),
 );
-const CharactersPanel = lazy(() =>
-  import("./CharactersPanel").then((module) => ({
-    default: module.CharactersPanel,
-  })),
-);
-const LibrariesPanel = lazy(() =>
-  import("./LibrariesPanel").then((module) => ({
-    default: module.LibrariesPanel,
-  })),
-);
-const ReferencePanel = lazy(() =>
-  import("./ReferencePanel").then((module) => ({
-    default: module.ReferencePanel,
-  })),
-);
-const NotesPanel = lazy(() =>
-  import("./NotesPanel").then((module) => ({ default: module.NotesPanel })),
-);
-const CombatPanel = lazy(() =>
-  import("./CombatPanel").then((module) => ({ default: module.CombatPanel })),
-);
+const ItemsPanel = lazy(() => import("./ItemsPanel"));
 const SoundPanel = lazy(() =>
-  import("./SoundPanel").then((module) => ({ default: module.SoundPanel })),
-);
-const ItemsPanel = lazy(() =>
-  import("./ItemsPanel").then((module) => ({ default: module.ItemsPanel })),
+  import(/* webpackChunkName: "sound-panel" */ "./SoundPanel").then((module) => ({
+    default: module.SoundPanel,
+  })),
 );
 
 const PANEL_COMPONENTS: Record<PanelId, ComponentType<{ campaign: Campaign }>> = {
   scene: ScenePanel,
+  layers: LayersPanel,
   chat: ChatPanel,
   pc: PlayerCharacterPanel,
   characters: CharactersPanel,
   libraries: LibrariesPanel,
   reference: ReferencePanel,
+  shadow: ScribePanel,
   notes: NotesPanel,
   combat: CombatPanel,
   items: ItemsPanel,

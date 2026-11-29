@@ -1,5 +1,5 @@
 import { toScreen } from "../scene/camera";
-import type { SceneController } from "../scene/controller";
+import type SceneController from "../scene/controller";
 import type { SceneElement } from "../scene/types";
 import type { Campaign } from "../campaign/campaign";
 import { canEdit, getCharacter } from "../features/characters/api";
@@ -18,10 +18,10 @@ function clearDropHint(context: CampaignContext) {
 
 /**
  * How things dropped on a scene, and dragged out of it, reach the table: character and item tokens
- * dropped on the canvas, the character under a point, item tokens dragged onto sheets, and copies of
+ * and pins dropped on the canvas, the character under a point, item tokens dragged onto sheets, and copies of
  * template characters. Returns the function that takes it all down again.
  */
-export function bindSceneDrops(
+function bindSceneDrops(
   context: CampaignContext,
   campaign: Campaign,
   ctl: SceneController,
@@ -43,6 +43,10 @@ export function bindSceneDrops(
     } else {
       ctl.addToken(ctl.toWorld(x, y), spec.name, spec);
     }
+    return true;
+  });
+  context.canvas.pinDrop.set((x, y, link) => {
+    ctl.addPin(ctl.toWorld(x, y), link);
     return true;
   });
   context.canvas.sceneCharacterAt.set((x, y) => {
@@ -93,8 +97,8 @@ export function bindSceneDrops(
     });
     return true;
   };
-  // A duplicated copy's token gets a copy of its own, from the same template.
-  ctl.afterDuplicate = (ids) => {
+  // A copied token, duplicated or pasted, gets a character of its own, from the same template.
+  ctl.afterCopy = (ids) => {
     const patches: [string, Partial<SceneElement>][] = [];
     for (const id of ids) {
       const element = ctl.scene.get(id);
@@ -110,9 +114,12 @@ export function bindSceneDrops(
   };
   return () => {
     context.canvas.tokenDrop.set(null);
+    context.canvas.pinDrop.set(null);
     context.canvas.sceneCharacterAt.set(null);
     context.canvas.sceneDropHighlight.set(null);
     ctl.onItemTokenDragMove = null;
     ctl.onItemTokenDrop = null;
   };
 }
+
+export default bindSceneDrops;

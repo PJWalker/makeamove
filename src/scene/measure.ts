@@ -1,6 +1,8 @@
 import { hexAt, hexCentre } from "./grid";
 import type { DiagonalRule, Grid, Point } from "./grid";
-import type { Transform } from "./types";
+import { classifyRange, discreteSteps, hexDistance } from "./gridSteps";
+import { fromLocal, shapeOutline } from "./geometry";
+import type { ShapeGeometry, Transform } from "./types";
 
 /*
  * Distances on a scene, in the scene's units (see design, "D&D 5.5e plugin
@@ -12,12 +14,8 @@ import type { Transform } from "./types";
 
 /** How many cells a move of di × dj cells counts as. */
 export function steps(di: number, dj: number, rule: DiagonalRule): number {
-  const a = Math.abs(di);
-  const b = Math.abs(dj);
-  if (rule === "euclid") return Math.hypot(a, b);
-  const long = Math.max(a, b);
-  const short = Math.min(a, b);
-  return rule === "alternate" ? long + Math.floor(short / 2) : long;
+  if (rule === "euclid") return Math.hypot(Math.abs(di), Math.abs(dj));
+  return discreteSteps(di, dj, rule);
 }
 
 /** The square cell containing p. */
@@ -34,11 +32,8 @@ export const cellCentre = (grid: Grid, index: number, index_: number): Point => 
 });
 
 /** Hexes between two hexes in axial coordinates. */
-export const hexSteps = (a: { q: number; r: number }, b: { q: number; r: number }) => {
-  const dq = a.q - b.q;
-  const dr = a.r - b.r;
-  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
-};
+export const hexSteps = (a: { q: number; r: number }, b: { q: number; r: number }) =>
+  hexDistance(a, b);
 
 export interface Measure {
   /** Distance in the scene's units. */
@@ -129,7 +124,57 @@ export interface Range {
 
 /** Whether a distance is within a range, at long range, or out of it. */
 export function inRange(distance: number, range: Range): "long" | "normal" | "out" {
-  if (distance <= range.normal) return "normal";
-  if (range.long !== undefined && distance <= range.long) return "long";
-  return "out";
+  return classifyRange(distance, {
+    normal: range.normal,
+    hasLong: range.long !== undefined,
+    long: range.long ?? 0,
+  });
+}
+
+/**
+ * How long a straight stretch of dx × dy world px is, in the scene's units:
+ * on a square grid, with the scene's rule for diagonals.
+ */
+export function lengthUnits(grid: Grid, dx: number, dy: number): number {
+  if (grid.type !== "square") return toUnits(grid, Math.hypot(dx, dy));
+  return steps(dx / grid.size, dy / grid.size, grid.diagonal) * grid.unit;
+}
+
+/**
+ * What a shape measures, in the scene's units, and where in the world each
+ * measure belongs: a rectangle's sides under it, a circle's radius (or an
+ * ellipse's width and height), a line's or cone's length, and each side of
+ * a polygon by that side. Lengths follow the scene's rule for diagonals.
+ */
+export function shapeMeasures(
+  grid: Grid,
+  shape: ShapeGeometry & Transform,
+): { text: string; at: Point }[] {
+  const cos = Math.cos(shape.rot);
+  const sin = Math.sin(shape.rot);
+  /** A length along the shape's width, and one along its height. */
+  const along = (px: number) => formatDistance(grid, lengthUnits(grid, px * cos, px * sin));
+  const athwart = (px: number) => formatDistance(grid, lengthUnits(grid, -px * sin, px * cos));
+  const across = `${along(shape.w)} × ${athwart(shape.h)}`;
+  const at = (x: number, y: number) => fromLocal(shape, { x, y });
+  const even = along(shape.w) === athwart(shape.h);
+  if (shape.shape === "rect") return [{ text: across, at: at(0, shape.h / 2) }];
+  if (shape.shape === "circle")
+    return [{ text: even ? `${along(shape.w / 2)} radius` : across, at: at(0, 0) }];
+  if (shape.shape === "line") return [{ text: along(shape.w), at: at(0, 0) }];
+  if (shape.shape === "cone")
+    return [
+      {
+        text: even ? along(shape.w) : `${along(shape.w)} long, ${athwart(shape.h)} wide`,
+        at: at(0, 0),
+      },
+    ];
+  const corners = shapeOutline(shape, shape.w, shape.h).map((p) => at(p.x, p.y));
+  return corners.map((a, index) => {
+    const b = corners[(index + 1) % corners.length]!;
+    return {
+      text: formatDistance(grid, lengthUnits(grid, b.x - a.x, b.y - a.y)),
+      at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+  });
 }

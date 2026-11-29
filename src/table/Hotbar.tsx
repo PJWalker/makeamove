@@ -1,24 +1,25 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { actingCharacterId } from "../features/characters/api";
-import { hotbarSlots, placeAt, shift, unpin } from "../features/characters/hotbar";
+import { hotbarSlots } from "../features/characters/hotbar";
+import { placeAt, shift, unpin } from "../features/characters/hotbarSlots";
 import { shortcutFor, showCombo, slotLook } from "../workspace/commands/custom";
 import { setSlots } from "../workspace/commands/campaign";
 import { findAction } from "../workspace/commands/views";
 import type { Campaign } from "../campaign/campaign";
 import { notePressed } from "../ui/pressed";
 import { useQuery } from "../ui/useQuery";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { ENTRY_ICONS } from "../ui/entryIcons";
 import { IconDelete, IconImage, IconRename, IconSearch, IconShortcut } from "../ui/icons";
-import { menuTrigger } from "../ui/menuTrigger";
+import menuTrigger from "../ui/menuTrigger";
 import { ContextMenu } from "../ui/ContextMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { dropMarker, dropOn, dropTargetAt, setDropCursor } from "../workspace/entityDrag";
 import { actionEntity } from "../workspace/dragEntities";
-import { isTyping } from "../ui/keys";
+import isTyping from "../ui/keys";
 import { startReorder } from "../ui/reorder";
-import { scrollSideways } from "../ui/wheel";
+import scrollSideways from "../ui/wheel";
 import { useCampaign } from "../workspace/campaignContext";
 import { useDockStripLayout } from "./dockStrip";
 
@@ -28,7 +29,7 @@ import { useDockStripLayout } from "./dockStrip";
  * slot focused, Alt+Left/Right reorder and Delete removes, for the keyboard.
  * Right-click a slot to rename it, give it an icon or a shortcut.
  */
-export function Hotbar({ campaign }: { campaign: Campaign }) {
+function Hotbar({ campaign }: { campaign: Campaign }) {
   const { ctx, dragging, barRef, slots, find, run, edit, menu, setMenu, slotMenu, dragSlot } =
     useHotbar(campaign);
   return (
@@ -90,6 +91,7 @@ export function Hotbar({ campaign }: { campaign: Campaign }) {
         <Button
           variant="icon"
           className="hotbar-palette"
+          data-tutorial="palette"
           label="Command Palette (Ctrl/Cmd+K)"
           onClick={() => {
             ctx.table.togglePalette();
@@ -281,3 +283,5 @@ function useHotbar(campaign: Campaign) {
     dragSlot,
   };
 }
+
+export default Hotbar;

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { plainText } from "../data/richText";
-import { ColourPicker } from "../ui/ColourPicker";
+import ColourPicker from "../ui/ColourPicker";
 import { useQuery } from "../ui/useQuery";
 import type { EntityGraphic } from "../media/images";
 import type { CharacterView } from "../features/characters/types";
@@ -10,30 +10,31 @@ import type { Campaign } from "../campaign/campaign";
 import { device } from "../platform/device";
 import type { ActionDef, ConditionDef, GameSystem } from "../systems/types";
 import { conditionColour } from "../features/combat/pipColours";
-import { Button } from "../ui/Button";
-import { EntityGraphicView } from "../ui/EntityGraphic";
-import { GraphicPicker } from "../ui/GraphicPicker";
+import Button from "../ui/Button";
+import EntityGraphicView from "../ui/EntityGraphic";
+import GraphicPicker from "../ui/GraphicPicker";
 import { entryIcon } from "../ui/entryIcons";
 import { IconAdd, IconImage, IconRemove, IconRename } from "../ui/icons";
 import { List, Tag } from "../ui/List";
-import { menuTrigger } from "../ui/menuTrigger";
+import menuTrigger from "../ui/menuTrigger";
 import { Segmented, SegmentedOrSelect } from "../ui/Segmented";
 import { ContextMenu } from "../ui/ContextMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { sessionUseIds } from "../features/characters/sessionMoves";
+import { moveSlot } from "../features/characters/hotbar";
 import { entity } from "./dragEntities";
 import { dragEntity } from "./entityDrag";
 import { actionMenuItems } from "./actionMenu";
 import { getEntityGraphic } from "./entityGraphics";
-import { dragToken } from "./tokenDrag";
+import dragToken from "./tokenDrag";
 import { makeVerb, rollTag } from "./actionPresentation";
-import { linkProxy } from "./linkProxy";
+import linkProxy from "./linkProxy";
 import { moveKey, parseEntryKey } from "./entryKeys";
-import { useEntryWindows } from "./entryWindowState";
+import useEntryWindows from "./entryWindowState";
 import { EntryRow, EntryWindow } from "./EntryWindow";
-import { Dialog } from "./Dialog";
-import { usePopupDialog } from "./usePopupDialog";
-import { MoveBody } from "./MoveBody";
+import Dialog from "./Dialog";
+import usePopupDialog from "./usePopupDialog";
+import MoveBody from "./MoveBody";
 import { useCampaign } from "./campaignContext";
 import { chooseGraphic } from "./commands/campaign";
 import { setField, toggleCondition } from "./commands/characters";
@@ -65,7 +66,7 @@ export function Counter({
       className="counter"
       data-label={label}
       data-fill={max !== undefined}
-      data-status={!!status}
+      data-status={Boolean(status)}
       style={{
         ...(max !== undefined && {
           "--fill": `${Math.max(0, Math.min(1, max > 0 ? value / max : 0)) * 100}%`,
@@ -257,7 +258,7 @@ export function MoveList({
                     onMake(m);
                   },
                 },
-                ...actionMenuItems(ctx, [{ id: `move:${m.id}`, title: m.name }]),
+                ...actionMenuItems(ctx, [{ id: moveSlot(m.id), title: m.name }]),
               ]}
             >
               <MakeButton m={m} onMake={onMake} disabled={used} />
@@ -310,7 +311,7 @@ export function MoveList({
                     },
                   ]
                 : []),
-              ...actionMenuItems(ctx, [{ id: `move:${m.id}`, title: m.name }]),
+              ...actionMenuItems(ctx, [{ id: moveSlot(m.id), title: m.name }]),
             ]}
           >
             {tag && <Tag>{tag}</Tag>}

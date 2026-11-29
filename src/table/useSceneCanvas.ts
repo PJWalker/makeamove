@@ -2,19 +2,23 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { watch } from "../lib/store";
 import { device } from "../platform/device";
-import { SceneController } from "../scene/controller";
-import type { TextRequest } from "../scene/gestures/types";
-import { SceneRenderer } from "../scene/renderer";
+import SceneController from "../scene/controller";
+import type { PinRequest, TextRequest } from "../scene/gestures/types";
+import SceneRenderer from "../scene/renderer";
 import { SceneDoc as SceneDocument } from "../scene/sceneDoc";
+import { newSights } from "../scene/explore";
+import { pairs } from "../scene/geometry";
+import type { Point } from "../scene/grid";
 import { formatDistance } from "../scene/measure";
 import type { Campaign } from "../campaign/campaign";
 import { tokenMarksSource } from "../features/combat/api";
 import { listCharacters, systemOf, tokenStatsSource } from "../features/characters/api";
-import { useConstant } from "../ui/useConstant";
-import { isTyping } from "../ui/keys";
+import useConstant from "../ui/useConstant";
+import isTyping from "../ui/keys";
 import { useCampaign } from "../workspace/campaignContext";
 import type { CampaignContext } from "../workspace/campaignContext";
-import { bindSceneDrops } from "./sceneDrops";
+import bindPins from "./scenePins";
+import bindSceneDrops from "./sceneDrops";
 
 /* The scene canvas's subscriptions: what the renderer and the scene controller are fed from the table, and what they feed back. */
 
@@ -142,6 +146,65 @@ export function useLighting(campaign: Campaign, controller: SceneController | nu
       stopObservingSettings();
       stopObservingCharacters();
       stopObservingMembers();
+    };
+  }, [controller, campaign]);
+}
+
+/** Fog of war: how the scene's is revealed, and what's been explored. The GM sees under it. */
+export function useFog(campaign: Campaign, controller: SceneController | null) {
+  useEffect(() => {
+    const ctl = controller;
+    if (!ctl) return;
+    const push = () => {
+      const explored = ctl.scene.exploredSights().map((points) => pairs(points));
+      ctl.renderer.setFog({ mode: ctl.scene.lighting().fog, explored }, campaign.isGm());
+    };
+    push();
+    const stopObservingSettings = ctl.scene.settings.observe(push);
+    const stopObservingExplored = ctl.scene.explored.observe(push);
+    const stopObservingMembers = campaign.members.observe(push);
+    return () => {
+      stopObservingSettings();
+      stopObservingExplored();
+      stopObservingMembers();
+    };
+  }, [controller, campaign]);
+}
+
+/**
+ * Exploring, in a scene whose fog is revealed by it: what player characters
+ * see from where they go is remembered for everyone (see scene/explore.ts).
+ */
+export function useExploring(campaign: Campaign, controller: SceneController | null) {
+  useEffect(() => {
+    const ctl = controller;
+    if (!ctl) return;
+    const last = new Map<string, Point>();
+    const explore = () => {
+      if (ctl.scene.lighting().fog !== "auto") {
+        last.clear();
+        return;
+      }
+      const pcs = new Set(listCharacters(campaign).flatMap((c) => (c.kind === "pc" ? [c.id] : [])));
+      const elements = ctl.allElements();
+      const explorers = elements.filter(
+        (element) => element.type === "token" && pcs.has(element.characterId ?? ""),
+      );
+      const sights = newSights(elements, explorers, {
+        grid: ctl.scene.grid(),
+        known: (key) => ctl.scene.explored.has(key),
+        last,
+      });
+      if (sights.size > 0) ctl.scene.explore(sights);
+    };
+    explore();
+    const stopWatchingRevision = watch([ctl.revision], explore);
+    const stopObservingSettings = ctl.scene.settings.observe(explore);
+    const stopObservingExplored = ctl.scene.explored.observe(explore);
+    return () => {
+      stopWatchingRevision();
+      stopObservingSettings();
+      stopObservingExplored();
     };
   }, [controller, campaign]);
 }
@@ -276,6 +339,21 @@ export function useSceneTargeting(context: CampaignContext, controller: SceneCon
   }, [context, controller]);
 }
 
+/** Map pins: wired to the table, and the request for a new one's target, until it's answered. */
+export function usePins(controller: SceneController | null) {
+  const context = useCampaign();
+  const [request, setRequest] = useState<PinRequest | null>(null);
+  useEffect(() => {
+    if (!controller) return undefined;
+    const unbind = bindPins(context, controller, setRequest);
+    return () => {
+      unbind();
+      setRequest(null);
+    };
+  }, [context, controller]);
+  return [request, setRequest] as const;
+}
+
 /** Typed text on the map: the request to edit some, until it's done. */
 export function useTextRequests(controller: SceneController | null) {
   const [request, setRequest] = useState<TextRequest | null>(null);
@@ -283,7 +361,7 @@ export function useTextRequests(controller: SceneController | null) {
   return [request, setRequest] as const;
 }
 
-/** Keyboard shortcuts and paste for the scene, unless a field or dialog has the keyboard. */
+/** Keyboard shortcuts for the scene, unless a field or dialog has the keyboard. */
 export function useSceneShortcuts(controller: SceneController | null) {
   const onDown = useEffectEvent((e: KeyboardEvent) => {
     // Pop-ups are non-modal: only keys aimed inside one stay with it.
@@ -296,31 +374,19 @@ export function useSceneShortcuts(controller: SceneController | null) {
   });
   const onUp = useEffectEvent((e: KeyboardEvent) => controller?.onKeyUp(e));
   const onBlur = useEffectEvent(() => controller?.onBlur());
-  const onPaste = useEffectEvent((e: ClipboardEvent) => {
-    const ctl = controller;
-    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-    if (!ctl || files.length === 0 || isTyping(e.target)) return;
-    e.preventDefault();
-    void ctl.importFiles(files, ctl.centre());
-  });
   useEffect(() => {
     const onDownListener = (e: KeyboardEvent) => {
       onDown(e);
     };
     const onUpListener = (e: KeyboardEvent) => onUp(e);
     const onBlurListener = () => onBlur();
-    const onPasteListener = (e: ClipboardEvent) => {
-      onPaste(e);
-    };
     globalThis.addEventListener("keydown", onDownListener);
     globalThis.addEventListener("keyup", onUpListener);
     window.addEventListener("blur", onBlurListener);
-    document.addEventListener("paste", onPasteListener);
     return () => {
       globalThis.removeEventListener("keydown", onDownListener);
       globalThis.removeEventListener("keyup", onUpListener);
       window.removeEventListener("blur", onBlurListener);
-      document.removeEventListener("paste", onPasteListener);
     };
   }, []);
 }

@@ -1,6 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { followPress } from "../ui/pointer";
-import { suppressNextClick } from "../ui/suppressClick";
+import suppressNextClick from "../ui/suppressClick";
 import type { CanvasState, TokenSpec } from "./canvasState";
 
 const THRESHOLD = 5;
@@ -10,11 +10,7 @@ const THRESHOLD = 5;
  * the pointer; releasing over the scene places a token for the character.
  * A press that never travels stays an ordinary click.
  */
-export function dragToken(
-  canvas: CanvasState,
-  e: PointerEvent | ReactPointerEvent,
-  spec: TokenSpec,
-) {
+function dragToken(canvas: CanvasState, e: PointerEvent | ReactPointerEvent, spec: TokenSpec) {
   if (e.button !== 0) return;
   const source = e.currentTarget as HTMLElement;
   const box = source.getBoundingClientRect();
@@ -48,3 +44,5 @@ export function dragToken(
     },
   });
 }
+
+export default dragToken;

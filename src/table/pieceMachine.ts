@@ -1,6 +1,6 @@
 import { setup } from "xstate";
 
-export const pieceMachine = setup({
+const pieceMachine = setup({
   types: {
     events: {} as
       | { type: "ENTER"; moving: boolean }
@@ -50,3 +50,5 @@ export const pieceMachine = setup({
     },
   },
 });
+
+export default pieceMachine;

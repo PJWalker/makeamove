@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { RollVisibility } from "../features/chat/types";
 import { pickName, samePick, signed } from "../features/dice/pool";
 import type { TrayPick } from "../features/dice/pool";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { POOL_MS } from "./useDicePool";
 import type { useDicePool } from "./useDicePool";
 
@@ -14,7 +14,8 @@ const VISIBILITIES: { id: RollVisibility; label: string; title: string }[] = [
     title: "Only you and the GM see the result",
   },
 ];
-const DICE: TrayPick[] = [4, 6, 8, 10, 12, 20].map((sides) => ({ kind: "die", sides }));
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- The sizes of die on offer.
+const DICE: TrayPick[] = [4, 6, 8, 10, 12, 20, 100].map((sides) => ({ kind: "die", sides }));
 const TOKENS: TrayPick[] = [
   { kind: "modifier", value: 1 },
   { kind: "modifier", value: -1 },
@@ -28,7 +29,7 @@ function pickLabel(pick: TrayPick, name: string, count: number) {
 }
 
 /** The quick dice bar: a button for each die, modifier and stat, and who sees the roll. */
-export function QuickDice({
+function QuickDice({
   dice,
   stats,
   visibility,
@@ -85,7 +86,7 @@ export function QuickDice({
           aria-hidden="true"
         />
       )}
-      <div className="dice-quick">
+      <div className="dice-quick" data-tutorial="quick-dice">
         <div className="tray-row">
           {DICE.map(pickButton)}
           <Button
@@ -106,3 +107,5 @@ export function QuickDice({
     </>
   );
 }
+
+export default QuickDice;

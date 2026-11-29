@@ -94,7 +94,6 @@ Removes hidden global state so that everything later can be scoped and disposed.
 
 ## 2. Core table features
 
-- [ ] GM-editable visibility and lock flags on notes, tokens, maps and characters (scene elements have `locked`; nothing else does, and nothing has visibility).
 - [ ] Reroll entry in the roll card context menu (reroll exists as a card control in `RollCards.tsx`, not in the menu).
 - [ ] GM "pull everyone to this scene" control.
 - [ ] Monsters and areas of effect (M5 step 6) — finish and polish. Library monster entries, unlinked tokens and `tokensCovered` for shapes exist; check stat blocks in Libraries, all template shapes (cone, line, cube, sphere, cylinder) and the covered-token list end to end.

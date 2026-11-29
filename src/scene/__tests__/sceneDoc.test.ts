@@ -73,4 +73,21 @@ describe("reading scene elements", () => {
     const el = { ...base, type: "text", text: "Here", font: "hand", bold: false, italic: true };
     expect(readElement("e", stored(el))).toMatchObject({ font: "hand", bold: false, italic: true });
   });
+
+  it("skips a map whose tiles don't fit its image, rather than failing to draw it", () => {
+    const image = { hash: "h", mime: "image/webp", width: 3000, height: 1000 };
+    const map = (tiles: unknown) =>
+      readElement("e", stored({ ...base, type: "map", image: { ...image, tiles } }));
+    // 3000 × 1000 in 1024 px tiles: 3 × 1, then 2 × 1, then 1.
+    expect(map({ levels: [["a", "b", "c"], ["d", "e"], ["f"]] })?.type).toBe("map");
+    expect(map({ levels: [["a", "b"], ["d", "e"], ["f"]] })).toBeNull();
+    expect(
+      map({
+        levels: [
+          ["a", "b", "c"],
+          ["d", "e"],
+        ],
+      }),
+    ).toBeNull();
+  });
 });

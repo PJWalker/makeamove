@@ -1,5 +1,6 @@
 import Fuse from "fuse.js";
 import type { Action } from "./types";
+import { emptyQueryOrder } from "./emptyRank";
 
 const fuseOptions = {
   keys: [
@@ -25,36 +26,31 @@ export interface RankOptions {
   /** Most recent first. */
   recent?: string[];
   limit?: number;
+  /** With nothing typed, list every action after the recent and the selected character's ones. */
+  everything?: boolean;
 }
+
+/** What recent actions remember a call by: its verb, for one made from a sentence. */
+const recentKey = (a: Action) => a.verb ?? a.id;
 
 export function rank(
   actions: Action[],
   input: string,
-  { recent = [], limit = 40 }: RankOptions = {},
+  { recent = [], limit = 40, everything = false }: RankOptions = {},
 ): Action[] {
   const typed = input.trim();
 
   if (!typed) {
-    // Nothing typed: recent actions, then the selected character's moves.
-    const byId = new Map(actions.map((a) => [a.id, a]));
-    const seen = new Set<string>();
-    const out: Action[] = [];
-    for (const id of recent) {
-      const a = byId.get(id);
-      if (a && !seen.has(id)) {
-        seen.add(id);
-        out.push(a);
-      }
-    }
-    for (const a of actions) if (a.mine && !seen.has(a.id)) out.push(a);
-    return out.slice(0, limit);
+    // Nothing typed: recent actions, then the selected character's moves, then (if asked) the rest.
+    const items = actions.map((action) => ({ key: recentKey(action), mine: Boolean(action.mine) }));
+    return emptyQueryOrder({ items, recent, limit, everything }).map((index) => actions[index]!);
   }
 
   const registrationOrder = new Map(actions.map((action, index) => [action, index]));
   const scored = new Fuse(actions, fuseOptions).search(typed).map(({ item: a, score }) => {
     let s = 100 * (1 - (score ?? 0));
     if (a.mine) s += 15;
-    const r = recent.indexOf(a.id);
+    const r = recent.indexOf(recentKey(a));
     if (r !== -1) s += Math.max(2, 12 - r);
     if (a.available !== true) s -= 30;
     return { a, s, i: registrationOrder.get(a) ?? 0 };

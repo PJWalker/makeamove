@@ -2,6 +2,7 @@ import { cryptoDie, roll } from "../dice/notation";
 import type { Die, Roll, RolledDice, RolledFlat } from "../dice/notation";
 import { getState, setState } from "./messageState";
 import type { MessageState } from "./messageState";
+import { sumKeptDice, sumSignedTerms } from "./rollMath";
 
 export interface SharedRoll {
   roll: Roll;
@@ -17,15 +18,16 @@ function recalculate(source: Roll): Roll {
   const terms = source.terms.map((term) => {
     if (term.kind !== "dice") return { ...term };
     const dice = term.dice.map((die) => ({ ...die }));
-    const subtotal = dice.reduce(
-      (sum, die) => sum + (die.kept && !die.disabled ? die.value : 0),
-      0,
+    const subtotal = sumKeptDice(
+      dice.map((die) => ({ value: die.value, kept: die.kept, disabled: Boolean(die.disabled) })),
     );
     return { ...term, dice, subtotal };
   });
-  const total = terms.reduce(
-    (sum, term) => sum + term.sign * (term.kind === "dice" ? term.subtotal : term.value),
-    0,
+  const total = sumSignedTerms(
+    terms.map((term) => ({
+      sign: term.sign,
+      amount: term.kind === "dice" ? term.subtotal : term.value,
+    })),
   );
   return { ...source, terms, total };
 }

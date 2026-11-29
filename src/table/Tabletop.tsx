@@ -7,27 +7,28 @@ import { hasCombat } from "../features/combat/api";
 import { playedCharacterId, systemOf } from "../features/characters/api";
 import { canvasColour } from "../workspace/canvasState";
 import { autohide } from "../workspace/autohide";
-import { ActionDialogs } from "../workspace/ActionDialogs";
+import ActionDialogs from "../workspace/ActionDialogs";
 import { EntityWindowHost } from "../workspace/entityWindows";
-import { GraphicDialogs } from "../workspace/GraphicDialogs";
-import { extensionOf } from "../systems/extensions";
+import GraphicDialogs from "../workspace/GraphicDialogs";
+import extensionOf from "../systems/extensions";
 import { SystemExtensions } from "../workspace/systemExtensions";
 import { useCommandKeys } from "../workspace/commands/keys";
 import { useCampaign } from "../workspace/campaignContext";
-import { Toolbar } from "./Toolbar";
-import { Palette } from "./Palette";
-import { MovePrompt } from "./MovePrompt";
-import { LinkPopups } from "./LinkPopups";
-import { Hotbar } from "./Hotbar";
-import { ChatPopups } from "./ChatPopups";
-import { Sidebar } from "./Sidebar";
-import { CampaignDialogHost } from "./CampaignDialogHost";
-import { FloatingWindows } from "./FloatingWindows";
+import Toolbar from "./Toolbar";
+import Palette from "./Palette";
+import MovePrompt from "./MovePrompt";
+import LinkPopups from "./LinkPopups";
+import Hotbar from "./Hotbar";
+import ChatPopups from "./ChatPopups";
+import Sidebar from "./Sidebar";
+import CampaignDialogHost from "./CampaignDialogHost";
+import FloatingWindows from "./FloatingWindows";
+import { TutorialGuide } from "./TutorialGuide";
 
 // PixiJS is big; load it only once someone opens a table.
-const SceneCanvas = lazy(() => import("./SceneCanvas").then((m) => ({ default: m.SceneCanvas })));
+const SceneCanvas = lazy(() => import("./SceneCanvas"));
 
-export function Tabletop({ campaign }: { campaign: Campaign }) {
+function Tabletop({ campaign }: { campaign: Campaign }) {
   const context = useCampaign();
   const scenes = useQuery(campaign.scenes, () => campaign.sceneViews());
   // A system without initiative has no turn tracker.
@@ -37,6 +38,8 @@ export function Tabletop({ campaign }: { campaign: Campaign }) {
     campaign.members,
     () => campaign.isGm() && !!systemOf(campaign).gmReference?.length,
   );
+  // Scribe is the GM's alone.
+  const gm = useQuery(campaign.members, () => campaign.isGm());
   // My Character is there once this device has claimed one.
   const playing = useQuery(campaign.members, () => !!playedCharacterId(campaign));
   useLayoutEffect(() => {
@@ -44,11 +47,12 @@ export function Tabletop({ campaign }: { campaign: Campaign }) {
       ...(playing ? [] : (["pc"] as const)),
       ...(combat ? [] : (["combat"] as const)),
       ...(reference ? [] : (["reference"] as const)),
+      ...(gm ? [] : (["shadow"] as const)),
     ]);
     return () => {
       context.panels.unavailablePanels.set([]);
     };
-  }, [context, playing, combat, reference]);
+  }, [context, playing, combat, reference, gm]);
   const activeId = useQuery(campaign.members, () => campaign.activeSceneId());
   const scene = scenes.find((s) => s.id === activeId) ?? scenes[0];
 
@@ -120,6 +124,7 @@ export function Tabletop({ campaign }: { campaign: Campaign }) {
         <LinkPopups campaign={campaign} />
         <ActionDialogs campaign={campaign} />
         <ChatPopups campaign={campaign} />
+        <TutorialGuide />
       </div>
     </SystemExtensions>
   );
@@ -183,3 +188,5 @@ function useNearEdges(on: boolean) {
   }, [on]);
   return edges;
 }
+
+export default Tabletop;

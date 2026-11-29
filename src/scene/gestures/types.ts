@@ -2,7 +2,7 @@ import type { Store } from "../../lib/store";
 import type { Rect } from "../camera";
 import type { Point } from "../grid";
 import type { Presence } from "../presence";
-import type { SceneRenderer } from "../renderer";
+import type SceneRenderer from "../renderer";
 import type { SceneDoc as SceneDocument } from "../sceneDoc";
 import type { SceneTools } from "../tools";
 import type {
@@ -10,6 +10,7 @@ import type {
   Layer,
   SceneElement,
   ShapePaint,
+  PinElement,
   TokenElement,
   Transform,
 } from "../types";
@@ -21,8 +22,8 @@ import type {
  */
 export interface Gesture {
   readonly kind:
+    | "align"
     | "draw"
-    | "erase"
     | "light"
     | "marquee"
     | "move"
@@ -90,6 +91,11 @@ export interface TextRequest {
   id?: string;
 }
 
+/** A request for what a new pin at `at` should lead to. */
+export interface PinRequest {
+  at: Point;
+}
+
 /** What the tools' gestures see of the controller. */
 export interface ToolContext {
   readonly renderer: SceneRenderer;
@@ -104,6 +110,10 @@ export interface ToolContext {
   /** Which press in a quick run of them the latest is: 2 for a double click. */
   readonly pressCount: number;
   readonly selection: Store<string[]>;
+  /** The group open for picking its members one at a time, if any. */
+  readonly openGroup: Store<string | null>;
+  /** `ids` with the rest of their groups, but for the group that's open. */
+  readonly withGroups: (ids: readonly string[]) => string[];
   readonly targetMode: Store<{ max?: number; actor?: string } | null>;
   readonly placing: Store<Placement | null>;
   /** A polygon (a shape, or an area of solid light or dark) being placed, a click at a time. */
@@ -114,6 +124,8 @@ export interface ToolContext {
   readonly onItemTokenDragMove: ((token: TokenElement | null, event: PointerEvent) => void) | null;
   readonly onItemTokenDrop: ((token: TokenElement, event: PointerEvent) => boolean) | null;
   readonly onTokenClick: ((token: TokenElement) => void) | null;
+  readonly onPinClick: ((pin: PinElement) => void) | null;
+  readonly onPinRequest: ((request: PinRequest) => void) | null;
   readonly onTokenDragMove: ((token: TokenElement | null, event?: PointerEvent) => void) | null;
   readonly onTokenDrop: ((token: TokenElement, event: PointerEvent) => boolean) | null;
   allElements(): readonly SceneElement[];

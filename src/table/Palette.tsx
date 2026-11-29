@@ -1,114 +1,42 @@
-import type { PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { callKey } from "../kernel/commands";
-import { diceFormula } from "../features/chat/slash";
-import { isPinned } from "../features/characters/hotbar";
-import { pinToHotbar, unpinFromHotbar } from "../workspace/commands/campaign";
-import { roll } from "../workspace/commands/chat";
-import { rank } from "../workspace/commands/search";
-import type { Action } from "../workspace/commands/types";
-import { findAction, listActions } from "../workspace/commands/views";
-import { actionMenuItems } from "../workspace/actionMenu";
-import { dragEntity } from "../workspace/entityDrag";
-import { actionEntity } from "../workspace/dragEntities";
-import { menuTrigger } from "../ui/menuTrigger";
-import { showFromOrigin } from "../ui/morph";
+import type { ReactNode, RefObject } from "react";
+import Avatar from "../ui/Avatar";
+import { PROMINENT_ICON_SIZE } from "../ui/icons";
 import { ContextMenu } from "../ui/ContextMenu";
-import type { MenuItem } from "../ui/ContextMenu";
 import type { Campaign } from "../campaign/campaign";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";
+import { argSlotId, entityKindLabel, resolvedPreview } from "./paletteModel";
+import { usePalette } from "./usePalette";
+import type { PaletteState } from "./usePalette";
 
-/** The command palette: searches every call the registry offers (commands/views.ts). */
-export function Palette({ campaign }: { campaign: Campaign }) {
+const SUBJECT_INPUT_PX = 92;
+const COMPACT_INPUT_PX = 18;
+const TARGET_INPUT_PX = 104;
+const ARG_INPUT_PX = 108;
+const VERB_TOKEN_ICON_PX = 18;
+
+/** The command palette: Subject (avatar anchor), Verb, Object (target well), and extra-argument tray. */
+function Palette({ campaign }: { campaign: Campaign }) {
   const context = useCampaign();
   const open = useQuery(context.table.paletteOpen);
   return open ? <PaletteBody campaign={campaign} /> : null;
 }
 
 function PaletteBody({ campaign }: { campaign: Campaign }) {
-  const {
-    query,
-    setQuery,
-    cursor,
-    setCursor,
-    inputRef,
-    listRef,
-    rootRef,
-    results,
-    active,
-    menu,
-    setMenu,
-    note,
-    empty,
-    rowTriggers,
-    choose,
-    onKeyDown,
-  } = usePalette(campaign);
+  const { rootRef, listRef, handleKeyDown, menu, setMenu, note, state } = usePalette(campaign);
   return (
-    // Arrow/Enter handling for the whole palette lives on the dialog.
-
+    // Arrow/Enter/Tab handling for the whole palette lives on the dialog.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <dialog
       open
       className="palette panel"
       aria-label="Command palette"
       ref={rootRef}
-      onKeyDown={onKeyDown}
+      onKeyDown={handleKeyDown}
     >
-      <input
-        ref={inputRef}
-        className="palette-input"
-        type="text"
-        role="combobox"
-        aria-expanded="true"
-        aria-controls="palette-list"
-        aria-activedescendant={results[active] ? `palette-${active}` : undefined}
-        aria-label="Search actions"
-        placeholder="Search moves, tools, scenes and commands, or roll 2d6+1…"
-        autoComplete="off"
-        spellCheck={false}
-        value={query}
-        onInput={(e) => {
-          setQuery(e.currentTarget.value);
-          setCursor(0);
-        }}
-      />
-      <ul id="palette-list" className="palette-list" role="listbox" ref={listRef}>
-        {results.map((a, index) => {
-          const off = a.available !== true;
-          const { hint } = a;
-          return (
-            // Options are chosen by keyboard through the dialog's onKeyDown.
-            // eslint-disable-next-line jsx-a11y/click-events-have-key-events
-            <li
-              key={a.id}
-              id={`palette-${index}`}
-              role="option"
-              aria-selected={index === active}
-              aria-disabled={off}
-              data-active={index === active}
-              data-unavailable={off}
-              onPointerMove={() => cursor !== index && setCursor(index)}
-              onClick={() => {
-                choose(a);
-              }}
-              {...rowTriggers(a, index)}
-            >
-              <span className="palette-icon">{a.icon && <a.icon size={22} />}</span>
-              <span className="palette-text">
-                <span className="palette-title">{a.title}</span>
-                <span className="palette-detail">{off ? a.available : (a.detail ?? a.source)}</span>
-              </span>
-              {hint && <kbd>{hint}</kbd>}
-            </li>
-          );
-        })}
-        {results.length === 0 && (
-          <li className="palette-empty" role="presentation">
-            {empty ? "Nothing recent yet. Start typing." : "No matches."}
-          </li>
-        )}
-      </ul>
+      <PaletteBar p={state} />
+      <PaletteTray p={state} />
+      <PaletteList p={state} listRef={listRef} />
       {menu && (
         <ContextMenu
           {...menu}
@@ -122,150 +50,350 @@ function PaletteBody({ campaign }: { campaign: Campaign }) {
   );
 }
 
-function usePalette(campaign: Campaign) {
-  const context = useCampaign();
-  const [query, setQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
-  const inputReference = useRef<HTMLInputElement>(null);
-  const listReference = useRef<HTMLUListElement>(null);
-  const rootReference = useRef<HTMLDialogElement>(null);
-  const index = useMemo(() => listActions(context), [context]);
-  const recent = useQuery(context.recent.ids);
-  const ranked = rank(index, query, { recent });
-  const formula = diceFormula(query);
-  const typedRoll = formula ? findAction(context, callKey(roll.id, { formula })) : undefined;
-  const results = typedRoll
-    ? [typedRoll, ...ranked.filter((action) => action.id !== typedRoll.id)]
-    : ranked;
-  const active = Math.min(cursor, Math.max(0, results.length - 1));
-  const returnTo = useRef<Element | null>(document.activeElement);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [note, setNote] = useState("");
-  useLayoutEffect(() => {
-    const element = rootReference.current;
-    if (!element) return;
-    showFromOrigin(element, () => {});
-    return context.table.showingPalette(element);
-  }, [context]);
+function PaletteSubject({ p }: { p: PaletteState }) {
+  const { focus, focusSlot, subject, committed, uses, queries, setSlotQuery, registerInput } = p;
+  const dimmed = !committed && focus === "verb" && !uses.subject;
+  const isFocused = focus === "subject";
+  const showName = !isFocused && Boolean(subject && !subject.isSelf);
 
-  function togglePin(action: Action) {
-    const pinned = isPinned(campaign, action.id);
-    if (pinned) context.execute(unpinFromHotbar, { key: action.id });
-    else context.execute(pinToHotbar, { key: action.id });
-    setNote(
-      pinned ? `Removed ${action.title} from the hotbar` : `Added ${action.title} to the hotbar`,
-    );
-  }
+  return (
+    <label
+      className={`palette-subject${dimmed ? " palette-slot-dim" : ""}`}
+      data-focused={isFocused}
+      data-has-name={showName}
+      title={subject ? subject.name : "No subject"}
+    >
+      {subject ? (
+        <Avatar id={subject.id} name={subject.name} />
+      ) : (
+        <span className="palette-subject-empty" aria-hidden="true">
+          ?
+        </span>
+      )}
+      {showName && subject && <span className="palette-subject-name">{subject.name}</span>}
+      <input
+        ref={registerInput("subject")}
+        className={isFocused ? "palette-mini-input" : "palette-hidden-input"}
+        style={isFocused ? { width: SUBJECT_INPUT_PX } : undefined}
+        type="text"
+        aria-label="Subject"
+        placeholder={subject ? subject.name : "Who…"}
+        autoComplete="off"
+        spellCheck={false}
+        value={queries.subject}
+        onFocus={() => {
+          if (!isFocused) focusSlot("subject", "end");
+        }}
+        onInput={(e) => {
+          setSlotQuery("subject", e.currentTarget.value);
+        }}
+      />
+    </label>
+  );
+}
 
-  function rowTriggers(action: Action, index: number) {
-    const trigger = menuTrigger((x, y) => {
-      setCursor(index);
-      setMenu({
-        x,
-        y,
-        items: [
-          ...actionMenuItems(context, [{ id: action.id, title: action.title }], () => {
-            context.table.closePalette();
-          }),
-          ...(action.available === true
-            ? [
-                {
-                  label: "Run",
-                  onSelect: () => {
-                    choose(action);
-                  },
-                },
-              ]
-            : []),
-        ],
-      });
-    });
+function PaletteObject({ p }: { p: PaletteState }) {
+  const { focus, focusSlot, object, previewAction, uses, queries, setSlotQuery, registerInput } = p;
+  const isFocused = focus === "object";
+  const dimmed = !uses.object;
+  const prep = previewAction?.preposition ?? "on";
+  const showToken = Boolean(object && (!isFocused || queries.object === ""));
+  const showPlaceholder = !isFocused && !object;
+
+  return (
+    <label
+      className={`palette-target${dimmed ? " palette-slot-dim" : ""}`}
+      data-focused={isFocused}
+    >
+      <span className="palette-prep">{prep}</span>
+      {showToken && object && (
+        <>
+          <span className="palette-avatar-sm">
+            <Avatar id={object.id} name={object.name} />
+          </span>
+          <span className="palette-target-name">{object.name}</span>
+        </>
+      )}
+      {showPlaceholder && <span className="palette-target-empty">target…</span>}
+      <input
+        ref={registerInput("object")}
+        className={isFocused ? "palette-mini-input" : "palette-hidden-input"}
+        style={isFocused ? { width: showToken ? COMPACT_INPUT_PX : TARGET_INPUT_PX } : undefined}
+        type="text"
+        aria-label="Object"
+        placeholder={object ? "" : "target…"}
+        autoComplete="off"
+        spellCheck={false}
+        value={queries.object}
+        onFocus={() => {
+          if (!isFocused) focusSlot("object", "end");
+        }}
+        onInput={(e) => {
+          setSlotQuery("object", e.currentTarget.value);
+        }}
+      />
+    </label>
+  );
+}
+
+function PaletteBar({ p }: { p: PaletteState }) {
+  const {
+    focus,
+    focusSlot,
+    committed,
+    uncommitVerb,
+    queries,
+    setSlotQuery,
+    registerInput,
+    verbResults,
+    activeIndex,
+  } = p;
+
+  return (
+    <div className="palette-bar">
+      <PaletteSubject p={p} />
+      <label className="palette-verb" data-focused={focus === "verb"}>
+        {committed ? (
+          <button
+            type="button"
+            className="palette-verb-token"
+            onClick={() => {
+              uncommitVerb(true);
+            }}
+          >
+            {committed.icon && <committed.icon size={VERB_TOKEN_ICON_PX} />}
+            <span>{committed.title}</span>
+          </button>
+        ) : (
+          <input
+            ref={registerInput("verb")}
+            className="palette-input"
+            type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-activedescendant={
+              verbResults[activeIndex] ? `palette-${String(activeIndex)}` : undefined
+            }
+            aria-label="Search actions"
+            placeholder="Search actions, moves, or roll 2d6+1…"
+            autoComplete="off"
+            spellCheck={false}
+            value={queries.verb}
+            onFocus={() => {
+              if (focus !== "verb") focusSlot("verb", "end");
+            }}
+            onInput={(e) => {
+              setSlotQuery("verb", e.currentTarget.value);
+            }}
+          />
+        )}
+      </label>
+      <PaletteObject p={p} />
+    </div>
+  );
+}
+
+function PaletteTray({ p }: { p: PaletteState }) {
+  const {
+    focus,
+    focusSlot,
+    subject,
+    object,
+    committed,
+    previewAction,
+    argValues,
+    queries,
+    setSlotQuery,
+    registerInput,
+    canRunCommitted,
+    executeCurrent,
+  } = p;
+  const trayAction = committed ?? (previewAction?.args?.length ? previewAction : null);
+  const isPreview = !committed && Boolean(trayAction);
+
+  return (
+    <div className="palette-tray" data-preview={isPreview || !trayAction}>
+      {trayAction?.args?.length ? (
+        trayAction.args.map((arg, index) => {
+          if (isPreview) {
+            return (
+              <span key={arg.key} className="palette-tray-ghost">
+                {arg.label}
+                {arg.required ? "" : "?"}
+              </span>
+            );
+          }
+          const slot = argSlotId(index);
+          const chosen = argValues[arg.key];
+          const query = queries.args[arg.key] ?? "";
+          const showChip = Boolean(chosen && query === "");
+          return (
+            <label key={arg.key} className="palette-arg-field" data-focused={focus === slot}>
+              <span className="palette-arg-key">{arg.label}</span>
+              {showChip && chosen && <span className="palette-arg-val">{chosen.label}</span>}
+              <input
+                ref={registerInput(slot)}
+                className="palette-mini-input"
+                style={{ width: showChip ? COMPACT_INPUT_PX : ARG_INPUT_PX }}
+                type="text"
+                aria-label={arg.label}
+                placeholder={chosen ? "" : (arg.placeholder ?? `${arg.label}…`)}
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onFocus={() => {
+                  if (focus !== slot) focusSlot(slot, "end");
+                }}
+                onInput={(e) => {
+                  setSlotQuery(slot, e.currentTarget.value, arg.key);
+                }}
+              />
+            </label>
+          );
+        })
+      ) : (
+        <span className="palette-tray-idle">
+          {resolvedPreview(previewAction, { subject, object }, argValues)}
+        </span>
+      )}
+      {committed && canRunCommitted && (
+        <button
+          type="button"
+          className="btn btn-primary palette-run-btn"
+          onClick={() => {
+            executeCurrent();
+          }}
+        >
+          Run ↵
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface ListRowModel {
+  key: string;
+  icon: ReactNode;
+  title: ReactNode;
+  detail?: string;
+  trailing?: ReactNode;
+  unavailable?: boolean;
+  handleClick: () => void;
+  triggers?: ReturnType<PaletteState["rowTriggers"]>;
+}
+
+function buildRows(p: PaletteState): { rows: ListRowModel[]; emptyText: string } {
+  if (p.focus === "verb") {
     return {
-      onContextMenu: trigger.onContextMenu,
-      onPointerDown(event: ReactPointerEvent) {
-        trigger.onPointerDown(event);
-        const what = actionEntity(context, action.id, action.title);
-        dragEntity(context.canvas, event, {
-          ...what,
-          pin: (slot) => {
-            context.execute(pinToHotbar, { key: action.id, at: slot });
-            setNote(`Added ${action.title} to the hotbar`);
+      emptyText: p.queries.verb ? "No matches." : "Nothing recent yet. Start typing.",
+      rows: p.verbResults.map((action, index) => {
+        const off = action.available !== true;
+        return {
+          key: action.id,
+          icon: action.icon ? <action.icon size={PROMINENT_ICON_SIZE} /> : null,
+          title: (
+            <>
+              <span>{action.title}</span>
+              {action.args?.map((arg) => (
+                <span key={arg.key} className="palette-arg-hint">
+                  {arg.label}
+                  {arg.required ? "" : "?"}
+                </span>
+              ))}
+            </>
+          ),
+          detail: action.available === true ? (action.detail ?? action.source) : action.available,
+          trailing: action.hint ? <kbd>{action.hint}</kbd> : null,
+          unavailable: off,
+          handleClick: () => {
+            p.chooseAction(action);
           },
-        });
-      },
+          triggers: p.rowTriggers(action, index),
+        };
+      }),
     };
   }
 
-  useEffect(() => {
-    inputReference.current?.focus();
-    const target = returnTo.current;
-    return () => {
-      if (target instanceof HTMLElement && target.isConnected) target.focus();
+  if (p.focus.startsWith("arg:")) {
+    const argDef = p.committed?.args?.[p.activeArgIndex];
+    return {
+      emptyText: "No matching options.",
+      rows: p.argResults.map((option) => ({
+        key: option.id,
+        icon: option.icon ? <option.icon size={PROMINENT_ICON_SIZE} /> : null,
+        title: option.label,
+        ...(option.detail ? { detail: option.detail } : {}),
+        trailing:
+          argDef && p.argValues[argDef.key]?.id === option.id ? (
+            <span className="palette-chosen">Chosen</span>
+          ) : null,
+        handleClick: () => {
+          p.pickArg(p.activeArgIndex, option);
+        },
+      })),
     };
-  }, []);
-  useEffect(() => {
-    listReference.current?.children[active]?.scrollIntoView({ block: "nearest" });
-  }, [active, results.length]);
-  useEffect(() => {
-    const onDown = (event: PointerEvent) => {
-      const target = event.target as Element;
-      if (
-        !rootReference.current?.contains(target) &&
-        !target.closest?.(".context-menu, .hotbar-palette")
-      )
-        context.table.closePalette();
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-    };
-  }, [context]);
-
-  function choose(action: Action | undefined, secondary = false) {
-    if (action?.available !== true) return;
-    const callback = secondary ? action.open : action.run;
-    if (!callback) return;
-    context.table.closePalette();
-    context.recent.note(action.id);
-    queueMicrotask(callback);
   }
 
-  function onKeyDown(event: ReactKeyboardEvent) {
-    if (event.key === "Escape" && menu) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      context.table.closePalette();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const count = results.length;
-      if (count) setCursor((active + (event.key === "ArrowDown" ? 1 : -1) + count) % count);
-    } else if (event.key === "Enter" && event.altKey) {
-      event.preventDefault();
-      const action = results[active];
-      if (action) togglePin(action);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      choose(results[active], event.shiftKey);
-    }
-  }
-
+  const slot = p.focus === "subject" ? "subject" : "object";
+  const current = slot === "subject" ? p.subject : p.object;
   return {
-    ctx: context,
-    query,
-    setQuery,
-    cursor,
-    setCursor,
-    inputRef: inputReference,
-    listRef: listReference,
-    rootRef: rootReference,
-    results,
-    active,
-    menu,
-    setMenu,
-    note,
-    empty: !query,
-    rowTriggers,
-    choose,
-    onKeyDown,
+    emptyText: "No matching characters or tokens.",
+    rows: p.entityResults.map((entity) => ({
+      key: entity.id,
+      icon: <Avatar id={entity.id} name={entity.name} />,
+      title: entity.name,
+      detail: entityKindLabel(entity),
+      trailing: current?.id === entity.id ? <span className="palette-chosen">Current</span> : null,
+      handleClick: () => {
+        p.pickEntity(slot, entity);
+      },
+    })),
   };
 }
+
+function PaletteList({
+  p,
+  listRef,
+}: {
+  p: PaletteState;
+  listRef: RefObject<HTMLUListElement | null>;
+}) {
+  const { rows, emptyText } = buildRows(p);
+  return (
+    <ul id="palette-list" className="palette-list" role="listbox" ref={listRef}>
+      {rows.map((row, index) => (
+        // Options are chosen by keyboard through the dialog's onKeyDown.
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+        <li
+          key={row.key}
+          id={`palette-${String(index)}`}
+          role="option"
+          aria-selected={index === p.activeIndex}
+          aria-disabled={row.unavailable}
+          data-active={index === p.activeIndex}
+          data-unavailable={row.unavailable}
+          onPointerMove={() => {
+            if (p.activeIndex !== index) p.setCursor(index);
+          }}
+          onClick={row.handleClick}
+          {...row.triggers}
+        >
+          <span className="palette-icon">{row.icon}</span>
+          <span className="palette-text">
+            <span className="palette-title">{row.title}</span>
+            {row.detail && <span className="palette-detail">{row.detail}</span>}
+          </span>
+          {row.trailing}
+        </li>
+      ))}
+      {rows.length === 0 && (
+        <li className="palette-empty" role="presentation">
+          {emptyText}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+export default Palette;

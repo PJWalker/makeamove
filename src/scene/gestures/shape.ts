@@ -1,7 +1,7 @@
 import { tokensCovered } from "../geometry";
 import { snapToLattice } from "../grid";
 import type { Point } from "../grid";
-import { formatDistance, toUnits } from "../measure";
+import { shapeMeasures } from "../measure";
 import { SHAPE_WIDTH, TEMPLATE_STYLE } from "../tools";
 import type { SceneTools } from "../tools";
 import type {
@@ -24,7 +24,7 @@ interface Keys {
  * click a polygon's corners one at a time.
  */
 export const shape: ToolPress = (c, e, world) => {
-  const style = shapeStyle(c.tools);
+  const style = shapeStyle(c.tools, c.gm);
   return placeShape(c, e, world, c.tools.shapeTool.value, {
     key: "shape",
     style,
@@ -33,10 +33,10 @@ export const shape: ToolPress = (c, e, world) => {
 };
 
 /** How the Shapes tool paints a shape. */
-const shapeStyle = (tools: SceneTools): ShapeStyle => ({
+const shapeStyle = (tools: SceneTools, gm: boolean): ShapeStyle => ({
   ...tools.shapePaint.value,
   width: SHAPE_WIDTH,
-  layer: tools.pen.value.layer,
+  layer: tools.penLayer(gm),
 });
 
 /** How a shape shows while it's placed: its paint, outline width in world px, and the layer it goes in. */
@@ -47,7 +47,7 @@ export interface ShapePlan {
   /** Which sort of thing this is: a polygon's click for another sort starts afresh. */
   key: string;
   style: ShapeStyle;
-  place(geo: ShapeGeometry & Transform): void;
+  place: (geo: ShapeGeometry & Transform) => void;
 }
 
 /**
@@ -88,7 +88,7 @@ export function placeShape(
 export interface DragPlan {
   style: ShapeStyle;
   fixed?: Placement;
-  place(t: Transform): void;
+  place: (t: Transform) => void;
 }
 
 /** An action's area being placed: once it's down, the placement hears which tokens it covers. */
@@ -122,7 +122,8 @@ export function dragShape(
   const start = snapShapePoint(c, world, kind, e);
   const fixed = plan.fixed ?? null;
   const show = (p: Point, e: Keys) => {
-    const { label, ...t } = shapeFrom(c, start, kind, fixed, p, e);
+    const t = shapeFrom(c, start, kind, fixed, p, e);
+    const label = shapeMeasures(c.renderer.grid, { ...t, shape: kind })[0]!.text;
     const { width, layer, ...paint } = plan.style;
     c.renderer.draft = { kind: "shape", shape: kind, t, paint, width, layer, label };
     c.renderer.invalidate("overlay", "presence");
@@ -137,7 +138,7 @@ export function dragShape(
       c.renderer.draft = null;
       c.renderer.invalidate("overlay", "presence");
       const world = c.toWorld(e.clientX, e.clientY);
-      const { label: _label, ...t } = shapeFrom(c, start, kind, fixed, world, e);
+      const t = shapeFrom(c, start, kind, fixed, world, e);
       if (!fixed && (t.w < 4 || t.h < 4)) return;
       plan.place(t);
     },
@@ -163,11 +164,10 @@ function shapeFrom(
   fixed: Placement | null,
   p: Point,
   e: Keys,
-): Transform & { label: string } {
+): Transform {
   const { grid } = c.renderer;
   const step = grid.type === "none" || e.altKey ? 0 : grid.size;
   const round = (n: number) => (step ? Math.max(step, Math.round(n / step) * step) : n);
-  const units = (n: number) => formatDistance(grid, toUnits(grid, n));
   const dx = p.x - s.x;
   const dy = p.y - s.y;
   if (shape === "circle") {
@@ -178,7 +178,6 @@ function shapeFrom(
       w: 2 * r,
       h: 2 * r,
       rot: 0,
-      label: `${units(r)} radius`,
     };
   }
   if (shape === "rect") {
@@ -189,7 +188,6 @@ function shapeFrom(
         w: fixed.length,
         h: fixed.length,
         rot: 0,
-        label: units(fixed.length),
       };
     let w = round(Math.abs(dx));
     let h = round(Math.abs(dy));
@@ -200,7 +198,6 @@ function shapeFrom(
       w,
       h,
       rot: 0,
-      label: `${units(w)} × ${units(h)}`,
     };
   }
   // Lines and cones run from the start towards the pointer.
@@ -214,6 +211,5 @@ function shapeFrom(
     w: length,
     h: thick,
     rot,
-    label: units(length),
   };
 }

@@ -160,16 +160,6 @@ export const IconDraw = glyph("draw", (reference) => (
     <path {...faint} className="stroke" d="M4 20.5h12V22H4z" />
   </>
 ));
-export const IconEraser = glyph(
-  "eraser",
-  <>
-    <g className="rubber">
-      <path {...faint} d="M3.4 14.9 11.9 6.4l5.6 5.6-8.5 8.5H6.4z" />
-      <path d="m11.9 6.4 3-3 5.6 5.6-3 3z" />
-    </g>
-    <path {...line} d="M11 21h9" />
-  </>,
-);
 export const IconShapes = glyph(
   "shapes",
   <>
@@ -444,6 +434,83 @@ export const IconToBack = glyph(
     <rect {...line} x="10.5" y="10.5" width="10" height="10" />
   </>,
 );
+export const IconForward = glyph(
+  "forward",
+  <>
+    <rect {...faint} x="3" y="3" width="9" height="9" />
+    <rect x="7.5" y="7.5" width="9" height="9" />
+    <rect {...line} x="14" y="14" width="7" height="7" />
+  </>,
+);
+export const IconBackward = glyph(
+  "backward",
+  <>
+    <rect x="3" y="3" width="9" height="9" />
+    <rect {...line} x="8.5" y="8.5" width="7" height="7" />
+    <rect {...faint} x="13" y="13" width="8" height="8" />
+  </>,
+);
+export const IconCopy = glyph(
+  "copy",
+  <>
+    <rect {...faint} x="3" y="3" width="12" height="14" />
+    <rect {...line} x="9" y="7.5" width="11.5" height="13.5" />
+  </>,
+);
+export const IconCut = glyph(
+  "cut",
+  <>
+    <path {...line} d="M8.5 15 18.5 3M15.5 15 5.5 3" />
+    <circle {...line} cx="6.5" cy="18" r="3" />
+    <circle {...line} cx="17.5" cy="18" r="3" />
+  </>,
+);
+export const IconPaste = glyph(
+  "paste",
+  <>
+    <path {...faint} d="M4 4.5h16V22H4z" />
+    <rect x="8" y="2.5" width="8" height="4" />
+    <path {...line} d="M8 12h8M8 16.5h5" />
+  </>,
+);
+export const IconGroup = glyph(
+  "group",
+  <>
+    <path {...line} strokeDasharray="3 2.5" d="M2.5 2.5h19v19h-19z" />
+    <rect x="6" y="6" width="6" height="6" />
+    <circle {...faint} cx="15" cy="15" r="3.5" />
+  </>,
+);
+export const IconUngroup = glyph(
+  "ungroup",
+  <>
+    <rect x="3" y="3" width="7" height="7" />
+    <circle {...faint} cx="17" cy="17" r="4" />
+    <path {...line} strokeDasharray="2.5 2.5" d="M14 3h7v7M3 14v7h7" />
+  </>,
+);
+export const IconLayers = glyph(
+  "layers",
+  <>
+    <path {...faint} d="m12 13 10 4.5-10 4.5-10-4.5z" />
+    <path d="m12 2 10 5-10 5L2 7z" />
+    <path {...line} d="m4 12 8 4 8-4" />
+  </>,
+);
+export const IconVisible = glyph(
+  "visible",
+  <>
+    <path {...faint} d="M1.5 12C4 7 8 4.5 12 4.5S20 7 22.5 12C20 17 16 19.5 12 19.5S4 17 1.5 12z" />
+    <circle cx="12" cy="12" r="4" />
+  </>,
+);
+export const IconHidden = glyph(
+  "hidden",
+  <>
+    <path {...faint} d="M1.5 12C4 7 8 4.5 12 4.5S20 7 22.5 12C20 17 16 19.5 12 19.5S4 17 1.5 12z" />
+    <path {...line} strokeWidth="2.5" d="M4 20 20 4" />
+  </>,
+);
 export const IconDuplicate = glyph(
   "duplicate",
   <>
@@ -696,14 +763,6 @@ export const IconMute = glyph(
     <path {...line} d="M15 9.5l5 5M20 9.5l-5 5" />
   </>,
 );
-export const IconPlay = glyph("play", <path d="M7 4v16l13-8z" />);
-export const IconPause = glyph(
-  "pause",
-  <>
-    <rect x="6" y="4.5" width="4" height="15" />
-    <rect x="14" y="4.5" width="4" height="15" />
-  </>,
-);
 export const IconStop = glyph("stop", <rect x="5.5" y="5.5" width="13" height="13" />);
 /** A note on a stave's line: music. */
 export const IconMusic = glyph(
@@ -735,6 +794,17 @@ export const IconRelationships = glyph(
       <path {...line} d="M10.5 9.5h3" />
       <path d="M8.3 9.5 11 7v5zm7.4 0L13 7v5z" />
     </g>
+  </>,
+);
+/** A map marker: a teardrop on its point, over the faint spot it marks. */
+export const IconMapPin = glyph(
+  "map-pin",
+  <>
+    <ellipse {...faint} cx="12" cy="20.5" rx="5" ry="1.75" />
+    <path
+      fillRule="evenodd"
+      d="M12 21C8 16.4 5 13 5 9a7 7 0 0 1 14 0c0 4-3 7.4-7 12zm0-9.25a2.75 2.75 0 1 0 0-5.5 2.75 2.75 0 0 0 0 5.5z"
+    />
   </>,
 );
 export const IconPin = glyph(
@@ -814,6 +884,8 @@ export const IconSearch = glyph("search", (reference) => (
     <path d="m14.6 16.7 2.1-2.1 5.3 5.3-2.1 2.1z" />
   </>
 ));
+export const IconPause = glyph("pause", <path fill="currentColor" d="M7 5h3v14H7zm7 0h3v14h-3z" />);
+export const IconPlay = glyph("play", <path fill="currentColor" d="M7 4l11 8-11 8z" />);
 export const IconClose = glyph(
   "close",
   <path {...line} strokeWidth="2.5" d="M6 6l12 12M18 6 6 18" />,
@@ -860,4 +932,24 @@ export const IconOpenWindow = glyph(
 export const IconCheck = glyph(
   "check",
   <path {...line} strokeWidth="2.5" pathLength={1} d="M4.5 12.5l5 5 10-11" />,
+);
+/** Scribe: a quill writing notes on a page; it scribbles when it plays. */
+export const IconScribe = glyph(
+  "scribe",
+  <>
+    <rect {...faint} x="2.5" y="4" width="13" height="17" />
+    <path {...line} strokeWidth="1.5" d="M5.5 8.5h5M5.5 11.5h4M5.5 14.5h3" />
+    <g className="quill">
+      <path d="M13.4 14.6C11.8 10.4 14.6 5.4 22 2c-1.4 5.4-4 9.7-8.6 12.6z" />
+      <path {...line} strokeWidth="1.5" d="M10.5 18.5 17.5 8" />
+    </g>
+  </>,
+);
+/** Listening to the GM: a microphone. */
+export const IconMicrophone = glyph(
+  "microphone",
+  <>
+    <rect x="9" y="2" width="6" height="12" rx="3" />
+    <path {...line} d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
+  </>,
 );

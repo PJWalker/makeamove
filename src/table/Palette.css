@@ -9,11 +9,11 @@
     top: max(48px, 14vh);
     left: 50%;
     translate: -50% 0;
-    width: min(560px, 100vw - 2 * var(--space-4));
+    width: min(600px, 100vw - 2 * var(--space-4));
     display: flex;
     flex-direction: column;
     background:
-      linear-gradient(115deg, var(--surface-highlight), transparent 42%),
+      var(--grain), linear-gradient(115deg, var(--surface-highlight), transparent 42%),
       linear-gradient(
         to bottom right,
         var(--surface-raised),
@@ -40,18 +40,278 @@
       translate: -50% 8px;
     }
   }
+
+  /* Top bar: Subject (avatar anchor) | Verb | Object (target well) as one continuous line */
+  .palette-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px var(--space-4);
+    border-bottom: 1px solid var(--hairline-strong);
+    min-height: 54px;
+  }
+
+  .palette-slot-dim {
+    opacity: 0.34;
+    transition: opacity 150ms var(--ease);
+  }
+
+  /* Subject avatar anchor: avatar-only for own character; avatar + name when overridden */
+  .palette-subject {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px;
+    border-bottom: 2px solid transparent;
+    cursor: text;
+    flex: none;
+    transition:
+      opacity 150ms var(--ease),
+      border-color 140ms var(--ease);
+  }
+  .palette-subject[data-has-name="true"] {
+    padding-right: 6px;
+  }
+  .palette-subject:hover .avatar,
+  .palette-subject[data-focused="true"] .avatar {
+    box-shadow: var(--gilt-ring);
+  }
+  .palette-subject[data-focused="true"] {
+    border-bottom-color: var(--accent);
+    padding-right: 6px;
+  }
+  .palette-subject-name {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .palette-subject-empty {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-faint);
+    background: var(--surface-sunken);
+    box-shadow: var(--bronze-ring);
+    opacity: 0.6;
+  }
+
+  /* Verb section */
+  .palette-verb {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 2px;
+    border-bottom: 2px solid transparent;
+    cursor: text;
+  }
+  .palette-verb[data-focused="true"] {
+    border-bottom-color: color-mix(in oklch, var(--accent) 55%, transparent);
+  }
   .palette-input {
     width: 100%;
-    padding: var(--space-5) var(--space-4);
+    min-height: 0;
+    padding: 0;
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--hairline-strong);
+    border-image: none;
     box-shadow: none;
     color: inherit;
     font: inherit;
     font-size: var(--text-md);
     outline: none;
   }
+  .palette-input:hover,
+  .palette-input:focus-visible {
+    background: transparent;
+    outline: none;
+  }
+  .palette-verb-token {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding: 1px 7px 2px 6px;
+    border: 0;
+    border-image: none;
+    box-shadow: none;
+    background: var(--accent-soft);
+    background-image: none;
+    color: var(--accent);
+    font-size: var(--text-md);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: text;
+  }
+  .palette-verb-token:hover,
+  .palette-verb-token:active {
+    background: var(--accent-soft);
+    background-image: none;
+    border-image: none;
+    box-shadow: none;
+    translate: none;
+  }
+
+  /* Object / target well: flat inline text segment, never a button */
+  .palette-target {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 6px;
+    border-bottom: 2px solid transparent;
+    cursor: text;
+    transition:
+      opacity 150ms var(--ease),
+      border-color 140ms var(--ease),
+      background-color 120ms var(--ease);
+  }
+  .palette-target:hover {
+    background: oklch(100% 0 0 / 0.04);
+  }
+  .palette-target[data-focused="true"] {
+    border-bottom-color: var(--accent);
+    background: oklch(0% 0 0 / 0.18);
+  }
+  .palette-prep {
+    font-size: var(--text-sm);
+    color: var(--text-faint);
+    font-style: italic;
+    user-select: none;
+  }
+  .palette-target-name {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text);
+    max-width: 124px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .palette-target-empty {
+    font-size: var(--text-sm);
+    color: #fff5;
+  }
+
+  /* Compact avatar inside target well and entity picker rows */
+  .palette-avatar-sm .avatar {
+    width: 18px;
+    height: 18px;
+    font-size: 0.625rem;
+  }
+
+  /* Inline filter input inside Subject, Object, and tray fields */
+  .palette-mini-input {
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-image: none;
+    box-shadow: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    min-width: 0;
+    outline: none;
+  }
+  .palette-mini-input:hover,
+  .palette-mini-input:focus-visible {
+    background: transparent;
+    outline: none;
+  }
+  .palette-hidden-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Permanent recessed argument tray: fixed minimum height so the list never jumps */
+  .palette-tray {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+    background:
+      var(--grain), linear-gradient(to bottom, oklch(0% 0 0 / 0.28), transparent 6px),
+      var(--surface-sunken);
+    border-bottom: 1px solid var(--hairline-strong);
+    transition: opacity 150ms var(--ease);
+  }
+  .palette-tray[data-preview="true"] {
+    opacity: 0.72;
+  }
+  .palette-tray-idle {
+    font-size: var(--text-sm);
+    color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .palette-tray-ghost {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    border: 1px dashed color-mix(in oklch, var(--bronze) 55%, transparent);
+    background: oklch(0% 0 0 / 0.16);
+  }
+  .palette-arg-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 2px var(--space-2);
+    background-color: var(--surface-sunken);
+    border: 1px solid #fff1;
+    border-image: linear-gradient(to bottom right, #0000, var(--bronze)) 1;
+    box-shadow: inset 1px 1px 2px oklch(0% 0 0 / 0.7);
+    cursor: text;
+    transition: background-color 120ms var(--ease);
+  }
+  .palette-arg-field:hover {
+    background-color: var(--surface-sunken-hover);
+  }
+  .palette-arg-field[data-focused="true"] {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .palette-arg-key {
+    font-size: var(--text-sm);
+    color: var(--text-faint);
+    user-select: none;
+  }
+  .palette-arg-val {
+    padding: 0 5px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .palette-run-btn {
+    margin-inline-start: auto;
+    min-height: 28px;
+    padding: 0 var(--space-3);
+  }
+
+  /* Results list */
   .palette-list {
     list-style: none;
     margin: 0;
@@ -89,9 +349,13 @@
   .palette-icon {
     display: grid;
     place-items: center;
-    width: 20px;
+    width: 32px;
+    height: 32px;
     flex: none;
     color: var(--text-muted);
+  }
+  .palette-list li[data-active="true"] .palette-icon {
+    color: var(--accent);
   }
   .palette-text {
     display: grid;
@@ -99,17 +363,36 @@
     flex: 1;
   }
   .palette-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .palette-arg-hint {
+    font-size: var(--text-sm);
+    padding: 0 5px;
+    color: var(--text-faint);
+    border: 1px solid var(--hairline-strong);
+    background: oklch(0% 0 0 / 0.22);
+  }
   .palette-detail {
     color: var(--text-muted);
     font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .palette-list li.palette-empty {
     color: var(--text-muted);
     cursor: default;
+  }
+  .palette-chosen {
+    font-size: var(--text-sm);
+    color: var(--accent);
+    font-weight: 600;
+    flex: none;
   }
 
   .palette-note {

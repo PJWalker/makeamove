@@ -5,28 +5,15 @@ import { flushSync } from "react-dom";
 import { createPortal } from "react-dom";
 import type { Store } from "../lib/store";
 import { startReorder } from "../ui/reorder";
-import { scrollSideways } from "../ui/wheel";
-import { PEN_WIDTH_RANGE } from "../scene/tools";
-import type { LightToolMode, SelectKind, ToolId } from "../scene/tools";
-import { AREA_COLOURS, SHAPES } from "../scene/types";
-import type { ShapeKind } from "../scene/types";
-import { Button } from "../ui/Button";
-import { ColourPicker } from "../ui/ColourPicker";
+import scrollSideways from "../ui/wheel";
+import { PEN_WIDTH_RANGE, SMART_SHAPES, PEN_LAYERS, penLayerFor } from "../scene/tools";
+import type { LightToolMode, ToolId } from "../scene/tools";
+import { AREA_COLOURS } from "../scene/types";
+import Button from "../ui/Button";
+import ColourPicker from "../ui/ColourPicker";
 import { Segmented, ToggleGroup } from "../ui/Segmented";
-import {
-  IconDraw,
-  IconEffects,
-  IconLight,
-  IconMap,
-  IconMenu,
-  IconShapes,
-  IconText,
-  IconToken,
-  IconWall,
-  PROMINENT_ICON_SIZE,
-} from "../ui/icons";
-import type { Icon } from "../ui/icons";
-import { TOOLS } from "../workspace/tools";
+import { IconMenu, PROMINENT_ICON_SIZE } from "../ui/icons";
+import TOOLS from "../workspace/tools";
 import { ContextMenu } from "../ui/ContextMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { useQuery } from "../ui/useQuery";
@@ -34,10 +21,11 @@ import { withTransition } from "../ui/transition";
 import { useCampaign } from "../workspace/campaignContext";
 import { selectTool } from "../workspace/commands/core";
 import { menuFor } from "../workspace/commands/views";
-import { EffectSightToggles } from "./effectOptions";
-import { EFFECT_OPTIONS } from "./effectOptionsData";
-import { TextStyleFields } from "./TextStyleFields";
+import EffectSightToggles from "./effectOptions";
+import { EFFECT_OPTIONS, FOG_FORCE_OPTIONS, SHAPE_OPTIONS } from "./effectOptionsData";
+import TextStyleFields from "./TextStyleFields";
 import { useDockStripLayout } from "./dockStrip";
+import SELECT_KINDS from "./selectKinds";
 
 function measureToolbar(toolbar: HTMLElement) {
   const strip = toolbar.querySelector<HTMLElement>(".toolbar-tools")!;
@@ -61,13 +49,14 @@ function inOrder(tools: typeof TOOLS, order: ToolId[]) {
   return [...tools].sort((a, b) => rank(a.id) - rank(b.id));
 }
 
-const TOOL_OPTIONS: Partial<Record<ToolId, "effect" | "light" | "pen" | "select">> = {
+const TOOL_OPTIONS: Partial<Record<ToolId, "effect" | "fog" | "light" | "pen" | "select">> = {
   select: "select",
   draw: "pen",
   shape: "pen",
   text: "pen",
   light: "light",
   effect: "effect",
+  fog: "fog",
 };
 
 function useShownTool(activeTool: Store<ToolId>): ToolId {
@@ -96,7 +85,7 @@ function useShownTool(activeTool: Store<ToolId>): ToolId {
   return tool;
 }
 
-export function Toolbar({ isGm }: { isGm: boolean }) {
+function Toolbar({ isGm }: { isGm: boolean }) {
   const context = useCampaign();
   const order = useQuery(context.tools.toolOrder);
   const tool = useShownTool(context.tools.activeTool);
@@ -151,9 +140,10 @@ export function Toolbar({ isGm }: { isGm: boolean }) {
       </nav>
       <div className="toolbar-options">
         {TOOL_OPTIONS[tool] === "select" && <SelectOptions isGm={isGm} />}
-        {TOOL_OPTIONS[tool] === "pen" && <PenOptions tool={tool} />}
+        {TOOL_OPTIONS[tool] === "pen" && <PenOptions tool={tool} isGm={isGm} />}
         {TOOL_OPTIONS[tool] === "light" && <LightOptions />}
         {TOOL_OPTIONS[tool] === "effect" && <EffectOptions />}
+        {TOOL_OPTIONS[tool] === "fog" && <FogOptions />}
       </div>
     </div>
   );
@@ -229,9 +219,9 @@ function CampaignMenu() {
  * The pen's colour, width and layer, within the toolbar. The Shapes tool
  * has the shape to draw and its outline and fill instead of the pen's colour.
  */
-function PenOptions({ tool }: { tool: ToolId }) {
+function PenOptions({ tool, isGm }: { tool: ToolId; isGm: boolean }) {
   const context = useCampaign();
-  const { colour, width, layer } = useQuery(context.tools.pen);
+  const { colour, width, layer, smartShapes } = useQuery(context.tools.pen);
   const shape = useQuery(context.tools.shapeTool);
   const paint = useQuery(context.tools.shapePaint);
   const textStyle = useQuery(context.tools.textStyle);
@@ -302,13 +292,20 @@ function PenOptions({ tool }: { tool: ToolId }) {
           />
         </label>
       )}
+      {tool === "draw" && (
+        <Segmented
+          label="Smart Shapes"
+          value={smartShapes}
+          options={SMART_SHAPES}
+          onChange={(s) => {
+            context.tools.setPen({ smartShapes: s });
+          }}
+        />
+      )}
       <Segmented
         label="Layer"
-        value={layer}
-        options={[
-          { id: "over", label: "Over Tokens" },
-          { id: "under", label: "Under Tokens" },
-        ]}
+        value={penLayerFor(layer, isGm)}
+        options={PEN_LAYERS}
         onChange={(l) => {
           context.tools.setPen({ layer: l });
         }}
@@ -316,18 +313,6 @@ function PenOptions({ tool }: { tool: ToolId }) {
     </fieldset>
   );
 }
-
-/** The sorts of things the Select tool can pick, each with the icon of the tool that makes it. */
-const SELECT_KINDS: { id: SelectKind; label: string; Icon: Icon; gmOnly?: boolean }[] = [
-  { id: "token", label: "Tokens", Icon: IconToken },
-  { id: "map", label: "Maps", Icon: IconMap },
-  { id: "drawing", label: "Drawings", Icon: IconDraw },
-  { id: "shape", label: "Shapes", Icon: IconShapes },
-  { id: "text", label: "Text", Icon: IconText },
-  { id: "wall", label: "Walls", Icon: IconWall, gmOnly: true },
-  { id: "light", label: "Lights", Icon: IconLight, gmOnly: true },
-  { id: "effect", label: "Effects", Icon: IconEffects, gmOnly: true },
-];
 
 /** Which sorts of things the Select tool picks. */
 function SelectOptions({ isGm }: { isGm: boolean }) {
@@ -418,6 +403,32 @@ function EffectOptions() {
   );
 }
 
+/** What the Fog of War tool draws: a shape always revealed to players, or always hidden, and its shape. */
+function FogOptions() {
+  const context = useCampaign();
+  const { force, shape } = useQuery(context.tools.fogTool);
+  return (
+    <fieldset className="tool-settings" aria-label="Fog of War">
+      <Segmented
+        label="Draw"
+        value={force}
+        options={FOG_FORCE_OPTIONS}
+        onChange={(next) => {
+          context.tools.setFogTool({ force: next });
+        }}
+      />
+      <Segmented
+        label="Shape"
+        value={shape}
+        options={SHAPE_OPTIONS}
+        onChange={(next) => {
+          context.tools.setFogTool({ shape: next });
+        }}
+      />
+    </fieldset>
+  );
+}
+
 const ink = (colour: string) => `var(--glyph-ink, ${colour})`;
 
 /**
@@ -453,33 +464,4 @@ function LightGlyph({ mode }: { mode: LightToolMode }) {
   );
 }
 
-/** The shapes, as Segmented options with their pictures. */
-const SHAPE_OPTIONS = SHAPES.map((s) => ({
-  id: s.id,
-  label: s.label,
-  icon: <ShapeGlyph shape={s.id} />,
-}));
-
-const SHAPE_PAINT = {
-  fill: "currentColor",
-  fillOpacity: 0.3,
-  stroke: "currentColor",
-  strokeWidth: 2,
-  strokeLinejoin: "round",
-} as const;
-
-/**
- * A small picture of a shape for its button, in the segment's own ink so it
- * stands out whether chosen or not, whatever the shape's paint.
- */
-function ShapeGlyph({ shape }: { shape: ShapeKind }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      {shape === "rect" && <rect x="3" y="3" width="12" height="12" {...SHAPE_PAINT} />}
-      {shape === "circle" && <circle cx="9" cy="9" r="6.5" {...SHAPE_PAINT} />}
-      {shape === "line" && <rect x="1" y="7" width="16" height="4" {...SHAPE_PAINT} />}
-      {shape === "cone" && <polygon points="2,9 16,2 16,16" {...SHAPE_PAINT} />}
-      {shape === "polygon" && <polygon points="2,6 9,2 16,6 14,15 5,16" {...SHAPE_PAINT} />}
-    </svg>
-  );
-}
+export default Toolbar;

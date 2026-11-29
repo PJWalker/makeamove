@@ -93,6 +93,28 @@ method mergeCosts(costs: seq<Cost>) returns (res: seq<Spend>)
     assert forall r :: totalFor(costs[0..i], r) != 0 ==> exists j: int :: 0 <= j < |before| && before[j].id == r;
     totals := (if (at == -1) then (totals + [Spend(cost.resource, cost.by_)]) else totals[at := Spend(cost.resource, (totals[at].by_ + cost.by_))]);
     ghost var upTo := costs[0..i+1];
+    forall k: int | 0 <= k < |totals|
+      ensures totals[k].by_ == totalFor(upTo, totals[k].id)
+    {
+      TotalStep(costs, i, totals[k].id);
+      if at == -1 {
+        if k == |totals| - 1 {
+          assert totals[k].id == cost.resource;
+          assert totalFor(costs[0..i], cost.resource) == 0;
+        } else {
+          assert totals[k] == before[k];
+          assert before[k].id != cost.resource;
+        }
+      } else {
+        if k == at {
+          assert totals[k].id == cost.resource;
+          assert totals[k].by_ == before[at].by_ + cost.by_;
+        } else {
+          assert totals[k] == before[k];
+          assert before[k].id != cost.resource;
+        }
+      }
+    }
     forall r {:trigger totalFor(upTo, r)} | totalFor(upTo, r) != 0
       ensures exists j: int :: 0 <= j < |totals| && totals[j].id == r
     {

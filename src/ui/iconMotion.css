@@ -60,9 +60,6 @@
     animation-name: icon-ink-across;
     transform-origin: left center;
   }
-  [data-icon="eraser"][data-playing] .rubber {
-    animation-name: icon-rub;
-  }
   [data-icon="shapes"][data-playing] :is(.p1, .p2, .p3) {
     animation-name: icon-hop;
   }
@@ -188,7 +185,8 @@
   [data-icon="give"][data-playing] .gift {
     animation-name: icon-offer;
   }
-  [data-icon="rename"][data-playing] .pencil {
+  [data-icon="rename"][data-playing] .pencil,
+  [data-icon="scribe"][data-playing] .quill {
     animation-name: icon-scribble;
   }
   [data-icon="shortcut"][data-playing] .keys {
@@ -402,17 +400,6 @@
   }
   70% {
     transform: translate(-1px, 1px) rotate(-4deg);
-  }
-}
-@keyframes icon-rub {
-  25% {
-    transform: translate(-2px, 2px);
-  }
-  50% {
-    transform: translate(1.5px, -1.5px);
-  }
-  75% {
-    transform: translate(-1px, 1px);
   }
 }
 @keyframes icon-spread-left {

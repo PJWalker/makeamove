@@ -68,6 +68,42 @@ module.exports = {
       from: { path: "^src/media/", pathNot: TESTS },
       to: { path: "^src/", pathNot: "^src/(lib|platform|media)/" },
     },
+    // ── The Scribe ──────────────────────────────────────────────────────
+    {
+      name: "scribe-never-writes-shared-state",
+      comment:
+        "The Scribe (features/scribe) writes only to its memory in the GM vault. It reads the session through ScribeSource, and only source.ts may touch the campaign, to build that source. It never reaches sync, chat posting, commands or the workspace, so nothing it makes can reach a player.",
+      severity: "error",
+      from: {
+        path: "^src/features/scribe/",
+        pathNot: [TESTS, "^src/features/scribe/source\\.ts$"],
+      },
+      to: {
+        path: [
+          "^src/sync/",
+          "^src/campaign/",
+          "^src/workspace/",
+          "^src/kernel/",
+          "^src/features/(?!scribe/|chat/(types|content|audience)\\.ts$)",
+        ],
+      },
+    },
+    {
+      name: "scribe-source-only-reads",
+      comment:
+        "source.ts builds the scribe's read-only view of the campaign; it may not post, sync or run commands.",
+      severity: "error",
+      from: { path: "^src/features/scribe/source\\.ts$" },
+      to: {
+        path: [
+          "^src/sync/",
+          "^src/workspace/",
+          "^src/kernel/",
+          "^src/features/chat/(send|chatLog|messageState)\\.ts$",
+        ],
+      },
+    },
+
     // ── 2.0 foundations (TRANSITION.md) ────────────────────────────────────
     // data/ → kernel/ → api/ sit above lib/ and platform/ and below
     // everything else. Each may use only the layers listed for it, so the
@@ -167,12 +203,12 @@ module.exports = {
     {
       name: "the-dice-load-on-demand",
       comment:
-        "The 3D dice are a lazily loaded chunk: the rest of the app imports table/dice/ by dynamic import (table/rollDieHelpers.ts loadDice), or table/dice/types.ts for its types.",
+        "The 3D dice are a lazily loaded chunk: the rest of the app imports table/dice/ by dynamic import (table/rollDieHelpers.ts loadDice), or table/dice/types.ts and looks.ts which don't load 3D code.",
       severity: "error",
       from: { pathNot: ["^src/table/dice/", TESTS] },
       to: {
         path: "^src/table/dice/",
-        pathNot: "^src/table/dice/types\\.ts$",
+        pathNot: "^src/table/dice/(types|looks)\\.ts$",
         dependencyTypesNot: ["dynamic-import"],
       },
     },

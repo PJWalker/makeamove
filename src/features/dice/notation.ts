@@ -1,4 +1,4 @@
-import { seededRandom } from "../../lib/seededRandom";
+import seededRandom from "../../lib/seededRandom";
 import { pick, rollDice } from "./pick";
 import { scan } from "./scan";
 import type { Scanned } from "./scan";

@@ -4,18 +4,23 @@ import type { Campaign } from "../campaign/campaign";
 import { FolderBackup } from "../campaign/folderBackup";
 import { campaignUiDbName as campaignUiDatabaseName } from "../campaign/storage";
 import { ChatNotifications } from "../features/chat/notify";
+import { scribeFor } from "../features/scribe/source";
+import type { Scribe } from "../features/scribe/scribe";
 import { SoundEngine } from "../features/sound/engine";
 import { SceneTools } from "../scene/tools";
+import { tutorialProgress } from "../tutorial/progress";
+import type { TutorialProgress } from "../tutorial/progress";
+import type { LocalValue } from "../data/localDoc";
 import { CommandRegistry } from "../kernel/commands";
 import type { AnyCommand, Command, CommandHost } from "../kernel/commands";
-import { UndoHistory } from "../kernel/undo";
+import UndoHistory from "../kernel/undo";
 import { undoStack } from "../data/undo";
 import type { UndoStack } from "../data/undo";
 import { CanvasState } from "./canvasState";
-import { RecentActions } from "./commands/recent";
+import RecentActions from "./commands/recent";
 import { EntityWindows } from "./entityWindowState";
 import { LibraryView } from "./libraryView";
-import { LinkNavigation } from "./linkNavigation";
+import LinkNavigation from "./linkNavigation";
 import { LinkPopups } from "./linkState";
 import { PanelLayout } from "./panelLayout";
 import { TableState } from "./tableState";
@@ -40,6 +45,8 @@ export class CampaignContext implements CommandHost {
   readonly tools: SceneTools;
   readonly recent: RecentActions;
   readonly table: TableState;
+  /** How far this device has got through the tutorial, in a tutorial campaign (tutorial/). */
+  readonly tutorial: LocalValue<TutorialProgress | null>;
   /** Backing the campaign up to a folder on this device, once one is linked. */
   readonly backup: FolderBackup;
   /** Plays the table's music and soundboard here; none where the browser has no Web Audio. */
@@ -53,6 +60,7 @@ export class CampaignContext implements CommandHost {
   readonly #origin = { commands: true };
   readonly #disposeUndo: () => void;
   #disposed = false;
+  #scribe: Scribe | null | undefined;
 
   private constructor(campaign: Campaign, local: LocalDocument) {
     this.campaign = campaign;
@@ -66,6 +74,7 @@ export class CampaignContext implements CommandHost {
     this.tools = new SceneTools(local);
     this.recent = new RecentActions(local);
     this.table = new TableState(campaign);
+    this.tutorial = tutorialProgress(local);
     this.backup = new FolderBackup(campaign);
     const { connection } = campaign;
     this.sound = SoundEngine.create(
@@ -82,6 +91,12 @@ export class CampaignContext implements CommandHost {
 
   isGm() {
     return this.campaign.isGm();
+  }
+
+  /** The Scribe, made the first time it's asked for; none on a player's device. */
+  get scribe(): Scribe | null {
+    if (this.#scribe === undefined && !this.#disposed) this.#scribe = scribeFor(this.campaign);
+    return this.#scribe ?? null;
   }
 
   transact<T>(function_: () => T, undoable: boolean): T {
@@ -128,6 +143,7 @@ export class CampaignContext implements CommandHost {
     if (this.#disposed) return;
     this.#disposed = true;
     this.chat.dispose();
+    this.#scribe?.destroy();
     this.backup.dispose();
     this.sound?.dispose();
     this.windows.dispose();

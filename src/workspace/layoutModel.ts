@@ -16,30 +16,43 @@ import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import { isString } from "../lib/guards";
 import { moved, shownTab } from "./placement";
 import type { Place, Placement } from "./placement";
+import {
+  computeKeyedSideWidth,
+  computeSideResize,
+  isCramped,
+  resolveCrampedOpen,
+  SIDEBAR_DEFAULT_W as DEFAULT_SIDEBAR_W,
+  SIDEBAR_MIN_W as MIN_SIDEBAR_W,
+} from "./sidebarRules";
 
 export type PanelId =
   | "characters"
   | "chat"
   | "combat"
   | "items"
+  | "layers"
   | "libraries"
   | "members"
   | "notes"
   | "pc"
   | "reference"
   | "scene"
+  // Scribe: the id keeps its old name (GM Shadow), so saved layouts still find it.
+  | "shadow"
   | "sound";
 export type DockItemId = PanelId | `entity:${string}`;
 export type Side = "left" | "right";
 
 export const PANEL_ORDER: PanelId[] = [
   "scene",
+  "layers",
   "chat",
   "pc",
   "characters",
   "combat",
   "libraries",
   "reference",
+  "shadow",
   "items",
   "notes",
   "sound",
@@ -76,15 +89,12 @@ export interface Layout {
   order: Partial<Record<DockItemId, string>>;
 }
 
-export const SIDEBAR_DEFAULT_W = 340;
-export const SIDEBAR_MIN_W = 280;
-/** Dragging a sidebar narrower than this shuts it. */
-const SIDEBAR_SNAP_SHUT_W = 180;
-const SIDEBAR_KEY_STEP = 16;
-const SIDEBAR_KEY_STEP_LARGE = 64;
+export const SIDEBAR_DEFAULT_W = DEFAULT_SIDEBAR_W;
+export const SIDEBAR_MIN_W = MIN_SIDEBAR_W;
 
 const DEFAULT_SIDE: Record<PanelId, Side> = {
   scene: "left",
+  layers: "left",
   chat: "right",
   notes: "right",
   members: "right",
@@ -94,6 +104,7 @@ const DEFAULT_SIDE: Record<PanelId, Side> = {
   combat: "left",
   libraries: "right",
   reference: "right",
+  shadow: "right",
   items: "right",
 };
 
@@ -112,16 +123,9 @@ function defaultSide(id: DockItemId): Side {
 }
 
 export function defaultLayout(narrow: boolean): Layout {
-  const left: DockItemId[] = ["scene", "pc", "characters", "combat"];
-  const right: DockItemId[] = [
-    "chat",
-    "libraries",
-    "reference",
-    "items",
-    "notes",
-    "sound",
-    "members",
-  ];
+  // Every panel starts on its own side, so a new panel needs no change here.
+  const left: DockItemId[] = PANEL_ORDER.filter((id) => DEFAULT_SIDE[id] === "left");
+  const right: DockItemId[] = PANEL_ORDER.filter((id) => DEFAULT_SIDE[id] === "right");
   return {
     left: { active: "characters", open: !narrow, width: SIDEBAR_DEFAULT_W, panels: left },
     right: { active: "chat", open: !narrow, width: SIDEBAR_DEFAULT_W, panels: right },
@@ -274,14 +278,6 @@ export function withoutPanels(l: Layout, ids: PanelId[]): Layout {
   };
 }
 
-/** Click a tab: show it, or tuck its sidebar away if it is already the open tab. */
-export function selectTab(l: Layout, id: DockItemId): Layout {
-  const side = locate(l, id);
-  if (side === "floating" || side === "closed") return l;
-  const s = l[side];
-  return { ...l, [side]: { ...s, active: id, open: !(s.open && s.active === id) } };
-}
-
 /** Bring a panel into view without ever hiding it. */
 export function showTab(l: Layout, id: DockItemId): Layout {
   const side = locate(l, id);
@@ -294,14 +290,9 @@ export function setOpen(l: Layout, side: Side, open: boolean): Layout {
   return { ...l, [side]: tidy({ ...l[side], open }) };
 }
 
-/** The narrowest the map may get between two open sidebars before one of them has to give way. */
-export const MIN_CANVAS_W = 320;
-/** The width of a side's tab strip. */
-const RAIL_W = 48;
-
 /** Whether both sidebars open at once would leave too little of the map in a window this wide. */
 export function bothSidesCramped(l: Layout, viewportWidth: number): boolean {
-  return l.left.width + l.right.width + 2 * RAIL_W + MIN_CANVAS_W > viewportWidth;
+  return isCramped(l.left.width, l.right.width, viewportWidth);
 }
 
 /**
@@ -309,21 +300,32 @@ export function bothSidesCramped(l: Layout, viewportWidth: number): boolean {
  * shuts the other. A side that was already open stays as it is.
  */
 export function oneSideIfCramped(previous: Layout, next: Layout, viewportWidth: number): Layout {
-  if (!next.left.open || !next.right.open || !bothSidesCramped(next, viewportWidth)) return next;
-  if (!previous.left.open) return { ...next, right: { ...next.right, open: false } };
-  if (!previous.right.open) return { ...next, left: { ...next.left, open: false } };
-  return next;
+  const open = resolveCrampedOpen(
+    { leftOpen: previous.left.open, rightOpen: previous.right.open },
+    { leftOpen: next.left.open, rightOpen: next.right.open },
+    bothSidesCramped(next, viewportWidth),
+  );
+  if (open.leftOpen === next.left.open && open.rightOpen === next.right.open) return next;
+  return {
+    ...next,
+    left: open.leftOpen === next.left.open ? next.left : { ...next.left, open: open.leftOpen },
+    right:
+      open.rightOpen === next.right.open ? next.right : { ...next.right, open: open.rightOpen },
+  };
 }
 
 /** Resize a side; pulling it very narrow snaps it shut, and widening it again reopens it. */
 export function resizeSide(l: Layout, side: Side, width: number, max: number): Layout {
   const s = l[side];
-  if (width < SIDEBAR_SNAP_SHUT_W) return s.open ? { ...l, [side]: { ...s, open: false } } : l;
-  const w = Math.round(Math.min(Math.max(width, SIDEBAR_MIN_W), Math.max(SIDEBAR_MIN_W, max)));
-  return w !== s.width || !s.open ? { ...l, [side]: { ...s, width: w, open: true } } : l;
+  const resized = computeSideResize({
+    open: s.open,
+    currentWidth: s.width,
+    targetWidth: width,
+    max,
+  });
+  if (!resized.changed) return l;
+  return { ...l, [side]: { ...s, open: resized.open, width: resized.width } };
 }
-
-const ARROW_DIRECTION: Record<string, -1 | 1> = { ArrowRight: 1, ArrowLeft: -1 };
 
 /**
  * The width a key asks of a side's resize separator, or null for keys it
@@ -338,14 +340,7 @@ export function keyedSideWidth(
   grow: -1 | 1,
   max: number,
 ): number | null {
-  const step = shift ? SIDEBAR_KEY_STEP_LARGE : SIDEBAR_KEY_STEP;
-  const delta = (ARROW_DIRECTION[key] ?? 0) * grow * step;
-  if (delta > 0) return s.open ? s.width + delta : s.width;
-  if (delta < 0) return s.open ? Math.max(SIDEBAR_MIN_W, s.width + delta) : null;
-  if (key === "Home") return 0;
-  if (key === "End") return max;
-  if (key === "Enter") return SIDEBAR_DEFAULT_W;
-  return null;
+  return computeKeyedSideWidth({ open: s.open, width: s.width, key, shift, grow, max });
 }
 
 /** Close a panel: it leaves its sidebar or window until it's opened again (on the side it was on). */

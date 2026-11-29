@@ -1,5 +1,6 @@
 /** What a link in a note points at. */
 import { isString } from "../../lib/guards";
+import { isLinkString, splitLinkString } from "./linkRef";
 
 export type LinkKind = "character" | "item" | "move" | "note" | "scene";
 /** A link target, as stored: `kind:id`. */
@@ -36,6 +37,11 @@ export function linksIn(document: DocumentNode): LinkRef[] {
 
 /** Split a stored link back into its kind and id. */
 export function parseLink(reference: LinkRef): { kind: LinkKind; id: string } {
-  const index = reference.indexOf(":");
-  return { kind: reference.slice(0, index) as LinkKind, id: reference.slice(index + 1) };
+  const parsed = splitLinkString(reference);
+  return { kind: parsed.kind as LinkKind, id: parsed.id };
+}
+
+/** Whether a stored value is a link: `kind:id`, of a kind this version knows. */
+export function isLink(value: unknown): value is LinkRef {
+  return isString(value) && isLinkString(value);
 }

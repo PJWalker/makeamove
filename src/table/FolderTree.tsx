@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { IconFolder, IconRename } from "../ui/icons";
-import { FolderName } from "../ui/FolderName";
+import FolderName from "../ui/FolderName";
 import { List, ListGroup } from "../ui/List";
-import { menuTrigger } from "../ui/menuTrigger";
+import menuTrigger from "../ui/menuTrigger";
 import { ContextMenu } from "../ui/ContextMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { growFrom } from "../ui/morph";
@@ -18,7 +18,7 @@ interface FolderRecord {
   name: string;
 }
 
-export function FolderTree<Item, Folder extends FolderRecord>({
+function FolderTree<Item, Folder extends FolderRecord>({
   ariaLabel,
   className,
   folders,
@@ -213,3 +213,5 @@ function useFolderTree<Item, Folder extends FolderRecord>({
     },
   };
 }
+
+export default FolderTree;

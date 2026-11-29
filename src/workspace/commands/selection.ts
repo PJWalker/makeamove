@@ -1,19 +1,31 @@
 import { arrayOf, isObject, isString, objectOf } from "../../lib/guards";
 import type { Guard } from "../../lib/guards";
-import type { SceneElement } from "../../scene/types";
+import { elementsFromClipboard } from "../../scene/clipboard";
+import type { NewElement, SceneElement } from "../../scene/types";
 import {
   IconAdd,
+  IconCopy,
+  IconCut,
+  IconBackward,
   IconDelete,
   IconDuplicate,
+  IconForward,
   IconGrid,
+  IconGroup,
+  IconLayers,
+  IconHidden,
   IconImage,
   IconLock,
   IconMap,
+  IconPaste,
   IconRename,
   IconToBack,
   IconToFront,
   IconToken,
+  IconUngroup,
   IconUnlock,
+  IconVisible,
+  IconWall,
 } from "../../ui/icons";
 import type { Icon } from "../../ui/icons";
 import type { CampaignContext } from "../campaignContext";
@@ -52,15 +64,25 @@ function chosen(context: CampaignContext, p: Selection | undefined): SceneElemen
  */
 const selectionCommand = (
   id: string,
-  look: { title: string; icon: Icon; keys?: string[]; danger?: boolean },
+  look: {
+    title: string;
+    icon: Icon;
+    keys?: string[];
+    nativeKey?: string;
+    danger?: boolean;
+    submenu?: { title: string; icon: Icon };
+  },
   section: "arrange" | "delete" | "edit",
   edit: (context: CampaignContext, ids: string[]) => void,
   {
     available,
     offered,
+    gm,
   }: {
     available?: (els: SceneElement[]) => string | true;
     offered?: (els: SceneElement[]) => boolean;
+    /** Only the GM may. */
+    gm?: boolean;
   } = {},
 ) =>
   command<Selection | undefined>({
@@ -69,6 +91,7 @@ const selectionCommand = (
     ...look,
     section,
     transact: false,
+    ...(gm ? { permission: "gm" as const } : {}),
     available: (context, p) => {
       const els = chosen(context, p);
       return els.length === 0 ? "Nothing selected" : (available?.(els) ?? true);
@@ -85,18 +108,90 @@ const selectionCommand = (
 
 // The scene keeps its own undo steps (scene/sceneDoc.ts), in the player's history all the same.
 
+/** Where the stacking commands sit in the selection's menu. */
+const ARRANGE = { title: "Arrange", icon: IconLayers };
+
 export const bringToFront = selectionCommand(
   "selection.toFront",
-  { title: "Bring to Front", icon: IconToFront },
+  { title: "Bring to Front", icon: IconToFront, keys: ["Mod+Shift+]"], submenu: ARRANGE },
   "arrange",
-  (context, ids) => open(context)?.controller.restack(ids, "front"),
+  (context, ids) => open(context)?.controller.arrange(ids, { to: "front" }),
+);
+
+export const bringForward = selectionCommand(
+  "selection.forward",
+  { title: "Bring Forward", icon: IconForward, keys: ["Mod+]"], submenu: ARRANGE },
+  "arrange",
+  (context, ids) => open(context)?.controller.arrange(ids, { to: "forward" }),
+);
+
+export const sendBackward = selectionCommand(
+  "selection.backward",
+  { title: "Send Backward", icon: IconBackward, keys: ["Mod+["], submenu: ARRANGE },
+  "arrange",
+  (context, ids) => open(context)?.controller.arrange(ids, { to: "backward" }),
 );
 
 export const sendToBack = selectionCommand(
   "selection.toBack",
-  { title: "Send to Back", icon: IconToBack },
+  { title: "Send to Back", icon: IconToBack, keys: ["Mod+Shift+["], submenu: ARRANGE },
   "arrange",
-  (context, ids) => open(context)?.controller.restack(ids, "back"),
+  (context, ids) => open(context)?.controller.arrange(ids, { to: "back" }),
+);
+
+/** Put clipboard HTML on the system clipboard, from a menu: the keys copy through the browser's own event. */
+async function writeClipboard(html: string | null) {
+  if (!html) return;
+  try {
+    await navigator.clipboard.write([
+      new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }) }),
+    ]);
+  } catch (error) {
+    console.error("Couldn't copy to the clipboard", error);
+  }
+}
+
+export const copy = selectionCommand(
+  "selection.copy",
+  { title: "Copy", icon: IconCopy, nativeKey: "Mod+C" },
+  "edit",
+  (context, ids) => void writeClipboard(open(context)?.controller.copy(ids) ?? null),
+);
+
+export const cut = selectionCommand(
+  "selection.cut",
+  { title: "Cut", icon: IconCut, nativeKey: "Mod+X" },
+  "edit",
+  (context, ids) => void writeClipboard(open(context)?.controller.copy(ids, { cut: true }) ?? null),
+);
+
+/** Whether the elements are already one group, all of it. */
+const oneGroup = (els: SceneElement[]) => {
+  const group = els[0]?.group;
+  return group !== undefined && els.every((element) => element.group === group);
+};
+
+export const group = selectionCommand(
+  "selection.group",
+  { title: "Group", icon: IconGroup, keys: ["Mod+G"] },
+  "arrange",
+  (context, ids) => open(context)?.controller.group(ids),
+  {
+    available: (els) =>
+      els.length < 2 ? "Select two or more" : !oneGroup(els) || "Already a group",
+    offered: (els) => els.length > 1 && !oneGroup(els),
+  },
+);
+
+export const ungroup = selectionCommand(
+  "selection.ungroup",
+  { title: "Ungroup", icon: IconUngroup, keys: ["Mod+Shift+G"] },
+  "arrange",
+  (context, ids) => open(context)?.controller.ungroup(ids),
+  {
+    available: (els) => els.some((element) => element.group) || "Not grouped",
+    offered: (els) => els.some((element) => element.group),
+  },
 );
 
 export const duplicate = selectionCommand(
@@ -126,6 +221,31 @@ export const unlock = selectionCommand(
   {
     available: (els) => els.some((element) => element.locked) || "Not locked",
     offered: (els) => els.every((element) => element.locked),
+  },
+);
+
+export const hide = selectionCommand(
+  "selection.hide",
+  { title: "Hide from Players", icon: IconHidden },
+  "edit",
+  (context, ids) => open(context)?.controller.setHidden(ids, true),
+  {
+    gm: true,
+    available: (els) => !els.every((element) => element.hidden) || "Already hidden",
+    // Hide and Show share a place in the menu: only the one that applies.
+    offered: (els) => !els.every((element) => element.hidden),
+  },
+);
+
+export const show = selectionCommand(
+  "selection.show",
+  { title: "Show to Players", icon: IconVisible },
+  "edit",
+  (context, ids) => open(context)?.controller.setHidden(ids, false),
+  {
+    gm: true,
+    available: (els) => els.some((element) => element.hidden) || "Not hidden",
+    offered: (els) => els.every((element) => element.hidden),
   },
 );
 
@@ -179,6 +299,29 @@ export const tokenOptions = oneElementCommand(
   (context, id) => open(context)?.tokenOptions(id, "token"),
 );
 
+export const alignMapToGrid = command<Selection | undefined>({
+  id: "map.alignToGrid",
+  params: isSelectionOrNow,
+  title: "Align to Grid…",
+  icon: IconGrid,
+  section: "act",
+  transact: false,
+  available: (context, p) => {
+    const map = one(context, p, (element) => element.type === "map");
+    if (!map) return "Select one map";
+    if (map.locked) return "Locked";
+    return open(context)?.controller.renderer.grid.type !== "none" || "The scene has no grid";
+  },
+  menu: {
+    selection: (context, t) =>
+      one(context, t, (element) => element.type === "map") ? [{ params: t }] : [],
+  },
+  run: (context, p) => {
+    const map = one(context, p, (element) => element.type === "map");
+    if (map) open(context)?.controller.alignMap(map.id);
+  },
+});
+
 export const useAsToken = oneElementCommand(
   "map.useAsToken",
   { title: "Use as Token", icon: IconToken },
@@ -187,6 +330,29 @@ export const useAsToken = oneElementCommand(
   "Select one map",
   (context, id) => open(context)?.controller.convert(id, "token"),
 );
+
+export const detectWalls = command<Selection | undefined>({
+  id: "map.detectWalls",
+  params: isSelectionOrNow,
+  title: "Detect Walls…",
+  icon: IconWall,
+  section: "act",
+  transact: false,
+  available: (context, p) => {
+    if (!one(context, p, (element) => element.type === "map")) return "Select one map";
+    return Boolean(open(context)?.controller.gm) || "Only the GM places walls";
+  },
+  menu: {
+    selection: (context, t) =>
+      one(context, t, (element) => element.type === "map") && open(context)?.controller.gm
+        ? [{ params: t }]
+        : [],
+  },
+  run: (context, p) => {
+    const map = one(context, p, (element) => element.type === "map");
+    if (map) open(context)?.controller.detectWalls(map.id);
+  },
+});
 
 export const useAsMap = oneElementCommand(
   "token.useAsMap",
@@ -232,6 +398,48 @@ export const addImageHere = command<Place>({
   run: (context, { sceneId, at }) => open(context, sceneId)?.importImagesAt(at),
 });
 
+/** One clipboard item's scene elements, or else its image. */
+async function readItem(item: ClipboardItem): Promise<File | NewElement[] | null> {
+  if (item.types.includes("text/html")) {
+    const html = await item.getType("text/html");
+    const copies = elementsFromClipboard(await html.text());
+    if (copies) return copies;
+  }
+  const type = item.types.find((t) => t.startsWith("image/"));
+  return type ? new File([await item.getType(type)], "Pasted image", { type }) : null;
+}
+
+/** Paste what's on the system clipboard at a place, from a menu: scene elements, or else images. */
+async function pasteAt(context: CampaignContext, { sceneId, at }: Place) {
+  try {
+    const items = await navigator.clipboard.read();
+    const read = await Promise.all(items.map(async (item) => readItem(item)));
+    const controller = open(context, sceneId)?.controller;
+    const copies = read.find((r) => Array.isArray(r));
+    if (copies) controller?.paste(copies, at);
+    else
+      await controller?.importFiles(
+        read.filter((r) => r instanceof File),
+        at,
+      );
+  } catch (error) {
+    console.error("Couldn't paste from the clipboard", error);
+  }
+}
+
+export const pasteHere = command<Place>({
+  id: "canvas.paste",
+  params: isPlace,
+  title: "Paste Here",
+  icon: IconPaste,
+  nativeKey: "Mod+V",
+  section: "edit",
+  transact: false,
+  available: sceneOpen,
+  menu: { canvas: (_, t) => [{ params: t }] },
+  run: (context, place) => void pasteAt(context, place),
+});
+
 export const sceneSettings = command<Place>({
   id: "canvas.settings",
   params: isPlace,
@@ -247,15 +455,26 @@ export const sceneSettings = command<Place>({
 
 export const selectionCommands = [
   tokenOptions,
+  alignMapToGrid,
   useAsToken,
+  detectWalls,
   useAsMap,
   bringToFront,
+  bringForward,
+  sendBackward,
   sendToBack,
+  group,
+  ungroup,
+  copy,
+  cut,
   duplicate,
   lock,
   unlock,
+  hide,
+  show,
   deleteSelection,
   addTokenHere,
   addImageHere,
+  pasteHere,
   sceneSettings,
 ];

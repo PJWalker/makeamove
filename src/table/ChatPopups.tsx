@@ -10,25 +10,28 @@ import {
   Suspense,
 } from "react";
 import { arrow, autoUpdate, computePosition, flip, offset, shift } from "@floating-ui/dom";
+import { bubblePlaceOf } from "../features/chat/types";
 import type { ChatMessage } from "../features/chat/types";
 import { markRead } from "../features/chat/unread";
 import type { Campaign } from "../campaign/campaign";
 import { growFrom, leave } from "../ui/morph";
 import { reducedMotion } from "../ui/transition";
-import { Button } from "../ui/Button";
+import Button from "../ui/Button";
 import { IconClose } from "../ui/icons";
 import { useQuery } from "../ui/useQuery";
 import { watch } from "../lib/store";
 import { useCampaign } from "../workspace/campaignContext";
-import { onScreenRect } from "./onScreenRect";
+import onScreenRect from "./onScreenRect";
+import { STAY_MS, usePageHidden } from "./popupStay";
 
 const LoneMessage = lazy(() =>
   import("./ChatMessage").then((module) => ({ default: module.LoneMessage })),
 );
 
 /*
- * Chat that arrives while the Chat panel is closed or behind another tab pops
- * up beside the Chat tab, as if the tab were speaking (chat/notify.ts decides
+ * Chat that arrives while the Chat panel is closed or behind another tab, from
+ * someone with no token showing on the scene (the GM, say; table/SpeechBubbles.tsx
+ * has the rest), pops up beside the Chat tab, as if the tab were speaking (chat/notify.ts decides
  * when): the whole message, as the log shows it. Several in a row stack, the
  * newest in front and older ones receding behind it. Each grows out of the
  * tab and shrinks back into it. When the tab isn't on screen (the panel is
@@ -42,8 +45,6 @@ const LoneMessage = lazy(() =>
  * as reading the chat, which clears the Chat tab's unread badge.
  */
 
-/** How long a popup stays, once the pointer isn't on the stack. */
-const STAY_MS = 6000;
 /** Between the tab and the bubble, room for the bubble's tail. */
 const GAP = 16;
 /** The closest the bubble comes to the window's top and bottom edges. */
@@ -56,7 +57,7 @@ const tabRect = () => onScreenRect(chatTab());
 
 /** A popup squeezed into the Chat tab, or a little below itself when the tab isn't showing. */
 
-export function ChatPopups({ campaign }: { campaign: Campaign }) {
+function ChatPopups({ campaign }: { campaign: Campaign }) {
   const { shown, held, hidden, leavingAll, setHeld, setLeavingAll, ref, stack, place } =
     useChatPopupStack(campaign);
   if (shown.length === 0) return null;
@@ -109,21 +110,19 @@ function useChatPopupStack(campaign: Campaign) {
   );
   const messages = useQuery(campaign.chat.messages);
   const panelLayout = useQuery(context.panels.layout);
+  const chatOpen = useQuery(context.chat.chatInView);
+  const atTokens = useQuery(context.chat.bubbleTokens);
+  const me = useQuery(campaign.device).id;
+  const isGm = useQuery(campaign.members, () => campaign.isGm());
   // Looked up live, so a deleted message takes its popup with it.
   const shown = useQuery(context.chat.chatPopups)
     .map((id) => messages.find((m) => m.id === id))
-    .filter((m) => !!m);
+    .filter(
+      (m): m is ChatMessage =>
+        !!m && bubblePlaceOf(m, { me, isGm, chatOpen, tokenShown: m.id in atTokens }) === "edge",
+    );
   const [held, setHeld] = useState(false);
-  const [hidden, setHidden] = useState(document.visibilityState === "hidden");
-  useEffect(() => {
-    const onVisibility = () => {
-      setHidden(document.visibilityState === "hidden");
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, []);
+  const hidden = usePageHidden();
   const [leavingAll, setLeavingAll] = useState(false);
   const reference = useRef<HTMLOutputElement>(null);
   const stack = useRef<HTMLDivElement>(null);
@@ -323,3 +322,5 @@ function Popup({
     </div>
   );
 }
+
+export default ChatPopups;

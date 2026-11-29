@@ -1,10 +1,7 @@
-import type { Quaternion } from "three";
 import {
   CanvasTexture,
   DirectionalLight,
   HemisphereLight,
-  LineBasicMaterial,
-  LineSegments,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
@@ -13,23 +10,27 @@ import {
   PMREMGenerator,
   Scene,
   SRGBColorSpace,
-  WebGLRenderer,
-} from "three";
+  WebGPURenderer,
+} from "three/webgpu";
+import type { Quaternion } from "three/webgpu";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { contrastingTextColour } from "../../lib/colour";
+import type { DieLook } from "./types";
 import {
   CHIP_FACE_OFFSET,
   CHIP_LABEL_SIZE,
   chipShape,
-  faceValue,
+  labelOnFace,
   SCALE,
   shapeFor,
   SLOT,
 } from "./shapes";
 
 /*
- * Draws a die, in a pose, into a canvas. One small WebGL renderer draws every
- * die; each frame of a die is copied into the die's own canvas.
+ * Draws a die, in a pose, into a canvas. One small renderer draws every die,
+ * with WebGPU (WebGL where WebGPU is missing); each frame of a die is copied
+ * into the die's own canvas. The module waits for the renderer to start, so
+ * painting is synchronous once it's loaded.
  */
 
 /** A die or chip ready to draw; dispose() frees what's its own. */
@@ -38,10 +39,14 @@ export interface Model {
   dispose: () => void;
 }
 
-let stage: { renderer: WebGLRenderer; scene: Scene; camera: OrthographicCamera } | undefined;
-function stageFor() {
-  if (stage) return stage;
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+/** A chip ready to draw, that can be shown with other text on it. */
+export interface ChipModel extends Model {
+  show: (text: string) => void;
+}
+
+async function startStage() {
+  const renderer = new WebGPURenderer({ antialias: true, alpha: true });
+  await renderer.init();
   renderer.setClearColor(0x00_00_00, 0);
   renderer.setPixelRatio(devicePixelRatio);
   renderer.setSize(SLOT, SLOT, false);
@@ -58,9 +63,9 @@ function stageFor() {
   rim.position.set(3, -1, 2);
   scene.add(new HemisphereLight(0xff_ff_ff, 0x33_40_55, 0.85), key, rim);
   const camera = new OrthographicCamera(-SLOT / 2, SLOT / 2, SLOT / 2, -SLOT / 2, -100, 100);
-  stage = { renderer, scene, camera };
-  return stage;
+  return { renderer, scene, camera };
 }
+const stage = await startStage();
 
 const dieFinish = {
   roughness: 0.2,
@@ -69,17 +74,9 @@ const dieFinish = {
   clearcoatRoughness: 0.06,
   specularIntensity: 1,
   iridescence: 0.12,
-  flatShading: true,
 };
 // Satin rather than glossy: a flat face turned to the light would shine its label away.
-const chipFinish = {
-  ...dieFinish,
-  flatShading: false,
-  roughness: 0.55,
-  clearcoat: 0.3,
-  iridescence: 0,
-};
-const edgeMaterial = new LineBasicMaterial({ color: 0xff_ff_ff, transparent: true, opacity: 0.3 });
+const chipFinish = { ...dieFinish, roughness: 0.55, clearcoat: 0.3, iridescence: 0 };
 
 const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
 /**
@@ -106,7 +103,7 @@ const labels = new Map<string, { geometry: PlaneGeometry; material: MeshBasicMat
  * A face's number or text, drawn on a square `size` units across, facing +Z.
  * Text of two lines puts a smaller caption over the main line.
  */
-function label(text: string, colour: string, size: number) {
+function labelParts(text: string, colour: string, size: number) {
   const key = `${text}|${colour}|${size}`;
   let made = labels.get(key);
   if (!made) {
@@ -135,19 +132,23 @@ function label(text: string, colour: string, size: number) {
     };
     labels.set(key, made);
   }
-  return new Mesh(made.geometry, made.material);
+  return made;
 }
 
-/** A die of `sides`, in `colour` (hex), numbered so its first face shows `first`. */
-export function dieModel(sides: number, first: number, colour: string): Model {
+function label(text: string, colour: string, size: number) {
+  const { geometry, material } = labelParts(text, colour, size);
+  return new Mesh(geometry, material);
+}
+
+/** A die as `look` draws it, in `colour` (hex), labelled so its first face shows label `first`. */
+export function dieModel({ sides, label: labelOf }: DieLook, first: number, colour: string): Model {
   const shape = shapeFor(sides);
   const material = new MeshPhysicalMaterial({ ...dieFinish, color: colour });
   const mesh = new Mesh(shape.geometry, material);
   mesh.scale.setScalar(SCALE);
-  mesh.add(new LineSegments(shape.edges, edgeMaterial));
   const labelColour = contrastingTextColour(colour);
   for (const [index, face] of shape.faces.entries()) {
-    const number = label(String(faceValue(first, index, sides)), labelColour, face.size);
+    const number = label(labelOf(labelOnFace(first, index, sides)), labelColour, face.size);
     number.position.copy(face.centre).addScaledVector(face.normal, 0.003);
     number.quaternion.copy(face.labelRotation);
     mesh.add(number);
@@ -160,21 +161,28 @@ export function dieModel(sides: number, first: number, colour: string): Model {
   };
 }
 
-/** A chip in `colour` (hex) with `text` on both faces. */
-export function chipModel(text: string, colour: string): Model {
+/** A chip in `colour` (hex) with `front` on the face towards the viewer and `back` on the other. */
+export function chipModel(front: string, back: string, colour: string): ChipModel {
   const face = new MeshPhysicalMaterial({ ...chipFinish, color: colour });
   const rim = new MeshPhysicalMaterial({ ...chipFinish, color: colour });
   rim.color.multiplyScalar(0.5);
   const mesh = new Mesh(chipShape(), [rim, face, face]);
   mesh.scale.setScalar(SCALE);
-  for (const side of [1, -1]) {
-    const words = label(text, contrastingTextColour(colour), CHIP_LABEL_SIZE);
+  const labelColour = contrastingTextColour(colour);
+  const sides = [1, -1].map((side) => {
+    const words = label(side > 0 ? front : back, labelColour, CHIP_LABEL_SIZE);
     words.position.z = side * CHIP_FACE_OFFSET;
     if (side < 0) words.rotation.y = Math.PI;
     mesh.add(words);
-  }
+    return words;
+  });
   return {
     mesh,
+    /** Shows `shown` on both faces. */
+    show: (shown) => {
+      const { material } = labelParts(shown, labelColour, CHIP_LABEL_SIZE);
+      for (const words of sides) words.material = material;
+    },
     dispose: () => {
       face.dispose();
       rim.dispose();
@@ -184,11 +192,12 @@ export function chipModel(text: string, colour: string): Model {
 
 /** Draws `model`, turned by `rotation`, into `canvas`, sizing it to the renderer's pixels. */
 export function paint(model: Model, rotation: Quaternion, canvas: HTMLCanvasElement) {
-  const { renderer, scene, camera } = stageFor();
+  const { renderer, scene, camera } = stage;
   model.mesh.quaternion.copy(rotation);
   scene.add(model.mesh);
   renderer.render(scene, camera);
   scene.remove(model.mesh);
+  // A WebGPU canvas only holds its picture until the task ends, so it's copied straight away.
   const source = renderer.domElement;
   if (canvas.width !== source.width || canvas.height !== source.height) {
     canvas.width = source.width;
@@ -208,7 +217,6 @@ export function renderBlank(sides: number) {
   const material = new MeshPhysicalMaterial({ ...dieFinish, color: 0x80_80_80 });
   const mesh = new Mesh(shape.geometry, material);
   mesh.scale.setScalar(SCALE);
-  mesh.add(new LineSegments(shape.edges, edgeMaterial));
   const canvas = document.createElement("canvas");
   paint(
     {

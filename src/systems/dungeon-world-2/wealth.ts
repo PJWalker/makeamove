@@ -1,3 +1,4 @@
+//@ backend dafny
 export interface WealthTier {
   id: string;
   name: string;
@@ -98,28 +99,53 @@ export const WEALTH_TIERS: WealthTier[] = [
 ] as const;
 
 export const INITIAL_TREASURE_BOXES = WEALTH_TIERS[0]!.slots;
-export const MAX_TREASURE_BOXES = WEALTH_TIERS.reduce((total, tier) => total + tier.slots, 0);
+export const MAX_TREASURE_BOXES = 40;
 
 export function clampTreasureBoxes(boxes: number): number {
+  //@ verify
+  //@ ensures 0 <= \result && \result <= MAX_TREASURE_BOXES
+  //@ ensures boxes <= 0 ==> \result === 0
+  //@ ensures boxes >= MAX_TREASURE_BOXES ==> \result === MAX_TREASURE_BOXES
+  //@ ensures 0 <= boxes && boxes <= MAX_TREASURE_BOXES ==> \result === boxes
   return Math.max(0, Math.min(MAX_TREASURE_BOXES, Math.floor(boxes)));
 }
 
 export function addTreasureBoxes(boxes: number, amount: number): number {
+  //@ verify
+  //@ ensures 0 <= \result && \result <= MAX_TREASURE_BOXES
+  //@ ensures \result === clampTreasureBoxes(boxes + amount)
   return clampTreasureBoxes(boxes + amount);
 }
 
-export function wealthTierForBoxes(boxes: number) {
-  const filled = clampTreasureBoxes(boxes);
-  let threshold = 0;
-  for (const tier of WEALTH_TIERS) {
-    threshold += tier.slots;
-    if (tier.rank === 5 || filled < threshold) return tier;
-  }
-  return WEALTH_TIERS.at(-1)!;
+function wealthTierAt(filled: number, index: number, threshold: number): WealthTier {
+  //@ verify
+  //@ requires 0 <= index && index < WEALTH_TIERS.length
+  //@ decreases WEALTH_TIERS.length - index
+  const tier = WEALTH_TIERS[index]!;
+  const next = threshold + tier.slots;
+  if (tier.rank === 5 || filled < next || index === WEALTH_TIERS.length - 1) return tier;
+  return wealthTierAt(filled, index + 1, next);
+}
+
+export function wealthTierForBoxes(boxes: number): WealthTier {
+  //@ verify
+  //@ ensures 0 <= \result.rank && \result.rank <= 5
+  //@ ensures clampTreasureBoxes(boxes) < 4 <==> \result.rank === 0
+  //@ ensures 4 <= clampTreasureBoxes(boxes) && clampTreasureBoxes(boxes) < 10 <==> \result.rank === 1
+  //@ ensures 10 <= clampTreasureBoxes(boxes) && clampTreasureBoxes(boxes) < 18 <==> \result.rank === 2
+  //@ ensures 18 <= clampTreasureBoxes(boxes) && clampTreasureBoxes(boxes) < 28 <==> \result.rank === 3
+  //@ ensures 28 <= clampTreasureBoxes(boxes) && clampTreasureBoxes(boxes) < 40 <==> \result.rank === 4
+  //@ ensures clampTreasureBoxes(boxes) === 40 <==> \result.rank === 5
+  return wealthTierAt(clampTreasureBoxes(boxes), 0, 0);
 }
 
 /** Returns the remaining track boxes, or null when the purchase is unaffordable. */
 export function purchaseAtWealth(boxes: number, costRank: number): number | null {
+  //@ verify
+  //@ ensures \result === null <==> costRank > wealthTierForBoxes(boxes).rank || (costRank === wealthTierForBoxes(boxes).rank && clampTreasureBoxes(boxes) === 0)
+  //@ ensures costRank < wealthTierForBoxes(boxes).rank ==> \result === clampTreasureBoxes(boxes)
+  //@ ensures costRank === wealthTierForBoxes(boxes).rank && clampTreasureBoxes(boxes) > 0 ==> \result === clampTreasureBoxes(boxes) - 1
+  //@ ensures \result !== null ==> 0 <= \result && \result <= MAX_TREASURE_BOXES
   const current = clampTreasureBoxes(boxes);
   const wealth = wealthTierForBoxes(current).rank;
   if (costRank < wealth) return current;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
 import { PeerClock } from "../peerClock";
-import { SyncSession } from "../session";
+import SyncSession from "../session";
 import { MemoryRoom } from "./memoryRoom";
 
 const isGm = (device: string) => device === "gm";
