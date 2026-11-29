@@ -226,7 +226,7 @@ function mountain(random: () => number, splats: Splat[]) {
     const x = ridge.crest(at) + (random() * 2 - 1) * 0.9;
     return [x, ridge.ground(x, at), at];
   };
-  const lights = party(people, [spot(1.6), spot(-1.2), spot(-4), spot(-6.8)], scouts);
+  const lights = party(people, [spot(1.6), spot(-1.2), spot(-4), spot(-6.8)], { scouts });
   if (moon) lights.push(moon);
   return { lights, ambient: [0.014, 0.017, 0.03] as Vec3, fog: 0.3 };
 }

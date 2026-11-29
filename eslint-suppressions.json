@@ -1525,7 +1525,7 @@
       "count": 2
     }
   },
-  "src/lobby/party.ts": {
+  "src/lobby/members.ts": {
     "@typescript-eslint/max-params": {
       "count": 2
     }

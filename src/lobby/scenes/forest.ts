@@ -337,7 +337,7 @@ function forest(random: () => number, splats: Splat[]) {
     const z = -9 - random() * 20;
     return [trail(z) + (random() - 0.5) * 6, 1.2 + random() * 2.4, z];
   });
-  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], scouts);
+  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], { scouts });
   if (moon) lights.push(moon);
   return { lights, ambient: [0.008, 0.011, 0.022] as Vec3, fog: 0.8 };
 }

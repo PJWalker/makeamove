@@ -249,7 +249,7 @@ function fieryCavern(random: () => number, splats: Splat[]) {
     const at = z + (random() * 2 - 1) * 1.2;
     return [shape.path(at) + (random() * 2 - 1) * 0.6, 0, at];
   };
-  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], scouts);
+  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], { scouts });
   return { lights: [...lights, ...glows], ambient: [0.016, 0.006, 0.004] as Vec3 };
 }
 

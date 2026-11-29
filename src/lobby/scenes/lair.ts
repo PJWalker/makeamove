@@ -268,7 +268,7 @@ function lair(random: () => number, splats: Splat[]) {
     turn: (random() - 0.5) * 1.4,
     size: 1.15 + random() * 0.35,
   });
-  const scene = braziers(fine, 3);
+  const scene = braziers(fine, 0);
   scene.push({
     at: breath,
     colour: scale([1, 0.35, 0.08], 2.2),
@@ -287,8 +287,11 @@ function lair(random: () => number, splats: Splat[]) {
     const at = z + (random() * 2 - 1) * 1.2;
     return [section(at).middle + (random() * 2 - 1) * 2.6, 0, at];
   };
-  const lights = party(people, [spot(2.4), spot(0), spot(-2.6), spot(-5)], scouts);
-  return { lights: [...lights, ...scene], ambient: [0.014, 0.01, 0.006] as Vec3 };
+  const lights = party(people, [spot(2.4), spot(0), spot(-2.6), spot(-5)], {
+    scouts,
+    first: scene.length,
+  });
+  return { lights: [...scene, ...lights], ambient: [0.014, 0.01, 0.006] as Vec3 };
 }
 
 export default lair satisfies SceneRecipe;

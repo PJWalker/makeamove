@@ -254,7 +254,7 @@ function castle(random: () => number, splats: Splat[]) {
   banners(masonry, stair, house);
   windows(masonry, stair);
   if (random() < 0.6) armour(masonry, stair);
-  const scene = sconces(masonry, stair, 3);
+  const scene = sconces(masonry, stair, 0);
   // Up the stair ahead.
   const scouts = scouting(() => {
     const z = -8 - random() * 16;
@@ -264,8 +264,11 @@ function castle(random: () => number, splats: Splat[]) {
     const at = z + (random() * 2 - 1) * 1.2;
     return [(random() * 2 - 1) * (stair.halfWidth - 0.7), stair.height(at), at];
   };
-  const lights = party(people, [spot(2.2), spot(-0.6), spot(-3.4), spot(-6.2)], scouts);
-  return { lights: [...lights, ...scene], ambient: [0.008, 0.008, 0.014] as Vec3 };
+  const lights = party(people, [spot(2.2), spot(-0.6), spot(-3.4), spot(-6.2)], {
+    scouts,
+    first: scene.length,
+  });
+  return { lights: [...scene, ...lights], ambient: [0.008, 0.008, 0.014] as Vec3 };
 }
 
 export default castle satisfies SceneRecipe;

@@ -285,7 +285,7 @@ function cave(random: () => number, splats: Splat[]) {
   const lights = party(
     people,
     [spot([-3.6, 0, 1.2]), spot([-1.2, 0, -1.8]), spot([1.2, 0, -4.8]), spot([3.6, 0, -7.2])],
-    scouts,
+    { scouts },
   );
   return { lights, ambient: [0.006, 0.007, 0.014] as Vec3 };
 }
