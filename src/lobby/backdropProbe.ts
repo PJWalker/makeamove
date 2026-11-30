@@ -19,6 +19,10 @@ export interface BackdropFrame {
 
 export interface BackdropProbe {
   frames: BackdropFrame[];
+  /** The scene to start with, and the seed to lay every scene out from, as `?backdrop=lair&seed=1` asks. */
+  kind?: string | undefined;
+  seed?: string | undefined;
+
   /** Holds the resolution at this many device pixels per CSS pixel, rather than governing it. */
   scale?: number;
   /** Applies a changed `scale`. */
@@ -74,7 +78,12 @@ export async function benchmark(
 /** A probe, made `mamBackdrop`, in a dev build; nothing otherwise. */
 export function backdropProbe(): BackdropProbe | undefined {
   if (!import.meta.env.DEV) return undefined;
-  const probe: BackdropProbe = { frames: [] };
+  const asked = new URLSearchParams(location.search);
+  const probe: BackdropProbe = {
+    frames: [],
+    kind: asked.get("backdrop") ?? undefined,
+    seed: asked.get("seed") ?? undefined,
+  };
   Object.assign(globalThis, { mamBackdrop: probe });
   return probe;
 }

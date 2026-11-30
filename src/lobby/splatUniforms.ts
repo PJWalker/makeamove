@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { uniform, uniformArray } from "three/tsl";
-import { Matrix3, Vector2, Vector3 } from "three/webgpu";
+import { Matrix3, Matrix4, Vector2, Vector3 } from "three/webgpu";
 
 /*
  * The values the splat shaders (splatShaders.ts) take from the stage, and
@@ -23,6 +23,9 @@ export function splatUniforms(lights: readonly SplatLight[]) {
     viewport: uniform(new Vector2(1, 1)),
     /** The projection's scale along each screen axis. */
     focal: uniform(new Vector2(1, 1)),
+    /** From the world into the camera's view, and from that onto the screen (clip space). */
+    view: uniform(new Matrix4()),
+    projection: uniform(new Matrix4()),
     /** The camera's rotation, from its own axes into the world's. */
     cameraTurn: uniform(new Matrix3()),
     time: uniform(0),

@@ -157,10 +157,11 @@ export function stageBackdrop(
   let switching = false;
   /** Seconds the current scene has been animated for. */
   let shownFor = 0;
-  let kind = Math.floor(Math.random() * SCENE_KINDS.length);
+  const probe = backdropProbe();
+  let kind = (SCENE_KINDS as readonly string[]).indexOf(probe?.kind ?? "");
+  if (kind < 0) kind = Math.floor(Math.random() * SCENE_KINDS.length);
 
   let disposed = false;
-  const probe = backdropProbe();
   const alive = () => !disposed;
   let state: Playback = {
     paused: false,
@@ -213,6 +214,7 @@ export function stageBackdrop(
       cloud.frame(camera);
       if (resort) cloud.sortFor(camera.matrixWorldInverse);
       view.at(seconds, seconds - painted);
+      void renderer.compute(cloud.compute);
     }
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
     const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
@@ -361,7 +363,7 @@ export function stageBackdrop(
   /** Builds a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
   async function prepare(index: number): Promise<SceneView | undefined> {
     const sceneKind = SCENE_KINDS[index] ?? "cave";
-    const seed = freshSeed();
+    const seed = probe?.seed ?? freshSeed();
     try {
       const built = await buildSceneOffThread({ type: "build", kind: sceneKind, seed });
       if (!alive()) return undefined;

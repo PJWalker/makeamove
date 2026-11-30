@@ -79,10 +79,13 @@ export function sceneView(
     sky: behind,
     cloud,
     /** Draws nothing until the renderer has the shaders ready. */
-    compile: (renderer: WebGPURenderer, camera: PerspectiveCamera) => {
+    compile: async (renderer: WebGPURenderer, camera: PerspectiveCamera) => {
       const alone = new Scene();
       alone.add(cloud.mesh);
-      return renderer.compileAsync(alone, camera);
+      await Promise.all([
+        renderer.compileAsync(alone, camera),
+        renderer.compileComputeAsync(cloud.compute),
+      ]);
     },
     /** Sets the lights and motion for a moment, `since` seconds after the scene first showed. */
     at(seconds: number, since: number) {
