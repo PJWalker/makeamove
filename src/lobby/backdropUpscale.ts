@@ -3,13 +3,11 @@ import {
   clamp,
   dot,
   exp,
-  float,
   Fn,
   ivec2,
   max,
-  mix,
+  min,
   round,
-  sqrt,
   texture,
   uniform,
   uv,
@@ -17,27 +15,28 @@ import {
   vec4,
 } from "three/tsl";
 import { HalfFloatType, NodeMaterial, QuadMesh, RenderTarget, Vector2 } from "three/webgpu";
-import type { Matrix4, Node, WebGPURenderer } from "three/webgpu";
+import type { Matrix4, WebGPURenderer } from "three/webgpu";
 
 /*
  * Temporal upscaling for the backdrop. Its strokes are drawn into a picture
  * with a quarter of the screen's pixels (half as many each way), shifted by a
- * different fraction of a pixel each frame, and every frame's picture is
- * folded into a full-size one that builds up the detail over a few frames,
- * as a camera's sensor shift does. Most of the picture holds still from one
- * frame to the next, and that is all sharpened. Where something moves (a
- * flame, the smoke, strokes painting in) the history no longer matches, so
+ * different fraction of a pixel each frame, and every frame is folded into a
+ * full-size picture that builds the detail back up, as a camera's sensor
+ * shift does. Each of its pixels takes the drawn pixel that landed nearest
+ * it, counting it for more the nearer it landed, and keeps a running,
+ * weighted average (the weight in its alpha). Where something moves (a
+ * flame, the smoke, strokes painting in) the average no longer matches, so
  * it's kept within the range of colours the new frame has around that point,
- * and the new frame takes over rather than leaving a trail.
+ * and nothing trails.
  *
  * Nothing is reprojected: the eye moves slowly enough with the mouse that
- * keeping the history in range is all it needs.
+ * keeping the average in range is all it needs.
  */
 
 /** How much of the screen's width and height the strokes are drawn at. */
 export const SHARE = 0.5;
-/** How much each new frame counts against what's been built up, while the picture moves. */
-const BLEND = 0.12;
+/** The most weight the average builds up while the picture moves, against a new frame's weight of at most 1. */
+const MOVING_WEIGHT = 8;
 /** How many frames a still picture is built up from. */
 export const STILL_FRAMES = 16;
 /** The shifts, in drawn pixels, that each frame takes in turn: a Halton (2, 3) sequence. */
@@ -58,19 +57,7 @@ function halton(index: number, base: number) {
   return result;
 }
 
-const NEIGHBOURS = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y] as const));
-
-/** Pulls `history` towards `centre` until it's inside the box from `low` to `high`. */
-const clipToBox = (history: Node<"vec4">, low: Node<"vec4">, high: Node<"vec4">) => {
-  const centre = high.add(low).mul(0.5);
-  const extent = high.sub(low).mul(0.5).add(1e-4);
-  const away = history.sub(centre);
-  const reach = away.div(extent).abs();
-  const furthest = max(max(reach.x, reach.y), reach.z);
-  return centre.add(away.div(max(furthest, 1)));
-};
-
-/** An upscaler for pictures drawn by `draw` into the target it's given. */
+/** An upscaler for the backdrop: draw into its `target`, then `resolve`, and show its `picture`. */
 function backdropUpscale() {
   const drawn = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   const built: [RenderTarget, RenderTarget] = [
@@ -79,51 +66,45 @@ function backdropUpscale() {
   ];
   const current = texture(drawn.texture);
   const history = texture(built[0].texture);
+  const picture = texture(built[0].texture);
   const shift = uniform(new Vector2());
   const drawnSize = uniform(new Vector2(1, 1));
-  /** How much the new frame counts: all of it with nothing built up, less as frames are gathered. */
-  const blend = uniform(1);
+  /** The most weight the average may build up; 0 throws away what's been built up. */
+  const most = uniform(0);
 
   const resolve = Fn(() => {
     const at = uv();
-    // This pixel's centre, in drawn pixels, and the drawn pixel whose shifted centre is nearest.
+    // This pixel's centre, in drawn pixels, and the drawn pixel whose shifted centre landed nearest it.
     const point = at.mul(drawnSize);
     const nearest = round(point.sub(shift.add(0.5)));
-    const sum = vec4(0).toVar();
-    const weight = float(0).toVar();
-    const mean = vec4(0).toVar();
-    const square = vec4(0).toVar();
-    for (const [x, y] of NEIGHBOURS) {
-      const tap = nearest.add(vec2(x, y));
-      const apart = point.sub(tap.add(shift.add(0.5)));
-      // A Gaussian, near enough a Blackman-Harris window, over the drawn pixels around this one.
-      const share = exp(dot(apart, apart).mul(-2.29));
-      const colour = current.load(ivec2(clamp(tap, vec2(0), drawnSize.sub(1)))).max(0);
-      sum.addAssign(colour.mul(share));
-      weight.addAssign(share);
-      mean.addAssign(colour);
-      square.addAssign(colour.mul(colour));
-    }
-    const now = sum.div(max(weight, 1e-5));
-    const average = mean.div(NEIGHBOURS.length);
-    const spread = sqrt(max(square.div(NEIGHBOURS.length).sub(average.mul(average)), 0));
-    const kept = clipToBox(history.sample(at), average.sub(spread), average.add(spread));
-    return mix(kept, now, blend);
+    const apart = point.sub(nearest.add(shift).add(0.5));
+    const load = (x: number, y: number) =>
+      current.load(ivec2(clamp(nearest.add(vec2(x, y)), vec2(0), drawnSize.sub(1)))).max(0);
+    const now = load(0, 0);
+    const [left, right, below, above] = [load(-1, 0), load(1, 0), load(0, -1), load(0, 1)];
+    const low = min(min(min(left, right), min(below, above)), now);
+    const high = max(max(max(left, right), max(below, above)), now);
+    // A Gaussian, near enough a Blackman-Harris window, on how far it landed.
+    const weight = exp(dot(apart, apart).mul(-2.29));
+    const before = history.sample(at);
+    const kept = clamp(before.rgb, low.rgb, high.rgb);
+    const gathered = min(before.a, most);
+    const total = gathered.add(weight);
+    return vec4(kept.mul(gathered).add(now.rgb.mul(weight)).div(total), total);
   });
-  const picture = texture(built[0].texture);
   const material = new NodeMaterial();
   material.fragmentNode = resolve();
   const quad = new QuadMesh(material);
   let frame = 0;
-  /** Frames gathered into the built-up picture since it was started afresh. */
-  let gathered = 0;
+  /** Whether to throw away what's been built up, at the next frame. */
+  let fresh = true;
   /** The built-up picture written last, and the one before, to be written next. */
   let [newer, older] = built;
 
   return {
     /** The target to draw the picture into. */
     target: drawn,
-    /** The built-up picture, at full size. */
+    /** The built-up picture, at full size; its alpha is how much it's built up from. */
     picture,
     /** Sizes the pictures for a screen `width` by `height` device pixels, and starts building afresh. */
     setSize(width: number, height: number) {
@@ -133,7 +114,7 @@ function backdropUpscale() {
       );
       for (const target of built) target.setSize(width, height);
       drawnSize.value.set(drawn.width, drawn.height);
-      gathered = 0;
+      fresh = true;
     },
     /**
      * Shifts a projection by this frame's fraction of a pixel, as a camera's
@@ -147,12 +128,12 @@ function backdropUpscale() {
       elements[9] -= (2 * y) / drawn.height;
     },
     /**
-     * Folds the picture just drawn into what's been built up: an even average
-     * of the frames gathered so far, until each new frame counts for `least`.
+     * Folds the picture just drawn into what's been built up, which counts
+     * for no more than `weight` frames.
      */
-    resolve(renderer: WebGPURenderer, least = BLEND) {
-      blend.value = Math.max(1 / (gathered + 1), least);
-      gathered++;
+    resolve(renderer: WebGPURenderer, weight = MOVING_WEIGHT) {
+      most.value = fresh ? 0 : weight;
+      fresh = false;
       history.value = newer.texture;
       renderer.setRenderTarget(older);
       quad.render(renderer);
@@ -163,7 +144,7 @@ function backdropUpscale() {
     },
     /** Starts building afresh, as when the picture has changed all over. */
     restart() {
-      gathered = 0;
+      fresh = true;
     },
     dispose() {
       drawn.dispose();

@@ -183,9 +183,9 @@ export function stageBackdrop(
 
   /**
    * Draws the scenes on show at a moment; `moving` lets the eye move towards
-   * the mouse. The least a frame counts for in the upscaled picture is `least`.
+   * the mouse. The upscaled picture builds up at most `weight` frames of history.
    */
-  const draw = (seconds: number, moving: boolean, least?: number) => {
+  const draw = (seconds: number, moving: boolean, weight?: number) => {
     if (!current) return;
     const started = performance.now();
     if (moving) {
@@ -214,7 +214,6 @@ export function stageBackdrop(
       cloud.frame(camera);
       if (resort) cloud.sortFor(camera.matrixWorldInverse);
       view.at(seconds, seconds - painted);
-      void renderer.compute(cloud.compute);
     }
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
     const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
@@ -224,7 +223,7 @@ export function stageBackdrop(
     renderer.setRenderTarget(upscale.target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    upscale.resolve(renderer, least);
+    upscale.resolve(renderer, weight);
     pipeline.render();
     unmeasured++;
     void grade.adapt(renderer, seconds);
@@ -329,7 +328,7 @@ export function stageBackdrop(
   /** Draws a still picture, built up from enough frames to be as sharp as a moving one. */
   function settle(seconds: number) {
     upscale.restart();
-    for (let frame = 0; frame < STILL_FRAMES; frame++) draw(seconds, false, 1 / STILL_FRAMES);
+    for (let frame = 0; frame < STILL_FRAMES; frame++) draw(seconds, false, STILL_FRAMES);
   }
 
   const resize = () => {

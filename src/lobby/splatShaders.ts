@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, new-cap */
 import {
   atan,
+  attribute,
+  cameraProjectionMatrix,
   clamp,
   cos,
   Discard,
@@ -11,8 +13,6 @@ import {
   fract,
   Fn,
   If,
-  instanceIndex,
-  instancedArray,
   int,
   ivec2,
   length,
@@ -21,6 +21,7 @@ import {
   max,
   min,
   mix,
+  modelViewMatrix,
   normalize,
   positionGeometry,
   pow,
@@ -35,7 +36,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import type { DataTexture, Node, StorageBufferNode } from "three/webgpu";
+import type { DataTexture, Node } from "three/webgpu";
 import { BRUSHES } from "./brushAtlas";
 import { MOTION, STRIDE } from "./splat";
 import type { SplatUniforms } from "./splatUniforms";
@@ -61,11 +62,12 @@ const TAU = 6.283_185_3;
 const STROKE = 0.38;
 /** How far, in its own lengths, a stroke slides along itself while it is drawn in or out. */
 const DRIFT = -0.7;
+/** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
 /** How often, in seconds, an awake dragon breathes, and for what part of that. */
 export const BURST = { every: 9, lasts: 0.35 };
-/** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
 const GLOW_EXTENT = 2.5;
 
+/** A light as the cloud sees it; its vectors are shared, so moving them moves the light. */
 type FloatNode = Node<"float">;
 type Vec3Node = Node<"vec3">;
 
@@ -90,11 +92,8 @@ const passed = {
   stroke: varyingProperty("float", "vStroke"),
 };
 
-/**
- * Projects a splat's 3D ellipsoid covariance onto the screen, and gives the
- * axes of its quad in pixels: along the stroke (xy) and across it (zw).
- */
-function splatScreenAxes(
+/** Projects a splat's 3D ellipsoid covariance onto screen axes and returns its quad corner offset. */
+function splatScreenOffset(
   u: SplatUniforms,
   params: {
     seen: Node<"vec4">;
@@ -103,11 +102,14 @@ function splatScreenAxes(
     time: FloatNode;
     phase: FloatNode;
     extent: FloatNode;
+    corner: Node<"vec2">;
+    /** How far the stroke is shifted along its length, in lengths, as it's drawn in or out. */
+    drift: FloatNode;
     /** Whether the stroke runs downstream (along the world's depth) rather than with the flow of the rock. */
     downstream: Node<"bool">;
   },
 ) {
-  const { seen, spread, at, time, phase, extent, downstream } = params;
+  const { seen, spread, at, time, phase, extent, corner, drift, downstream } = params;
   // Each screen axis is a row of the Jacobian of the projection, turned
   // back into the world: the outline's covariance is then their products
   // through the ellipsoid's.
@@ -136,40 +138,16 @@ function splatScreenAxes(
     flowField(at, time).add(fract(phase.mul(19)).mul(0.12)),
   );
   const axis = vec2(cos(angle), sin(angle));
-  return vec4(axis.mul(major), axis.y.negate(), axis.x).mul(
-    vec4(extent, extent, minor.mul(extent), minor.mul(extent)),
-  );
+  return axis
+    .mul(corner.x.add(drift).mul(major))
+    .add(vec2(axis.y.negate(), axis.x).mul(corner.y.mul(minor)))
+    .mul(extent);
 }
 
-/**
- * What the compute stage works out for each splat, once a frame, for the
- * vertex stage to stretch its quad over: where its centre lands on screen
- * (xy, in clip space), how far it's shifted along its length (z) and whether
- * it's hidden (w); its quad's axes in clip space; its colour; and whether it
- * glows, its brush, how far it's been drawn in, and its quad's extent.
- */
-export function splatOutputs(count: number) {
-  return {
-    place: instancedArray(count, "vec4"),
-    axes: instancedArray(count, "vec4"),
-    colour: instancedArray(count, "vec4"),
-    stroke: instancedArray(count, "vec4"),
-  };
-}
-export type SplatOutputs = ReturnType<typeof splatOutputs>;
-
-/**
- * Works each splat out, once a frame, in back-to-front `order`: where its
- * motion has taken it, how the lights fall on it, and the outline of its
- * ellipsoid on screen. A splat that's hidden is left at that.
- */
-export function splatCompute(
-  splats: DataTexture,
-  u: SplatUniforms,
-  { lights, order, out }: { lights: number; order: StorageBufferNode<"float">; out: SplatOutputs },
-) {
+/** Where a splat's quad corner lands on screen, in clip space; it also fills `passed`. */
+export function splatVertex(splats: DataTexture, lights: number, u: SplatUniforms) {
   return Fn(() => {
-    const index = int(order.element(instanceIndex));
+    const index = int(attribute("splat", "float"));
     const base = ivec2(index.mod(PER_ROW).mul(TEXELS), index.div(PER_ROW));
     const fetch = (texel: number) => textureLoad(splats, base.add(ivec2(texel, 0))).toVar();
     const t0 = fetch(0);
@@ -397,78 +375,75 @@ export function splatCompute(
         tint.mulAssign(shimmer.mul(0.3).add(0.85));
       });
 
-    const seen = u.view.mul(vec4(at, 1)).toVar();
-    const hidden = seen.z.greaterThan(-0.15).or(opacity.lessThan(0.004));
-    out.place.element(instanceIndex).assign(vec4(0, 0, 0, 1));
-    If(hidden.not(), () => {
-      const shade = vec3(0).toVar();
-      If(glow.greaterThan(0.5), () => {
-        shade.assign(tint.mul(brightness));
-        If(light.greaterThanEqual(0), () => {
-          shade.mulAssign(u.lightTint.element(light));
-        });
-      }).Else(() => {
-        const normal = normalize(facing);
-        const lit = vec3(u.ambient).toVar();
-        Loop(lights, ({ i }) => {
-          const toLight = u.lightAt.element(i).sub(at);
-          const distance = length(toLight);
-          const wrap = max(0, dot(normal, toLight.div(distance)).add(0.45).div(1.45));
-          const falloff = max(0, float(1).sub(distance.div(u.lightReach.element(i))));
-          lit.addAssign(
-            u.lightColour.element(i).mul(u.flicker.element(i)).mul(wrap).mul(pow(falloff, 2.2)),
-          );
-        });
-        shade.assign(tint.mul(lit));
+    const seen = modelViewMatrix.mul(vec4(at, 1)).toVar();
+
+    const shade = vec3(0).toVar();
+    If(glow.greaterThan(0.5), () => {
+      shade.assign(tint.mul(brightness));
+      If(light.greaterThanEqual(0), () => {
+        shade.mulAssign(u.lightTint.element(light));
       });
-      const fog = exp(
-        max(0, seen.z.negate().sub(8))
-          .negate()
-          .mul(select(glow.greaterThan(0.5), 0.03, 0.05))
-          .mul(u.fog),
-      );
-      // A glow adds light, so the haze dims it; a stroke covers, so the haze shows in its place.
-      shade.assign(select(glow.greaterThan(0.5), shade.mul(fog), mix(u.haze, shade, fog)));
-
-      // The ellipsoid's outline on screen: its covariance, carried through the
-      // camera and the perspective divide (linearised at its centre).
-      const spread = mat3(t0.w, t1.x, t1.y, t1.x, t1.z, t1.w, t1.y, t1.w, t2.x)
-        .mul(size.mul(size))
-        .toVar();
-      const extent = select(glow.greaterThan(0.5), GLOW_EXTENT, 1);
-      // Strokes slide a little along their length as they're drawn in, and back as they're drawn out.
-      const drift = float(1)
-        .sub(clamp(stroke, 0, 1))
-        .mul(DRIFT);
-      const downstream = motion.x.equal(MOTION.flow);
-      const axes = splatScreenAxes(u, { seen, spread, at, time, phase, extent, downstream });
-      const clip = u.projection.mul(seen);
-      const pixel = vec2(2).div(u.viewport);
-      out.place.element(instanceIndex).assign(vec4(clip.xy.div(clip.w), drift, 0));
-      out.axes.element(instanceIndex).assign(axes.mul(vec4(pixel, pixel)));
-      out.colour.element(instanceIndex).assign(vec4(pow(max(shade, 0), vec3(1 / 2.2)), opacity));
-      out.stroke
-        .element(instanceIndex)
-        .assign(vec4(glow, floor(fract(phase.mul(7.31)).mul(BRUSHES)), stroke, extent));
+    }).Else(() => {
+      const normal = normalize(facing);
+      const lit = vec3(u.ambient).toVar();
+      Loop(lights, ({ i }) => {
+        const toLight = u.lightAt.element(i).sub(at);
+        const distance = length(toLight);
+        const wrap = max(0, dot(normal, toLight.div(distance)).add(0.45).div(1.45));
+        const falloff = max(0, float(1).sub(distance.div(u.lightReach.element(i))));
+        lit.addAssign(
+          u.lightColour.element(i).mul(u.flicker.element(i)).mul(wrap).mul(pow(falloff, 2.2)),
+        );
+      });
+      shade.assign(tint.mul(lit));
     });
-  })();
-}
+    const fog = exp(
+      max(0, seen.z.negate().sub(8))
+        .negate()
+        .mul(select(glow.greaterThan(0.5), 0.03, 0.05))
+        .mul(u.fog),
+    );
+    // A glow adds light, so the haze dims it; a stroke covers, so the haze shows in its place.
+    shade.assign(select(glow.greaterThan(0.5), shade.mul(fog), mix(u.haze, shade, fog)));
 
-/** Where a splat's quad corner lands on screen, in clip space, from what the compute stage worked out; it also fills `passed`. */
-export function splatVertex(out: SplatOutputs) {
-  return Fn(() => {
-    const place = out.place.toAttribute();
-    const axes = out.axes.toAttribute();
-    const stroke = out.stroke.toAttribute();
+    // The ellipsoid's outline on screen: its covariance, carried through the
+    // camera and the perspective divide (linearised at its centre).
+    const spread = mat3(t0.w, t1.x, t1.y, t1.x, t1.z, t1.w, t1.y, t1.w, t2.x)
+      .mul(size.mul(size))
+      .toVar();
+    const extent = select(glow.greaterThan(0.5), GLOW_EXTENT, 1);
     const corner = positionGeometry.xy;
-    passed.colour.assign(out.colour.toAttribute());
-    passed.offset.assign(corner.mul(stroke.w));
+    // Strokes slide a little along their length as they're drawn in, and back as they're drawn out.
+    const drift = float(1)
+      .sub(clamp(stroke, 0, 1))
+      .mul(DRIFT);
+    const downstream = motion.x.equal(MOTION.flow);
+    const offset = splatScreenOffset(u, {
+      seen,
+      spread,
+      at,
+      time,
+      phase,
+      extent,
+      corner,
+      drift,
+      downstream,
+    });
+
+    passed.colour.assign(vec4(pow(max(shade, 0), vec3(1 / 2.2)), opacity));
+    passed.offset.assign(corner.mul(extent));
     passed.major.assign(corner.x);
-    passed.glow.assign(stroke.x);
-    passed.brush.assign(stroke.y);
-    passed.stroke.assign(stroke.z);
-    const offset = axes.xy.mul(corner.x.add(place.z)).add(axes.zw.mul(corner.y));
-    return select(place.w.greaterThan(0.5), vec4(0, 0, 2, 1), vec4(place.xy.add(offset), 0, 1));
+    passed.glow.assign(glow);
+    passed.brush.assign(floor(fract(phase.mul(7.31)).mul(BRUSHES)));
+    passed.stroke.assign(stroke);
+
+    const clip = cameraProjectionMatrix.mul(seen);
+    const hidden = seen.z.greaterThan(-0.15).or(opacity.lessThan(0.004));
+    return select(
+      hidden,
+      vec4(0, 0, 2, 1),
+      vec4(clip.xy.div(clip.w).add(offset.mul(2).div(u.viewport)), 0, 1),
+    );
   })();
 }
 

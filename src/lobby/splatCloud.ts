@@ -4,6 +4,7 @@ import {
   CustomBlending,
   DataTexture,
   FloatType,
+  InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -15,18 +16,10 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from "three/webgpu";
-import { instancedArray } from "three/tsl";
 import type { Matrix4, PerspectiveCamera } from "three/webgpu";
 import { BRUSH, BRUSHES } from "./brushAtlas";
 import { STRIDE } from "./splat";
-import {
-  PER_ROW,
-  splatCompute,
-  splatFragment,
-  splatOutputs,
-  splatVertex,
-  TEXELS,
-} from "./splatShaders";
+import { PER_ROW, splatFragment, splatVertex, TEXELS } from "./splatShaders";
 import { splatUniforms } from "./splatUniforms";
 import type { SplatLight } from "./splatUniforms";
 import splatSorter from "./splatSort";
@@ -40,14 +33,16 @@ import splatSorter from "./splatSort";
  */
 
 function quadGeometry(count: number) {
+  const order = new InstancedBufferAttribute(new Float32Array(count), 1);
   const geometry = new InstancedBufferGeometry();
   geometry.setAttribute(
     "position",
     new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3),
   );
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setAttribute("splat", order);
   geometry.instanceCount = count;
-  return geometry;
+  return { geometry, order };
 }
 
 function splatTexture(data: Float32Array, rows: number) {
@@ -80,14 +75,9 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
   const splats = splatTexture(data, rows);
   const brushStrip = brushTexture(brushes);
   const uniforms = splatUniforms(lights);
-  const geometry = quadGeometry(count);
-  const order = instancedArray(count, "float");
-  const out = splatOutputs(count);
-  const compute = splatCompute(splats, uniforms, { lights: lights.length, order, out }).compute(
-    count,
-  );
+  const { geometry, order } = quadGeometry(count);
   const material = new NodeMaterial();
-  material.vertexNode = splatVertex(out);
+  material.vertexNode = splatVertex(splats, lights.length, uniforms);
   material.fragmentNode = splatFragment(brushStrip);
   material.transparent = true;
   material.depthTest = false;
@@ -105,16 +95,12 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
     uniforms,
     /** Re-orders the splats back to front for a camera's view (its matrixWorldInverse). */
     sortFor(view: Matrix4) {
-      order.value.array.set(sort(view));
-      order.value.needsUpdate = true;
+      order.array.set(sort(view));
+      order.needsUpdate = true;
     },
-    /** Works the splats out for this frame, ready to draw: run it on the renderer before drawing. */
-    compute,
     /** Takes in where the camera is, and how it projects, for this frame. */
     frame(camera: PerspectiveCamera) {
       uniforms.cameraTurn.value.setFromMatrix4(camera.matrixWorld);
-      uniforms.view.value.copy(camera.matrixWorldInverse);
-      uniforms.projection.value.copy(camera.projectionMatrix);
       const { elements } = camera.projectionMatrix;
       uniforms.focal.value.set(elements[0], elements[5]);
     },
@@ -122,7 +108,6 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
       geometry.dispose();
       material.dispose();
       splats.dispose();
-      compute.dispose();
       brushStrip.dispose();
     },
   };
