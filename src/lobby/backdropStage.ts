@@ -18,6 +18,7 @@ import type { Playback, PlaybackEvent } from "./playback";
 import { govern, governedScale, governor, retry } from "./resolution";
 import type { FrameSample } from "./resolution";
 import { VIEWER } from "./sceneRecipe";
+import { backdropProbe, benchmark } from "./backdropProbe";
 import { sceneView } from "./sceneView";
 import type { SceneView } from "./sceneView";
 import { buildSceneOffThread } from "./sceneWorker";
@@ -111,15 +112,6 @@ interface Showing {
   fading?: number;
 }
 
-/** What a dev build records of the backdrop's frames, for measuring its cost (as `mamBackdrop`). */
-interface BackdropProbe {
-  frames: { gpu?: number; cpu: number; scale: number; width: number; height: number }[];
-  /** Holds the resolution at this many device pixels per CSS pixel, rather than governing it. */
-  scale?: number;
-  /** Applies a changed `scale`. */
-  refit?: () => void;
-}
-
 /** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
 export function stageBackdrop(
   canvas: HTMLCanvasElement,
@@ -160,8 +152,7 @@ export function stageBackdrop(
   let kind = Math.floor(Math.random() * SCENE_KINDS.length);
 
   let disposed = false;
-  const probe: BackdropProbe | undefined = import.meta.env.DEV ? { frames: [] } : undefined;
-  if (probe) Object.assign(globalThis, { mamBackdrop: probe });
+  const probe = backdropProbe();
   const alive = () => !disposed;
   let state: Playback = {
     paused: false,
@@ -313,7 +304,25 @@ export function stageBackdrop(
     else show();
   };
   const resizing = new ResizeObserver(resize);
-  if (probe) probe.refit = resize;
+  if (probe) {
+    probe.refit = resize;
+    probe.bench = async (frames = 60) => {
+      stopLoop();
+      measuring = true;
+      let seconds = lastSeconds;
+      const result = await benchmark(renderer, {
+        frames,
+        drawFrame: () => {
+          seconds += 1 / 30;
+          draw(seconds, false);
+        },
+        timed,
+      });
+      measuring = false;
+      show();
+      return result;
+    };
+  }
 
   /** Builds a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
   async function prepare(index: number): Promise<SceneView | undefined> {
