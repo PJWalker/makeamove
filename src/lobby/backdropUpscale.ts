@@ -1,21 +1,33 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, new-cap */
 import {
+  and,
   clamp,
   dot,
   exp,
+  float,
+  floor,
   Fn,
   ivec2,
   max,
   min,
   round,
+  select,
   texture,
   uniform,
   uv,
   vec2,
   vec4,
 } from "three/tsl";
-import { HalfFloatType, NodeMaterial, QuadMesh, RenderTarget, Vector2 } from "three/webgpu";
-import type { Matrix4, WebGPURenderer } from "three/webgpu";
+import {
+  HalfFloatType,
+  Matrix4,
+  NodeMaterial,
+  QuadMesh,
+  RenderTarget,
+  Vector2,
+  Vector3,
+} from "three/webgpu";
+import type { WebGPURenderer } from "three/webgpu";
 
 /*
  * Temporal upscaling for the backdrop. Its strokes are drawn into a picture
@@ -29,8 +41,10 @@ import type { Matrix4, WebGPURenderer } from "three/webgpu";
  * it's kept within the range of colours the new frame has around that point,
  * and nothing trails.
  *
- * Nothing is reprojected: the eye moves slowly enough with the mouse that
- * keeping the average in range is all it needs.
+ * As the camera moves, what's been built up is carried along with it: each
+ * pixel looks back to where it was in the last frame, as though everything
+ * lay at the depth the camera looks at. That's exact for what it looks at,
+ * and near enough elsewhere for the range kept to tidy up.
  */
 
 /** How much of the screen's width and height the strokes are drawn at. */
@@ -69,8 +83,46 @@ function backdropUpscale() {
   const picture = texture(built[0].texture);
   const shift = uniform(new Vector2());
   const drawnSize = uniform(new Vector2(1, 1));
+  const pictureSize = uniform(new Vector2(1, 1));
   /** The most weight the average may build up; 0 throws away what's been built up. */
   const most = uniform(0);
+  /** From where a point is on screen now to where it was last frame, at the depth `focus` (on screen, from -1 to 1) looked at. */
+  const reproject = uniform(new Matrix4());
+  const focus = uniform(0);
+
+  /**
+   * What's been built up, at a point between its pixels: a Catmull-Rom
+   * spline through the sixteen around it (from five samples, leaving the
+   * corners out), which stays sharp where a blend of the nearest four would
+   * blur a little more every frame the camera moves.
+   */
+  const sharpHistory = (point: ReturnType<typeof vec2>) => {
+    const at = point.mul(pictureSize);
+    const middle = floor(at.sub(0.5)).add(0.5);
+    const f = at.sub(middle);
+    const w0 = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5));
+    const w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1);
+    const w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5));
+    const w3 = f.mul(f).mul(f.mul(0.5).sub(0.5));
+    const w12 = w1.add(w2);
+    const near = middle.add(w2.div(w12)).div(pictureSize);
+    const before = middle.sub(1).div(pictureSize);
+    const after = middle.add(2).div(pictureSize);
+    const up = w12.x.mul(w0.y);
+    const left = w0.x.mul(w12.y);
+    const centre = w12.x.mul(w12.y);
+    const right = w3.x.mul(w12.y);
+    const down = w12.x.mul(w3.y);
+    const sum = history
+      .sample(vec2(near.x, before.y))
+      .mul(up)
+      .add(history.sample(vec2(before.x, near.y)).mul(left))
+      .add(history.sample(near).mul(centre))
+      .add(history.sample(vec2(after.x, near.y)).mul(right))
+      .add(history.sample(vec2(near.x, after.y)).mul(down));
+    const weights = up.add(left).add(centre).add(right).add(down);
+    return sum.div(weights).max(0);
+  };
 
   const resolve = Fn(() => {
     const at = uv();
@@ -87,9 +139,16 @@ function backdropUpscale() {
     // A Gaussian, near enough a Blackman-Harris window, on how far it landed in this picture's pixels.
     const away = apart.div(SHARE);
     const weight = exp(dot(away, away).mul(-2.29));
-    const before = history.sample(at);
+    // Where this pixel was last frame: screen y runs up, the picture's down.
+    const was = reproject.mul(vec4(at.x.mul(2).sub(1), float(1).sub(at.y.mul(2)), focus, 1));
+    const back = vec2(was.x.div(was.w).add(1).mul(0.5), float(1).sub(was.y.div(was.w)).mul(0.5));
+    const inside = and(
+      and(back.x.greaterThanEqual(0), back.x.lessThanEqual(1)),
+      and(back.y.greaterThanEqual(0), back.y.lessThanEqual(1)),
+    );
+    const before = sharpHistory(back);
     const kept = clamp(before.rgb, low.rgb, high.rgb);
-    const gathered = min(before.a, most);
+    const gathered = select(inside, min(before.a, most), 0);
     const total = gathered.add(weight);
     return vec4(kept.mul(gathered).add(now.rgb.mul(weight)).div(total), total);
   });
@@ -101,6 +160,11 @@ function backdropUpscale() {
   let fresh = true;
   /** The built-up picture written last, and the one before, to be written next. */
   let [newer, older] = built;
+  /** The camera's view and projection last frame, before its shift. */
+  const lastView = new Matrix4();
+  let viewed = false;
+  const unview = new Matrix4();
+  const looked = new Vector3();
 
   return {
     /** The target to draw the picture into. */
@@ -114,6 +178,7 @@ function backdropUpscale() {
         Math.max(1, Math.round(height * SHARE)),
       );
       for (const target of built) target.setSize(width, height);
+      pictureSize.value.set(width, height);
       drawnSize.value.set(drawn.width, drawn.height);
       fresh = true;
     },
@@ -127,6 +192,17 @@ function backdropUpscale() {
       const { elements } = projection;
       elements[8] += (2 * x) / drawn.width;
       elements[9] -= (2 * y) / drawn.height;
+    },
+    /**
+     * Takes in the camera's view and projection for this frame, before its
+     * shift, and the point it looks at, so what's been built up moves with it.
+     */
+    view(viewProjection: Matrix4, lookingAt: Vector3) {
+      unview.copy(viewProjection).invert();
+      reproject.value.multiplyMatrices(viewed ? lastView : viewProjection, unview);
+      focus.value = looked.copy(lookingAt).applyMatrix4(viewProjection).z;
+      lastView.copy(viewProjection);
+      viewed = true;
     },
     /**
      * Folds the picture just drawn into what's been built up, which counts

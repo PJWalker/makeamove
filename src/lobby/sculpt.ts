@@ -8,7 +8,7 @@ import type { Motion, Splat, Vec3 } from "./splat";
  * tubes like brush strokes.
  *
  * Distances are in metres. y is up and the floor is at y = 0; the viewer
- * looks along -z (see VIEWER in backdropScene.ts).
+ * looks along -z (see cameraShot.ts).
  */
 
 export type Palette = [Vec3, ...Vec3[]];

@@ -39,6 +39,3 @@ export type SceneRecipe = (random: () => number, splats: Splat[]) => Built;
 
 /** Some places in a scene for the wisp to scout, each from `place`. */
 export const scouting = (place: () => Vec3, count = 12) => Array.from({ length: count }, place);
-
-/** Where the viewer stands and looks, and their vertical field of view in degrees. */
-export const VIEWER = { eye: [0, 2.4, 5.2] as Vec3, target: [0, 2.15, -20] as Vec3, fov: 50 };

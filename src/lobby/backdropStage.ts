@@ -10,6 +10,7 @@ import {
   WebGPURenderer,
 } from "three/webgpu";
 import { reducedMotion } from "../ui/transition";
+import seededRandom from "../lib/seededRandom";
 import backdropGrade from "./backdropGrade";
 import { freshSeed, SCENE_KINDS } from "./backdropScene";
 import type { SceneKind } from "./backdropScene";
@@ -17,7 +18,8 @@ import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
 import { govern, governedScale, governor } from "./resolution";
 import type { FrameSample } from "./resolution";
-import { VIEWER } from "./sceneRecipe";
+import { cameraWork, configureFrame, loosened } from "./cameraShot";
+import type { Shot } from "./cameraShot";
 import { backdropProbe, benchmark } from "./backdropProbe";
 import { sceneView } from "./sceneView";
 import backdropUpscale, { STILL_FRAMES } from "./backdropUpscale";
@@ -31,11 +33,12 @@ import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./sli
  * thread by scene.worker.ts) on a canvas with three's WebGPU renderer (WebGL
  * where WebGPU is missing), and keeps them alive: each paints itself in
  * stroke by stroke, the torches flicker and smoke, the wisp flies off to
- * scout and back, and the viewer's eye follows the mouse a little, so the
+ * scout and back, and each scene is filmed with a slow camera move of its
+ * own (cameraShot.ts), which the eye follows the mouse a little off, so the
  * scene shifts in depth. Every so often, or when the viewer asks, the next
  * scene is painted in over it (slideshow.ts). The finished picture is graded
- * (backdropGrade.ts). It's drawn 24 times a second, or 60 while the eye is
- * moving, at a resolution chosen from how long frames take (resolution.ts);
+ * (backdropGrade.ts). It's drawn as often as the screen refreshes,
+ * at a resolution chosen from how long frames take (resolution.ts);
  * the strokes are drawn at a quarter of that and built up to it over a few
  * frames (backdropUpscale.ts). Paused, or with reduced motion, it's a still
  * picture (playback.ts), and moves on only when asked.
@@ -44,36 +47,13 @@ import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./sli
 /** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
 const SKY_FADE = 1.4;
 const DARK = "#04050a";
-const CLIP = { near: 0.1, far: 90 };
-/** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
-const ASPECT = 1.6;
-const CROP = 0.72;
 /** How far the eye moves with the mouse, in metres. */
 const SWAY = { x: 0.4, y: 0.2 };
 /** How quickly the eye catches up with the mouse: the share of the way it closes in a second is 1 - e^-rate. */
 const SWAY_RATE = 1.54;
-/** How far the eye moves before the splats are re-sorted. */
+/** How far the eye moves, or turns (in radians), before the splats are re-sorted. */
 const RESORT = 0.05;
-
-/**
- * Frames the view so the party stays at the bottom: the bottom edge stays put,
- * and a narrow screen sees more of the dark above rather than losing the party
- * off the sides.
- */
-function configureFrame(camera: PerspectiveCamera, aspect: number) {
-  const below = Math.tan(((VIEWER.fov / 2) * Math.PI) / 180);
-  const half = Math.max(below, (below * ASPECT * CROP) / aspect);
-  const { near, far } = CLIP;
-  camera.projectionMatrix.makePerspective(
-    -half * aspect * near,
-    half * aspect * near,
-    (2 * half - below) * near,
-    -below * near,
-    near,
-    far,
-  );
-  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-}
+const RESORT_TURN = 0.02;
 
 export interface BackdropPlayback {
   pause: () => void;
@@ -106,6 +86,7 @@ function softwareRendered(): boolean {
 interface Showing {
   view: SceneView;
   painted: number;
+  shot: Shot;
   fading?: number;
 }
 
@@ -163,9 +144,12 @@ export function stageBackdrop(
     reducedMotion: reducedMotion.matches,
   };
   let resolution = governor(devicePixelRatio);
-  const eye = new Vector3(...VIEWER.eye);
-  const target = new Vector3(...VIEWER.target);
+  const camerawork = cameraWork(probe?.seed ? seededRandom(`${probe.seed} shots`) : Math.random);
+  const looking = new Vector3();
   const sortedFrom = new Vector3(Infinity, 0, 0);
+  const [facing, sortedFacing] = [new Vector3(), new Vector3()];
+  const [viewProjection, culling] = [new Matrix4(), new Matrix4()];
+  let aspect = 1;
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
@@ -188,28 +172,39 @@ export function stageBackdrop(
       sway.y += (pointer.y - sway.y) * closing;
     }
     lastSeconds = seconds;
-    camera.position.set(eye.x + sway.x * SWAY.x, eye.y + sway.y * SWAY.y, eye.z);
-    camera.lookAt(target);
+    // A held moment is timed from when the scene first showed.
+    const into = (showing: Showing) =>
+      probe?.at === undefined ? seconds - showing.painted : seconds;
+    const { eye, target, fov } = camerawork.pose(current.shot, into(current), seconds);
+    camera.position.set(eye[0] + sway.x * SWAY.x, eye[1] + sway.y * SWAY.y, eye[2]);
+    camera.lookAt(looking.set(...target));
     camera.updateMatrixWorld();
-    camera.projectionMatrix.copy(projection);
+    configureFrame(camera, aspect, fov);
+    projection.copy(camera.projectionMatrix);
+    upscale.view(viewProjection.multiplyMatrices(projection, camera.matrixWorldInverse), looking);
     upscale.shift(camera.projectionMatrix);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    const resort = camera.position.distanceTo(sortedFrom) > RESORT;
-    if (resort) sortedFrom.copy(camera.position);
+    camera.getWorldDirection(facing);
+    const resort =
+      camera.position.distanceTo(sortedFrom) > RESORT || facing.angleTo(sortedFacing) > RESORT_TURN;
+    if (resort) {
+      sortedFrom.copy(camera.position);
+      sortedFacing.copy(facing);
+      loosened(culling.copy(camera.projectionMatrix));
+    }
     if (leaving?.fading !== undefined && paintProgress(Infinity, seconds - leaving.fading) <= 0) {
       leaving.view.dispose();
       leaving = undefined;
     }
     for (const showing of showings()) {
       const { view, fading } = showing;
-      // A held moment is timed from when the scene first showed.
-      const painted = probe?.at === undefined ? showing.painted : 0;
+      const painted = seconds - into(showing);
       const { cloud } = view;
       cloud.uniforms.drawProgress.value = state.reducedMotion
         ? 1
         : paintProgress(seconds - painted, fading === undefined ? undefined : seconds - fading);
       cloud.frame(camera);
-      if (resort) cloud.sortFor(camera.matrixWorldInverse, camera.projectionMatrix, stillShare);
+      if (resort) cloud.sortFor(camera.matrixWorldInverse, culling, stillShare);
       view.at(seconds, seconds - painted);
     }
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
@@ -249,8 +244,7 @@ export function stageBackdrop(
     stillShare = strokeShare(drawingBuffer.x * drawingBuffer.y);
     for (const { view } of showings()) fitView(view);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
-    configureFrame(camera, width / height);
-    projection.copy(camera.projectionMatrix);
+    aspect = width / height;
     // The view's edges have moved, so what's left out of it must be worked out again.
     sortedFrom.set(Infinity, 0, 0);
   };
@@ -387,7 +381,11 @@ export function stageBackdrop(
     if (current && animate) leaving = { ...current, fading: seconds };
     else current?.view.dispose();
     // A still picture shows it already painted in.
-    current = { view, painted: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - PAINT_IN };
+    current = {
+      view,
+      painted: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - PAINT_IN,
+      shot: camerawork.next(current?.shot.name, animate ? seconds : undefined),
+    };
     // Drawn over whatever it replaces.
     view.cloud.mesh.renderOrder = (leaving?.view.cloud.mesh.renderOrder ?? 0) + 1;
     scene.add(view.cloud.mesh);
