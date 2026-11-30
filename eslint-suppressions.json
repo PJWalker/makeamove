@@ -177,12 +177,6 @@
     "import/avoid-importing-barrel-files": {
       "count": 1
     },
-    "import/no-nodejs-modules": {
-      "count": 2
-    },
-    "no-console": {
-      "count": 2
-    },
     "unicorn/import-style": {
       "count": 1
     }
@@ -190,17 +184,11 @@
   "scripts/check-systems.ts": {
     "import/extensions": {
       "count": 1
-    },
-    "no-console": {
-      "count": 1
     }
   },
   "scripts/ci.ts": {
     "import/extensions": {
       "count": 1
-    },
-    "no-console": {
-      "count": 4
     }
   },
   "scripts/dependencyGraph.ts": {
@@ -216,14 +204,8 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
-    "import/no-nodejs-modules": {
-      "count": 5
-    },
     "max-lines": {
       "count": 1
-    },
-    "no-console": {
-      "count": 2
     },
     "unicorn/import-style": {
       "count": 1
@@ -242,13 +224,7 @@
     "import/extensions": {
       "count": 1
     },
-    "import/no-nodejs-modules": {
-      "count": 2
-    },
     "no-await-in-loop": {
-      "count": 1
-    },
-    "no-console": {
       "count": 1
     },
     "unicorn/import-style": {
@@ -262,13 +238,7 @@
     "import/extensions": {
       "count": 1
     },
-    "import/no-nodejs-modules": {
-      "count": 2
-    },
     "no-await-in-loop": {
-      "count": 1
-    },
-    "no-console": {
       "count": 1
     },
     "unicorn/import-style": {
@@ -278,9 +248,6 @@
   "scripts/generateRules.ts": {
     "import/dynamic-import-chunkname": {
       "count": 1
-    },
-    "import/no-nodejs-modules": {
-      "count": 2
     },
     "unicorn/import-style": {
       "count": 1
@@ -380,12 +347,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
-    "import/no-nodejs-modules": {
-      "count": 5
-    },
-    "no-console": {
-      "count": 4
-    },
     "unicorn/import-style": {
       "count": 1
     },
@@ -394,9 +355,6 @@
     }
   },
   "scripts/parallel.ts": {
-    "import/no-nodejs-modules": {
-      "count": 1
-    },
     "promise/avoid-new": {
       "count": 1
     }
@@ -406,9 +364,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "import/no-nodejs-modules": {
       "count": 1
     },
     "unicorn/import-style": {
@@ -463,11 +418,6 @@
       "count": 1
     }
   },
-  "scripts/rules/readReference.ts": {
-    "import/no-nodejs-modules": {
-      "count": 1
-    }
-  },
   "scripts/rules/srdClasses.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 1
@@ -515,12 +465,6 @@
   "scripts/verify.ts": {
     "import/extensions": {
       "count": 1
-    },
-    "import/no-nodejs-modules": {
-      "count": 5
-    },
-    "no-console": {
-      "count": 3
     }
   },
   "src/app/App.tsx": {

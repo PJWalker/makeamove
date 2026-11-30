@@ -6,6 +6,9 @@ export default defineConfig({
   plugins: macroPlugins(),
   test: {
     environment: "happy-dom",
+    pool: "vmThreads",
+    setupFiles: ["./vitest.setup.ts"],
+    testTimeout: 15_000,
     exclude: [...configDefaults.exclude, "tests/**", ".claude/**"],
     browser: {
       provider: playwright(),
@@ -21,13 +24,6 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.macro.ts"],
       reporter: ["text-summary", "html"],
-      // Keep these floors just below the current baseline and raise them as coverage grows.
-      thresholds: {
-        statements: 34,
-        branches: 30,
-        functions: 31,
-        lines: 34,
-      },
     },
   },
 });

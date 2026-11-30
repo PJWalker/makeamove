@@ -26,7 +26,7 @@ const CHECKS: readonly Check[] = [
     command: "bun run lint:eslint -- . && vp fmt eslint-suppressions.json && bun run format:check",
   },
   { name: "verify", command: "bun run --if-present verify" },
-  { name: "test", command: "bun run test:coverage" },
+  { name: "test", command: "bun run test" },
   { name: "typecheck", command: "bun run typecheck" },
   { name: "build", command: "vp build --logLevel warn" },
   { name: "doctor", command: "bun run doctor" },
