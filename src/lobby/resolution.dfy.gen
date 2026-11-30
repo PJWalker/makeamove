@@ -21,13 +21,28 @@ datatype FrameMeasure = gpu | interval
 
 datatype FrameSample = FrameSample(milliseconds: int, measure: FrameMeasure)
 
-datatype Governor = Governor(rung: int, gaps: seq<int>, times: seq<int>, slow: int, fast: int)
+datatype Governor = Governor(rung: int, step: int, gaps: seq<int>, times: seq<int>, slow: int, fast: int)
 
 function scaleAt(rung: int): Real
   requires (0 <= rung)
   requires (rung < |SCALE_QUARTERS|)
 {
   ((SCALE_QUARTERS[rung] as real) / (QUARTER as real))
+}
+
+function refreshesPerPicture(state: Governor): int
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
+{
+  EVERY[state.step]
+}
+
+lemma refreshesPerPicture_ensures(state: Governor)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
+  ensures (1 <= refreshesPerPicture(state))
+  ensures (refreshesPerPicture(state) <= 8)
+{
 }
 
 function governedScale(state: Governor, devicePixelRatio: Real): Real
@@ -54,7 +69,13 @@ const WINDOW: int := 30
 
 const GPU_FAST: real := 2.5
 
-const BEHIND: real := ((1000 as real) / (15 as real))
+const GPU_FITS: int := 10
+
+const BEHIND: real := ((1000 as real) / (50 as real))
+
+const MOST_STEPS: int := 3
+
+const EVERY: seq<int> := [1, 2, 4, 8]
 
 const THROTTLED: int := 250
 
@@ -86,13 +107,14 @@ method finestRung(devicePixelRatio: Real) returns (res: int)
 method governor(devicePixelRatio: Real) returns (res: Governor)
   ensures (0 <= res.rung)
   ensures (res.rung < |SCALE_QUARTERS|)
+  ensures (res.step == 0)
   ensures (|res.gaps| == 0)
   ensures (|res.times| == 0)
   ensures (res.slow == 0)
   ensures (res.fast == 0)
 {
   var i_t1 := finestRung(devicePixelRatio);
-  return Governor(i_t1, [], [], 0, 0);
+  return Governor(i_t1, 0, [], [], 0, 0);
 }
 
 method medianOf(samples: seq<int>) returns (res: int)
@@ -124,17 +146,23 @@ method medianOf(samples: seq<int>) returns (res: int)
 method governGap(state: Governor, milliseconds: int) returns (res: Governor)
   requires (0 <= state.rung)
   requires (state.rung < |SCALE_QUARTERS|)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
   requires (|state.gaps| < WINDOW)
   requires (0 <= state.slow)
   requires (state.slow < STEADY_DOWN)
   ensures (0 <= res.rung)
   ensures (res.rung <= state.rung)
+  ensures (state.step <= res.step)
+  ensures (res.step <= MOST_STEPS)
+  ensures ((res.rung < state.rung) ==> (state.step == MOST_STEPS))
+  ensures ((res.step > state.step) ==> ((res.step == (state.step + 1)) && (res.rung == state.rung)))
   ensures (|res.gaps| < WINDOW)
   ensures (0 <= res.slow)
   ensures (res.slow < STEADY_DOWN)
   ensures (res.times == state.times)
-  ensures ((res.rung < state.rung) ==> (res.fast == 0))
-  ensures ((res.rung == state.rung) ==> (res.fast == state.fast))
+  ensures (((res.rung < state.rung) || (res.step > state.step)) ==> (res.fast == 0))
+  ensures ((res.rung == state.rung) ==> (res.step == state.step) ==> (res.fast == state.fast))
   ensures ((milliseconds > THROTTLED) ==> (res == state))
 {
   if (milliseconds > THROTTLED) {
@@ -149,6 +177,9 @@ method governGap(state: Governor, milliseconds: int) returns (res: Governor)
   if (slow < STEADY_DOWN) {
     return state.(gaps := [], slow := slow);
   }
+  if (state.step < MOST_STEPS) {
+    return state.(step := (state.step + 1), gaps := [], slow := 0, fast := 0);
+  }
   if (state.rung == 0) {
     return state.(gaps := [], slow := 0);
   }
@@ -158,34 +189,49 @@ method governGap(state: Governor, milliseconds: int) returns (res: Governor)
 method governTime(state: Governor, milliseconds: int, devicePixelRatio: Real) returns (res: Governor)
   requires (0 <= state.rung)
   requires (state.rung < |SCALE_QUARTERS|)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
   requires (|state.times| < WINDOW)
   requires (0 <= state.fast)
   requires (state.fast < STEADY_UP)
   ensures (state.rung <= res.rung)
   ensures (res.rung < |SCALE_QUARTERS|)
-  ensures ((res.rung > state.rung) ==> (res.rung == (state.rung + 1)))
+  ensures (0 <= res.step)
+  ensures (res.step <= state.step)
+  ensures ((res.rung > state.rung) ==> ((res.rung == (state.rung + 1)) && (state.step == 0)))
   ensures ((res.rung > state.rung) ==> (scaleAt(res.rung) <= MathMaxReal((1 as real), devicePixelRatio)))
+  ensures ((res.step < state.step) ==> ((res.step == (state.step - 1)) && (res.rung == state.rung)))
   ensures (|res.times| < WINDOW)
   ensures (0 <= res.fast)
   ensures (res.fast < STEADY_UP)
   ensures (res.gaps == state.gaps)
-  ensures ((res.rung > state.rung) ==> (res.slow == 0))
-  ensures ((res.rung == state.rung) ==> (res.slow == state.slow))
+  ensures (((res.rung > state.rung) || (res.step < state.step)) ==> (res.slow == 0))
+  ensures ((res.rung == state.rung) ==> (res.step == state.step) ==> (res.slow == state.slow))
 {
   var times := (state.times + [milliseconds]);
   if (|times| < WINDOW) {
     return state.(times := times);
   }
   var i_t3 := medianOf(times);
-  var i_branch0 := ((i_t3 as real) < GPU_FAST);
-  if i_branch0 {
-    var i_t4 := finestRung(devicePixelRatio);
-    i_branch0 := (state.rung < i_t4);
+  var median := i_t3;
+  var i_branch1: bool := *;
+  if (state.step > 0) {
+    i_branch1 := ((median * 2) < GPU_FITS);
+  } else {
+    var i_branch0 := ((median as real) < GPU_FAST);
+    if i_branch0 {
+      var i_t4 := finestRung(devicePixelRatio);
+      i_branch0 := (state.rung < i_t4);
+    }
+    i_branch1 := i_branch0;
   }
-  var roomy := i_branch0;
+  var roomy := i_branch1;
   var fast := (if roomy then (state.fast + 1) else 0);
   if (fast < STEADY_UP) {
     return state.(times := [], fast := fast);
+  }
+  if (state.step > 0) {
+    return state.(step := (state.step - 1), times := [], slow := 0, fast := 0);
   }
   return state.(rung := (state.rung + 1), times := [], slow := 0, fast := 0);
 }
@@ -193,6 +239,8 @@ method governTime(state: Governor, milliseconds: int, devicePixelRatio: Real) re
 method govern(state: Governor, sample: FrameSample, devicePixelRatio: Real) returns (res: Governor)
   requires (0 <= state.rung)
   requires (state.rung < |SCALE_QUARTERS|)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
   requires (|state.gaps| < WINDOW)
   requires (|state.times| < WINDOW)
   requires (0 <= state.slow)
@@ -201,6 +249,10 @@ method govern(state: Governor, sample: FrameSample, devicePixelRatio: Real) retu
   requires (state.fast < STEADY_UP)
   ensures (0 <= res.rung)
   ensures (res.rung < |SCALE_QUARTERS|)
+  ensures (0 <= res.step)
+  ensures (res.step <= MOST_STEPS)
+  ensures ((res.rung < state.rung) ==> (state.step == MOST_STEPS))
+  ensures ((res.rung > state.rung) ==> (state.step == 0))
   ensures (|res.gaps| < WINDOW)
   ensures (|res.times| < WINDOW)
   ensures (0 <= res.slow)

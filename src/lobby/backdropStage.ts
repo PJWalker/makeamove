@@ -16,15 +16,22 @@ import { freshSeed, SCENE_KINDS } from "./backdropScene";
 import type { SceneKind } from "./backdropScene";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
-import { govern, governedScale, governor } from "./resolution";
+import { govern, governedScale, governor, refreshesPerPicture } from "./resolution";
 import type { FrameSample } from "./resolution";
 import { cameraWork, configureFrame, loosened } from "./cameraShot";
-import type { Shot } from "./cameraShot";
+import { drawRuns } from "./splatCloud";
+import { cadence, refresh } from "./cadence";
+import type { Pose, Shot } from "./cameraShot";
+import { backdropTuner } from "./backdropTuning";
+import frameMeter from "./frameMeter";
+import type { BackdropTuning } from "./backdropTuning";
 import { backdropProbe, benchmark } from "./backdropProbe";
 import { sceneView } from "./sceneView";
 import backdropUpscale, { STILL_FRAMES } from "./backdropUpscale";
 import type { SceneView } from "./sceneView";
 import { buildSceneOffThread } from "./sceneWorker";
+import eyeSway from "./eyeSway";
+import softwareRendered from "./softwareRendered";
 import { hex, strokeShare } from "./splat";
 import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./slideshow";
 
@@ -37,20 +44,16 @@ import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./sli
  * own (cameraShot.ts), which the eye follows the mouse a little off, so the
  * scene shifts in depth. Every so often, or when the viewer asks, the next
  * scene is painted in over it (slideshow.ts). The finished picture is graded
- * (backdropGrade.ts). It's drawn as often as the screen refreshes,
- * at a resolution chosen from how long frames take (resolution.ts);
- * the strokes are drawn at a quarter of that and built up to it over a few
- * frames (backdropUpscale.ts). Paused, or with reduced motion, it's a still
+ * (backdropGrade.ts). It's shown every refresh; each new picture is drawn
+ * over 1-8 of them (cadence.ts), at a resolution (resolution.ts) the strokes
+ * are drawn a quarter of and built up to over a few pictures, then faded in
+ * (backdropUpscale.ts). Paused, or with reduced motion, it's a still
  * picture (playback.ts), and moves on only when asked.
  */
 
 /** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
 const SKY_FADE = 1.4;
 const DARK = "#04050a";
-/** How far the eye moves with the mouse, in metres. */
-const SWAY = { x: 0.4, y: 0.2 };
-/** How quickly the eye catches up with the mouse: the share of the way it closes in a second is 1 - e^-rate. */
-const SWAY_RATE = 1.54;
 /** How far the eye moves, or turns (in radians), before the splats are re-sorted. */
 const RESORT = 0.05;
 const RESORT_TURN = 0.02;
@@ -70,17 +73,6 @@ export interface BackdropEvents {
 }
 
 const noop = () => undefined;
-
-/** Software WebGL (no GPU, as in headless test browsers) draws the scene at ~1 fps and starves the page. */
-function softwareRendered(): boolean {
-  const probe = document.createElement("canvas");
-  const gl = probe.getContext("webgl2") ?? probe.getContext("webgl");
-  if (!gl) return true;
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  gl.getExtension("WEBGL_lose_context")?.loseContext();
-  return /swiftshader|llvmpipe|softpipe/i.test(name);
-}
 
 /** A scene on show: when it started painting in, and, once the next is coming, when it started unpainting. */
 interface Showing {
@@ -105,17 +97,13 @@ export function stageBackdrop(
     trackTimestamp: true,
   });
   renderer.setClearColor(DARK);
-  /** Whether the GPU can time its own work; until then, the gaps between frames are measured. */
-  let timed = false;
-  let measuring = false;
-  /** Frames drawn since the GPU's timings were last read, which a reading adds up. */
-  let unmeasured = 0;
+  const meter = frameMeter(renderer);
   const drawingBuffer = new Vector2();
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera();
-  /** The camera's projection, before each frame's shift for the upscaling. */
-  const projection = new Matrix4();
+  /** The eye, where it is now, and the camera the picture being drawn is seen from (shifted for the upscaling). */
+  const [eye, camera] = [new PerspectiveCamera(), new PerspectiveCamera()];
+  let pose: Pose | undefined;
   const upscale = backdropUpscale();
   const grade = backdropGrade(upscale.picture);
   const [red, green, blue] = hex(DARK);
@@ -150,38 +138,39 @@ export function stageBackdrop(
   const [facing, sortedFacing] = [new Vector3(), new Vector3()];
   const [viewProjection, culling] = [new Matrix4(), new Matrix4()];
   let aspect = 1;
-  const pointer = { x: 0, y: 0 };
-  const sway = { x: 0, y: 0 };
+  const sway = eyeSway(() => state.reducedMotion);
   let lastSeconds = 0;
   const [clear, clearTo] = [new Color(), new Color()];
   let skyAt = -Infinity;
 
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
+  /** Seconds a scene has been on show for at a moment; a held moment is timed from when it first showed. */
+  const into = (showing: Showing, seconds: number) =>
+    probe?.at === undefined ? seconds - showing.painted : seconds;
+  const tuning: BackdropTuning = { fade: true, holdCamera: false };
+  /** Which part of which picture is drawn on each refresh. */
+  let pacing = cadence();
 
-  /**
-   * Draws the scenes on show at a moment; `moving` lets the eye move towards
-   * the mouse. The upscaled picture builds up at most `weight` frames of history.
-   */
-  const draw = (when: number, moving: boolean, weight?: number) => {
+  /** Points the eye at a moment; `moving` lets it move towards the mouse. */
+  const aim = (seconds: number, moving: boolean) => {
     if (!current) return;
-    const seconds = probe?.at ?? when;
-    const started = performance.now();
-    if (moving) {
-      const closing = 1 - Math.exp(-Math.min(0.1, Math.max(0, seconds - lastSeconds)) * SWAY_RATE);
-      sway.x += (pointer.x - sway.x) * closing;
-      sway.y += (pointer.y - sway.y) * closing;
-    }
+    if (moving) sway.follow(seconds - lastSeconds);
     lastSeconds = seconds;
-    // A held moment is timed from when the scene first showed.
-    const into = (showing: Showing) =>
-      probe?.at === undefined ? seconds - showing.painted : seconds;
-    const { eye, target, fov } = camerawork.pose(current.shot, into(current), seconds);
-    camera.position.set(eye[0] + sway.x * SWAY.x, eye[1] + sway.y * SWAY.y, eye[2]);
-    camera.lookAt(looking.set(...target));
-    camera.updateMatrixWorld();
-    configureFrame(camera, aspect, fov);
-    projection.copy(camera.projectionMatrix);
-    upscale.view(viewProjection.multiplyMatrices(projection, camera.matrixWorldInverse), looking);
+    if (!tuning.holdCamera || !pose)
+      pose = camerawork.pose(current.shot, into(current, seconds), seconds);
+    const { eye: at, target, fov } = pose;
+    eye.position.set(...sway.lean(at));
+    eye.lookAt(looking.set(...target));
+    eye.updateMatrixWorld();
+    configureFrame(eye, aspect, fov);
+    viewProjection.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
+  };
+
+  /** Starts a new picture, of the scenes on show at a moment, from where the eye is. */
+  const begin = (seconds: number) => {
+    if (!current) return;
+    camera.copy(eye);
+    upscale.view(viewProjection, looking);
     upscale.shift(camera.projectionMatrix);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     camera.getWorldDirection(facing);
@@ -198,7 +187,7 @@ export function stageBackdrop(
     }
     for (const showing of showings()) {
       const { view, fading } = showing;
-      const painted = seconds - into(showing);
+      const painted = seconds - into(showing, seconds);
       const { cloud } = view;
       cloud.uniforms.drawProgress.value = state.reducedMotion
         ? 1
@@ -212,14 +201,35 @@ export function stageBackdrop(
     skyAt = seconds;
     clear.lerp(clearTo.setRGB(...current.view.sky), 1 - Math.exp(-easing / SKY_FADE));
     renderer.setClearColor(clear);
+  };
+
+  /** Draws the `part`th of `parts` runs of the picture begun, back to front, over those before it. */
+  const drawPart = (part: number, parts: number) => {
+    const clouds = showings().map(({ view }) => view.cloud);
+    drawRuns(clouds, part, parts);
+    renderer.autoClear = part === 0;
     renderer.setRenderTarget(upscale.target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    upscale.resolve(renderer, weight);
+    renderer.autoClear = true;
+  };
+
+  /** Shows the pictures built, from where the eye is now, the newest `faded` of the way in. */
+  const present = (seconds: number, faded: number) => {
+    const started = performance.now();
+    upscale.present(renderer, {
+      viewProjection,
+      lookingAt: looking,
+      faded: tuning.fade ? faded : 1,
+    });
     pipeline.render();
-    unmeasured++;
     void grade.adapt(renderer, seconds);
-    if (timed && !measuring) void measureGpu(seconds);
+    meter.refreshed((milliseconds) => {
+      if (disposed) return;
+      const frame = probe?.frames.at(-1);
+      if (frame) frame.gpu = milliseconds;
+      judge(seconds, { milliseconds, measure: "gpu" });
+    });
     probe?.frames.push({
       cpu: performance.now() - started,
       scale: renderer.getPixelRatio(),
@@ -228,8 +238,16 @@ export function stageBackdrop(
     });
   };
 
-  const fitView = (view: SceneView) => {
-    view.cloud.uniforms.viewport.value.set(upscale.target.width, upscale.target.height);
+  /** Draws and shows a whole picture of a moment, building up at most `weight` pictures of history. */
+  const draw = (when: number, moving: boolean, weight?: number) => {
+    const seconds = probe?.at ?? when;
+    aim(seconds, moving);
+    begin(seconds);
+    drawPart(0, 1);
+    upscale.resolve(renderer, weight);
+    meter.pictured();
+    pacing = cadence();
+    present(seconds, 1);
   };
 
   /** The share of still strokes drawn, fewer on a smaller screen or a softer resolution. */
@@ -237,12 +255,15 @@ export function stageBackdrop(
   const applyResolution = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || !current) return;
-    renderer.setPixelRatio(probe?.scale ?? governedScale(resolution, devicePixelRatio));
+    renderer.setPixelRatio(tuning.scale ?? governedScale(resolution, devicePixelRatio));
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(drawingBuffer);
     upscale.setSize(drawingBuffer.x, drawingBuffer.y);
-    stillShare = strokeShare(drawingBuffer.x * drawingBuffer.y);
-    for (const { view } of showings()) fitView(view);
+    stillShare = tuning.strokes ?? strokeShare(drawingBuffer.x * drawingBuffer.y);
+    // Resizing cleared the picture being drawn.
+    pacing = cadence();
+    for (const { view } of showings())
+      view.cloud.uniforms.viewport.value.set(upscale.target.width, upscale.target.height);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
     aspect = width / height;
     // The view's edges have moved, so what's left out of it must be worked out again.
@@ -265,7 +286,7 @@ export function stageBackdrop(
 
   /** Takes in how long a frame took, and adjusts the resolution. */
   function judge(seconds: number, sample: FrameSample) {
-    if (probe?.scale !== undefined) return;
+    if (tuning.scale !== undefined) return;
     const before = resolution;
     resolution = govern(resolution, sample, devicePixelRatio);
     if (resolution.rung !== before.rung) {
@@ -275,27 +296,31 @@ export function stageBackdrop(
     }
   }
 
-  /** Times the frame just drawn on the GPU, once it's finished. */
-  async function measureGpu(seconds: number) {
-    measuring = true;
-    const frames = unmeasured;
-    unmeasured = 0;
-    const total = await renderer.resolveTimestampsAsync("render");
-    measuring = false;
-    const milliseconds = typeof total === "number" && frames > 0 ? total / frames : 0;
-    if (!disposed && milliseconds > 0) {
-      const frame = probe?.frames.at(-1);
-      if (frame) frame.gpu = milliseconds;
-      judge(seconds, { milliseconds, measure: "gpu" });
+  /**
+   * A refresh while animating: draws the next part of the picture being
+   * drawn, starting a new one if need be, and shows the pictures built so far.
+   */
+  const animateRefresh = (when: number) => {
+    const seconds = probe?.at ?? when;
+    aim(seconds, true);
+    const step = refresh(pacing, tuning.pace ?? refreshesPerPicture(resolution));
+    pacing = step.after;
+    const { part, parts, shown, of } = step.refresh;
+    if (part === 0) begin(seconds);
+    drawPart(part, parts);
+    if (part === parts - 1) {
+      upscale.resolve(renderer);
+      meter.pictured();
     }
-  }
+    present(seconds, shown / of);
+  };
 
   const tick = (now: number) => {
     const sinceLast = lastDraw ? now - lastDraw : 0;
     lastDraw = now;
     shownFor += Math.min(0.1, sinceLast / 1000);
     if (shownFor >= SCENE_SECONDS) next();
-    draw(now / 1000, true);
+    animateRefresh(now / 1000);
     if (sinceLast) judge(now / 1000, { milliseconds: sinceLast, measure: "interval" });
   };
 
@@ -328,22 +353,29 @@ export function stageBackdrop(
     else show();
   };
   const resizing = new ResizeObserver(resize);
+  const stopTuning = backdropTuner({
+    tuning,
+    refit: resize,
+    next,
+    readout: () => ({
+      ...meter.rates(),
+      scale: renderer.getPixelRatio(),
+      pace: pacing.parts,
+      strokes: stillShare,
+      shot: current?.shot.name ?? "–",
+    }),
+  });
   if (probe) {
-    probe.refit = resize;
     probe.bench = async (frames = 60) => {
       stopLoop();
-      measuring = true;
       let seconds = lastSeconds;
-      const result = await benchmark(renderer, {
-        frames,
-        drawFrame: () => {
-          seconds += 1 / 30;
-          draw(seconds, false);
-          unmeasured = 0;
-        },
-        timed,
-      });
-      measuring = false;
+      const drawFrame = () => {
+        seconds += 1 / 30;
+        draw(seconds, false);
+      };
+      const result = await meter.aside(async () =>
+        benchmark(renderer, { frames, drawFrame, timed: meter.timed }),
+      );
       show();
       return result;
     };
@@ -421,7 +453,7 @@ export function stageBackdrop(
     }
     if (disposed) return;
     // Only WebGPU's timestamps are reliable; the WebGL fallback's may never resolve.
-    timed = "isWebGPUBackend" in renderer.backend && renderer.hasFeature("timestamp-query");
+    meter.start();
     const first = await prepare(kind);
     if (!first) return;
     resizing.observe(canvas);
@@ -431,32 +463,13 @@ export function stageBackdrop(
   };
   void load();
 
-  const move = (event: PointerEvent) => {
-    if (event.pointerType !== "mouse" || state.reducedMotion) return;
-    pointer.x = Math.max(-1, Math.min(1, (event.clientX / innerWidth) * 2 - 1));
-    pointer.y = Math.max(-1, Math.min(1, 1 - (event.clientY / innerHeight) * 2));
-  };
-  const reset = () => {
-    pointer.x = 0;
-    pointer.y = 0;
-  };
-  const leave = (event: MouseEvent) => {
-    if (!event.relatedTarget) reset();
-  };
   const motion = () => {
-    if (reducedMotion.matches) {
-      reset();
-      sway.x = 0;
-      sway.y = 0;
-    }
+    if (reducedMotion.matches) sway.centre();
     dispatch({ type: "motion", reduced: reducedMotion.matches });
   };
   const visibility = () => {
     dispatch({ type: "visibility", hidden: document.hidden });
   };
-  globalThis.addEventListener("pointermove", move, { passive: true });
-  document.addEventListener("mouseout", leave);
-  globalThis.addEventListener("blur", reset);
   reducedMotion.addEventListener("change", motion);
   document.addEventListener("visibilitychange", visibility);
 
@@ -471,10 +484,9 @@ export function stageBackdrop(
     dispose() {
       disposed = true;
       stopLoop();
+      stopTuning();
       resizing.disconnect();
-      globalThis.removeEventListener("pointermove", move);
-      document.removeEventListener("mouseout", leave);
-      globalThis.removeEventListener("blur", reset);
+      sway.dispose();
       reducedMotion.removeEventListener("change", motion);
       document.removeEventListener("visibilitychange", visibility);
       for (const { view } of showings()) view.dispose();

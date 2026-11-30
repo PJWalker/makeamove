@@ -25,10 +25,6 @@ export interface BackdropProbe {
 
   /** Holds the scene at this moment, in seconds, so pictures can be compared. */
   at?: number;
-  /** Holds the resolution at this many device pixels per CSS pixel, rather than governing it. */
-  scale?: number;
-  /** Applies a changed `scale`. */
-  refit?: () => void;
   /** Draws frames, and gives the milliseconds each took: on the GPU and to finish (medians), and in a run. */
   bench?: (frames?: number) => Promise<{ gpu: number; finished: number; pipelined: number }>;
 }

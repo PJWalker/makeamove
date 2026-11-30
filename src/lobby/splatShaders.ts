@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, new-cap */
 import {
   atan,
-  attribute,
   cameraProjectionMatrix,
   clamp,
   cos,
@@ -31,6 +30,7 @@ import {
   sqrt,
   texture,
   textureLoad,
+  instanceIndex,
   varyingProperty,
   vec2,
   vec3,
@@ -147,9 +147,15 @@ function splatScreenOffset(
 }
 
 /** Where a splat's quad corner lands on screen, in clip space; it also fills `passed`. */
-export function splatVertex(splats: DataTexture, lights: number, u: SplatUniforms) {
+export function splatVertex(
+  { splats, order }: { splats: DataTexture; order: DataTexture },
+  lights: number,
+  u: SplatUniforms,
+) {
   return Fn(() => {
-    const index = int(attribute("splat", "float"));
+    // The quads are drawn a run of the order at a time, from `first` on.
+    const place = int(instanceIndex).add(u.first);
+    const index = int(textureLoad(order, ivec2(place.mod(PER_ROW), place.div(PER_ROW))).x);
     const base = ivec2(index.mod(PER_ROW).mul(TEXELS), index.div(PER_ROW));
     const fetch = (texel: number) => textureLoad(splats, base.add(ivec2(texel, 0))).toVar();
     const t0 = fetch(0);

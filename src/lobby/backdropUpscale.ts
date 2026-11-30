@@ -10,6 +10,7 @@ import {
   ivec2,
   max,
   min,
+  mix,
   round,
   select,
   texture,
@@ -27,7 +28,7 @@ import {
   Vector2,
   Vector3,
 } from "three/webgpu";
-import type { WebGPURenderer } from "three/webgpu";
+import type { Node, TextureNode, WebGPURenderer } from "three/webgpu";
 
 /*
  * Temporal upscaling for the backdrop. Its strokes are drawn into a picture
@@ -71,6 +72,58 @@ function halton(index: number, base: number) {
   return result;
 }
 
+type Picture = TextureNode;
+
+/**
+ * A picture, at a point between its pixels: a Catmull-Rom
+ * spline through the sixteen around it (from five samples, leaving the
+ * corners out), which stays sharp where a blend of the nearest four would
+ * blur a little more every frame the camera moves.
+ */
+const sharpSample = (source: Picture, point: Node<"vec2">, size: Node<"vec2">) => {
+  const at = point.mul(size);
+  const middle = floor(at.sub(0.5)).add(0.5);
+  const f = at.sub(middle);
+  const w0 = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5));
+  const w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1);
+  const w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5));
+  const w3 = f.mul(f).mul(f.mul(0.5).sub(0.5));
+  const w12 = w1.add(w2);
+  const near = middle.add(w2.div(w12)).div(size);
+  const before = middle.sub(1).div(size);
+  const after = middle.add(2).div(size);
+  const up = w12.x.mul(w0.y);
+  const left = w0.x.mul(w12.y);
+  const centre = w12.x.mul(w12.y);
+  const right = w3.x.mul(w12.y);
+  const down = w12.x.mul(w3.y);
+  const sum = source
+    .sample(vec2(near.x, before.y))
+    .mul(up)
+    .add(source.sample(vec2(before.x, near.y)).mul(left))
+    .add(source.sample(near).mul(centre))
+    .add(source.sample(vec2(after.x, near.y)).mul(right))
+    .add(source.sample(vec2(near.x, after.y)).mul(down));
+  const weights = up.add(left).add(centre).add(right).add(down);
+  return sum.div(weights).max(0);
+};
+
+/**
+ * Where a pixel at `at` on screen was in another frame, through `reproject`
+ * (from where it is now to where it was), as though it lay at the depth
+ * `depth` (on screen, from -1 to 1); and whether that's in the picture.
+ * Screen y runs up, the picture's down.
+ */
+const lookBack = (at: Node<"vec2">, through: Node<"mat4">, depth: Node<"float">) => {
+  const was = through.mul(vec4(at.x.mul(2).sub(1), float(1).sub(at.y.mul(2)), depth, 1));
+  const back = vec2(was.x.div(was.w).add(1).mul(0.5), float(1).sub(was.y.div(was.w)).mul(0.5));
+  const inside = and(
+    and(back.x.greaterThanEqual(0), back.x.lessThanEqual(1)),
+    and(back.y.greaterThanEqual(0), back.y.lessThanEqual(1)),
+  );
+  return { back, inside };
+};
+
 /** An upscaler for the backdrop: draw into its `target`, then `resolve`, and show its `picture`. */
 function backdropUpscale() {
   const drawn = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -80,7 +133,6 @@ function backdropUpscale() {
   ];
   const current = texture(drawn.texture);
   const history = texture(built[0].texture);
-  const picture = texture(built[0].texture);
   const shift = uniform(new Vector2());
   const drawnSize = uniform(new Vector2(1, 1));
   const pictureSize = uniform(new Vector2(1, 1));
@@ -89,40 +141,6 @@ function backdropUpscale() {
   /** From where a point is on screen now to where it was last frame, at the depth `focus` (on screen, from -1 to 1) looked at. */
   const reproject = uniform(new Matrix4());
   const focus = uniform(0);
-
-  /**
-   * What's been built up, at a point between its pixels: a Catmull-Rom
-   * spline through the sixteen around it (from five samples, leaving the
-   * corners out), which stays sharp where a blend of the nearest four would
-   * blur a little more every frame the camera moves.
-   */
-  const sharpHistory = (point: ReturnType<typeof vec2>) => {
-    const at = point.mul(pictureSize);
-    const middle = floor(at.sub(0.5)).add(0.5);
-    const f = at.sub(middle);
-    const w0 = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5));
-    const w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1);
-    const w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5));
-    const w3 = f.mul(f).mul(f.mul(0.5).sub(0.5));
-    const w12 = w1.add(w2);
-    const near = middle.add(w2.div(w12)).div(pictureSize);
-    const before = middle.sub(1).div(pictureSize);
-    const after = middle.add(2).div(pictureSize);
-    const up = w12.x.mul(w0.y);
-    const left = w0.x.mul(w12.y);
-    const centre = w12.x.mul(w12.y);
-    const right = w3.x.mul(w12.y);
-    const down = w12.x.mul(w3.y);
-    const sum = history
-      .sample(vec2(near.x, before.y))
-      .mul(up)
-      .add(history.sample(vec2(before.x, near.y)).mul(left))
-      .add(history.sample(near).mul(centre))
-      .add(history.sample(vec2(after.x, near.y)).mul(right))
-      .add(history.sample(vec2(near.x, after.y)).mul(down));
-    const weights = up.add(left).add(centre).add(right).add(down);
-    return sum.div(weights).max(0);
-  };
 
   const resolve = Fn(() => {
     const at = uv();
@@ -139,14 +157,9 @@ function backdropUpscale() {
     // A Gaussian, near enough a Blackman-Harris window, on how far it landed in this picture's pixels.
     const away = apart.div(SHARE);
     const weight = exp(dot(away, away).mul(-2.29));
-    // Where this pixel was last frame: screen y runs up, the picture's down.
-    const was = reproject.mul(vec4(at.x.mul(2).sub(1), float(1).sub(at.y.mul(2)), focus, 1));
-    const back = vec2(was.x.div(was.w).add(1).mul(0.5), float(1).sub(was.y.div(was.w)).mul(0.5));
-    const inside = and(
-      and(back.x.greaterThanEqual(0), back.x.lessThanEqual(1)),
-      and(back.y.greaterThanEqual(0), back.y.lessThanEqual(1)),
-    );
-    const before = sharpHistory(back);
+    // Where this pixel was last frame.
+    const { back, inside } = lookBack(at, reproject, focus);
+    const before = sharpSample(history, back, pictureSize);
     const kept = clamp(before.rgb, low.rgb, high.rgb);
     const gathered = select(inside, min(before.a, most), 0);
     const total = gathered.add(weight);
@@ -155,6 +168,26 @@ function backdropUpscale() {
   const material = new NodeMaterial();
   material.fragmentNode = resolve();
   const quad = new QuadMesh(material);
+
+  // Showing: the last two pictures built, each carried to where the camera is
+  // now, the newer faded in over the older.
+  const shown = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+  const picture = texture(shown.texture);
+  const [olderPicture, newerPicture] = [texture(built[1].texture), texture(built[0].texture)];
+  const [fromOlder, fromNewer] = [uniform(new Matrix4()), uniform(new Matrix4())];
+  const showFocus = uniform(0);
+  const fade = uniform(1);
+  const present = Fn(() => {
+    const at = uv();
+    const older = lookBack(at, fromOlder, showFocus);
+    const newer = lookBack(at, fromNewer, showFocus);
+    const before = sharpSample(olderPicture, older.back, pictureSize);
+    const after = sharpSample(newerPicture, newer.back, pictureSize);
+    return mix(before, after, select(older.inside, fade, 1));
+  });
+  const showing = new NodeMaterial();
+  showing.fragmentNode = present();
+  const show = new QuadMesh(showing);
   let frame = 0;
   /** Whether to throw away what's been built up, at the next frame. */
   let fresh = true;
@@ -165,11 +198,14 @@ function backdropUpscale() {
   let viewed = false;
   const unview = new Matrix4();
   const looked = new Vector3();
+  /** The camera's view and projection for the newer of the pictures built, and the older; and how many there are. */
+  const [newerView, olderView] = [new Matrix4(), new Matrix4()];
+  let pictures = 0;
 
   return {
     /** The target to draw the picture into. */
     target: drawn,
-    /** The built-up picture, at full size; its alpha is how much it's built up from. */
+    /** The picture shown, at full size. */
     picture,
     /** Sizes the pictures for a screen `width` by `height` device pixels, and starts building afresh. */
     setSize(width: number, height: number) {
@@ -177,7 +213,7 @@ function backdropUpscale() {
         Math.max(1, Math.round(width * SHARE)),
         Math.max(1, Math.round(height * SHARE)),
       );
-      for (const target of built) target.setSize(width, height);
+      for (const target of [...built, shown]) target.setSize(width, height);
       pictureSize.value.set(width, height);
       drawnSize.value.set(drawn.width, drawn.height);
       fresh = true;
@@ -210,14 +246,40 @@ function backdropUpscale() {
      */
     resolve(renderer: WebGPURenderer, weight = MOVING_WEIGHT) {
       most.value = fresh ? 0 : weight;
+      pictures = fresh ? 1 : pictures + 1;
       fresh = false;
       history.value = newer.texture;
       renderer.setRenderTarget(older);
       quad.render(renderer);
       renderer.setRenderTarget(null);
       [older, newer] = [newer, older];
-      picture.value = newer.texture;
+      newerPicture.value = newer.texture;
+      olderPicture.value = older.texture;
+      olderView.copy(newerView);
+      newerView.copy(lastView);
       frame++;
+    },
+    /**
+     * Shows the last two pictures built, carried to where the camera is now
+     * (its view and projection, and the point it looks at), the newer faded
+     * in `faded` of the way over the older.
+     */
+    present(
+      renderer: WebGPURenderer,
+      {
+        viewProjection,
+        lookingAt,
+        faded,
+      }: { viewProjection: Matrix4; lookingAt: Vector3; faded: number },
+    ) {
+      unview.copy(viewProjection).invert();
+      fromNewer.value.multiplyMatrices(newerView, unview);
+      fromOlder.value.multiplyMatrices(olderView, unview);
+      showFocus.value = looked.copy(lookingAt).applyMatrix4(viewProjection).z;
+      fade.value = pictures > 1 ? faded : 1;
+      renderer.setRenderTarget(shown);
+      show.render(renderer);
+      renderer.setRenderTarget(null);
     },
     /** Starts building afresh, as when the picture has changed all over. */
     restart() {
@@ -225,8 +287,9 @@ function backdropUpscale() {
     },
     dispose() {
       drawn.dispose();
-      for (const target of built) target.dispose();
+      for (const target of [...built, shown]) target.dispose();
       material.dispose();
+      showing.dispose();
     },
   };
 }

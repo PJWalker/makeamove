@@ -4,7 +4,6 @@ import {
   CustomBlending,
   DataTexture,
   FloatType,
-  InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -13,6 +12,7 @@ import {
   NodeMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  NearestFilter,
   RedFormat,
   RGBAFormat,
   UnsignedByteType,
@@ -29,21 +29,30 @@ import splatSorter from "./splatSort";
  * Draws a cloud of Gaussian splats (splat.ts) lit by a few point lights, as
  * brush strokes: a quad per splat, stretched over its outline on screen and
  * blended back to front (splatShaders.ts). The splats sit still in a float
- * texture; only their order, one index per quad, changes when the camera has
- * moved far enough for them to be re-sorted (splatSort.ts).
+ * texture; only their order, one index per quad in another, changes when the
+ * camera has moved far enough for them to be re-sorted (splatSort.ts). They
+ * can be drawn a run of that order at a time, so one picture's drawing can be
+ * spread over several frames.
  */
 
 function quadGeometry(count: number) {
-  const order = new InstancedBufferAttribute(new Float32Array(count), 1);
   const geometry = new InstancedBufferGeometry();
   geometry.setAttribute(
     "position",
     new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3),
   );
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  geometry.setAttribute("splat", order);
   geometry.instanceCount = count;
-  return { geometry, order };
+  return geometry;
+}
+
+/** The order the quads are drawn in, one splat index per texel, PER_ROW to a row. */
+function orderTexture(order: Float32Array, rows: number) {
+  const texture = new DataTexture(order, PER_ROW, rows, RedFormat, FloatType);
+  texture.minFilter = NearestFilter;
+  texture.magFilter = NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 function splatTexture(data: Float32Array, rows: number) {
@@ -76,9 +85,12 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
   const splats = splatTexture(data, rows);
   const brushStrip = brushTexture(brushes);
   const uniforms = splatUniforms(lights);
-  const { geometry, order } = quadGeometry(count);
+  const geometry = quadGeometry(count);
+  const ordered = new Float32Array(PER_ROW * rows);
+  const order = orderTexture(ordered, rows);
+  let shown = count;
   const material = new NodeMaterial();
-  material.vertexNode = splatVertex(splats, lights.length, uniforms);
+  material.vertexNode = splatVertex({ splats, order }, lights.length, uniforms);
   material.fragmentNode = splatFragment(brushStrip);
   material.transparent = true;
   material.depthTest = false;
@@ -102,9 +114,21 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
     sortFor(view: Matrix4, projection: Matrix4, stillShare = 1) {
       const sorted = sort(view, seen.multiplyMatrices(projection, view), stillShare);
       uniforms.stillShare.value = stillShare;
-      order.array.set(sorted.order);
+      ordered.set(sorted.order);
       order.needsUpdate = true;
-      geometry.instanceCount = sorted.shown;
+      ({ shown } = sorted);
+      geometry.instanceCount = shown;
+      uniforms.first.value = 0;
+    },
+    /** How many splats the last sort kept. */
+    get shown() {
+      return shown;
+    },
+    /** Draws only the run of the order from `first`, `length` long, or nothing if it's empty. */
+    run(first: number, length: number) {
+      uniforms.first.value = first;
+      geometry.instanceCount = length;
+      mesh.visible = length > 0;
     },
     /** Takes in where the camera is, and how it projects, for this frame. */
     frame(camera: PerspectiveCamera) {
@@ -116,9 +140,29 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
       geometry.dispose();
       material.dispose();
       splats.dispose();
+      order.dispose();
       brushStrip.dispose();
     },
   };
+}
+
+type SplatCloud = ReturnType<typeof splatCloud>;
+
+/**
+ * Sets clouds, drawn one after another, to draw only the `part`th of `parts`
+ * even runs of all their splats, so a picture can be drawn a run at a time.
+ */
+export function drawRuns(clouds: readonly SplatCloud[], part: number, parts: number) {
+  let total = 0;
+  for (const cloud of clouds) total += cloud.shown;
+  const from = Math.round((total * part) / parts);
+  const to = Math.round((total * (part + 1)) / parts);
+  let offset = 0;
+  for (const cloud of clouds) {
+    const first = Math.max(0, from - offset);
+    cloud.run(first, Math.max(0, Math.min(cloud.shown, to - offset) - first));
+    offset += cloud.shown;
+  }
 }
 
 export default splatCloud;
