@@ -111,6 +111,15 @@ interface Showing {
   fading?: number;
 }
 
+/** What a dev build records of the backdrop's frames, for measuring its cost (as `mamBackdrop`). */
+interface BackdropProbe {
+  frames: { gpu?: number; cpu: number; scale: number; width: number; height: number }[];
+  /** Holds the resolution at this many device pixels per CSS pixel, rather than governing it. */
+  scale?: number;
+  /** Applies a changed `scale`. */
+  refit?: () => void;
+}
+
 /** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
 export function stageBackdrop(
   canvas: HTMLCanvasElement,
@@ -151,6 +160,8 @@ export function stageBackdrop(
   let kind = Math.floor(Math.random() * SCENE_KINDS.length);
 
   let disposed = false;
+  const probe: BackdropProbe | undefined = import.meta.env.DEV ? { frames: [] } : undefined;
+  if (probe) Object.assign(globalThis, { mamBackdrop: probe });
   const alive = () => !disposed;
   let state: Playback = {
     paused: false,
@@ -173,6 +184,7 @@ export function stageBackdrop(
   /** Draws the scenes on show at a moment; `moving` lets the eye move towards the mouse. */
   const draw = (seconds: number, moving: boolean) => {
     if (!current) return;
+    const started = performance.now();
     if (moving) {
       const closing = 1 - Math.exp(-Math.min(0.1, Math.max(0, seconds - lastSeconds)) * SWAY_RATE);
       sway.x += (pointer.x - sway.x) * closing;
@@ -205,6 +217,12 @@ export function stageBackdrop(
     pipeline.render();
     void grade.adapt(renderer, seconds);
     if (timed && !measuring) void measureGpu(seconds);
+    probe?.frames.push({
+      cpu: performance.now() - started,
+      scale: renderer.getPixelRatio(),
+      width: canvas.width,
+      height: canvas.height,
+    });
   };
 
   const fitView = (view: SceneView) => {
@@ -214,7 +232,7 @@ export function stageBackdrop(
   const applyResolution = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || !current) return;
-    renderer.setPixelRatio(governedScale(resolution, devicePixelRatio));
+    renderer.setPixelRatio(probe?.scale ?? governedScale(resolution, devicePixelRatio));
     renderer.setSize(width, height, false);
     for (const { view } of showings()) fitView(view);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
@@ -237,6 +255,7 @@ export function stageBackdrop(
 
   /** Takes in how long a frame took, and adjusts the resolution or gives up. */
   function judge(seconds: number, sample: FrameSample) {
+    if (probe?.scale !== undefined) return;
     const before = resolution;
     resolution = govern(resolution, sample, devicePixelRatio);
     if (resolution.gaveUp && !before.gaveUp) {
@@ -254,6 +273,8 @@ export function stageBackdrop(
     const milliseconds = await renderer.resolveTimestampsAsync("render");
     measuring = false;
     if (!disposed && typeof milliseconds === "number" && milliseconds > 0) {
+      const frame = probe?.frames.at(-1);
+      if (frame) frame.gpu = milliseconds;
       judge(seconds, { milliseconds, measure: "gpu" });
     }
   }
@@ -292,6 +313,7 @@ export function stageBackdrop(
     else show();
   };
   const resizing = new ResizeObserver(resize);
+  if (probe) probe.refit = resize;
 
   /** Builds a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
   async function prepare(index: number): Promise<SceneView | undefined> {
