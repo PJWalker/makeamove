@@ -8,6 +8,7 @@ import {
   InstancedBufferGeometry,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   Mesh,
   NodeMaterial,
   OneFactor,
@@ -16,7 +17,7 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from "three/webgpu";
-import type { Matrix4, PerspectiveCamera } from "three/webgpu";
+import type { PerspectiveCamera } from "three/webgpu";
 import { BRUSH, BRUSHES } from "./brushAtlas";
 import { STRIDE } from "./splat";
 import { PER_ROW, splatFragment, splatVertex, TEXELS } from "./splatShaders";
@@ -88,15 +89,18 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
   material.blendSrcAlpha = OneFactor;
   material.blendDstAlpha = OneMinusSrcAlphaFactor;
   const mesh = new Mesh(geometry, material);
+  const seen = new Matrix4();
   mesh.frustumCulled = false;
 
   return {
     mesh,
     uniforms,
     /** Re-orders the splats back to front for a camera's view (its matrixWorldInverse). */
-    sortFor(view: Matrix4) {
-      order.array.set(sort(view));
+    sortFor(view: Matrix4, projection: Matrix4) {
+      const sorted = sort(view, seen.multiplyMatrices(projection, view));
+      order.array.set(sorted.order);
       order.needsUpdate = true;
+      geometry.instanceCount = sorted.shown;
     },
     /** Takes in where the camera is, and how it projects, for this frame. */
     frame(camera: PerspectiveCamera) {

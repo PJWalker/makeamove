@@ -91,7 +91,7 @@ function verdict(median: int, measure: FrameMeasure): string
     if (median > GPU_SLOW) then
       "slow"
     else
-      if (median < GPU_FAST) then
+      if ((median as real) < GPU_FAST) then
         "fast"
       else
         "fine"
@@ -101,7 +101,7 @@ lemma verdict_ensures(median: int, measure: FrameMeasure)
   ensures (measure.interval? ==> (verdict(median, measure) != "fast"))
   ensures (measure.interval? ==> ((verdict(median, measure) == "slow") <==> ((median as real) > BEHIND)))
   ensures (measure.gpu? ==> ((verdict(median, measure) == "slow") <==> (median > GPU_SLOW)))
-  ensures (measure.gpu? ==> ((verdict(median, measure) == "fast") <==> (median < GPU_FAST)))
+  ensures (measure.gpu? ==> ((verdict(median, measure) == "fast") <==> ((median as real) < GPU_FAST)))
 {
 }
 
@@ -113,11 +113,11 @@ const START: int := 2
 
 const WINDOW: int := 30
 
-const GPU_SLOW: int := 10
+const GPU_SLOW: int := 8
 
-const GPU_FAST: int := 4
+const GPU_FAST: real := 2.5
 
-const BEHIND: real := ((1000 as real) / (24 as real))
+const BEHIND: real := ((1000 as real) / (20 as real))
 
 const THROTTLED: int := 250
 

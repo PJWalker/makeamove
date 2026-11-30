@@ -93,6 +93,24 @@ export function pack(splats: readonly Splat[]): Float32Array {
   return data;
 }
 
+/** The share of still strokes a scene is drawn with: each costs the GPU the same, wherever it lands. */
+export const STILL_SHARE = 0.75;
+/** The golden ratio's fractional part, which spreads the strokes kept evenly through a scene. */
+const SPREAD = 0.618_034;
+
+/**
+ * Leaves out a share of a scene's still strokes, spread evenly through it,
+ * and makes those kept more opaque to make up for the ones gone, so the
+ * picture covers as it did. Glows and anything that moves are all kept.
+ */
+export function thin(splats: readonly Splat[], share = STILL_SHARE): Splat[] {
+  return splats.flatMap((splat, index) => {
+    if (splat.glow || splat.motion !== MOTION.still) return [splat];
+    if ((index * SPREAD) % 1 >= share) return [];
+    return [{ ...splat, opacity: 1 - (1 - splat.opacity) ** (1 / share) }];
+  });
+}
+
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const scale = (a: Vec3, by: number): Vec3 => [a[0] * by, a[1] * by, a[2] * by];

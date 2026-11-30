@@ -8,7 +8,7 @@
  * the cave falling behind but not how much room there is, so it's only ever
  * softened. Gaps long enough to mean the browser was holding frames back (a
  * background tab, a hidden pane) aren't the cave's fault, so they're ignored;
- * a steady 30 frames a second, as in Low Power Mode, is all the cave asks for.
+ * a steady 24 frames a second is all the cave asks for.
  * When even the softest picture can't keep up, the governor gives up and the
  * cave is paused.
  */
@@ -23,10 +23,10 @@ const START = 2;
 /** Measurements judged together. */
 const WINDOW = 30;
 /** GPU milliseconds per frame: above SLOW is too long, below FAST leaves room to sharpen. */
-const GPU_SLOW: Real = 10;
-const GPU_FAST: Real = 4;
-/** Milliseconds between drawn frames that mean the cave is falling behind its 30 a second. */
-const BEHIND: Real = 1000 / 24;
+const GPU_SLOW: Real = 8;
+const GPU_FAST: Real = 2.5;
+/** Milliseconds between drawn frames that mean the cave is falling behind its 24 a second. */
+const BEHIND: Real = 1000 / 20;
 /** A gap this long means the browser held frames back, not that the cave was slow. */
 const THROTTLED: Real = 250;
 /** How many windows in a row it takes to step down, or up. */

@@ -34,7 +34,7 @@ import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./sli
  * scout and back, and the viewer's eye follows the mouse a little, so the
  * scene shifts in depth. Every so often, or when the viewer asks, the next
  * scene is painted in over it (slideshow.ts). The finished picture is graded
- * (backdropGrade.ts). It's drawn 30 times a second, or 60 while the eye is
+ * (backdropGrade.ts). It's drawn 24 times a second, or 60 while the eye is
  * moving, at a resolution chosen from how long frames take (resolution.ts);
  * the strokes are drawn at a quarter of that and built up to it over a few
  * frames (backdropUpscale.ts). Paused, or with reduced motion, it's a still
@@ -57,7 +57,7 @@ const SETTLED = 0.002;
 /** How far the eye moves before the splats are re-sorted. */
 const RESORT = 0.05;
 /** Milliseconds between frames while nothing but the cave itself moves, while the eye moves too, and how early a frame may come. */
-const FRAME = 1000 / 30;
+const FRAME = 1000 / 24;
 const MOVING_FRAME = 1000 / 60;
 const SLACK = 2;
 
@@ -212,7 +212,7 @@ export function stageBackdrop(
         ? 1
         : paintProgress(seconds - painted, fading === undefined ? undefined : seconds - fading);
       cloud.frame(camera);
-      if (resort) cloud.sortFor(camera.matrixWorldInverse);
+      if (resort) cloud.sortFor(camera.matrixWorldInverse, camera.projectionMatrix);
       view.at(seconds, seconds - painted);
     }
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
@@ -251,6 +251,8 @@ export function stageBackdrop(
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
     configureFrame(camera, width / height);
     projection.copy(camera.projectionMatrix);
+    // The view's edges have moved, so what's left out of it must be worked out again.
+    sortedFrom.set(Infinity, 0, 0);
   };
 
   let animation = 0;
@@ -298,7 +300,7 @@ export function stageBackdrop(
   }
 
   const tick = (now: number) => {
-    // eslint-disable-next-line react-doctor/three-prefer-set-animation-loop -- frames are paced here: 30 a second, 60 while the eye moves
+    // eslint-disable-next-line react-doctor/three-prefer-set-animation-loop -- frames are paced here: 24 a second, 60 while the eye moves
     animation = requestAnimationFrame(tick);
     const moving = settling();
     if (now - lastDraw < (moving ? MOVING_FRAME : FRAME) - SLACK) return;
