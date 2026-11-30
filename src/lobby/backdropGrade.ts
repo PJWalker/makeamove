@@ -21,7 +21,7 @@ import {
   vec4,
 } from "three/tsl";
 import { FloatType, Vector3 } from "three/webgpu";
-import type { Node, PassNode, WebGPURenderer } from "three/webgpu";
+import type { Node, TextureNode, WebGPURenderer } from "three/webgpu";
 
 /*
  * The finish on the backdrop's picture, for three's render pipeline. It works on
@@ -50,13 +50,14 @@ const KEY = 0.2;
 const EXPOSURE = { least: 0.7, most: 2.2 };
 /** How quickly the exposure adjusts, per second. */
 const ADAPT = 1.4;
+/** Seconds between readings of the picture's brightness: it changes slowly, and each reading waits on the GPU. */
+const METER_EVERY = 0.25;
 /** Where the shoulder starts rolling the brightest colours off, and the brightest it lets them be: paint, not light. */
 const KNEE = 0.58;
 const CEILING = 0.93;
 
 /** The picture's mean log brightness, over a grid of points, as a 1x1 picture to read back. */
-function meter(picture: PassNode) {
-  const texture = picture.getTextureNode();
+function meter(picture: TextureNode) {
   let total: Node<"float"> = float(0);
   for (let row = 0; row < METER.down; row++) {
     for (let column = 0; column < METER.across; column++) {
@@ -64,7 +65,7 @@ function meter(picture: PassNode) {
         (column + 0.5) / METER.across,
         FADE + ((row + 0.5) / METER.down) * (1 - FADE),
       );
-      total = total.add(log(dot(texture.sample(at).rgb, LUMA).add(0.01)));
+      total = total.add(log(dot(picture.sample(at).rgb, LUMA).add(0.01)));
     }
   }
   return rtt(vec4(total.div(METER.across * METER.down), 0, 0, 1), 1, 1, { type: FloatType });
@@ -85,7 +86,7 @@ const paper = (point: Node<"vec2">) => {
   return fract(mixed.x.add(mixed.y).mul(mixed.z));
 };
 
-function backdropGrade(picture: PassNode) {
+function backdropGrade(picture: TextureNode) {
   const metered = meter(picture);
   const settings = {
     /** How much the picture is brightened or darkened, adjusted by `adapt`. */
@@ -130,10 +131,13 @@ function backdropGrade(picture: PassNode) {
   const output = vec4(mix(settings.dark, vignetted, clamp(screenUV.y.div(FADE), 0, 1)), 1);
   let reading = false;
   let last = 0;
+  let lastRead = -Infinity;
   /** Reads how bright the last picture was, and moves the exposure towards what suits it. */
   const adapt = async (renderer: WebGPURenderer, seconds: number) => {
     const { renderTarget } = metered;
-    if (reading || !renderTarget) return;
+    const now = performance.now() / 1000;
+    if (reading || !renderTarget || now - lastRead < METER_EVERY) return;
+    lastRead = now;
     reading = true;
     const pixels = await renderer
       .readRenderTargetPixelsAsync(renderTarget, 0, 0, 1, 1)

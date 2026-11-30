@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, max-lines-per-function, no-console */
-import { pass } from "three/tsl";
 import {
   Color,
+  Matrix4,
   PerspectiveCamera,
   RenderPipeline,
   Scene,
@@ -20,6 +20,7 @@ import type { FrameSample } from "./resolution";
 import { VIEWER } from "./sceneRecipe";
 import { backdropProbe, benchmark } from "./backdropProbe";
 import { sceneView } from "./sceneView";
+import backdropUpscale, { STILL_FRAMES } from "./backdropUpscale";
 import type { SceneView } from "./sceneView";
 import { buildSceneOffThread } from "./sceneWorker";
 import { hex } from "./splat";
@@ -33,10 +34,11 @@ import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./sli
  * scout and back, and the viewer's eye follows the mouse a little, so the
  * scene shifts in depth. Every so often, or when the viewer asks, the next
  * scene is painted in over it (slideshow.ts). The finished picture is graded
- * (backdropGrade.ts). It's drawn 30 times a second, or every frame while the
- * eye is moving, at a resolution chosen from how long frames take
- * (resolution.ts). Paused, or with reduced motion, it's a still picture
- * (playback.ts), and moves on only when asked.
+ * (backdropGrade.ts). It's drawn 30 times a second, or 60 while the eye is
+ * moving, at a resolution chosen from how long frames take (resolution.ts);
+ * the strokes are drawn at a quarter of that and built up to it over a few
+ * frames (backdropUpscale.ts). Paused, or with reduced motion, it's a still
+ * picture (playback.ts), and moves on only when asked.
  */
 
 /** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
@@ -54,8 +56,9 @@ const SWAY_RATE = 1.54;
 const SETTLED = 0.002;
 /** How far the eye moves before the splats are re-sorted. */
 const RESORT = 0.05;
-/** Milliseconds between frames while nothing but the cave itself moves, and how early a frame may come. */
+/** Milliseconds between frames while nothing but the cave itself moves, while the eye moves too, and how early a frame may come. */
 const FRAME = 1000 / 30;
+const MOVING_FRAME = 1000 / 60;
 const SLACK = 2;
 
 /**
@@ -130,11 +133,16 @@ export function stageBackdrop(
   /** Whether the GPU can time its own work; until then, the gaps between frames are measured. */
   let timed = false;
   let measuring = false;
+  /** Frames drawn since the GPU's timings were last read, which a reading adds up. */
+  let unmeasured = 0;
   const drawingBuffer = new Vector2();
 
   const scene = new Scene();
   const camera = new PerspectiveCamera();
-  const grade = backdropGrade(pass(scene, camera));
+  /** The camera's projection, before each frame's shift for the upscaling. */
+  const projection = new Matrix4();
+  const upscale = backdropUpscale();
+  const grade = backdropGrade(upscale.picture);
   const [red, green, blue] = hex(DARK);
   grade.settings.dark.value.set(red ** (1 / 2.2), green ** (1 / 2.2), blue ** (1 / 2.2));
   const pipeline = new RenderPipeline(renderer, grade.output);
@@ -172,8 +180,11 @@ export function stageBackdrop(
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
 
-  /** Draws the scenes on show at a moment; `moving` lets the eye move towards the mouse. */
-  const draw = (seconds: number, moving: boolean) => {
+  /**
+   * Draws the scenes on show at a moment; `moving` lets the eye move towards
+   * the mouse. The least a frame counts for in the upscaled picture is `least`.
+   */
+  const draw = (seconds: number, moving: boolean, least?: number) => {
     if (!current) return;
     const started = performance.now();
     if (moving) {
@@ -185,6 +196,9 @@ export function stageBackdrop(
     camera.position.set(eye.x + sway.x * SWAY.x, eye.y + sway.y * SWAY.y, eye.z);
     camera.lookAt(target);
     camera.updateMatrixWorld();
+    camera.projectionMatrix.copy(projection);
+    upscale.shift(camera.projectionMatrix);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     const resort = camera.position.distanceTo(sortedFrom) > RESORT;
     if (resort) sortedFrom.copy(camera.position);
     if (leaving?.fading !== undefined && paintProgress(Infinity, seconds - leaving.fading) <= 0) {
@@ -205,7 +219,12 @@ export function stageBackdrop(
     skyAt = seconds;
     clear.lerp(clearTo.setRGB(...current.view.sky), 1 - Math.exp(-easing / SKY_FADE));
     renderer.setClearColor(clear);
+    renderer.setRenderTarget(upscale.target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    upscale.resolve(renderer, least);
     pipeline.render();
+    unmeasured++;
     void grade.adapt(renderer, seconds);
     if (timed && !measuring) void measureGpu(seconds);
     probe?.frames.push({
@@ -217,7 +236,7 @@ export function stageBackdrop(
   };
 
   const fitView = (view: SceneView) => {
-    view.cloud.uniforms.viewport.value.copy(renderer.getDrawingBufferSize(drawingBuffer));
+    view.cloud.uniforms.viewport.value.set(upscale.target.width, upscale.target.height);
   };
 
   const applyResolution = () => {
@@ -225,9 +244,12 @@ export function stageBackdrop(
     if (!width || !height || !current) return;
     renderer.setPixelRatio(probe?.scale ?? governedScale(resolution, devicePixelRatio));
     renderer.setSize(width, height, false);
+    renderer.getDrawingBufferSize(drawingBuffer);
+    upscale.setSize(drawingBuffer.x, drawingBuffer.y);
     for (const { view } of showings()) fitView(view);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
     configureFrame(camera, width / height);
+    projection.copy(camera.projectionMatrix);
   };
 
   let animation = 0;
@@ -254,16 +276,20 @@ export function stageBackdrop(
       dispatch({ type: "pause" });
     } else if (resolution.rung !== before.rung) {
       applyResolution();
-      if (playbackMode(state) !== "off") draw(seconds, false);
+      if (playbackMode(state) === "animate") draw(seconds, false);
+      else show();
     }
   }
 
   /** Times the frame just drawn on the GPU, once it's finished. */
   async function measureGpu(seconds: number) {
     measuring = true;
-    const milliseconds = await renderer.resolveTimestampsAsync("render");
+    const frames = unmeasured;
+    unmeasured = 0;
+    const total = await renderer.resolveTimestampsAsync("render");
     measuring = false;
-    if (!disposed && typeof milliseconds === "number" && milliseconds > 0) {
+    const milliseconds = typeof total === "number" && frames > 0 ? total / frames : 0;
+    if (!disposed && milliseconds > 0) {
       const frame = probe?.frames.at(-1);
       if (frame) frame.gpu = milliseconds;
       judge(seconds, { milliseconds, measure: "gpu" });
@@ -271,9 +297,10 @@ export function stageBackdrop(
   }
 
   const tick = (now: number) => {
+    // eslint-disable-next-line react-doctor/three-prefer-set-animation-loop -- frames are paced here: 30 a second, 60 while the eye moves
     animation = requestAnimationFrame(tick);
     const moving = settling();
-    if (!moving && now - lastDraw < FRAME - SLACK) return;
+    if (now - lastDraw < (moving ? MOVING_FRAME : FRAME) - SLACK) return;
     const sinceLast = lastDraw ? now - lastDraw : 0;
     lastDraw = now;
     shownFor += Math.min(0.1, sinceLast / 1000);
@@ -294,7 +321,13 @@ export function stageBackdrop(
       return;
     }
     stopLoop();
-    if (mode === "still") draw(state.reducedMotion ? 0 : lastSeconds, false);
+    if (mode === "still") settle(state.reducedMotion ? 0 : lastSeconds);
+  }
+
+  /** Draws a still picture, built up from enough frames to be as sharp as a moving one. */
+  function settle(seconds: number) {
+    upscale.restart();
+    for (let frame = 0; frame < STILL_FRAMES; frame++) draw(seconds, false, 1 / STILL_FRAMES);
   }
 
   const resize = () => {
@@ -315,6 +348,7 @@ export function stageBackdrop(
         drawFrame: () => {
           seconds += 1 / 30;
           draw(seconds, false);
+          unmeasured = 0;
         },
         timed,
       });
@@ -452,6 +486,7 @@ export function stageBackdrop(
       for (const { view } of showings()) view.dispose();
       void upcoming?.then((view) => view?.dispose());
       pipeline.dispose();
+      upscale.dispose();
       void renderer.dispose();
     },
   };
