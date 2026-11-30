@@ -272,6 +272,12 @@ function backdropUpscale() {
         faded,
       }: { viewProjection: Matrix4; lookingAt: Vector3; faded: number },
     ) {
+      // Fully faded in and seen from where it was drawn, the newest picture is shown as it is.
+      if ((faded >= 1 || pictures < 2) && viewProjection.equals(newerView)) {
+        picture.value = newer.texture;
+        return;
+      }
+      picture.value = shown.texture;
       unview.copy(viewProjection).invert();
       fromNewer.value.multiplyMatrices(newerView, unview);
       fromOlder.value.multiplyMatrices(olderView, unview);

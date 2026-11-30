@@ -79,13 +79,14 @@ function choice(tuner: Tuner, key: keyof typeof CHOICES) {
 
 function toggle(tuner: Tuner, key: "fade" | "holdCamera", title: string) {
   const label = document.createElement("label");
+  Object.assign(label.style, { display: "flex", alignItems: "center", gap: "6px" });
   const box = document.createElement("input");
   box.type = "checkbox";
   box.checked = tuner.tuning[key];
   box.addEventListener("change", () => {
     tuner.tuning[key] = box.checked;
   });
-  label.append(box, ` ${title}`);
+  label.append(box, title);
   return label;
 }
 
