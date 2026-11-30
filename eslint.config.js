@@ -921,4 +921,13 @@ export default defineConfig([
     files: ["vite.config.ts"],
     languageOptions: { globals: globals.node },
   },
+  {
+    files: ["scripts/**/*.ts"],
+    languageOptions: { globals: globals.node },
+    rules: {
+      "import/no-nodejs-modules": "off",
+      "no-console": "off",
+      "unicorn/no-process-exit": "off",
+    },
+  },
 ]);
