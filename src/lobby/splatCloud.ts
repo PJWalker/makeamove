@@ -95,9 +95,13 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
   return {
     mesh,
     uniforms,
-    /** Re-orders the splats back to front for a camera's view (its matrixWorldInverse). */
-    sortFor(view: Matrix4, projection: Matrix4) {
-      const sorted = sort(view, seen.multiplyMatrices(projection, view));
+    /**
+     * Re-orders the splats back to front for a camera's view (its
+     * matrixWorldInverse), drawing only `stillShare` of the still strokes.
+     */
+    sortFor(view: Matrix4, projection: Matrix4, stillShare = 1) {
+      const sorted = sort(view, seen.multiplyMatrices(projection, view), stillShare);
+      uniforms.stillShare.value = stillShare;
       order.array.set(sorted.order);
       order.needsUpdate = true;
       geometry.instanceCount = sorted.shown;

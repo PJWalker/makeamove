@@ -23,7 +23,7 @@ import { sceneView } from "./sceneView";
 import backdropUpscale, { STILL_FRAMES } from "./backdropUpscale";
 import type { SceneView } from "./sceneView";
 import { buildSceneOffThread } from "./sceneWorker";
-import { hex } from "./splat";
+import { hex, strokeShare } from "./splat";
 import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./slideshow";
 
 /*
@@ -209,7 +209,7 @@ export function stageBackdrop(
         ? 1
         : paintProgress(seconds - painted, fading === undefined ? undefined : seconds - fading);
       cloud.frame(camera);
-      if (resort) cloud.sortFor(camera.matrixWorldInverse, camera.projectionMatrix);
+      if (resort) cloud.sortFor(camera.matrixWorldInverse, camera.projectionMatrix, stillShare);
       view.at(seconds, seconds - painted);
     }
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
@@ -237,6 +237,8 @@ export function stageBackdrop(
     view.cloud.uniforms.viewport.value.set(upscale.target.width, upscale.target.height);
   };
 
+  /** The share of still strokes drawn, fewer on a smaller screen or a softer resolution. */
+  let stillShare = 1;
   const applyResolution = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || !current) return;
@@ -244,6 +246,7 @@ export function stageBackdrop(
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(drawingBuffer);
     upscale.setSize(drawingBuffer.x, drawingBuffer.y);
+    stillShare = strokeShare(drawingBuffer.x * drawingBuffer.y);
     for (const { view } of showings()) fitView(view);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
     configureFrame(camera, width / height);

@@ -1,13 +1,14 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import type { Matrix4 } from "three";
-import { MOTION, STRIDE } from "./splat";
+import { MOTION, SPREAD, STRIDE } from "./splat";
 
 /*
  * Orders a cloud's splats (splat.ts) back to front for a camera, with a
  * counting sort on their depths. A splat that moves on the GPU is sorted by
  * where it spends its time on average rather than where it starts, so smoke
  * that has risen above a wall isn't drawn behind it. A splat that stays
- * where it is, and lies wholly outside the camera's view, is left out.
+ * where it is, and lies wholly outside the camera's view, is left out; and
+ * so is a share of the still strokes, spread evenly, when fewer are asked for.
  */
 
 /** How far a splat rises, on average over its motion. */
@@ -78,19 +79,28 @@ function sortCentres(data: Float32Array) {
 /**
  * A sorter for a packed cloud: given a camera's view matrix and its
  * view-projection, the indices of the splats it may see, furthest first,
- * and how many there are.
+ * and how many there are; only `stillShare` of the still strokes are kept.
  */
 function splatSorter(data: Float32Array) {
   const centres = sortCentres(data);
   const reach = reaches(data);
   const count = centres.length / 3;
+  /** Where each still stroke falls in the order they're left out in, from 0 to 1; 2 for any other splat. */
+  const rank = Float32Array.from({ length: count }, (_, index) =>
+    data[index * STRIDE + 16] === MOTION.still && data[index * STRIDE + 19] === 0
+      ? (index * SPREAD) % 1
+      : 2,
+  );
   const order = new Float32Array(count);
   const depths = new Float32Array(count);
   const buckets = new Uint16Array(count);
   const starts = new Uint32Array(65_536);
   let planes = new Float64Array(24);
-  /** Whether a splat that stays where it is lies wholly outside the view. */
+  let share = 1;
+  /** Whether a splat that stays where it is lies wholly outside the view, or is a still stroke left out. */
   const outside = (index: number) => {
+    const ranked = rank[index] ?? 2;
+    if (ranked < 2 && ranked >= share) return true;
     const radius = reach[index] ?? -1;
     if (radius < 0) return false;
     const [x = 0, y = 0, z = 0] = centres.subarray(index * 3, index * 3 + 3);
@@ -100,7 +110,8 @@ function splatSorter(data: Float32Array) {
     }
     return false;
   };
-  return (view: Matrix4, seen: Matrix4) => {
+  return (view: Matrix4, seen: Matrix4, stillShare: number) => {
+    share = stillShare;
     const { elements } = view;
     const [ex, ey, ez, ew] = [elements[2], elements[6], elements[10], elements[14]];
     planes = frustumPlanes(seen);
