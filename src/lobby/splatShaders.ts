@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, new-cap */
 import {
   atan,
-  attribute,
   cameraProjectionMatrix,
   clamp,
   cos,
@@ -31,6 +30,7 @@ import {
   sqrt,
   texture,
   textureLoad,
+  instanceIndex,
   varyingProperty,
   vec2,
   vec3,
@@ -62,6 +62,8 @@ const TAU = 6.283_185_3;
 const STROKE = 0.38;
 /** How far, in its own lengths, a stroke slides along itself while it is drawn in or out. */
 const DRIFT = -0.7;
+/** The least spread of a stroke's narrower side, in square drawn pixels, so it never folds flat. */
+const LEAST_MINOR = 1e-4;
 /** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
 /** How often, in seconds, an awake dragon breathes, and for what part of that. */
 export const BURST = { every: 9, lasts: 0.35 };
@@ -121,14 +123,14 @@ function splatScreenOffset(
   const up = u.cameraTurn
     .mul(vec3(0, focal.y.mul(inverse), focal.y.mul(seen.y).mul(inverse).mul(inverse)))
     .toVar();
-  // A little blur, so splats smaller than a pixel don't shimmer.
-  const a = dot(across, spread.mul(across)).add(0.3);
+  // No blur is added: the jitter and the upscaler's average smooth strokes smaller than a pixel.
+  const a = dot(across, spread.mul(across));
   const b = dot(across, spread.mul(up));
-  const d = dot(up, spread.mul(up)).add(0.3);
+  const d = dot(up, spread.mul(up));
   const middle = a.add(d).mul(0.5);
   const radius = length(vec2(a.sub(d).mul(0.5), b));
   const major = min(sqrt(middle.add(radius).mul(2.2)), 1024);
-  const minor = min(sqrt(max(middle.sub(radius).mul(0.9), 0.14)), 1024);
+  const minor = min(sqrt(max(middle.sub(radius).mul(0.9), LEAST_MINOR)), 1024);
   // Strokes follow the flow of the rock rather than the ellipsoid's own axes.
   const angle = select(
     downstream,
@@ -145,9 +147,15 @@ function splatScreenOffset(
 }
 
 /** Where a splat's quad corner lands on screen, in clip space; it also fills `passed`. */
-export function splatVertex(splats: DataTexture, lights: number, u: SplatUniforms) {
+export function splatVertex(
+  { splats, order }: { splats: DataTexture; order: DataTexture },
+  lights: number,
+  u: SplatUniforms,
+) {
   return Fn(() => {
-    const index = int(attribute("splat", "float"));
+    // The quads are drawn a run of the order at a time, from `first` on.
+    const place = int(instanceIndex).add(u.first);
+    const index = int(textureLoad(order, ivec2(place.mod(PER_ROW), place.div(PER_ROW))).x);
     const base = ivec2(index.mod(PER_ROW).mul(TEXELS), index.div(PER_ROW));
     const fetch = (texel: number) => textureLoad(splats, base.add(ivec2(texel, 0))).toVar();
     const t0 = fetch(0);
@@ -158,6 +166,10 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     const centre = t0.xyz;
     const tint = t2.yzw.toVar();
     const opacity = t3.x.toVar();
+    // Fewer still strokes are drawn on a smaller screen, each covering for those left out.
+    If(t4.x.equal(MOTION.still).and(t4.w.lessThan(0.5)), () => {
+      opacity.assign(float(1).sub(pow(float(1).sub(opacity), float(1).div(u.stillShare))));
+    });
     const facing = t3.yzw;
     const motion = t4.xyz;
     const glow = t4.w;

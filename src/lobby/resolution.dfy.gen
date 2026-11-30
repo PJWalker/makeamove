@@ -21,7 +21,7 @@ datatype FrameMeasure = gpu | interval
 
 datatype FrameSample = FrameSample(milliseconds: int, measure: FrameMeasure)
 
-datatype Governor = Governor(rung: int, samples: seq<int>, slow: int, fast: int, gaveUp: bool)
+datatype Governor = Governor(rung: int, step: int, gaps: seq<int>, times: seq<int>, slow: int, fast: int)
 
 function scaleAt(rung: int): Real
   requires (0 <= rung)
@@ -30,36 +30,18 @@ function scaleAt(rung: int): Real
   ((SCALE_QUARTERS[rung] as real) / (QUARTER as real))
 }
 
-function governor(): Governor
+function refreshesPerPicture(state: Governor): int
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
 {
-  Governor(START, [], 0, 0, false)
+  EVERY[state.step]
 }
 
-lemma governor_ensures()
-  ensures (0 <= governor().rung)
-  ensures (governor().rung < |SCALE_QUARTERS|)
-  ensures (|governor().samples| == 0)
-  ensures (governor().slow == 0)
-  ensures (governor().fast == 0)
-  ensures !(governor().gaveUp)
-{
-}
-
-function retry(state: Governor): Governor
-  requires (0 <= state.rung)
-  requires (state.rung < |SCALE_QUARTERS|)
-{
-  state.(samples := [], slow := 0, fast := 0, gaveUp := false)
-}
-
-lemma retry_ensures(state: Governor)
-  requires (0 <= state.rung)
-  requires (state.rung < |SCALE_QUARTERS|)
-  ensures (retry(state).rung == state.rung)
-  ensures (|retry(state).samples| == 0)
-  ensures (retry(state).slow == 0)
-  ensures (retry(state).fast == 0)
-  ensures !(retry(state).gaveUp)
+lemma refreshesPerPicture_ensures(state: Governor)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
+  ensures (1 <= refreshesPerPicture(state))
+  ensures (refreshesPerPicture(state) <= 8)
 {
 }
 
@@ -67,8 +49,7 @@ function governedScale(state: Governor, devicePixelRatio: Real): Real
   requires (0 <= state.rung)
   requires (state.rung < |SCALE_QUARTERS|)
 {
-  var scale := (if ((state.rung >= 0) && (state.rung < |SCALE_QUARTERS|)) then scaleAt(state.rung) else scaleAt(START));
-  MathMinReal(scale, MathMaxReal(devicePixelRatio, scaleAt(0)))
+  MathMinReal(scaleAt(state.rung), MathMaxReal(devicePixelRatio, scaleAt(0)))
 }
 
 lemma governedScale_ensures(state: Governor, devicePixelRatio: Real)
@@ -80,44 +61,21 @@ lemma governedScale_ensures(state: Governor, devicePixelRatio: Real)
 {
 }
 
-function verdict(median: int, measure: FrameMeasure): string
-{
-  if measure.interval? then
-    if ((median as real) > BEHIND) then
-      "slow"
-    else
-      "fine"
-  else
-    if (median > GPU_SLOW) then
-      "slow"
-    else
-      if (median < GPU_FAST) then
-        "fast"
-      else
-        "fine"
-}
-
-lemma verdict_ensures(median: int, measure: FrameMeasure)
-  ensures (measure.interval? ==> (verdict(median, measure) != "fast"))
-  ensures (measure.interval? ==> ((verdict(median, measure) == "slow") <==> ((median as real) > BEHIND)))
-  ensures (measure.gpu? ==> ((verdict(median, measure) == "slow") <==> (median > GPU_SLOW)))
-  ensures (measure.gpu? ==> ((verdict(median, measure) == "fast") <==> (median < GPU_FAST)))
-{
-}
-
-const SCALE_QUARTERS: seq<int> := [2, 3, 4, 5, 6]
+const SCALE_QUARTERS: seq<int> := [1, 2, 3, 4, 5, 6, 7, 8]
 
 const QUARTER: int := 4
 
-const START: int := 2
-
 const WINDOW: int := 30
 
-const GPU_SLOW: int := 10
+const GPU_FAST: real := 2.5
 
-const GPU_FAST: int := 4
+const GPU_FITS: int := 10
 
-const BEHIND: real := ((1000 as real) / (24 as real))
+const BEHIND: real := ((1000 as real) / (50 as real))
+
+const MOST_STEPS: int := 3
+
+const EVERY: seq<int> := [1, 2, 4, 8]
 
 const THROTTLED: int := 250
 
@@ -128,6 +86,7 @@ const STEADY_UP: int := 3
 method finestRung(devicePixelRatio: Real) returns (res: int)
   ensures (0 <= res)
   ensures (res < |SCALE_QUARTERS|)
+  ensures ((res == 0) || (scaleAt(res) <= MathMaxReal((1 as real), devicePixelRatio)))
 {
   var cap := MathMaxReal((1 as real), devicePixelRatio);
   var i := (|SCALE_QUARTERS| - 1);
@@ -143,6 +102,19 @@ method finestRung(devicePixelRatio: Real) returns (res: int)
     i := (i - 1);
   }
   return 0;
+}
+
+method governor(devicePixelRatio: Real) returns (res: Governor)
+  ensures (0 <= res.rung)
+  ensures (res.rung < |SCALE_QUARTERS|)
+  ensures (res.step == 0)
+  ensures (|res.gaps| == 0)
+  ensures (|res.times| == 0)
+  ensures (res.slow == 0)
+  ensures (res.fast == 0)
+{
+  var i_t1 := finestRung(devicePixelRatio);
+  return Governor(i_t1, 0, [], [], 0, 0);
 }
 
 method medianOf(samples: seq<int>) returns (res: int)
@@ -171,51 +143,130 @@ method medianOf(samples: seq<int>) returns (res: int)
   return sorted[JSFloorDiv(|sorted|, 2)];
 }
 
+method governGap(state: Governor, milliseconds: int) returns (res: Governor)
+  requires (0 <= state.rung)
+  requires (state.rung < |SCALE_QUARTERS|)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
+  requires (|state.gaps| < WINDOW)
+  requires (0 <= state.slow)
+  requires (state.slow < STEADY_DOWN)
+  ensures (0 <= res.rung)
+  ensures (res.rung <= state.rung)
+  ensures (state.step <= res.step)
+  ensures (res.step <= MOST_STEPS)
+  ensures ((res.rung < state.rung) ==> (state.step == MOST_STEPS))
+  ensures ((res.step > state.step) ==> ((res.step == (state.step + 1)) && (res.rung == state.rung)))
+  ensures (|res.gaps| < WINDOW)
+  ensures (0 <= res.slow)
+  ensures (res.slow < STEADY_DOWN)
+  ensures (res.times == state.times)
+  ensures (((res.rung < state.rung) || (res.step > state.step)) ==> (res.fast == 0))
+  ensures ((res.rung == state.rung) ==> (res.step == state.step) ==> (res.fast == state.fast))
+  ensures ((milliseconds > THROTTLED) ==> (res == state))
+{
+  if (milliseconds > THROTTLED) {
+    return state;
+  }
+  var gaps := (state.gaps + [milliseconds]);
+  if (|gaps| < WINDOW) {
+    return state.(gaps := gaps);
+  }
+  var i_t2 := medianOf(gaps);
+  var slow := (if ((i_t2 as real) > BEHIND) then (state.slow + 1) else 0);
+  if (slow < STEADY_DOWN) {
+    return state.(gaps := [], slow := slow);
+  }
+  if (state.step < MOST_STEPS) {
+    return state.(step := (state.step + 1), gaps := [], slow := 0, fast := 0);
+  }
+  if (state.rung == 0) {
+    return state.(gaps := [], slow := 0);
+  }
+  return state.(rung := (state.rung - 1), gaps := [], slow := 0, fast := 0);
+}
+
+method governTime(state: Governor, milliseconds: int, devicePixelRatio: Real) returns (res: Governor)
+  requires (0 <= state.rung)
+  requires (state.rung < |SCALE_QUARTERS|)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
+  requires (|state.times| < WINDOW)
+  requires (0 <= state.fast)
+  requires (state.fast < STEADY_UP)
+  ensures (state.rung <= res.rung)
+  ensures (res.rung < |SCALE_QUARTERS|)
+  ensures (0 <= res.step)
+  ensures (res.step <= state.step)
+  ensures ((res.rung > state.rung) ==> ((res.rung == (state.rung + 1)) && (state.step == 0)))
+  ensures ((res.rung > state.rung) ==> (scaleAt(res.rung) <= MathMaxReal((1 as real), devicePixelRatio)))
+  ensures ((res.step < state.step) ==> ((res.step == (state.step - 1)) && (res.rung == state.rung)))
+  ensures (|res.times| < WINDOW)
+  ensures (0 <= res.fast)
+  ensures (res.fast < STEADY_UP)
+  ensures (res.gaps == state.gaps)
+  ensures (((res.rung > state.rung) || (res.step < state.step)) ==> (res.slow == 0))
+  ensures ((res.rung == state.rung) ==> (res.step == state.step) ==> (res.slow == state.slow))
+{
+  var times := (state.times + [milliseconds]);
+  if (|times| < WINDOW) {
+    return state.(times := times);
+  }
+  var i_t3 := medianOf(times);
+  var median := i_t3;
+  var i_branch1: bool := *;
+  if (state.step > 0) {
+    i_branch1 := ((median * 2) < GPU_FITS);
+  } else {
+    var i_branch0 := ((median as real) < GPU_FAST);
+    if i_branch0 {
+      var i_t4 := finestRung(devicePixelRatio);
+      i_branch0 := (state.rung < i_t4);
+    }
+    i_branch1 := i_branch0;
+  }
+  var roomy := i_branch1;
+  var fast := (if roomy then (state.fast + 1) else 0);
+  if (fast < STEADY_UP) {
+    return state.(times := [], fast := fast);
+  }
+  if (state.step > 0) {
+    return state.(step := (state.step - 1), times := [], slow := 0, fast := 0);
+  }
+  return state.(rung := (state.rung + 1), times := [], slow := 0, fast := 0);
+}
+
 method govern(state: Governor, sample: FrameSample, devicePixelRatio: Real) returns (res: Governor)
   requires (0 <= state.rung)
   requires (state.rung < |SCALE_QUARTERS|)
-  requires (|state.samples| < WINDOW)
+  requires (0 <= state.step)
+  requires (state.step <= MOST_STEPS)
+  requires (|state.gaps| < WINDOW)
+  requires (|state.times| < WINDOW)
   requires (0 <= state.slow)
   requires (state.slow < STEADY_DOWN)
   requires (0 <= state.fast)
   requires (state.fast < STEADY_UP)
-  requires !(((state.slow > 0) && (state.fast > 0)))
   ensures (0 <= res.rung)
   ensures (res.rung < |SCALE_QUARTERS|)
-  ensures (|res.samples| < WINDOW)
+  ensures (0 <= res.step)
+  ensures (res.step <= MOST_STEPS)
+  ensures ((res.rung < state.rung) ==> (state.step == MOST_STEPS))
+  ensures ((res.rung > state.rung) ==> (state.step == 0))
+  ensures (|res.gaps| < WINDOW)
+  ensures (|res.times| < WINDOW)
   ensures (0 <= res.slow)
   ensures (res.slow < STEADY_DOWN)
   ensures (0 <= res.fast)
   ensures (res.fast < STEADY_UP)
-  ensures !(((res.slow > 0) && (res.fast > 0)))
-  ensures (state.gaveUp ==> (res == state))
-  ensures (sample.measure.interval? ==> (sample.milliseconds > THROTTLED) ==> (res == state))
   ensures (sample.measure.interval? ==> (res.rung <= state.rung))
-  ensures (!(state.gaveUp) ==> res.gaveUp ==> ((state.rung == 0) && (res.rung == 0)))
+  ensures (sample.measure.gpu? ==> (res.rung >= state.rung))
+  ensures (sample.measure.interval? ==> (sample.milliseconds > THROTTLED) ==> (res == state))
 {
-  if (state.gaveUp || (sample.measure.interval? && (sample.milliseconds > THROTTLED))) {
-    return state;
+  if sample.measure.interval? {
+    var i_t5 := governGap(state, sample.milliseconds);
+    return i_t5;
   }
-  var samples := (state.samples + [sample.milliseconds]);
-  if (|samples| < WINDOW) {
-    return state.(samples := samples);
-  }
-  var i_t1 := medianOf(samples);
-  var median := i_t1;
-  var i_t2 := verdict(median, sample.measure);
-  var judged := i_t2;
-  var slow := (if (judged == "slow") then (state.slow + 1) else 0);
-  var i_t3 := finestRung(devicePixelRatio);
-  var finest := i_t3;
-  var fast := (if ((judged == "fast") && (state.rung < finest)) then (state.fast + 1) else 0);
-  if (slow >= STEADY_DOWN) {
-    if (state.rung == 0) {
-      return state.(samples := [], slow := 0, fast := 0, gaveUp := true);
-    }
-    return state.(rung := (state.rung - 1), samples := [], slow := 0, fast := 0);
-  }
-  if (fast >= STEADY_UP) {
-    return state.(rung := (state.rung + 1), samples := [], slow := 0, fast := 0);
-  }
-  return state.(samples := [], slow := slow, fast := fast);
+  var i_t6 := governTime(state, sample.milliseconds, devicePixelRatio);
+  return i_t6;
 }

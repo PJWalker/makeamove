@@ -27,6 +27,10 @@ export function splatUniforms(lights: readonly SplatLight[]) {
     cameraTurn: uniform(new Matrix3()),
     time: uniform(0),
     drawProgress: uniform(1),
+    /** Where in the order the quads being drawn start. */
+    first: uniform(0, "int"),
+    /** The share of still strokes drawn (splatSort.ts), which those drawn make up for. */
+    stillShare: uniform(1),
     lightAt: uniformArray<"vec3">(
       lights.map((light) => light.at),
       "vec3",

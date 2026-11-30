@@ -1577,7 +1577,7 @@
   },
   "src/lobby/sceneRecipe.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 5
+      "count": 1
     }
   },
   "src/lobby/sceneView.ts": {

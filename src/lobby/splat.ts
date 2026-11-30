@@ -93,6 +93,41 @@ export function pack(splats: readonly Splat[]): Float32Array {
   return data;
 }
 
+/** The share of still strokes a scene is drawn with: each costs the GPU the same, wherever it lands. */
+export const STILL_SHARE = 0.75;
+/** The golden ratio's fractional part, which spreads the strokes kept evenly through a scene. */
+export const SPREAD = 0.618_034;
+/** The screen, in device pixels, at and above which every still stroke left after `thin` is drawn. */
+const FULL_SCREEN = 1920 * 1080;
+/** The least share of them a smaller screen keeps. */
+const LEAST_SHARE = 0.4;
+
+/**
+ * The share of a scene's still strokes worth drawing on a screen of this
+ * many device pixels: on a smaller one, each covers fewer pixels and fewer
+ * are needed. It falls with the square root, so the strokes thin out evenly
+ * along each side of the screen.
+ */
+export function strokeShare(pixels: number) {
+  return Math.min(1, Math.max(LEAST_SHARE, Math.sqrt(pixels / FULL_SCREEN)));
+}
+
+/** A still stroke's opacity once only `share` of them are drawn, so they cover what all of them did. */
+export const thickened = (opacity: number, share: number) => 1 - (1 - opacity) ** (1 / share);
+
+/**
+ * Leaves out a share of a scene's still strokes, spread evenly through it,
+ * and makes those kept more opaque to make up for the ones gone, so the
+ * picture covers as it did. Glows and anything that moves are all kept.
+ */
+export function thin(splats: readonly Splat[], share = STILL_SHARE): Splat[] {
+  return splats.flatMap((splat, index) => {
+    if (splat.glow || splat.motion !== MOTION.still) return [splat];
+    if ((index * SPREAD) % 1 >= share) return [];
+    return [{ ...splat, opacity: thickened(splat.opacity, share) }];
+  });
+}
+
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const scale = (a: Vec3, by: number): Vec3 => [a[0] * by, a[1] * by, a[2] * by];
