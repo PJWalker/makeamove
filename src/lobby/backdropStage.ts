@@ -170,6 +170,7 @@ export function stageBackdrop(
   const begin = (seconds: number) => {
     if (!current) return;
     camera.copy(eye);
+    camera.coordinateSystem = renderer.coordinateSystem; // Or the renderer resets the projection.
     upscale.view(viewProjection, looking);
     upscale.shift(camera.projectionMatrix);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
