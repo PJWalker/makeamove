@@ -23,6 +23,8 @@ export interface BackdropProbe {
   kind?: string | undefined;
   seed?: string | undefined;
 
+  /** Holds the scene at this moment, in seconds, so pictures can be compared. */
+  at?: number;
   /** Holds the resolution at this many device pixels per CSS pixel, rather than governing it. */
   scale?: number;
   /** Applies a changed `scale`. */

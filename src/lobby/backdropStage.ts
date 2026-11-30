@@ -185,8 +185,9 @@ export function stageBackdrop(
    * Draws the scenes on show at a moment; `moving` lets the eye move towards
    * the mouse. The upscaled picture builds up at most `weight` frames of history.
    */
-  const draw = (seconds: number, moving: boolean, weight?: number) => {
+  const draw = (when: number, moving: boolean, weight?: number) => {
     if (!current) return;
+    const seconds = probe?.at ?? when;
     const started = performance.now();
     if (moving) {
       const closing = 1 - Math.exp(-Math.min(0.1, Math.max(0, seconds - lastSeconds)) * SWAY_RATE);
@@ -206,7 +207,10 @@ export function stageBackdrop(
       leaving.view.dispose();
       leaving = undefined;
     }
-    for (const { view, painted, fading } of showings()) {
+    for (const showing of showings()) {
+      const { view, fading } = showing;
+      // A held moment is timed from when the scene first showed.
+      const painted = probe?.at === undefined ? showing.painted : 0;
       const { cloud } = view;
       cloud.uniforms.drawProgress.value = state.reducedMotion
         ? 1
