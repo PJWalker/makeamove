@@ -15,7 +15,7 @@ import { freshSeed, SCENE_KINDS } from "./backdropScene";
 import type { SceneKind } from "./backdropScene";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
-import { govern, governedScale, governor, retry } from "./resolution";
+import { govern, governedScale, governor } from "./resolution";
 import type { FrameSample } from "./resolution";
 import { VIEWER } from "./sceneRecipe";
 import { backdropProbe, benchmark } from "./backdropProbe";
@@ -52,14 +52,8 @@ const CROP = 0.72;
 const SWAY = { x: 0.4, y: 0.2 };
 /** How quickly the eye catches up with the mouse: the share of the way it closes in a second is 1 - e^-rate. */
 const SWAY_RATE = 1.54;
-/** The eye is still once it's this close to where the mouse puts it. */
-const SETTLED = 0.002;
 /** How far the eye moves before the splats are re-sorted. */
 const RESORT = 0.05;
-/** Milliseconds between frames while nothing but the cave itself moves, while the eye moves too, and how early a frame may come. */
-const FRAME = 1000 / 24;
-const MOVING_FRAME = 1000 / 60;
-const SLACK = 2;
 
 /**
  * Frames the view so the party stays at the bottom: the bottom edge stays put,
@@ -168,7 +162,7 @@ export function stageBackdrop(
     hidden: document.hidden,
     reducedMotion: reducedMotion.matches,
   };
-  let resolution = governor();
+  let resolution = governor(devicePixelRatio);
   const eye = new Vector3(...VIEWER.eye);
   const target = new Vector3(...VIEWER.target);
   const sortedFrom = new Vector3(Infinity, 0, 0);
@@ -178,7 +172,6 @@ export function stageBackdrop(
   const [clear, clearTo] = [new Color(), new Color()];
   let skyAt = -Infinity;
 
-  const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
 
   /**
@@ -259,11 +252,11 @@ export function stageBackdrop(
     sortedFrom.set(Infinity, 0, 0);
   };
 
-  let animation = 0;
+  let looping = false;
   let lastDraw = 0;
   const stopLoop = () => {
-    cancelAnimationFrame(animation);
-    animation = 0;
+    looping = false;
+    void renderer.setAnimationLoop(null);
   };
 
   const dispatch = (event: PlaybackEvent) => {
@@ -273,15 +266,12 @@ export function stageBackdrop(
     show();
   };
 
-  /** Takes in how long a frame took, and adjusts the resolution or gives up. */
+  /** Takes in how long a frame took, and adjusts the resolution. */
   function judge(seconds: number, sample: FrameSample) {
     if (probe?.scale !== undefined) return;
     const before = resolution;
     resolution = govern(resolution, sample, devicePixelRatio);
-    if (resolution.gaveUp && !before.gaveUp) {
-      console.warn("The lobby's backdrop can't keep up on this device, so it's paused.");
-      dispatch({ type: "pause" });
-    } else if (resolution.rung !== before.rung) {
+    if (resolution.rung !== before.rung) {
       applyResolution();
       if (playbackMode(state) === "animate") draw(seconds, false);
       else show();
@@ -304,16 +294,12 @@ export function stageBackdrop(
   }
 
   const tick = (now: number) => {
-    // eslint-disable-next-line react-doctor/three-prefer-set-animation-loop -- frames are paced here: 24 a second, 60 while the eye moves
-    animation = requestAnimationFrame(tick);
-    const moving = settling();
-    if (now - lastDraw < (moving ? MOVING_FRAME : FRAME) - SLACK) return;
     const sinceLast = lastDraw ? now - lastDraw : 0;
     lastDraw = now;
     shownFor += Math.min(0.1, sinceLast / 1000);
     if (shownFor >= SCENE_SECONDS) next();
     draw(now / 1000, true);
-    if (sinceLast && !timed) judge(now / 1000, { milliseconds: sinceLast, measure: "interval" });
+    if (sinceLast) judge(now / 1000, { milliseconds: sinceLast, measure: "interval" });
   };
 
   /** Brings the canvas in line with the playback: animating, a still picture, or nothing. */
@@ -321,9 +307,10 @@ export function stageBackdrop(
     if (!current) return;
     const mode = playbackMode(state);
     if (mode === "animate") {
-      if (!animation) {
+      if (!looping) {
+        looping = true;
         lastDraw = 0;
-        animation = requestAnimationFrame(tick);
+        void renderer.setAnimationLoop(tick);
       }
       return;
     }
@@ -477,7 +464,6 @@ export function stageBackdrop(
       dispatch({ type: "pause" });
     },
     play: () => {
-      resolution = retry(resolution);
       dispatch({ type: "play" });
     },
     next,

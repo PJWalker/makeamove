@@ -40,7 +40,7 @@ const MOVING_WEIGHT = 8;
 /** How many frames a still picture is built up from. */
 export const STILL_FRAMES = 16;
 /** The shifts, in drawn pixels, that each frame takes in turn: a Halton (2, 3) sequence. */
-const SHIFTS = Array.from({ length: 8 }, (_, index) => [
+const SHIFTS = Array.from({ length: STILL_FRAMES }, (_, index) => [
   halton(index + 1, 2) - 0.5,
   halton(index + 1, 3) - 0.5,
 ]);
@@ -84,8 +84,9 @@ function backdropUpscale() {
     const [left, right, below, above] = [load(-1, 0), load(1, 0), load(0, -1), load(0, 1)];
     const low = min(min(min(left, right), min(below, above)), now);
     const high = max(max(max(left, right), max(below, above)), now);
-    // A Gaussian, near enough a Blackman-Harris window, on how far it landed.
-    const weight = exp(dot(apart, apart).mul(-2.29));
+    // A Gaussian, near enough a Blackman-Harris window, on how far it landed in this picture's pixels.
+    const away = apart.div(SHARE);
+    const weight = exp(dot(away, away).mul(-2.29));
     const before = history.sample(at);
     const kept = clamp(before.rgb, low.rgb, high.rgb);
     const gathered = min(before.a, most);

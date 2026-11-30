@@ -37,6 +37,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { DataTexture, Node } from "three/webgpu";
+import { SHARE } from "./backdropUpscale";
 import { BRUSHES } from "./brushAtlas";
 import { MOTION, STRIDE } from "./splat";
 import type { SplatUniforms } from "./splatUniforms";
@@ -62,6 +63,13 @@ const TAU = 6.283_185_3;
 const STROKE = 0.38;
 /** How far, in its own lengths, a stroke slides along itself while it is drawn in or out. */
 const DRIFT = -0.7;
+/**
+ * The least spread of a stroke's outline, and of its narrower side, in square
+ * screen pixels; the strokes are drawn smaller than the screen and upscaled,
+ * so these are measured in the drawn pixels, which are larger.
+ */
+const BLUR = 0.3 * SHARE ** 2;
+const LEAST_MINOR = 0.14 * SHARE ** 2;
 /** How many standard deviations out a glowing splat's quad reaches; a stroke fills its quad. */
 /** How often, in seconds, an awake dragon breathes, and for what part of that. */
 export const BURST = { every: 9, lasts: 0.35 };
@@ -122,13 +130,13 @@ function splatScreenOffset(
     .mul(vec3(0, focal.y.mul(inverse), focal.y.mul(seen.y).mul(inverse).mul(inverse)))
     .toVar();
   // A little blur, so splats smaller than a pixel don't shimmer.
-  const a = dot(across, spread.mul(across)).add(0.3);
+  const a = dot(across, spread.mul(across)).add(BLUR);
   const b = dot(across, spread.mul(up));
-  const d = dot(up, spread.mul(up)).add(0.3);
+  const d = dot(up, spread.mul(up)).add(BLUR);
   const middle = a.add(d).mul(0.5);
   const radius = length(vec2(a.sub(d).mul(0.5), b));
   const major = min(sqrt(middle.add(radius).mul(2.2)), 1024);
-  const minor = min(sqrt(max(middle.sub(radius).mul(0.9), 0.14)), 1024);
+  const minor = min(sqrt(max(middle.sub(radius).mul(0.9), LEAST_MINOR)), 1024);
   // Strokes follow the flow of the rock rather than the ellipsoid's own axes.
   const angle = select(
     downstream,
