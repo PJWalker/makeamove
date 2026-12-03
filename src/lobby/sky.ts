@@ -6,9 +6,9 @@ import type { Vec3 } from "./splat";
 
 /*
  * The sky over an open scene, far off beyond everything else. By night,
- * stars and the moon, unless clouds hide it; at dusk, the last of the sun
- * going down ahead, the sky glowing over it; by day, blue sky, and the sun
- * high behind the viewer.
+ * crisp multi-tinted stars and a luminous moon with high cloud wisps; at dusk,
+ * layered amber-to-rose horizon washes over the setting sun; by day, clear
+ * sky with soft sunlit clouds and atmospheric horizon mist.
  */
 
 export type Hour = "day" | "dusk" | "night";
@@ -21,64 +21,100 @@ export const hourOf = (random: () => number): Hour => {
 };
 
 const MOONLIGHT = scale([0.45, 0.58, 1], 1.6);
+const STAR_TINTS: readonly Vec3[] = [
+  [0.85, 0.92, 1.15],
+  [1.05, 0.98, 0.85],
+  [0.72, 0.85, 1.2],
+  [1.1, 0.88, 0.72],
+];
 
 export interface Sky {
-  /** The sun or the moon's light, if it shows. */
   light: Light | undefined;
-  /** The colour behind everything, if not the lobby's dark. */
   colour: Vec3 | undefined;
-  /** The light falling everywhere, if the sky's is more than the scene's own. */
   ambient: Vec3 | undefined;
 }
 
 interface Place {
-  /** Where the middle of the view is across, far off. */
   middle: number;
-  /** How far off the sky is. */
   far: number;
   stars?: number;
-  /** How high the horizon is. */
   low?: number;
   hour: Hour;
 }
 
-/** Stars scattered over the whole sky, however wide the window, `count` of them for a sky as far off as the forest's, above `low`. */
+/** Crisp stars scattered across the sky, capped cleanly regardless of sky distance. */
 function stars(
-  { random, spread, speck }: Sculptor,
+  { random, spread, pick, speck }: Sculptor,
   { middle, far, low = 10 }: Place,
   count: number,
 ) {
-  // How far off the sky is from the viewer, and so how wide and high it has to reach.
   const off = 5.2 - far;
-  const wide = off * 1.2;
-  const high = off * 0.55;
-  const many = Math.round(count * (off / 56) ** 2);
+  const wide = off * 1.15;
+  const high = off * 0.52;
+  const many = Math.min(200, Math.round(count * Math.min(1.3, off / 56)));
   for (let index = 0; index < many; index++) {
     const bright = random() ** 3;
+    const tint = pick(STAR_TINTS);
     speck(
       [middle + spread(wide), low + random() * high, far - random() * 6],
-      off * (0.0011 + bright * 0.0016),
-      scale([0.8, 0.85, 1.1], 1.6 + bright * 2.4),
-      0.9,
+      off * (0.0011 + bright * 0.0018),
+      scale(tint, 1.6 + bright * 2.6),
+      0.92,
       { motion: MOTION.twinkle, phase: random() },
     );
   }
 }
 
-/** A glow along the horizon, brightest low down. */
+/** Layered painterly horizon washes: wide horizontal bands fading smoothly upward. */
 function horizon(
   { random, spread, speck }: Sculptor,
   { middle, far, low = 10 }: Place,
-  colour: Vec3,
+  [lowColour, highColour]: readonly [Vec3, Vec3],
 ) {
-  for (let index = 0; index < 70; index++) {
-    const high = random() ** 2 * 9;
-    speck(
-      [middle + spread(70), low - 2 + high, far - random() * 4],
-      4 + random() * 5,
-      scale(colour, 1 - high / 12),
-      0.5,
-    );
+  const bands = 3;
+  const perBand = 10;
+  for (let band = 0; band < bands; band++) {
+    const t = band / (bands - 1);
+    const y = low - 1.5 + t * 7.5;
+    const colour: Vec3 = [
+      lowColour[0] + (highColour[0] - lowColour[0]) * t,
+      lowColour[1] + (highColour[1] - lowColour[1]) * t,
+      lowColour[2] + (highColour[2] - lowColour[2]) * t,
+    ];
+    for (let i = 0; i < perBand; i++) {
+      const u = (i + 0.5) / perBand - 0.5;
+      speck(
+        [middle + u * 130 + spread(5), y + spread(1.4), far - 1 - random() * 3],
+        [10 + random() * 5, 3.2 + t * 2.2, 4],
+        scale(colour, 1 - t * 0.35),
+        0.52 - t * 0.14,
+      );
+    }
+  }
+}
+
+/** A few elongated high-altitude cloud wisps catching sun or moonlight. */
+function clouds(
+  { random, spread, speck }: Sculptor,
+  { middle, far, low = 10 }: Place,
+  { colour, opacity }: { colour: Vec3; opacity: number },
+) {
+  const count = 4 + Math.floor(random() * 3);
+  for (let c = 0; c < count; c++) {
+    const cx = middle + spread(48);
+    const cy = low + 7 + random() * 14;
+    const cz = far - 1 - random() * 3;
+    const puffs = 4 + Math.floor(random() * 3);
+    for (let p = 0; p < puffs; p++) {
+      const u = (p / (puffs - 1) - 0.5) * 2;
+      const arch = 1 - u * u * 0.65;
+      speck(
+        [cx + u * (5 + random() * 3), cy + arch * 1.1 + spread(0.4), cz],
+        [3.5 + arch * 2.5, 0.9 + arch * 0.7, 2],
+        scale(colour, 0.75 + arch * 0.35),
+        opacity * arch,
+      );
+    }
   }
 }
 
@@ -87,7 +123,11 @@ export function sky(sculpt: Sculptor, place: Place): Sky {
   const { random, spread, speck } = sculpt;
   const { middle, far, low = 10, hour } = place;
   if (hour === "day") {
-    horizon(sculpt, place, [0.05, 0.06, 0.07]);
+    horizon(sculpt, place, [
+      [0.08, 0.09, 0.11],
+      [0.03, 0.04, 0.06],
+    ]);
+    clouds(sculpt, place, { colour: [0.16, 0.17, 0.2], opacity: 0.32 });
     return {
       light: {
         at: [middle + spread(40), 70, 30],
@@ -101,11 +141,28 @@ export function sky(sculpt: Sculptor, place: Place): Sky {
     };
   }
   if (hour === "dusk") {
-    stars(sculpt, place, Math.floor((place.stars ?? 220) * 0.25));
-    horizon(sculpt, place, random() < 0.5 ? [0.2, 0.08, 0.03] : [0.18, 0.05, 0.07]);
-    const sun: Vec3 = [middle + spread(18), low + 0.5 + random() * 2, far + 2];
-    speck(sun, 1.4, [2.4, 1.3, 0.5], 1);
-    speck(sun, 4.5, [0.5, 0.2, 0.06], 0.6);
+    stars(sculpt, place, Math.floor((place.stars ?? 160) * 0.28));
+    const warm = random() < 0.5;
+    horizon(
+      sculpt,
+      place,
+      warm
+        ? [
+            [0.28, 0.11, 0.035],
+            [0.1, 0.04, 0.08],
+          ]
+        : [
+            [0.24, 0.07, 0.09],
+            [0.08, 0.04, 0.1],
+          ],
+    );
+    clouds(sculpt, place, {
+      colour: warm ? [0.22, 0.09, 0.05] : [0.18, 0.07, 0.1],
+      opacity: 0.34,
+    });
+    const sun: Vec3 = [middle + spread(18), low + 0.6 + random() * 2, far + 2];
+    speck(sun, 1.5, [2.6, 1.4, 0.55], 1);
+    speck(sun, 5.2, [0.55, 0.22, 0.06], 0.6);
     return {
       light: {
         at: add(sun, [0, 8, 30]),
@@ -114,17 +171,18 @@ export function sky(sculpt: Sculptor, place: Place): Sky {
         period: 50,
         scouts: [],
       },
-      colour: hex(random() < 0.5 ? "#2a2440" : "#30283a"),
+      colour: hex(warm ? "#26203d" : "#2e2438"),
       ambient: [0.035, 0.03, 0.045],
     };
   }
-  stars(sculpt, place, place.stars ?? 220);
+  stars(sculpt, place, place.stars ?? 170);
   if (random() < 0.2) return { light: undefined, colour: undefined, ambient: undefined };
-  const moon: Vec3 = [middle + spread(14), low + 1 + random() * 5, far + 2];
-  const size = 0.9 + random() * 0.8;
-  speck(moon, size, [2.2, 2.3, 2.4], 1);
-  speck(moon, size * 2.2, [0.3, 0.36, 0.5], 0.6);
-  speck(moon, size * 6, [0.08, 0.1, 0.16], 0.5);
+  const moon: Vec3 = [middle + spread(14), low + 1.5 + random() * 5, far + 2];
+  const size = 0.95 + random() * 0.75;
+  speck(moon, size, [2.3, 2.4, 2.5], 1);
+  speck(moon, size * 2.4, [0.32, 0.38, 0.52], 0.6);
+  speck(moon, size * 6.5, [0.08, 0.11, 0.18], 0.45);
+  clouds(sculpt, place, { colour: [0.04, 0.055, 0.09], opacity: 0.22 });
   return {
     light: { at: add(moon, [0, 20, 22]), colour: MOONLIGHT, reach: 95, period: 40, scouts: [] },
     colour: undefined,
