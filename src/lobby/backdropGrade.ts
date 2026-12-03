@@ -44,6 +44,8 @@ const FADE = 0.22;
 const LUMA = vec3(0.299, 0.587, 0.114);
 /** The places the picture's brightness is metered at, across and down, below the fade at the top. */
 const METER = { across: 12, down: 8 };
+/** Minimum seconds between GPU→CPU exposure readbacks (exposure eases over ~1.5 s). */
+const METER_INTERVAL = 0.25;
 /** The brightness (a geometric mean) the exposure brings a picture towards. */
 const KEY = 0.2;
 /** How far the exposure may brighten or darken the picture. */
@@ -130,11 +132,13 @@ function backdropGrade(picture: PassNode) {
   const output = vec4(mix(settings.dark, vignetted, clamp(screenUV.y.div(FADE), 0, 1)), 1);
   let reading = false;
   let last = 0;
-  /** Reads how bright the last picture was, and moves the exposure towards what suits it. */
+  let lastRead = -Infinity;
+  /** Reads how bright the last picture was (throttled), and moves the exposure towards what suits it. */
   const adapt = async (renderer: WebGPURenderer, seconds: number) => {
     const { renderTarget } = metered;
-    if (reading || !renderTarget) return;
+    if (reading || !renderTarget || seconds - lastRead < METER_INTERVAL) return;
     reading = true;
+    lastRead = seconds;
     const pixels = await renderer
       .readRenderTargetPixelsAsync(renderTarget, 0, 0, 1, 1)
       .catch(() => undefined)

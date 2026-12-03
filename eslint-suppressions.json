@@ -1636,11 +1636,6 @@
       "count": 5
     }
   },
-  "src/lobby/sceneView.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    }
-  },
   "src/lobby/scenes/castle.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
@@ -1661,7 +1656,7 @@
   },
   "src/lobby/splatShaders.ts": {
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lobby/wispFlight.ts": {

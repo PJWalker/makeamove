@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { uniform, uniformArray } from "three/tsl";
-import { Matrix3, Vector2, Vector3 } from "three/webgpu";
+import { Matrix3, Matrix4, Vector2, Vector3 } from "three/webgpu";
 
 /*
  * The values the splat shaders (splatShaders.ts) take from the stage, and
@@ -25,6 +25,9 @@ export function splatUniforms(lights: readonly SplatLight[]) {
     focal: uniform(new Vector2(1, 1)),
     /** The camera's rotation, from its own axes into the world's. */
     cameraTurn: uniform(new Matrix3()),
+    /** View and projection matrices for compute-stage splat projection. */
+    viewMatrix: uniform(new Matrix4()),
+    projMatrix: uniform(new Matrix4()),
     time: uniform(0),
     drawProgress: uniform(1),
     lightAt: uniformArray<"vec3">(

@@ -16,9 +16,10 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from "three/webgpu";
-import type { Matrix4, PerspectiveCamera } from "three/webgpu";
+import type { Matrix4, PerspectiveCamera, WebGPURenderer } from "three/webgpu";
 import { BRUSH, BRUSHES } from "./brushAtlas";
 import { STRIDE } from "./splat";
+import { createSplatCompute } from "./splatCompute";
 import { PER_ROW, splatFragment, splatVertex, TEXELS } from "./splatShaders";
 import { splatUniforms } from "./splatUniforms";
 import type { SplatLight } from "./splatUniforms";
@@ -68,16 +69,27 @@ function brushTexture(brushes: Uint8Array) {
   return texture;
 }
 
-function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly SplatLight[]) {
+export interface SplatCloudSpec {
+  data: Float32Array;
+  brushes: Uint8Array;
+  lights: readonly SplatLight[];
+  useCompute: boolean;
+}
+
+function splatCloud({ data, brushes, lights, useCompute }: SplatCloudSpec) {
   const count = data.length / STRIDE;
-  const rows = Math.ceil(count / PER_ROW);
+  const rows = Math.max(1, Math.ceil(count / PER_ROW));
   const sort = splatSorter(data);
   const splats = splatTexture(data, rows);
   const brushStrip = brushTexture(brushes);
   const uniforms = splatUniforms(lights);
   const { geometry, order } = quadGeometry(count);
+  const compute =
+    useCompute && count > 0
+      ? createSplatCompute({ splats, count, lights: lights.length, uniforms })
+      : undefined;
   const material = new NodeMaterial();
-  material.vertexNode = splatVertex(splats, lights.length, uniforms);
+  material.vertexNode = compute ? compute.vertexNode : splatVertex(splats, lights.length, uniforms);
   material.fragmentNode = splatFragment(brushStrip);
   material.transparent = true;
   material.depthTest = false;
@@ -101,10 +113,17 @@ function splatCloud(data: Float32Array, brushes: Uint8Array, lights: readonly Sp
     /** Takes in where the camera is, and how it projects, for this frame. */
     frame(camera: PerspectiveCamera) {
       uniforms.cameraTurn.value.setFromMatrix4(camera.matrixWorld);
+      uniforms.viewMatrix.value.copy(camera.matrixWorldInverse);
+      uniforms.projMatrix.value.copy(camera.projectionMatrix);
       const { elements } = camera.projectionMatrix;
       uniforms.focal.value.set(elements[0], elements[5]);
     },
+    /** Dispatches the WebGPU compute projection pass (no-op on WebGL fallback). */
+    compute(renderer: WebGPURenderer) {
+      if (compute) void renderer.compute(compute.computeNode);
+    },
     dispose() {
+      compute?.dispose();
       geometry.dispose();
       material.dispose();
       splats.dispose();

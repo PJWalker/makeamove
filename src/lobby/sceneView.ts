@@ -48,14 +48,18 @@ const flickerAt = (seconds: number, period: number, index: number) =>
 
 export type SceneView = ReturnType<typeof sceneView>;
 
+export interface SceneViewSpec {
+  kind: SceneKind;
+  seed: string;
+  built: SceneResult;
+  dark: string;
+  useCompute: boolean;
+}
+
 /** Sets a scene up, its far dark fading into its sky, or `dark` (a CSS colour); its lights' motion is timed from when it was made. */
-export function sceneView(
-  kind: SceneKind,
-  seed: string,
-  { splats, brushes, lights: built, ambient, fog, sky, wind }: SceneResult,
-  dark: string,
-) {
-  const lights = built.map((light) => ({
+export function sceneView({ kind, seed, built, dark, useCompute }: SceneViewSpec) {
+  const { splats, brushes, lights: rawLights, ambient, fog, sky, wind } = built;
+  const lights = rawLights.map((light) => ({
     ...light,
     start: new Vector3(...light.at),
     at: new Vector3(...light.at),
@@ -65,7 +69,7 @@ export function sceneView(
     tint: new Vector3(1, 1, 1),
     drift: lightDrift(light, seed),
   }));
-  const cloud = splatCloud(splats, brushes, lights);
+  const cloud = splatCloud({ data: splats, brushes, lights, useCompute });
   const { uniforms } = cloud;
   uniforms.ambient.value.set(...ambient);
   uniforms.fog.value = fog;

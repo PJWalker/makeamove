@@ -128,6 +128,8 @@ export function stageBackdrop(
   renderer.setClearColor(DARK);
   /** Whether the GPU can time its own work; until then, the gaps between frames are measured. */
   let timed = false;
+  /** Whether WebGPU compute shaders can run per-splat projection (1× per splat vs 4× per corner). */
+  let useCompute = false;
   let measuring = false;
   const drawingBuffer = new Vector2();
 
@@ -196,6 +198,7 @@ export function stageBackdrop(
       cloud.frame(camera);
       if (resort) cloud.sortFor(camera.matrixWorldInverse);
       view.at(seconds, seconds - painted);
+      cloud.compute(renderer);
     }
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
     const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
@@ -300,7 +303,7 @@ export function stageBackdrop(
     try {
       const built = await buildSceneOffThread({ type: "build", kind: sceneKind, seed });
       if (!alive()) return undefined;
-      const view = sceneView(sceneKind, seed, built, DARK);
+      const view = sceneView({ kind: sceneKind, seed, built, dark: DARK, useCompute });
       await view.compile(renderer, camera);
       if (alive()) return view;
       view.dispose();
@@ -360,8 +363,9 @@ export function stageBackdrop(
       return;
     }
     if (disposed) return;
-    // Only WebGPU's timestamps are reliable; the WebGL fallback's may never resolve.
-    timed = "isWebGPUBackend" in renderer.backend && renderer.hasFeature("timestamp-query");
+    // Only WebGPU's timestamps and compute shaders are available on the WebGPU backend.
+    useCompute = "isWebGPUBackend" in renderer.backend;
+    timed = useCompute && renderer.hasFeature("timestamp-query");
     const first = await prepare(kind);
     if (!first) return;
     resizing.observe(canvas);
