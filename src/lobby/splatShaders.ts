@@ -99,9 +99,11 @@ function splatScreenBasis(
     extent: FloatNode;
     /** Whether the stroke runs downstream (along the world's depth) rather than with the flow of the rock. */
     downstream: Node<"bool">;
+    /** Whether the stroke follows its own projected 3D major axis instead of the scene flow field. */
+    aligned: Node<"bool">;
   },
 ) {
-  const { seen, spread, angle: flowAngle, phase, extent, downstream } = params;
+  const { seen, spread, angle: flowAngle, phase, extent, downstream, aligned } = params;
   // Each screen axis is a row of the Jacobian of the projection, turned
   // back into the world: the outline's covariance is then their products
   // through the ellipsoid's.
@@ -121,13 +123,22 @@ function splatScreenBasis(
   const radius = length(vec2(a.sub(d).mul(0.5), b));
   const major = min(sqrt(middle.add(radius).mul(2.2)), 1024);
   const minor = min(sqrt(max(middle.sub(radius).mul(0.9), 0.14)), 1024);
-  // Strokes follow the flow of the rock rather than the ellipsoid's own axes.
-  const angle = select(
-    downstream,
-    atan(dot(up, vec3(0, 0, 1)), dot(across, vec3(0, 0, 1))).add(
-      fract(phase.mul(19)).sub(0.5).mul(0.12),
-    ),
+  // Most strokes follow the flow of the rock; form-aligned strokes follow their own projected major axis.
+  const eigenAngle = select(
+    radius.greaterThan(0.0001),
+    atan(b.mul(2), a.sub(d)).mul(0.5),
     flowAngle,
+  );
+  const angle = select(
+    aligned,
+    eigenAngle,
+    select(
+      downstream,
+      atan(dot(up, vec3(0, 0, 1)), dot(across, vec3(0, 0, 1))).add(
+        fract(phase.mul(19)).sub(0.5).mul(0.12),
+      ),
+      flowAngle,
+    ),
   );
   const axis = vec2(cos(angle), sin(angle));
   const toNdc = vec2(2).div(u.viewport);
@@ -433,6 +444,7 @@ export function evaluateSplat({ index, splats, lights, u }: EvaluateSplatSpec) {
     .sub(clamp(stroke, 0, 1))
     .mul(DRIFT);
   const downstream = motion.x.equal(MOTION.flow);
+  const aligned = glow.lessThan(-0.5);
   const { axisMajor, axisMinor } = splatScreenBasis(u, {
     seen,
     spread,
@@ -440,6 +452,7 @@ export function evaluateSplat({ index, splats, lights, u }: EvaluateSplatSpec) {
     phase,
     extent,
     downstream,
+    aligned,
   });
 
   const clip = u.projMatrix.mul(seen);

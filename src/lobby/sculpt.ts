@@ -91,6 +91,7 @@ export function sculptor(random: () => number, splats: Splat[], density: number)
     opacity: number,
     phase = 0,
     motion: Motion = MOTION.still,
+    aligned = false,
   ) => {
     const [first, second] = tangents(facing, along);
     splats.push({
@@ -100,6 +101,7 @@ export function sculptor(random: () => number, splats: Splat[], density: number)
       opacity,
       facing,
       glow: false,
+      aligned,
       motion,
       phase,
     });

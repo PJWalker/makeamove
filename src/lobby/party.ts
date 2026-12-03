@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { TORCHLIGHT } from "./fire";
-import { dwarf, ranger, warrior, WISPLIGHT, wizard } from "./members";
-import type { Hold } from "./members";
+import dwarf from "./members/dwarf";
+import ranger from "./members/ranger";
+import { WISPLIGHT } from "./members/shared";
+import type { Hold } from "./members/shared";
+import warrior from "./members/warrior";
+import wizard from "./members/wizard";
 import type { Sculptor } from "./sculpt";
 import type { Light } from "./sceneRecipe";
 import { add, MOTION, scale } from "./splat";

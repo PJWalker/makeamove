@@ -1621,11 +1621,6 @@
       "count": 2
     }
   },
-  "src/lobby/members.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 2
-    }
-  },
   "src/lobby/rock.ts": {
     "no-implicit-coercion": {
       "count": 1

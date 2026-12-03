@@ -53,6 +53,8 @@ export interface Splat {
   facing: Vec3;
   /** A glowing splat gives off its own colour, added to what's behind it; the rest are lit by the lights. */
   glow: boolean;
+  /** When true (and not glowing), the stroke follows its own 3D major axis rather than the scene flow field. */
+  aligned?: boolean;
   /** The light it belongs to, whose flicker it shares and whose wandering it follows. */
   light?: number | undefined;
   motion: Motion;
@@ -82,7 +84,7 @@ function covariance([[ax, ay, az], [bx, by, bz], [cx, cy, cz]]: Splat["axes"]) {
 export function pack(splats: readonly Splat[]): Float32Array {
   const data = new Float32Array(splats.length * STRIDE);
   let row = 0;
-  for (const { at, axes, colour, opacity, facing, motion, light, phase, glow } of splats) {
+  for (const { at, axes, colour, opacity, facing, motion, light, phase, glow, aligned } of splats) {
     data.set(at, row);
     data.set(covariance(axes), row + 3);
     data.set(colour, row + 9);
@@ -91,7 +93,10 @@ export function pack(splats: readonly Splat[]): Float32Array {
     data[row + 16] = motion;
     data[row + 17] = (light ?? -1) + 1;
     data[row + 18] = phase;
-    data[row + 19] = glow ? 1 : 0;
+    let mode = 0;
+    if (glow) mode = 1;
+    else if (aligned) mode = -1;
+    data[row + 19] = mode;
     row += STRIDE;
   }
   return data;
