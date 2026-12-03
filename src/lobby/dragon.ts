@@ -162,8 +162,18 @@ export function dragon(sculpt: Sculptor, { at, turn, size, prey }: Lair): Breath
     const eye = place(
       add(head, add(scale(side, flank * 0.27), add(scale(forward, 0.12), [0, 0.1, 0]))),
     );
-    if (prey || random() < 0.3) speck(eye, [0.05 * size, 0.022 * size, 0.05 * size], EYE, 0.9);
-    else ellipsoid(eye, [0.05 * size, 0.012 * size, 0.05 * size], wing);
+    if (prey || random() < 0.3) {
+      speck(eye, [0.05 * size, 0.022 * size, 0.05 * size], EYE, 0.9);
+    } else {
+      ellipsoid(eye, [0.05 * size, 0.012 * size, 0.05 * size], wing);
+      // Sleeping dragon occasionally blinks one golden eye open to watch the party.
+      if (flank === 1) {
+        speck(eye, [0.055 * size, 0.024 * size, 0.055 * size], EYE, 0.95, {
+          motion: MOTION.blink,
+          phase: random(),
+        });
+      }
+    }
   }
   const nostrils = place(add(snout, scale(forward, 0.05)));
   if (prey) return breathe(sculpt, { jaw: [head, snout], place, size, prey, belly });

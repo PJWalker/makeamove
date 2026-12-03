@@ -19,11 +19,15 @@ export interface Light {
   shifting?: boolean;
   /** Whether it blazes only in bursts, as a dragon's breath does. */
   bursting?: boolean;
+  /** Whether it flashes briefly like distant thunderstorm lightning. */
+  lightning?: boolean;
 }
 
 export interface Built {
   /** The party's lights come first (party.ts), then the scene's own. */
   lights: Light[];
+  /** Torso centres of the four party members, for analytical soft shadows on walls and floor. */
+  partyAt?: Vec3[] | undefined;
   /** Linear RGB light that falls everywhere, however far from the lights. */
   ambient: Vec3;
   /** How thick the air is, 1 for a cave's; less lets far things show more clearly. */

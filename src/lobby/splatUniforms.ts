@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { uniform, uniformArray } from "three/tsl";
 import { Matrix3, Matrix4, Vector2, Vector3 } from "three/webgpu";
+import { VIEWER } from "./sceneRecipe";
+import type { Vec3 } from "./splat";
 
 /*
  * The values the splat shaders (splatShaders.ts) take from the stage, and
@@ -18,18 +20,30 @@ export interface SplatLight {
 }
 
 /** The values the shaders take from the stage, updated each frame. */
-export function splatUniforms(lights: readonly SplatLight[]) {
+export function splatUniforms(lights: readonly SplatLight[], partyAt: readonly Vec3[] = []) {
+  const paddedParty = Array.from({ length: 4 }, (_, index) => {
+    const pos = partyAt[index];
+    return pos ? new Vector3(...pos) : new Vector3(0, -100, 0);
+  });
   return {
     viewport: uniform(new Vector2(1, 1)),
     /** The projection's scale along each screen axis. */
     focal: uniform(new Vector2(1, 1)),
     /** The camera's rotation, from its own axes into the world's. */
     cameraTurn: uniform(new Matrix3()),
+    /** Camera position in world space, for grazing Fresnel rim lighting. */
+    cameraPos: uniform(new Vector3(...VIEWER.eye)),
     /** View and projection matrices for compute-stage splat projection. */
     viewMatrix: uniform(new Matrix4()),
     projMatrix: uniform(new Matrix4()),
     time: uniform(0),
     drawProgress: uniform(1),
+    /** Current painterly rack-focus distance (metres from camera). */
+    focusDepth: uniform(8),
+    /** Current world position of the scouting wisp (or far below if none), for reactive dungeon glows. */
+    wispAt: uniform(new Vector3(0, -100, 0)),
+    /** Four party torso centres for analytical soft shadows on walls and floor. */
+    partyAt: uniformArray<"vec3">(paddedParty, "vec3"),
     lightAt: uniformArray<"vec3">(
       lights.map((light) => light.at),
       "vec3",

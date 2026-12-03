@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
+import { godRay, partyTorsoCentres, shootingStars } from "../godRays";
 import { party } from "../party";
 import { BONE, fbm, palette, sculptor, SNOW } from "../sculpt";
 import type { Sculptor } from "../sculpt";
@@ -410,6 +411,26 @@ function forest(random: () => number, splats: Splat[]) {
   falling(painting, land, season);
   if (hour !== "day" && season.leaves && random() < 0.75) fireflies(painting, land);
   const overhead = sky(painting, { middle: trail(FAR), far: FAR, hour });
+  if (hour === "night") shootingStars(painting, trail(FAR), FAR);
+  // Diagonal sunbeams or moonbeams slicing through canopy gaps.
+  const rayColours: Record<Hour, Vec3> = {
+    day: [1.2, 1.15, 0.85],
+    dusk: [1.3, 0.72, 0.42],
+    night: [0.45, 0.62, 0.95],
+  };
+  const rayColour = rayColours[hour];
+  const slant = (random() < 0.5 ? -1 : 1) * (2.5 + random() * 2.5);
+  for (let ray = 0; ray < 3; ray++) {
+    const z = -6 - ray * 9 - random() * 5;
+    const x = trail(z) + (random() - 0.5) * 6;
+    godRay(painting, {
+      from: [x - slant, 9 + random() * 3, z - 1],
+      to: [x + slant * 0.4, land.ground(x, z), z + 1.5],
+      colour: rayColour,
+      width: 0.9 + random() * 0.4,
+      opacity: hour === "day" ? 0.035 : 0.045,
+    });
+  }
   const spot = (z: number): Vec3 => {
     const at = z + (random() * 2 - 1) * 1.4;
     return [trail(at) + (random() * 2 - 1) * 1.3, 0, at];
@@ -425,6 +446,7 @@ function forest(random: () => number, splats: Splat[]) {
   if (overhead.light) lights.push(overhead.light);
   return {
     lights,
+    partyAt: partyTorsoCentres(places),
     ambient: overhead.ambient ?? ([0.008, 0.011, 0.022] as Vec3),
     fog: 0.8,
     sky: overhead.colour,

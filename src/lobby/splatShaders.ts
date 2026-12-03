@@ -1,11 +1,10 @@
-/* eslint-disable @typescript-eslint/no-magic-numbers, new-cap */
+/* eslint-disable @typescript-eslint/no-magic-numbers, max-lines-per-function, new-cap */
 import {
   abs,
   atan,
   attribute,
   clamp,
   cos,
-  Discard,
   dot,
   exp,
   float,
@@ -16,19 +15,16 @@ import {
   int,
   ivec2,
   length,
-  Loop,
   mat3,
   max,
   min,
   mix,
-  normalize,
   positionGeometry,
   pow,
   select,
   sin,
   smoothstep,
   sqrt,
-  texture,
   textureLoad,
   varyingProperty,
   vec2,
@@ -38,6 +34,7 @@ import {
 import type { DataTexture, Node } from "three/webgpu";
 import { BRUSHES } from "./brushAtlas";
 import { MOTION, STRIDE } from "./splat";
+import { shadeSplat } from "./splatLighting";
 import type { SplatUniforms } from "./splatUniforms";
 
 /*
@@ -375,33 +372,38 @@ export function evaluateSplat({ index, splats, lights, u }: EvaluateSplatSpec) {
       .ElseIf(motion.x.equal(MOTION.twinkle), () => {
         const shimmer = sin(time.mul(fract(phase.mul(17)).mul(1.6).add(0.8)).add(phase.mul(TAU)));
         tint.mulAssign(shimmer.mul(0.3).add(0.85));
+      })
+      .ElseIf(motion.x.equal(MOTION.blink), () => {
+        // Sleeping dragon's eye: closed most of the time, slowly opening for ~2.5s every 11s.
+        const cycle = fract(time.div(11).add(phase));
+        const open = smoothstep(0.08, 0.13, cycle).mul(smoothstep(0.34, 0.28, cycle));
+        opacity.mulAssign(open);
+        size.assign(mix(0.4, 1.1, open));
+      })
+      .ElseIf(motion.x.equal(MOTION.meteor), () => {
+        // Occasional shooting star streaking swiftly across the night sky.
+        const cycle = fract(time.div(13).add(phase));
+        const streak = smoothstep(0, 0.015, cycle).mul(smoothstep(0.075, 0.045, cycle));
+        const travel = clamp(cycle.div(0.075), 0, 1);
+        at.addAssign(facing.mul(travel.mul(18)));
+        opacity.mulAssign(streak);
       });
     // Only recompute flow angle when motion actually moved `at`.
     wander.assign(flowField(at, time).add(fract(phase.mul(19)).mul(0.12)));
   });
 
   const seen = u.viewMatrix.mul(vec4(at, 1)).toVar();
-
-  const shade = vec3(0).toVar();
-  If(glow.greaterThan(0.5), () => {
-    shade.assign(tint.mul(brightness));
-    If(light.greaterThanEqual(0), () => {
-      shade.mulAssign(u.lightTint.element(light));
-    });
-  }).Else(() => {
-    const normal = normalize(facing);
-    const lit = vec3(u.ambient).toVar();
-    Loop(lights, ({ i }) => {
-      const toLight = u.lightAt.element(i).sub(at);
-      const distance = length(toLight);
-      const wrap = max(0, dot(normal, toLight.div(distance)).add(0.45).div(1.45));
-      const falloff = max(0, float(1).sub(distance.div(u.lightReach.element(i))));
-      lit.addAssign(
-        u.lightColour.element(i).mul(u.flicker.element(i)).mul(wrap).mul(pow(falloff, 2.2)),
-      );
-    });
-    shade.assign(tint.mul(lit));
+  const { shade, flowBend } = shadeSplat({
+    at,
+    facing,
+    tint,
+    glow,
+    light,
+    brightness,
+    lights,
+    u,
   });
+
   const fog = exp(
     max(0, seen.z.negate().sub(8))
       .negate()
@@ -411,8 +413,19 @@ export function evaluateSplat({ index, splats, lights, u }: EvaluateSplatSpec) {
   // A glow adds light, so the haze dims it; a stroke covers, so the haze shows in its place.
   shade.assign(select(glow.greaterThan(0.5), shade.mul(fog), mix(u.haze, shade, fog)));
 
+  // Underpainting-to-detail transition: broad loose washes tighten into crisp strokes as stroke -> 1.
+  const washScale = select(
+    glow.greaterThan(0.5),
+    float(1),
+    mix(2.2, 1, smoothstep(0, 0.85, stroke)),
+  );
+  // Painterly rack-focus: slightly broader, looser strokes far from the focal depth.
+  const defocus = clamp(abs(seen.z.negate().sub(u.focusDepth)).div(28), 0, 1);
+  const dofScale = select(glow.greaterThan(0.5), float(1), float(1).add(defocus.mul(0.24)));
+  const finalSize = size.mul(washScale).mul(dofScale);
+
   const spread = mat3(t0.w, t1.x, t1.y, t1.x, t1.z, t1.w, t1.y, t1.w, t2.x)
-    .mul(size.mul(size))
+    .mul(finalSize.mul(finalSize))
     .toVar();
   const extent = select(glow.greaterThan(0.5), float(GLOW_EXTENT), float(1));
   // Strokes slide a little along their length as they're drawn in, and back as they're drawn out.
@@ -423,7 +436,7 @@ export function evaluateSplat({ index, splats, lights, u }: EvaluateSplatSpec) {
   const { axisMajor, axisMinor } = splatScreenBasis(u, {
     seen,
     spread,
-    angle: wander,
+    angle: wander.add(flowBend),
     phase,
     extent,
     downstream,
@@ -463,32 +476,5 @@ export function splatVertex(splats: DataTexture, lights: number, u: SplatUniform
     passed.stroke.assign(s.stroke);
     const pos = s.ndc.add(s.axisMajor.mul(corner.x)).add(s.axisMinor.mul(corner.y));
     return select(s.hidden, vec4(0, 0, 2, 1), vec4(pos, 0, 1));
-  })();
-}
-
-/** The colour of a point on a splat's quad, premultiplied: a glow adds light, a stroke covers. */
-export function splatFragment(brushes: DataTexture) {
-  return Fn(() => {
-    // While it's being painted in, the stroke's tip sweeps along it.
-    const painted = float(1).toVar();
-    If(passed.stroke.lessThan(1), () => {
-      const tip = passed.stroke.mul(2.3).sub(1.15);
-      painted.assign(float(1).sub(smoothstep(tip.sub(0.12), tip.add(0.12), passed.major)));
-    });
-    const result = vec4(0).toVar();
-    If(passed.glow.greaterThan(0.5), () => {
-      const alpha = passed.colour.a
-        .mul(exp(dot(passed.offset, passed.offset).mul(-0.5)))
-        .mul(painted);
-      Discard(alpha.lessThan(1 / 255));
-      result.assign(vec4(passed.colour.rgb.mul(alpha), 0));
-    }).Else(() => {
-      const cell = passed.offset.mul(0.5).add(0.5);
-      const uv = vec2(passed.brush.add(clamp(cell.x, 0, 1)).div(BRUSHES), cell.y);
-      const alpha = passed.colour.a.mul(texture(brushes, uv).r).mul(painted);
-      Discard(alpha.lessThan(1 / 255));
-      result.assign(vec4(passed.colour.rgb.mul(alpha), alpha));
-    });
-    return result;
   })();
 }

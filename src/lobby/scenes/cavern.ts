@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
+import { partyTorsoCentres } from "../godRays";
 import { party } from "../party";
 import { rockFloor, rockWalls, spikes, wallPoint } from "../rock";
 import type { Hollow, Section } from "../rock";
@@ -309,8 +310,13 @@ function deepCavern(random: () => number, splats: Splat[]) {
     return [shape.path(at) + (random() * 2 - 1) * 0.6, 0, at];
   };
   strays(people, () => spot(-10 - random() * 5));
-  const lights = party(people, [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)], { scouts });
-  return { lights: [...lights, ...glows], ambient: fluid.ambient };
+  const places = [spot(1.2), spot(-1.8), spot(-4.8), spot(-7.4)] as const;
+  const lights = party(people, places, { scouts });
+  return {
+    lights: [...lights, ...glows],
+    partyAt: partyTorsoCentres(places),
+    ambient: fluid.ambient,
+  };
 }
 
 export default deepCavern satisfies SceneRecipe;

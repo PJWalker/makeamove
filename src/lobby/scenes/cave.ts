@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
+import { godRay, partyTorsoCentres } from "../godRays";
 import { party } from "../party";
 import {
   BONE,
@@ -283,13 +284,25 @@ function cave(random: () => number, splats: Splat[]) {
     const { middle } = section(z);
     return [middle + (random() - 0.5) * 3.2, 1.3 + random() * 2.2, z];
   });
+  // Subtle fissure light shaft high in the far tunnel.
+  const shaftZ = -14 - random() * 14;
+  const shaftSec = section(shaftZ);
+  godRay(rock, {
+    from: [shaftSec.middle + (random() - 0.5) * 1.6, shaftSec.height * 0.92, shaftZ],
+    to: [shaftSec.middle + (random() - 0.5) * 2.4, 0.1, shaftZ + 2.5],
+    colour: [0.42, 0.55, 0.8],
+    width: 0.85,
+    opacity: 0.032,
+  });
   strays(people, () => spot([(random() * 2 - 1) * 2, 0, -8.5]));
-  const lights = party(
-    people,
-    [spot([-3.6, 0, 1.2]), spot([-1.2, 0, -1.8]), spot([1.2, 0, -4.8]), spot([3.6, 0, -7.2])],
-    { scouts },
-  );
-  return { lights, ambient: [0.006, 0.007, 0.014] as Vec3 };
+  const places = [
+    spot([-3.6, 0, 1.2]),
+    spot([-1.2, 0, -1.8]),
+    spot([1.2, 0, -4.8]),
+    spot([3.6, 0, -7.2]),
+  ] as const;
+  const lights = party(people, places, { scouts });
+  return { lights, partyAt: partyTorsoCentres(places), ambient: [0.006, 0.007, 0.014] as Vec3 };
 }
 
 export default cave satisfies SceneRecipe;

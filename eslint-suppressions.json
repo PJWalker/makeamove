@@ -1654,11 +1654,6 @@
       "count": 1
     }
   },
-  "src/lobby/splatShaders.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/lobby/wispFlight.ts": {
     "@typescript-eslint/max-params": {
       "count": 1

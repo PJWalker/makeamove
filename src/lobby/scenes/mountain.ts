@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
+import { partyTorsoCentres, shootingStars } from "../godRays";
 import { party } from "../party";
 import { BONE, fbm, palette, sculptor, SNOW, WOOD } from "../sculpt";
 import type { Sculptor } from "../sculpt";
@@ -218,6 +219,7 @@ function mountain(random: () => number, splats: Splat[]) {
   const hour = hourOf(random);
   weather(land, ridge, hour);
   const overhead = sky(land, { middle: ridge.crest(FAR), far: FAR - 50, stars: 260, low: 4, hour });
+  if (hour === "night") shootingStars(land, ridge.crest(FAR), FAR - 48);
   // Up the ridge ahead, and out over the drop either side.
   const scouts = scouting(() => {
     const z = -8 - random() * 14;
@@ -234,6 +236,7 @@ function mountain(random: () => number, splats: Splat[]) {
   if (overhead.light) lights.push(overhead.light);
   return {
     lights,
+    partyAt: partyTorsoCentres(places),
     ambient: overhead.ambient ?? ([0.014, 0.017, 0.03] as Vec3),
     fog: 0.3,
     sky: overhead.colour,

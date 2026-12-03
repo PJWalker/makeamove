@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { dragon } from "../dragon";
 import { flame, TORCHLIGHT } from "../fire";
+import { partyTorsoCentres } from "../godRays";
 import { party } from "../party";
 import { rockFloor, rockWalls, spikes } from "../rock";
 import type { Hollow, Section } from "../rock";
@@ -285,11 +286,16 @@ function lair(random: () => number, splats: Splat[]) {
     return [section(at).middle + (random() * 2 - 1) * 2.6, 0, at];
   };
   strays(people, () => spot(-8 - random() * 4));
-  const lights = party(people, [spot(2.4), spot(0), spot(-2.6), spot(-5)], {
+  const places = [spot(2.4), spot(0), spot(-2.6), spot(-5)] as const;
+  const lights = party(people, places, {
     scouts,
     first: scene.length,
   });
-  return { lights: [...scene, ...lights], ambient: [0.014, 0.01, 0.006] as Vec3 };
+  return {
+    lights: [...scene, ...lights],
+    partyAt: partyTorsoCentres(places),
+    ambient: [0.014, 0.01, 0.006] as Vec3,
+  };
 }
 
 export default lair satisfies SceneRecipe;

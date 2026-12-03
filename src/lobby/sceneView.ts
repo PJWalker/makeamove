@@ -39,6 +39,14 @@ function burstAt(seconds: number) {
   return 0.08 + 0.92 * Math.min(rise, fall);
 }
 
+/** Distant thunderstorm lightning: a sharp double-flash every ~12 s, dark in between. */
+function lightningAt(seconds: number) {
+  const along = (seconds / 12.7) % 1;
+  const first = Math.exp(-(((along - 0.08) / 0.006) ** 2));
+  const second = 0.75 * Math.exp(-(((along - 0.105) / 0.008) ** 2));
+  return 0.02 + Math.min(1, first + second) * 2.2;
+}
+
 /** How brightly a light burns at a moment: a slow swell with quicker flutters over it. */
 const flickerAt = (seconds: number, period: number, index: number) =>
   1 +
@@ -58,7 +66,7 @@ export interface SceneViewSpec {
 
 /** Sets a scene up, its far dark fading into its sky, or `dark` (a CSS colour); its lights' motion is timed from when it was made. */
 export function sceneView({ kind, seed, built, dark, useCompute }: SceneViewSpec) {
-  const { splats, brushes, lights: rawLights, ambient, fog, sky, wind } = built;
+  const { splats, brushes, lights: rawLights, partyAt, ambient, fog, sky, wind } = built;
   const lights = rawLights.map((light) => ({
     ...light,
     start: new Vector3(...light.at),
@@ -69,7 +77,7 @@ export function sceneView({ kind, seed, built, dark, useCompute }: SceneViewSpec
     tint: new Vector3(1, 1, 1),
     drift: lightDrift(light, seed),
   }));
-  const cloud = splatCloud({ data: splats, brushes, lights, useCompute });
+  const cloud = splatCloud({ data: splats, brushes, lights, partyAt, useCompute });
   const { uniforms } = cloud;
   uniforms.ambient.value.set(...ambient);
   uniforms.fog.value = fog;
@@ -91,16 +99,29 @@ export function sceneView({ kind, seed, built, dark, useCompute }: SceneViewSpec
     /** Sets the lights and motion for a moment, `since` seconds after the scene first showed. */
     at(seconds: number, since: number) {
       uniforms.time.value = seconds;
+      let focusTarget = 8;
+      let foundWisp = false;
       for (const [index, light] of lights.entries()) {
         light.moved.set(...light.drift(Math.max(0, since)));
         light.at.copy(light.start).add(light.moved);
-        uniforms.flicker.array[index] =
-          flickerAt(seconds, light.period, index) * (light.bursting ? burstAt(seconds) : 1);
+        const burst = light.bursting ? burstAt(seconds) : 1;
+        const flash = light.lightning ? lightningAt(seconds) : 1;
+        uniforms.flicker.array[index] = light.lightning
+          ? flash
+          : flickerAt(seconds, light.period, index) * burst;
         if (light.shifting) {
           light.tint.set(...hueAt(seconds, index));
           light.colour.copy(light.made).multiply(light.tint);
         }
+        if (light.scouts.length > 0 && !foundWisp) {
+          foundWisp = true;
+          uniforms.wispAt.value.copy(light.at);
+          // Gently rack-focus deeper into the scene as the scouting wisp flies out.
+          const wispDepth = Math.max(4, 5.2 - light.at.z);
+          focusTarget = 8 + (wispDepth - 8) * 0.6;
+        }
       }
+      uniforms.focusDepth.value += (focusTarget - uniforms.focusDepth.value) * 0.06;
     },
     dispose: () => {
       cloud.mesh.removeFromParent();

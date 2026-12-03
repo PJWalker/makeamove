@@ -32,6 +32,8 @@ export interface BackdropScene {
   splats: Splat[];
   /** The warrior's torch, the ranger's torch, the wizard's wisp, then the scene's own. */
   lights: Light[];
+  /** Torso centres of the party members, for analytical soft shadows. */
+  partyAt: Vec3[];
   ambient: Vec3;
   fog: number;
   sky: Vec3 | undefined;
@@ -45,8 +47,8 @@ export const freshSeed = () => `${Date.now().toString(36)}-${Math.random().toStr
 export function buildScene(kind: SceneKind, seed = freshSeed()): BackdropScene {
   const splats: Splat[] = [];
   const built: Built = RECIPES[kind](seededRandom(seed), splats);
-  const { lights, ambient, fog = 1, sky, wind = 0.3 } = built;
-  return { kind, splats, lights, ambient, fog, sky, wind, party: PARTY };
+  const { lights, partyAt = [], ambient, fog = 1, sky, wind = 0.3 } = built;
+  return { kind, splats, lights, partyAt, ambient, fog, sky, wind, party: PARTY };
 }
 
 /** The wisp bobs about the wizard's hand, and now and then flies off to scout one of `places`. */

@@ -20,6 +20,8 @@ export interface SceneResult {
   /** The splats, packed (splat.ts). */
   splats: Float32Array;
   lights: Light[];
+  /** Torso centres of the four party members, for analytical soft shadows. */
+  partyAt: Vec3[];
   ambient: Vec3;
   fog: number;
   /** The open sky's colour, if it has one (sceneRecipe.ts). */

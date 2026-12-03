@@ -35,6 +35,10 @@ export const MOTION = {
   twinkle: 12,
   /** Blasts out from where it sits along its heading (`facing`), spreading and fading: a dragon's breath. */
   breath: 13,
+  /** Mostly closed, slowly blinking open for a couple of seconds every ~11s: a sleeping dragon's eye. */
+  blink: 14,
+  /** Streaks swiftly across the night sky now and then: a shooting star. */
+  meteor: 15,
 } as const;
 export type Motion = (typeof MOTION)[keyof typeof MOTION];
 

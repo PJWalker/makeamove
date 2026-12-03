@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { flame, TORCHLIGHT } from "../fire";
+import { godRay, partyTorsoCentres } from "../godRays";
 import { party } from "../party";
 import { DARK_STEEL, GOLD, palette, sculptor, WOOD } from "../sculpt";
 import type { Sculptor } from "../sculpt";
@@ -209,7 +210,8 @@ function banners(
 }
 
 /** Tall windows on one wall, moonlight showing through them, and dust drifting in it. */
-function windows({ random, spread, speck }: Sculptor, stair: Stair) {
+function windows(sculpt: Sculptor, stair: Stair) {
+  const { random, spread, speck } = sculpt;
   const side = random() < 0.5 ? -1 : 1;
   for (let z = -3 - random() * 4; z > -30; z -= 6 + random() * 5) {
     const x = stair.middle(z) + side * (stair.halfWidth + 0.02);
@@ -237,7 +239,15 @@ function windows({ random, spread, speck }: Sculptor, stair: Stair) {
         },
       );
     }
+    godRay(sculpt, {
+      from: [x, sill + tall * 0.65, z],
+      to: [x - side * stair.halfWidth * 1.35, stair.height(z) + 0.2, z + 1.2],
+      colour: MOONGLOW,
+      width: 0.65,
+      opacity: 0.045,
+    });
   }
+  return side;
 }
 
 /** A suit of armour standing on a landing. */
@@ -257,9 +267,25 @@ function castle(random: () => number, splats: Splat[]) {
   steps(masonry, stair, stone, random() < 0.65 ? [scale(house[0], 0.8), house[1]] : undefined);
   walls(masonry, stair, stone);
   banners(masonry, stair, house);
-  windows(masonry, stair);
+  const windowSide = windows(masonry, stair);
   if (random() < 0.6) standing(masonry, stair);
   const scene = sconces(masonry, stair, 0);
+  // Distant thunderstorm outside the arrow-slits on nearly half of castles.
+  if (random() < 0.45) {
+    const stormZ = -8 - random() * 10;
+    scene.push({
+      at: [
+        stair.middle(stormZ) + windowSide * (stair.halfWidth - 0.3),
+        stair.height(stormZ) + 3.2,
+        stormZ,
+      ],
+      colour: [0.65, 0.85, 1.5],
+      reach: 24,
+      period: 12,
+      scouts: [],
+      lightning: true,
+    });
+  }
   // Up the stair ahead.
   const scouts = scouting(() => {
     const z = -8 - random() * 16;
@@ -278,11 +304,16 @@ function castle(random: () => number, splats: Splat[]) {
     ];
   };
   strays(people, () => spot(-10 - random() * 5));
-  const lights = party(people, [spot(2.2), spot(-0.6), spot(-3.4), spot(-6.2)], {
+  const places = [spot(2.2), spot(-0.6), spot(-3.4), spot(-6.2)] as const;
+  const lights = party(people, places, {
     scouts,
     first: scene.length,
   });
-  return { lights: [...scene, ...lights], ambient: [0.008, 0.008, 0.014] as Vec3 };
+  return {
+    lights: [...scene, ...lights],
+    partyAt: partyTorsoCentres(places),
+    ambient: [0.008, 0.008, 0.014] as Vec3,
+  };
 }
 
 export default castle satisfies SceneRecipe;

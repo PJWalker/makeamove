@@ -12,15 +12,16 @@ import {
   NodeMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
-  RedFormat,
   RGBAFormat,
   UnsignedByteType,
 } from "three/webgpu";
 import type { Matrix4, PerspectiveCamera, WebGPURenderer } from "three/webgpu";
 import { BRUSH, BRUSHES } from "./brushAtlas";
 import { STRIDE } from "./splat";
+import type { Vec3 } from "./splat";
 import { createSplatCompute } from "./splatCompute";
-import { PER_ROW, splatFragment, splatVertex, TEXELS } from "./splatShaders";
+import splatFragment from "./splatFragment";
+import { PER_ROW, splatVertex, TEXELS } from "./splatShaders";
 import { splatUniforms } from "./splatUniforms";
 import type { SplatLight } from "./splatUniforms";
 import splatSorter from "./splatSort";
@@ -59,7 +60,7 @@ function brushTexture(brushes: Uint8Array) {
     brushes,
     BRUSH.width * BRUSHES,
     BRUSH.height,
-    RedFormat,
+    RGBAFormat,
     UnsignedByteType,
   );
   texture.generateMipmaps = true;
@@ -73,16 +74,17 @@ export interface SplatCloudSpec {
   data: Float32Array;
   brushes: Uint8Array;
   lights: readonly SplatLight[];
+  partyAt: readonly Vec3[];
   useCompute: boolean;
 }
 
-function splatCloud({ data, brushes, lights, useCompute }: SplatCloudSpec) {
+function splatCloud({ data, brushes, lights, partyAt, useCompute }: SplatCloudSpec) {
   const count = data.length / STRIDE;
   const rows = Math.max(1, Math.ceil(count / PER_ROW));
   const sort = splatSorter(data);
   const splats = splatTexture(data, rows);
   const brushStrip = brushTexture(brushes);
-  const uniforms = splatUniforms(lights);
+  const uniforms = splatUniforms(lights, partyAt);
   const { geometry, order } = quadGeometry(count);
   const compute =
     useCompute && count > 0
@@ -113,6 +115,7 @@ function splatCloud({ data, brushes, lights, useCompute }: SplatCloudSpec) {
     /** Takes in where the camera is, and how it projects, for this frame. */
     frame(camera: PerspectiveCamera) {
       uniforms.cameraTurn.value.setFromMatrix4(camera.matrixWorld);
+      uniforms.cameraPos.value.copy(camera.position);
       uniforms.viewMatrix.value.copy(camera.matrixWorldInverse);
       uniforms.projMatrix.value.copy(camera.projectionMatrix);
       const { elements } = camera.projectionMatrix;
