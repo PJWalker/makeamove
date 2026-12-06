@@ -98,18 +98,39 @@ function hoard(piece: Piece, size: number) {
 function pillar(piece: Piece, stone: Vec3) {
   const d = piece.diorama;
   const drums = 2 + d.roll(5);
-  piece.solid(box({ width: 1.3, height: 0.35, depth: 1.3 }), shade(stone, -0.2), {
-    at: [0, 0.17, 0],
-  });
+  piece.solid(
+    lumpy(
+      box({
+        width: 1.32,
+        height: 0.36,
+        depth: 1.32,
+        widthSegments: 3,
+        heightSegments: 2,
+        depthSegments: 3,
+      }),
+      0.06,
+      {
+        seed: d.roll(999),
+        scale: 2.5,
+      },
+    ),
+    shade(stone, -0.2),
+    { at: [0, 0.17, 0] },
+  );
   for (let index = 0; index < drums; index++) {
     const last = index === drums - 1;
     piece.solid(
-      cylinder({
-        radiusTop: 0.48,
-        radiusBottom: 0.5,
-        height: last ? d.between(0.4, 0.9) : 1,
-        radialSegments: 12,
-      }),
+      lumpy(
+        cylinder({
+          radiusTop: 0.48,
+          radiusBottom: 0.5,
+          height: last ? d.between(0.4, 0.9) : 1,
+          radialSegments: 14,
+          heightSegments: 3,
+        }),
+        0.065,
+        { seed: d.roll(999), scale: 3 },
+      ),
       shade(stone, d.between(-0.15, 0.15)),
       {
         at: [d.between(-0.04, 0.04), 0.35 + index + (last ? 0 : 0.5), 0],

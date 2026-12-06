@@ -1,6 +1,7 @@
 import { PostEffect } from "@pixi/3d";
 import type { EffectFragment } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
+import DepthOfFieldEffect from "./backdropDof";
 import PainterlyEffect from "./backdropPainterly";
 
 /*
@@ -10,17 +11,12 @@ import PainterlyEffect from "./backdropPainterly";
  *   - an exposure, from how bright the picture is overall, that brings dim
  *     scenes up and bright ones down part of the way, as a painter keys a
  *     picture without making night look like day;
+ *   - shallow depth of field focused on the party, softening the distance;
  *   - light spilling from the brightest things into the air round them;
- *   - paint's colour, and the card it's printed on (backdropPainterly.ts).
+ *   - paint's colour, oil brushwork, and linen canvas (backdropPainterly.ts).
  * The view then only encodes the result for the screen.
  */
 
-/*
- * The exposure, from the average of the picture's log brightness below the
- * title (6 × 6 places), keyed to 0.2, brought 65% of the way there, and kept
- * between 0.6 and 1.5; nothing brighter than 12, even a surface a light all
- * but touches. `uv` runs down the picture, from the title at the top.
- */
 const EXPOSURE: EffectFragment = {
   gpu: /* wgsl */ `
 fn effect(uv: vec2<f32>) -> vec4<f32> {
@@ -54,20 +50,23 @@ vec4 effect(vec2 uv) {
 `,
 };
 
-/** Brings the picture to its exposure, before the light spills. */
+/** Brings the picture to its exposure, before depth of field and bloom. */
 class ExposureEffect extends PostEffect {
   protected override readonly fragment = EXPOSURE;
 }
 
-/** The passes that finish the backdrop's picture, in order, and the last, to set as the canvas changes. */
+/** The passes that finish the backdrop's picture, in order, plus handles for dynamic uniforms. */
 export default function backdropGrade() {
+  const dof = new DepthOfFieldEffect();
   const painterly = new PainterlyEffect();
   return {
     passes: [
       new ExposureEffect(),
+      dof,
       new BloomEffect({ threshold: 0.9, intensity: 1, radius: 0.85 }),
       painterly,
     ],
+    dof,
     painterly,
   };
 }

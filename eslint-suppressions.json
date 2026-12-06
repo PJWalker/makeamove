@@ -1657,11 +1657,6 @@
       "count": 1
     }
   },
-  "src/lobby/scenes/cave.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/lobby/scenes/cavern.ts": {
     "complexity": {
       "count": 1

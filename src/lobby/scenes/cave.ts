@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { box, circle, cylinder, sphere, torus } from "../diorama/solids";
+import { box, cylinder, plane, sphere, torus } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
@@ -63,24 +63,43 @@ function door(piece: Piece) {
   d.pointLight([0, 1.2, 0.6], linear("#ffa050"), { strength: 1.5, reach: 4, period: 5, piece });
 }
 
-/** A puddle of still water, catching the light in a few bright streaks. */
-function puddle(piece: Piece, tint: Vec3) {
-  const d = piece.diorama;
-  const size = d.between(0.6, 1.4);
-  piece.glow(circle({ radius: size, segments: 14 }), tint, {
-    turn: [-Math.PI / 2, 0, 0],
-    size: [1.6, 1, 1],
-    at: [0, 0.03, 0],
-  });
-  for (let streak = 0; streak < 3; streak++) {
-    piece.glow(
-      box({ width: d.between(0.3, 0.8) * size, height: 0.01, depth: 0.03 }),
-      blend(tint, [1, 1, 1], 0.5),
-      {
-        at: [d.between(-0.5, 0.5) * size, 0.04, d.between(-0.4, 0.4) * size],
-      },
-    );
-  }
+/** A wandering underground rivulet winding along the cave floor, reflecting torchlight and crystal glow. */
+function rivulet(
+  d: Diorama,
+  {
+    path,
+    height,
+    lumps,
+    tint,
+  }: {
+    path: (z: number) => number;
+    height: (x: number, z: number) => number;
+    lumps: number;
+    tint: Vec3;
+  },
+) {
+  const side = d.random() < 0.5 ? -1 : 1;
+  const meander = (z: number) => path(z) + side * (1.2 + Math.sin(z * 0.22 + 1.3) * 0.75);
+  const stream = d.piece([0, 0, 0], { ground: true });
+  const length = 44;
+  const ribbon = plane({ width: 1.25, height: length, widthSegments: 8, heightSegments: 72 });
+  ribbon.rotateX(-Math.PI / 2);
+  ribbon.translate(0, 0, -length / 2 + 2);
+  ribbon
+    .moved(([x, , z]) => {
+      const cx = meander(z) + x;
+      return [cx, height(cx, z) + 0.04, z];
+    })
+    .computeNormals();
+  const glint = blend(tint, linear("#9ad0ff"), 0.45);
+  stream.solid(
+    ribbon,
+    (at) => {
+      const ripple = fbm(at[0] * 1.8, at[2] * 0.65, lumps + 4);
+      return blend(tint, glint, Math.max(0, ripple - 0.35) * 1.2);
+    },
+    { finish: "metal" },
+  );
 }
 
 export default function cave(d: Diorama, seed: string) {
@@ -159,11 +178,7 @@ export default function cave(d: Diorama, seed: string) {
         });
     }
   }
-  for (let index = 0; index < 3; index++) {
-    const z = d.between(-14, -3);
-    const x = path(z) + d.between(-1.8, 1.8);
-    puddle(d.piece([x, height(x, z), z]), linear("#1e2a44"));
-  }
+  rivulet(d, { path, height, lumps, tint: linear("#1a3254") });
   if (d.random() < 0.5) {
     const z = d.between(-16, -9);
     const side = d.random() < 0.5 ? -1 : 1;

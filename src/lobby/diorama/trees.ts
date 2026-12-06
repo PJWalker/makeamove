@@ -16,9 +16,19 @@ import { lumpy } from "./props";
 export function pine(piece: Piece, { height = 6, leaves = linear("#24503a"), snow = false } = {}) {
   const d = piece.diorama;
   piece.solid(
-    cylinder({ radiusTop: 0.08, radiusBottom: 0.22, height: height * 0.5, radialSegments: 9 }),
+    lumpy(
+      cylinder({
+        radiusTop: 0.08,
+        radiusBottom: 0.24,
+        height: height * 0.5,
+        radialSegments: 10,
+        heightSegments: 6,
+      }),
+      0.1,
+      { seed: d.roll(999), scale: 3.2 },
+    ),
     (at) => blend(linear("#3a2618"), linear("#6a4a32"), Math.min(1, at[1] / height)),
-    { at: [0, height * 0.25, 0] },
+    { at: [0, height * 0.25, 0], turn: [d.between(-0.04, 0.04), 0, d.between(-0.05, 0.05)] },
   );
   const tiers = 8 + d.roll(4);
   for (let tier = 0; tier < tiers; tier++) {
@@ -135,9 +145,19 @@ export function oak(
 export function birch(piece: Piece, { height = 7, leaves = linear("#8fae4a") } = {}) {
   const d = piece.diorama;
   piece.solid(
-    cylinder({ radiusTop: 0.08, radiusBottom: 0.14, height: height * 0.85, radialSegments: 10 }),
+    lumpy(
+      cylinder({
+        radiusTop: 0.08,
+        radiusBottom: 0.15,
+        height: height * 0.85,
+        radialSegments: 10,
+        heightSegments: 8,
+      }),
+      0.09,
+      { seed: d.roll(999), scale: 2.5 },
+    ),
     (at) => blend(linear("#a8a290"), linear("#ece6d8"), Math.min(1, at[1] / height + 0.2)),
-    { at: [0, height * 0.42, 0] },
+    { at: [0, height * 0.42, 0], turn: [d.between(-0.05, 0.05), 0, d.between(-0.06, 0.06)] },
   );
   for (let mark = 0; mark < 12; mark++) {
     const y = d.between(0.3, height * 0.8);

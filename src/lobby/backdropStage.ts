@@ -1,35 +1,29 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, max-lines-per-function, no-console */
 import { Camera3D, linearRgbToSrgb, View3D } from "@pixi/3d";
 import type { Matrix4 } from "@pixi/3d";
-import { Application } from "pixi.js";
+import { AlphaFilter, Application, Container } from "pixi.js";
 import { reducedMotion } from "../ui/transition";
 import backdropGrade from "./backdropGrade";
 import { buildScene, freshSeed, SCENE_KINDS } from "./backdropScene";
 import { between, drifted } from "./framing";
 import type { Shot } from "./framing";
 import type { BackdropScene, SceneKind } from "./backdropScene";
-import { CLOSE_SECONDS, OPEN_SECONDS } from "./diorama/diorama";
-import { blend, linear } from "./diorama/kit";
+import { CROSSFADE_SECONDS } from "./diorama/diorama";
+import { linear } from "./diorama/kit";
+import type { Vec3 } from "./diorama/kit";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
-import { nextKind, OVERLAP, SCENE_SECONDS } from "./slideshow";
+import { nextKind, SCENE_SECONDS } from "./slideshow";
 
 /*
  * Puts the lobby's backdrop scenes (backdropScene.ts) on a canvas with
- * PixiJS 3D on WebGPU (WebGL where WebGPU is missing), and keeps them
- * alive: each opens like a page of a pop-up book, its torches flicker, its
- * trees sway, the wisp flies off to scout and back, and the viewer's eye
- * follows the mouse a little, so the layers of the diorama shift against
- * each other. Every so often, or when the viewer asks, the scene folds away
- * and the next opens in its place (slideshow.ts). The finished picture is
- * graded (backdropGrade.ts). It's drawn 30 times a second, or every frame
- * while the eye is moving, at the screen's full resolution. Paused, or with
- * reduced motion, it's a still picture
- * (playback.ts), and moves on only when asked.
+ * PixiJS 3D on WebGPU (WebGL where WebGPU is missing), and keeps them alive:
+ * torches flicker, trees sway, the wisp flies off to scout, and the viewer's
+ * eye follows the mouse a little. When moving from one scene to the next,
+ * both views share the same smoothly gliding camera while the incoming scene
+ * crossfades cleanly over the outgoing one.
  */
 
-/** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
-const SKY_FADE = 1.6;
 const DARK = "#04050a";
 const CLIP = { near: 0.4, far: 90 };
 /** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
@@ -44,6 +38,11 @@ const SETTLED = 0.002;
 /** Milliseconds between frames while nothing but the scene itself moves, and how early a frame may come. */
 const FRAME = 1000 / 30;
 const SLACK = 2;
+
+const smootherstep = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * c * (c * (c * 6 - 15) + 10);
+};
 
 /**
  * A camera that frames the view so the party stays at the bottom: the bottom
@@ -93,11 +92,20 @@ function softwareRendered(): boolean {
   return /swiftshader|llvmpipe|softpipe/i.test(name);
 }
 
-/** A scene on show: when it started opening, and, once the next is coming, when it started closing. */
+/** One of two compositing slots, each holding a View3D and its own camera kept in sync. */
+interface Slot {
+  layer: Container;
+  filter: AlphaFilter;
+  camera: FramedCamera;
+  view: View3D;
+  grade: ReturnType<typeof backdropGrade>;
+}
+
+/** A scene on show inside one of the two slots. */
 interface Showing {
   scene: BackdropScene;
+  slot: Slot;
   opened: number;
-  closing?: number;
 }
 
 /** In development, `?backdrop=<kind>` shows only that kind of scene. */
@@ -120,6 +128,19 @@ const breather = () =>
     requestAnimationFrame(() => setTimeout(resolve, 0));
   });
 
+/** Average world position of the party's feet, for depth-of-field focus. */
+function partyFocus(eye: Vec3, points: readonly Vec3[]): number {
+  if (points.length === 0) return 8.5;
+  let [x, y, z] = [0, 0, 0];
+  for (const at of points) {
+    x += at[0];
+    y += at[1];
+    z += at[2];
+  }
+  const n = points.length;
+  return Math.hypot(x / n - eye[0], y / n + 0.9 - eye[1], z / n - eye[2]);
+}
+
 /** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
 export function stageBackdrop(
   canvas: HTMLCanvasElement,
@@ -130,20 +151,29 @@ export function stageBackdrop(
     return { pause: noop, play: noop, next: noop, dispose: noop };
   }
   const app = new Application();
-  const camera = new FramedCamera({ near: CLIP.near, far: CLIP.far });
-  const grade = backdropGrade();
-  grade.painterly.setDark(linear(DARK));
-  const view = new View3D({
-    camera,
-    autoResize: true,
-    shadowQuality: "high",
-    toneMapping: "none",
-    background: DARK,
-    passes: grade.passes,
-  });
-  app.stage.addChild(view);
+  const darkLinear = linear(DARK);
 
-  /** The scene on show, and the one before it while it closes. */
+  const makeSlot = (): Slot => {
+    const camera = new FramedCamera({ near: CLIP.near, far: CLIP.far });
+    const grade = backdropGrade();
+    grade.painterly.setDark(darkLinear);
+    const view = new View3D({
+      camera,
+      autoResize: true,
+      shadowQuality: "high",
+      toneMapping: "none",
+      background: DARK,
+      passes: grade.passes,
+    });
+    const layer = new Container();
+    layer.visible = false;
+    layer.addChild(view);
+    app.stage.addChild(layer);
+    return { layer, filter: new AlphaFilter({ alpha: 1 }), camera, view, grade };
+  };
+  const slots: [Slot, Slot] = [makeSlot(), makeSlot()];
+
+  /** The scene on show, and the one before it while crossfading out. */
   let current: Showing | undefined;
   let leaving: Showing | undefined;
   /** The next scene, built and ready, or on its way. */
@@ -163,26 +193,28 @@ export function stageBackdrop(
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
-  let clear = linear(DARK);
-  let skyAt = -Infinity;
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
 
-  /** Where the eye is at a moment: drifting through the current scene's shot, or moving to it from the last one's. */
+  /** Shared camera pose: drifting through the current scene, or gliding smoothly from the last scene's shot. */
   const shotAt = (seconds: number): Shot => {
     const own = ({ scene, opened }: Showing) =>
       drifted(scene.shot, state.reducedMotion ? 0 : Math.max(0, seconds - opened));
     if (!current) throw new Error("There's no scene on show to frame.");
     if (!leaving) return own(current);
-    return between(
-      own(leaving),
-      own(current),
-      (seconds - current.opened + OVERLAP) / (OVERLAP + 2.4),
-    );
+    return between(own(leaving), own(current), (seconds - current.opened) / CROSSFADE_SECONDS);
   };
 
-  /** Draws the scenes on show at a moment; `moving` lets the eye move towards the mouse. */
+  const clearLeaving = () => {
+    if (!leaving) return;
+    leaving.scene.diorama.dispose();
+    leaving.slot.layer.visible = false;
+    leaving.slot.layer.filters = null;
+    leaving = undefined;
+  };
+
+  /** Draws the active scene(s) at a moment; `moving` lets the eye move towards the mouse. */
   const draw = (seconds: number, moving: boolean) => {
     if (!current) return;
     if (moving) {
@@ -192,28 +224,28 @@ export function stageBackdrop(
     }
     lastSeconds = seconds;
     const { eye, target: looking, fov } = shotAt(seconds);
-    camera.position.set(eye[0] + sway.x * SWAY.x, eye[1] + sway.y * SWAY.y, eye[2]);
-    camera.lookAt({ x: looking[0], y: looking[1], z: looking[2] });
-    camera.below = Math.tan((fov / 2) * (Math.PI / 180));
-    if (leaving?.closing !== undefined && seconds - leaving.closing > CLOSE_SECONDS) {
-      leaving.scene.diorama.dispose();
-      leaving = undefined;
+    const eyeAt: Vec3 = [eye[0] + sway.x * SWAY.x, eye[1] + sway.y * SWAY.y, eye[2]];
+    const below = Math.tan((fov / 2) * (Math.PI / 180));
+
+    if (leaving) {
+      const progress = (seconds - current.opened) / CROSSFADE_SECONDS;
+      if (progress >= 1) {
+        clearLeaving();
+        current.slot.layer.filters = null;
+      } else {
+        current.slot.filter.alpha = smootherstep(progress);
+        current.slot.layer.filters = [current.slot.filter];
+      }
     }
-    const still = state.reducedMotion;
-    for (const { scene, opened, closing } of showings()) {
-      scene.diorama.pose(
-        seconds,
-        still ? Infinity : seconds - opened,
-        closing === undefined ? undefined : seconds - closing,
-      );
+
+    for (const showing of showings()) {
+      const { camera } = showing.slot;
+      camera.position.set(eyeAt[0], eyeAt[1], eyeAt[2]);
+      camera.lookAt({ x: looking[0], y: looking[1], z: looking[2] });
+      camera.below = below;
+      showing.scene.diorama.pose(seconds);
+      showing.slot.grade.dof.setFocus(partyFocus(eyeAt, showing.scene.diorama.party));
     }
-    // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
-    const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
-    skyAt = seconds;
-    const to = current.scene.diorama.backdrop;
-    const share = 1 - Math.exp(-easing / SKY_FADE);
-    clear = blend(clear, to, share);
-    view.background = linearRgbToSrgb([...clear]);
     app.render();
   };
 
@@ -222,7 +254,10 @@ export function stageBackdrop(
     if (!width || !height || !current) return;
     app.renderer.resolution = devicePixelRatio;
     app.renderer.resize(width, height);
-    grade.painterly.setPixelRatio(devicePixelRatio);
+    for (const slot of slots) {
+      slot.grade.painterly.setPixelRatio(devicePixelRatio);
+      slot.grade.dof.setPixelRatio(devicePixelRatio);
+    }
   };
 
   let animation = 0;
@@ -267,7 +302,6 @@ export function stageBackdrop(
 
   const resize = () => {
     applySize();
-    // Resizing clears the canvas, so draw straight away rather than waiting for the next frame.
     if (playbackMode(state) === "animate") draw(performance.now() / 1000, false);
     else show();
   };
@@ -301,20 +335,31 @@ export function stageBackdrop(
     upcoming = prepare(kind);
   };
 
-  /** Puts a scene on show: opened over the last while animating, or straight away in a still picture. */
+  /** Puts a scene on show: crossfaded over the last while animating, or straight away in a still picture. */
   function bringOn(scene: BackdropScene) {
     const seconds = performance.now() / 1000;
     const animate = playbackMode(state) === "animate";
-    leaving?.scene.diorama.dispose();
-    leaving = undefined;
-    if (current && animate) leaving = { ...current, closing: seconds };
-    else current?.scene.diorama.dispose();
-    // A still picture shows it already open.
-    current = {
-      scene,
-      opened: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - OPEN_SECONDS,
-    };
-    view.root.addChild(scene.diorama.root);
+    clearLeaving();
+    if (current && animate) {
+      leaving = current;
+      leaving.slot.layer.filters = null;
+    } else if (current) {
+      current.scene.diorama.dispose();
+      current.slot.layer.visible = false;
+      current.slot.layer.filters = null;
+    }
+    const slot = leaving?.slot === slots[0] ? slots[1] : slots[0];
+    slot.view.root.addChild(scene.diorama.root);
+    slot.view.background = linearRgbToSrgb([...scene.diorama.backdrop]);
+    slot.layer.visible = true;
+    app.stage.addChild(slot.layer);
+    if (leaving) {
+      slot.filter.alpha = 0;
+      slot.layer.filters = [slot.filter];
+    } else {
+      slot.layer.filters = null;
+    }
+    current = { scene, slot, opened: seconds };
     shownFor = 0;
     onSceneChange(scene.kind);
     applySize();
@@ -322,10 +367,10 @@ export function stageBackdrop(
       lastSeconds = seconds;
       show();
     }
-    // Building a scene holds up the page, so the next waits until this one has opened.
+    // Building a scene holds up the page, so the next waits until this crossfade finishes.
     upcoming = undefined;
     clearTimeout(preparing);
-    preparing = setTimeout(prepareNext, animate ? OPEN_SECONDS * 1000 : 0);
+    preparing = setTimeout(prepareNext, animate ? CROSSFADE_SECONDS * 1000 : 0);
   }
 
   /** Moves on to the next scene as soon as it's ready. */
@@ -346,7 +391,6 @@ export function stageBackdrop(
   }
 
   const load = async () => {
-    // Lay the first scene out while the renderer starts.
     const building = prepare(kind);
     try {
       await app.init({

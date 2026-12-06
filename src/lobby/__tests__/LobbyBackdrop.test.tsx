@@ -25,7 +25,7 @@ function lightsAt(kind: SceneKind, seed: string, times: readonly number[]) {
   const { diorama } = buildScene(kind, seed);
   const lights = diorama.lights.filter((light) => light instanceof PointLight);
   return times.map((seconds) => {
-    diorama.pose(seconds, Infinity);
+    diorama.pose(seconds);
     return lights.map((light) => light.getGlobalPosition());
   });
 }

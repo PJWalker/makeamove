@@ -456,6 +456,117 @@ export function glowMaterial({ additive = false, sky = false } = {}) {
   return material;
 }
 
+/**
+ * Turbulent, advected volumetric breath (fire, frost, acid) or the dark smoke
+ * and vapour billowing around it. Uses `breathState` (time, intensity, head,
+ * tail) and `breathStyle` (length, speed, smokeFlag, swirl). When `length` is
+ * 0, renders as a 3D billowing puff rather than a directional jet.
+ */
+const breathBit: ShaderBit = {
+  name: "dioramaBreath",
+  requires: [paintBit, localBit],
+  bindings: {
+    material: {
+      baseColor: "vec4<f32>",
+      ...HAZE_BINDINGS,
+      breathState: "vec4<f32>",
+      breathStyle: "vec4<f32>",
+    },
+  },
+  gpu: {
+    fragment: {
+      material: /* wgsl */ `
+  let bTime = material.breathState.x;
+  let bIntensity = material.breathState.y;
+  let bHead = material.breathState.z;
+  let bTail = material.breathState.w;
+  let bLen = material.breathStyle.x;
+  let bSpeed = material.breathStyle.y;
+  let bSmoke = material.breathStyle.z;
+  let bSwirl = material.breathStyle.w;
+  let bIsJet = step(0.001, bLen);
+  let bLocal = input.vLocal;
+  let bZ = mix(0.45, clamp(bLocal.z / max(bLen, 0.001), 0.0, 1.0), bIsJet);
+  let bAng = bZ * bSwirl * 6.28318 - bTime * 2.4;
+  let bCos = cos(bAng);
+  let bSin = sin(bAng);
+  let bSpin = vec3<f32>(
+    bLocal.x * bCos - bLocal.y * bSin,
+    bLocal.x * bSin + bLocal.y * bCos,
+    bLocal.z - bTime * bSpeed
+  );
+  let bN1 = paintNoise(bSpin * vec3<f32>(1.15, 1.15, 0.48));
+  let bN2 = paintNoise(bSpin * vec3<f32>(2.6, 2.6, 1.2) + vec3<f32>(11.3, 4.7, -bTime * bSpeed * 0.55));
+  let bN3 = paintNoise(bLocal * vec3<f32>(5.2, 5.2, 2.4) + vec3<f32>(-3.1, 8.9, -bTime * bSpeed * 1.45));
+  let bTurb = clamp((bN1 * 0.52 + bN2 * 0.33 + bN3 * 0.15) * 0.5 + 0.5, 0.0, 1.0);
+  let bView = normalize(camera.uCameraPosition.xyz - input.vPosition);
+  let bFacing = abs(dot(normalize(normal), bView));
+  let bSoft = pow(bFacing, mix(0.85, 1.85, bZ));
+  let bCore = mix(0.6, 0.08, bZ) * bIsJet;
+  let bDensity = smoothstep(0.14 + bZ * 0.28, 0.72 + bZ * 0.12, bTurb * 0.78 + bSoft * 0.52 + bCore * (1.0 - bZ));
+  let bRipple = (bTurb - 0.5) * 0.22;
+  let bFront = 1.0 - smoothstep(bHead - 0.22, bHead + 0.04, bZ - bRipple);
+  let bBack = smoothstep(bTail - 0.04, bTail + 0.22, bZ + bRipple);
+  let bWave = mix(1.0, bFront * bBack, bIsJet);
+  let bTipFade = mix(1.0, 1.0 - smoothstep(0.7, 1.0, bZ - bRipple * 0.5), bIsJet);
+  let bShape = bDensity * bSoft * bWave * bTipFade * bIntensity;
+  let bFilament = pow(clamp(bTurb * bSoft * 1.35, 0.0, 1.0), 2.1) * (1.0 - bZ * 0.5);
+  let bHaze = hazeShare(distance(camera.uCameraPosition.xyz, input.vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
+  let bFireCol = albedo * material.baseColor.rgb * (bShape * (1.15 + bFilament * 1.75)) * (1.0 - bHaze * 0.55);
+  let bSmokeCol = mix(albedo * material.baseColor.rgb * (0.6 + bTurb * 0.6), material.hazeColour.rgb, bHaze * 0.7);
+  albedo = mix(bFireCol, bSmokeCol, bSmoke);
+  alpha *= mix(1.0, clamp(bShape * 0.78, 0.0, 0.85), bSmoke) * material.baseColor.a;
+`,
+    },
+  },
+  gl: {
+    fragment: {
+      material: /* glsl */ `
+  float bTime = material.breathState.x;
+  float bIntensity = material.breathState.y;
+  float bHead = material.breathState.z;
+  float bTail = material.breathState.w;
+  float bLen = material.breathStyle.x;
+  float bSpeed = material.breathStyle.y;
+  float bSmoke = material.breathStyle.z;
+  float bSwirl = material.breathStyle.w;
+  float bIsJet = step(0.001, bLen);
+  vec3 bLocal = vLocal;
+  float bZ = mix(0.45, clamp(bLocal.z / max(bLen, 0.001), 0.0, 1.0), bIsJet);
+  float bAng = bZ * bSwirl * 6.28318 - bTime * 2.4;
+  float bCos = cos(bAng);
+  float bSin = sin(bAng);
+  vec3 bSpin = vec3(
+    bLocal.x * bCos - bLocal.y * bSin,
+    bLocal.x * bSin + bLocal.y * bCos,
+    bLocal.z - bTime * bSpeed
+  );
+  float bN1 = paintNoise(bSpin * vec3(1.15, 1.15, 0.48));
+  float bN2 = paintNoise(bSpin * vec3(2.6, 2.6, 1.2) + vec3(11.3, 4.7, -bTime * bSpeed * 0.55));
+  float bN3 = paintNoise(bLocal * vec3(5.2, 5.2, 2.4) + vec3(-3.1, 8.9, -bTime * bSpeed * 1.45));
+  float bTurb = clamp((bN1 * 0.52 + bN2 * 0.33 + bN3 * 0.15) * 0.5 + 0.5, 0.0, 1.0);
+  vec3 bView = normalize(uCameraPosition.xyz - vPosition);
+  float bFacing = abs(dot(normalize(normal), bView));
+  float bSoft = pow(bFacing, mix(0.85, 1.85, bZ));
+  float bCore = mix(0.6, 0.08, bZ) * bIsJet;
+  float bDensity = smoothstep(0.14 + bZ * 0.28, 0.72 + bZ * 0.12, bTurb * 0.78 + bSoft * 0.52 + bCore * (1.0 - bZ));
+  float bRipple = (bTurb - 0.5) * 0.22;
+  float bFront = 1.0 - smoothstep(bHead - 0.22, bHead + 0.04, bZ - bRipple);
+  float bBack = smoothstep(bTail - 0.04, bTail + 0.22, bZ + bRipple);
+  float bWave = mix(1.0, bFront * bBack, bIsJet);
+  float bTipFade = mix(1.0, 1.0 - smoothstep(0.7, 1.0, bZ - bRipple * 0.5), bIsJet);
+  float bShape = bDensity * bSoft * bWave * bTipFade * bIntensity;
+  float bFilament = pow(clamp(bTurb * bSoft * 1.35, 0.0, 1.0), 2.1) * (1.0 - bZ * 0.5);
+  float bHaze = hazeShare(distance(uCameraPosition.xyz, vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
+  vec3 bFireCol = albedo * material.baseColor.rgb * (bShape * (1.15 + bFilament * 1.75)) * (1.0 - bHaze * 0.55);
+  vec3 bSmokeCol = mix(albedo * material.baseColor.rgb * (0.6 + bTurb * 0.6), material.hazeColour.rgb, bHaze * 0.7);
+  albedo = mix(bFireCol, bSmokeCol, bSmoke);
+  alpha *= mix(1.0, clamp(bShape * 0.78, 0.0, 0.85), bSmoke) * material.baseColor.a;
+`,
+    },
+  },
+};
+
 /** Clear, glowing crystal, its facets catching the light. */
 export function crystalMaterial() {
   return new UnlitMaterial({
@@ -465,6 +576,39 @@ export function crystalMaterial() {
     alphaMode: "blend",
     descriptor: { bitsGpu: [crystalBit], bitsGl: [crystalBit] },
   });
+}
+
+/** Turbulent, animated dragon breath: additive inferno (`smoke: false`) or billowing dark vapour (`smoke: true`). */
+export function breathMaterial({
+  length = 8,
+  speed = 13,
+  smoke = false,
+  swirl = 0.55,
+} = {}) {
+  const material = new UnlitMaterial({
+    label: smoke ? "breath smoke" : "breath jet",
+    vertexColors: true,
+    fog: false,
+    doubleSided: true,
+    alphaMode: "blend",
+    descriptor: { bitsGpu: [breathBit], bitsGl: [breathBit] },
+  });
+  material.data["breathState"] = [0, 0, 0, 0];
+  material.data["breathStyle"] = [length, speed, smoke ? 1 : 0, swirl];
+  material.state.blendMode = smoke ? "normal" : "add";
+  material.state.depthMask = false;
+  return material;
+}
+
+/** Updates a `breathMaterial`'s animation state: `time`, `intensity` (0..1), advancing `head` (0..1), and detaching `tail` (0..1). */
+export function setBreathState(
+  material: BaseMaterial3D,
+  time: number,
+  intensity: number,
+  head: number,
+  tail: number,
+) {
+  material.data["breathState"] = [time, intensity, head, tail];
 }
 
 /** A material that does no lighting of its own. */

@@ -214,8 +214,10 @@ export class Piece {
   }
 
   /** A part that moves on its own (a cape, a flame, a head), placed in this piece's body. */
-  part(at: Vec3 = [0, 0, 0]): Piece {
-    const part = new Piece(this.diorama, at, { materials: this.materials });
+  part(at: Vec3 = [0, 0, 0], materials?: Partial<Materials>): Piece {
+    const part = new Piece(this.diorama, at, {
+      materials: materials ? { ...this.materials, ...materials } : this.materials,
+    });
     this.body.addChild(part.hinge);
     this.parts.push(part);
     return part;

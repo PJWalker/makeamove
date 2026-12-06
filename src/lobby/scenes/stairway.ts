@@ -2,7 +2,7 @@
 import { Solid } from "../diorama/solid";
 import { box, cylinder } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
-import { blend, shade } from "../diorama/kit";
+import { blend, linear, shade } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
 import { lumpy } from "../diorama/props";
 
@@ -163,7 +163,9 @@ export function steps(
         beside(b, -half, 0),
       ].map(([x, , z]): [number, number] => [x - origin.x, z - origin.z]);
       const bottom = spiral ? top - 0.6 : Math.min(lowest, top - 0.6);
-      piece.solid(prism(corners, bottom, top), stones[step % 2 === 0 ? 0 : 1] ?? stones[0]!, {
+      const worn = lumpy(prism(corners, bottom, top), 0.014, { seed: d.roll(999), scale: 2.2 });
+      const baseStone = stones[step % 2 === 0 ? 0 : 1] ?? stones[0]!;
+      piece.solid(worn, shade(baseStone, d.between(-0.08, 0.08)), {
         faceted: true,
       });
     }
@@ -178,8 +180,17 @@ export function walls(
 ) {
   const { colour, variety, long, course, rough } = masonry;
   const inner = newel(flight);
-  const tone = () =>
-    shade(blend(colour, [0.5, 0.5, 0.5], d.between(-0.1, 0.1)), d.between(-variety, variety));
+  const moss = linear("#3a5234");
+  const wear = Math.max(0.038, rough);
+  const tone = (layer: number) => {
+    const weathered = shade(
+      blend(colour, [0.5, 0.5, 0.5], d.between(-0.1, 0.1)),
+      d.between(-variety - 0.08, variety + 0.08),
+    );
+    return layer < 3 && d.random() < 0.28
+      ? blend(weathered, moss, d.between(0.2, 0.45))
+      : weathered;
+  };
   for (const side of [-1, 1] as const) {
     // Round a tight spiral's newel, its inner side is the newel, not a wall.
     const newelSide = inner !== undefined && Math.sign(flight.curve) === side;
@@ -201,22 +212,23 @@ export function walls(
         const at = beside(station, out, floor + layer * course + course / 2);
         if (inTheWay(sight, s, at)) continue;
         const block = box({
-          width: 0.5,
-          height: course * 0.96,
-          depth: long * 0.97,
+          width: 0.52,
+          height: course * d.between(0.9, 0.98),
+          depth: long * d.between(0.92, 0.99),
           widthSegments: 2,
           heightSegments: 2,
           depthSegments: 2,
         });
-        piece.solid(
-          rough > 0.005 ? lumpy(block, rough, { seed: d.roll(999), scale: 3 }) : block,
-          tone(),
-          {
-            at: [at[0] - origin.x, at[1], at[2] - origin.z],
-            turn: [0, -station.heading, 0],
-            faceted: rough <= 0.005,
-          },
-        );
+        const settle = d.between(-0.045, 0.045);
+        piece.solid(lumpy(block, wear, { seed: d.roll(999), scale: 3.2 }), tone(layer), {
+          at: [at[0] - origin.x - side * settle, at[1], at[2] - origin.z],
+          turn: [
+            d.between(-0.03, 0.03),
+            -station.heading + d.between(-0.03, 0.03),
+            d.between(-0.025, 0.025),
+          ],
+          faceted: false,
+        });
       }
     }
   }
@@ -224,12 +236,17 @@ export function walls(
     const top = Math.max(stepAt(flight, flight.length), 0) + flight.headroom + 2;
     const bottom = Math.min(stepAt(flight, flight.length), 0) - 1;
     d.piece([inner.x, 0, inner.z], { ground: true }).solid(
-      cylinder({
-        radiusTop: inner.radius,
-        radiusBottom: inner.radius * 1.08,
-        height: top - bottom,
-        radialSegments: 28,
-      }),
+      lumpy(
+        cylinder({
+          radiusTop: inner.radius,
+          radiusBottom: inner.radius * 1.08,
+          height: top - bottom,
+          radialSegments: 28,
+          heightSegments: 10,
+        }),
+        0.04,
+        { seed: d.roll(999), scale: 2.2 },
+      ),
       shade(colour, 0.05),
       { at: [0, (top + bottom) / 2, 0] },
     );
@@ -247,8 +264,21 @@ export function ribs(
     const station = along(flight.curve, s);
     const at = beside(station, 0, stepAt(flight, s) + flight.headroom);
     if (inTheWay(sight, s, at)) continue;
-    d.piece(at).solid(box({ width: flight.width + 0.6, height: 0.45, depth: 0.45 }), colour, {
-      turn: [0, -station.heading, 0],
-    });
+    d.piece(at).solid(
+      lumpy(
+        box({
+          width: flight.width + 0.6,
+          height: 0.46,
+          depth: 0.46,
+          widthSegments: 6,
+          heightSegments: 2,
+          depthSegments: 2,
+        }),
+        0.045,
+        { seed: d.roll(999), scale: 2.5 },
+      ),
+      colour,
+      { turn: [0, -station.heading, 0] },
+    );
   }
 }
