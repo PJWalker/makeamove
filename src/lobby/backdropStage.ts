@@ -2,64 +2,59 @@
 import { pass } from "three/tsl";
 import {
   Color,
+  PCFShadowMap,
   PerspectiveCamera,
   RenderPipeline,
   Scene,
-  Vector2,
   Vector3,
   WebGPURenderer,
 } from "three/webgpu";
 import { reducedMotion } from "../ui/transition";
 import backdropGrade from "./backdropGrade";
-import { freshSeed, SCENE_KINDS } from "./backdropScene";
-import type { SceneKind } from "./backdropScene";
+import { buildScene, freshSeed, SCENE_KINDS, VIEWER } from "./backdropScene";
+import type { BackdropScene, SceneKind } from "./backdropScene";
+import { CLOSE_SECONDS, OPEN_SECONDS } from "./diorama/diorama";
+import { linear } from "./diorama/kit";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
 import { govern, governedScale, governor, retry } from "./resolution";
 import type { FrameSample } from "./resolution";
-import { VIEWER } from "./sceneRecipe";
-import { sceneView } from "./sceneView";
-import type { SceneView } from "./sceneView";
-import { buildSceneOffThread } from "./sceneWorker";
-import { hex } from "./splat";
-import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./slideshow";
+import { nextKind, OVERLAP, SCENE_SECONDS } from "./slideshow";
 
 /*
- * Puts the lobby's backdrop scenes (backdropScene.ts, built off the main
- * thread by scene.worker.ts) on a canvas with three's WebGPU renderer (WebGL
- * where WebGPU is missing), and keeps them alive: each paints itself in
- * stroke by stroke, the torches flicker and smoke, the wisp flies off to
- * scout and back, and the viewer's eye follows the mouse a little, so the
- * scene shifts in depth. Every so often, or when the viewer asks, the next
- * scene is painted in over it (slideshow.ts). The finished picture is graded
- * (backdropGrade.ts). It's drawn 30 times a second, or every frame while the
- * eye is moving, at a resolution chosen from how long frames take
+ * Puts the lobby's backdrop scenes (backdropScene.ts) on a canvas with
+ * three's WebGPU renderer (WebGL where WebGPU is missing), and keeps them
+ * alive: each opens like a page of a pop-up book, its torches flicker, its
+ * trees sway, the wisp flies off to scout and back, and the viewer's eye
+ * follows the mouse a little, so the layers of the diorama shift against
+ * each other. Every so often, or when the viewer asks, the scene folds away
+ * and the next opens in its place (slideshow.ts). The finished picture is
+ * graded (backdropGrade.ts). It's drawn 30 times a second, or every frame
+ * while the eye is moving, at a resolution chosen from how long frames take
  * (resolution.ts). Paused, or with reduced motion, it's a still picture
  * (playback.ts), and moves on only when asked.
  */
 
 /** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
-const SKY_FADE = 1.4;
+const SKY_FADE = 0.8;
 const DARK = "#04050a";
 const CLIP = { near: 0.1, far: 90 };
 /** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
 const ASPECT = 1.6;
 const CROP = 0.72;
 /** How far the eye moves with the mouse, in metres. */
-const SWAY = { x: 0.4, y: 0.2 };
+const SWAY = { x: 0.5, y: 0.22 };
 /** How quickly the eye catches up with the mouse: the share of the way it closes in a second is 1 - e^-rate. */
 const SWAY_RATE = 1.54;
 /** The eye is still once it's this close to where the mouse puts it. */
 const SETTLED = 0.002;
-/** How far the eye moves before the splats are re-sorted. */
-const RESORT = 0.05;
-/** Milliseconds between frames while nothing but the cave itself moves, and how early a frame may come. */
+/** Milliseconds between frames while nothing but the scene itself moves, and how early a frame may come. */
 const FRAME = 1000 / 30;
 const SLACK = 2;
 
 /**
  * Frames the view so the party stays at the bottom: the bottom edge stays put,
- * and a narrow screen sees more of the dark above rather than losing the party
+ * and a narrow screen sees more of the sky above rather than losing the party
  * off the sides.
  */
 function configureFrame(camera: PerspectiveCamera, aspect: number) {
@@ -104,12 +99,26 @@ function softwareRendered(): boolean {
   return /swiftshader|llvmpipe|softpipe/i.test(name);
 }
 
-/** A scene on show: when it started painting in, and, once the next is coming, when it started unpainting. */
+/** A scene on show: when it started opening, and, once the next is coming, when it started closing. */
 interface Showing {
-  view: SceneView;
-  painted: number;
-  fading?: number;
+  scene: BackdropScene;
+  opened: number;
+  closing?: number;
 }
+
+/** In development, `?backdrop=<kind>` shows only that kind of scene. */
+function chosenKind(): number | undefined {
+  if (!import.meta.env.DEV) return undefined;
+  const asked = new URLSearchParams(location.search).get("backdrop");
+  const kind = SCENE_KINDS.find((each) => each === asked);
+  return kind === undefined ? undefined : SCENE_KINDS.indexOf(kind);
+}
+
+/** Lets the browser paint before a scene is laid out, which takes a moment. */
+const breather = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
 
 /** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
 export function stageBackdrop(
@@ -125,35 +134,31 @@ export function stageBackdrop(
     powerPreference: "low-power",
     trackTimestamp: true,
   });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
   renderer.setClearColor(DARK);
   /** Whether the GPU can time its own work; until then, the gaps between frames are measured. */
   let timed = false;
-  /** Whether WebGPU compute shaders can run per-splat projection (1× per splat vs 4× per corner). */
-  let useCompute = false;
   let measuring = false;
-  const drawingBuffer = new Vector2();
 
-  const scene = new Scene();
+  const stage = new Scene();
   const camera = new PerspectiveCamera();
-  const grade = backdropGrade(pass(scene, camera));
-  const [red, green, blue] = hex(DARK);
-  grade.settings.dark.value.set(red ** (1 / 2.2), green ** (1 / 2.2), blue ** (1 / 2.2));
+  const grade = backdropGrade(pass(stage, camera));
+  grade.settings.dark.value.set(...linear(DARK));
   const pipeline = new RenderPipeline(renderer, grade.output);
-  // The splats are drawn in sRGB already, and the grade works on them as they are.
-  pipeline.outputColorTransform = false;
 
-  /** The scene on show, and the one before it while it unpaints. */
+  /** The scene on show, and the one before it while it closes. */
   let current: Showing | undefined;
   let leaving: Showing | undefined;
   /** The next scene, built and ready, or on its way. */
-  let upcoming: Promise<SceneView | undefined> | undefined;
+  let upcoming: Promise<BackdropScene | undefined> | undefined;
   let switching = false;
   /** Seconds the current scene has been animated for. */
   let shownFor = 0;
-  let kind = Math.floor(Math.random() * SCENE_KINDS.length);
+  const only = chosenKind();
+  let kind = only ?? Math.floor(Math.random() * SCENE_KINDS.length);
 
   let disposed = false;
-  const alive = () => !disposed;
   let state: Playback = {
     paused: false,
     hidden: document.hidden,
@@ -162,11 +167,10 @@ export function stageBackdrop(
   let resolution = governor();
   const eye = new Vector3(...VIEWER.eye);
   const target = new Vector3(...VIEWER.target);
-  const sortedFrom = new Vector3(Infinity, 0, 0);
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
-  const [clear, clearTo] = [new Color(), new Color()];
+  const [clear, clearTo] = [new Color(DARK), new Color()];
   let skyAt = -Infinity;
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
@@ -184,34 +188,25 @@ export function stageBackdrop(
     camera.position.set(eye.x + sway.x * SWAY.x, eye.y + sway.y * SWAY.y, eye.z);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    const resort = camera.position.distanceTo(sortedFrom) > RESORT;
-    if (resort) sortedFrom.copy(camera.position);
-    if (leaving?.fading !== undefined && paintProgress(Infinity, seconds - leaving.fading) <= 0) {
-      leaving.view.dispose();
+    if (leaving?.closing !== undefined && seconds - leaving.closing > CLOSE_SECONDS) {
+      leaving.scene.diorama.dispose();
       leaving = undefined;
     }
-    for (const { view, painted, fading } of showings()) {
-      const { cloud } = view;
-      cloud.uniforms.drawProgress.value = state.reducedMotion
-        ? 1
-        : paintProgress(seconds - painted, fading === undefined ? undefined : seconds - fading);
-      cloud.frame(camera);
-      if (resort) cloud.sortFor(camera.matrixWorldInverse);
-      view.at(seconds, seconds - painted);
-      cloud.compute(renderer);
+    const still = state.reducedMotion;
+    for (const { scene, opened, closing } of showings()) {
+      scene.diorama.pose(
+        seconds,
+        still ? Infinity : seconds - opened,
+        closing === undefined ? undefined : seconds - closing,
+      );
     }
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
     const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
     skyAt = seconds;
-    clear.lerp(clearTo.setRGB(...current.view.sky), 1 - Math.exp(-easing / SKY_FADE));
+    clear.lerp(clearTo.setRGB(...current.scene.diorama.backdrop), 1 - Math.exp(-easing / SKY_FADE));
     renderer.setClearColor(clear);
     pipeline.render();
-    void grade.adapt(renderer, seconds);
     if (timed && !measuring) void measureGpu(seconds);
-  };
-
-  const fitView = (view: SceneView) => {
-    view.cloud.uniforms.viewport.value.copy(renderer.getDrawingBufferSize(drawingBuffer));
   };
 
   const applyResolution = () => {
@@ -219,7 +214,6 @@ export function stageBackdrop(
     if (!width || !height || !current) return;
     renderer.setPixelRatio(governedScale(resolution, devicePixelRatio));
     renderer.setSize(width, height, false);
-    for (const { view } of showings()) fitView(view);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
     configureFrame(camera, width / height);
   };
@@ -296,17 +290,21 @@ export function stageBackdrop(
   };
   const resizing = new ResizeObserver(resize);
 
-  /** Builds a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
-  async function prepare(index: number): Promise<SceneView | undefined> {
-    const sceneKind = SCENE_KINDS[index] ?? "cave";
-    const seed = freshSeed();
+  /** Lays out a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
+  async function prepare(index: number): Promise<BackdropScene | undefined> {
+    const sceneKind = SCENE_KINDS[index] ?? "forest";
     try {
-      const built = await buildSceneOffThread({ type: "build", kind: sceneKind, seed });
-      if (!alive()) return undefined;
-      const view = sceneView({ kind: sceneKind, seed, built, dark: DARK, useCompute });
-      await view.compile(renderer, camera);
-      if (alive()) return view;
-      view.dispose();
+      await breather();
+      if (disposed) return undefined;
+      const scene = buildScene(sceneKind, freshSeed());
+      // Ready its shaders standing open, so none are left to compile when it's shown.
+      scene.diorama.pose(0, Infinity);
+      const alone = new Scene();
+      alone.add(scene.diorama.root);
+      await renderer.compileAsync(alone, camera);
+      scene.diorama.root.removeFromParent();
+      if (!disposed) return scene;
+      scene.diorama.dispose();
     } catch (error) {
       console.warn(`The lobby's ${sceneKind} backdrop couldn't be built.`, error);
     }
@@ -315,26 +313,32 @@ export function stageBackdrop(
 
   /** Starts building the scene after the one on show. */
   const prepareNext = () => {
-    kind = nextKind(kind, SCENE_KINDS.length, Math.floor(Math.random() * (SCENE_KINDS.length - 1)));
+    if (only === undefined && SCENE_KINDS.length > 1) {
+      kind = nextKind(
+        kind,
+        SCENE_KINDS.length,
+        Math.floor(Math.random() * (SCENE_KINDS.length - 1)),
+      );
+    }
     upcoming = prepare(kind);
   };
 
-  /** Puts a scene on show: painted in over the last while animating, or straight away in a still picture. */
-  function bringOn(view: SceneView) {
+  /** Puts a scene on show: opened over the last while animating, or straight away in a still picture. */
+  function bringOn(scene: BackdropScene) {
     const seconds = performance.now() / 1000;
     const animate = playbackMode(state) === "animate";
-    leaving?.view.dispose();
+    leaving?.scene.diorama.dispose();
     leaving = undefined;
-    if (current && animate) leaving = { ...current, fading: seconds };
-    else current?.view.dispose();
-    // A still picture shows it already painted in.
-    current = { view, painted: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - PAINT_IN };
-    // Drawn over whatever it replaces.
-    view.cloud.mesh.renderOrder = (leaving?.view.cloud.mesh.renderOrder ?? 0) + 1;
-    scene.add(view.cloud.mesh);
-    sortedFrom.set(Infinity, 0, 0);
+    if (current && animate) leaving = { ...current, closing: seconds };
+    else current?.scene.diorama.dispose();
+    // A still picture shows it already open.
+    current = {
+      scene,
+      opened: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - OPEN_SECONDS,
+    };
+    stage.add(scene.diorama.root);
     shownFor = 0;
-    onSceneChange(view.kind);
+    onSceneChange(scene.kind);
     applyResolution();
     if (!animate) {
       lastSeconds = seconds;
@@ -347,10 +351,10 @@ export function stageBackdrop(
   function next() {
     if (switching || !upcoming) return;
     switching = true;
-    void upcoming.then((view) => {
+    void upcoming.then((scene) => {
       switching = false;
-      if (!alive()) view?.dispose();
-      else if (view) bringOn(view);
+      if (disposed) scene?.diorama.dispose();
+      else if (scene) bringOn(scene);
       else prepareNext();
     });
   }
@@ -363,9 +367,8 @@ export function stageBackdrop(
       return;
     }
     if (disposed) return;
-    // Only WebGPU's timestamps and compute shaders are available on the WebGPU backend.
-    useCompute = "isWebGPUBackend" in renderer.backend;
-    timed = useCompute && renderer.hasFeature("timestamp-query");
+    // Only WebGPU's backend can time its own work.
+    timed = "isWebGPUBackend" in renderer.backend && renderer.hasFeature("timestamp-query");
     const first = await prepare(kind);
     if (!first) return;
     resizing.observe(canvas);
@@ -422,8 +425,8 @@ export function stageBackdrop(
       globalThis.removeEventListener("blur", reset);
       reducedMotion.removeEventListener("change", motion);
       document.removeEventListener("visibilitychange", visibility);
-      for (const { view } of showings()) view.dispose();
-      void upcoming?.then((view) => view?.dispose());
+      for (const { scene } of showings()) scene.diorama.dispose();
+      void upcoming?.then((scene) => scene?.diorama.dispose());
       pipeline.dispose();
       void renderer.dispose();
     },

@@ -1611,31 +1611,39 @@
       "count": 1
     }
   },
-  "src/lobby/dragon.ts": {
+  "src/lobby/backdropStage.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "promise/avoid-new": {
+      "count": 1
+    }
+  },
+  "src/lobby/diorama/cel.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 4
+    },
+    "camelcase": {
+      "count": 2
+    }
+  },
+  "src/lobby/diorama/sky.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "src/lobby/fire.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 2
-    }
-  },
-  "src/lobby/sceneRecipe.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 5
-    }
-  },
-  "src/lobby/scenes/castle.ts": {
-    "@typescript-eslint/max-params": {
+  "src/lobby/scenes/cave.ts": {
+    "complexity": {
       "count": 1
     }
   },
-  "src/lobby/sculpt.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
+  "src/lobby/scenes/cavern.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lobby/scenes/forest.ts": {
+    "complexity": {
       "count": 1
     }
   },

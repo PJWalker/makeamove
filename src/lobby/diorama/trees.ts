@@ -1,0 +1,311 @@
+/* eslint-disable @typescript-eslint/no-magic-numbers */
+import {
+  BoxGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  IcosahedronGeometry,
+  SphereGeometry,
+} from "three/webgpu";
+import type { Diorama } from "./diorama";
+import { blend, linear, shade } from "./kit";
+import type { Piece, Vec3 } from "./kit";
+import { lumpy } from "./props";
+
+/*
+ * Growing things that stand about in the dioramas: trees, ferns, grass and
+ * toadstools, each built of simple solids pushed and pulled into natural
+ * shapes and coloured in smooth washes.
+ */
+
+/** A tapering pine: tiers of ragged, drooping boughs, darker underneath and in, lighter at the tips. */
+export function pine(piece: Piece, { height = 6, leaves = linear("#24503a"), snow = false } = {}) {
+  const d = piece.diorama;
+  piece.solid(
+    new CylinderGeometry(0.08, 0.22, height * 0.5, 9),
+    (at) => blend(linear("#3a2618"), linear("#6a4a32"), Math.min(1, at.y / height)),
+    { at: [0, height * 0.25, 0] },
+  );
+  const tiers = 8 + d.roll(4);
+  for (let tier = 0; tier < tiers; tier++) {
+    const along = tier / tiers;
+    const radius = height * (0.3 - along * 0.25) * d.between(0.85, 1.1);
+    const tall = height * (0.24 - along * 0.08);
+    const base = height * (0.16 + along * 0.74);
+    const bough = new ConeGeometry(radius, tall, 40, 4);
+    // A feathery skirt: the lower rim broken into drooping sprays of needles, long and short.
+    const position = bough.getAttribute("position");
+    const seed = d.between(0, 100);
+    for (let index = 0; index < position.count; index++) {
+      const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)];
+      const low = Math.max(0, -y / tall + 0.5);
+      const angle = Math.atan2(x, z);
+      const spray =
+        Math.sin(angle * 9 + seed) * 0.14 +
+        Math.sin(angle * 19 + seed * 2) * 0.1 +
+        Math.sin(angle * 37 + seed * 3) * 0.06;
+      const ragged = 1 + spray * low;
+      position.setXYZ(
+        index,
+        x * ragged,
+        y - low * low * tall * (0.15 + Math.max(0, spray) * 1.4),
+        z * ragged,
+      );
+    }
+    const lit = shade(leaves, along * 0.3);
+    piece.solid(
+      bough,
+      (point) => {
+        const up = (point.y - base + tall / 2) / tall;
+        const tip = blend(shade(lit, -0.7), shade(lit, 0.15), Math.min(1, Math.max(0, up * 1.3)));
+        return snow && up > 0.4 ? blend(tip, linear("#eef3fa"), Math.min(1, (up - 0.4) * 3)) : tip;
+      },
+      { at: [0, base + tall / 2, 0], turn: [0, d.between(0, 1), 0] },
+    );
+  }
+}
+
+/** A broad tree: a stout, flaring trunk forking into boughs, under a crown of heaped masses of leaves. */
+export function oak(
+  piece: Piece,
+  { height = 6, leaves = linear("#3f7a3a"), bark = linear("#4c3526") } = {},
+) {
+  const d = piece.diorama;
+  const barkPaint = (at: { y: number }) =>
+    blend(shade(bark, -0.5), bark, Math.min(1, at.y / (height * 0.4)));
+  piece.solid(
+    lumpy(new CylinderGeometry(0.24, 0.42, height * 0.55, 12, 4), 0.12, {
+      seed: d.roll(999),
+      scale: 4,
+    }),
+    barkPaint,
+    { at: [0, height * 0.27, 0] },
+  );
+  for (let flare = 0; flare < 4; flare++) {
+    const angle = (flare / 4) * Math.PI * 2 + d.random();
+    piece.solid(new ConeGeometry(0.22, 0.9, 6), barkPaint, {
+      at: [Math.sin(angle) * 0.35, 0.25, Math.cos(angle) * 0.35],
+      turn: [Math.cos(angle) * 1.1, 0, -Math.sin(angle) * 1.1],
+    });
+  }
+  const boughs = 3 + d.roll(3);
+  for (let bough = 0; bough < boughs; bough++) {
+    const angle = (bough / boughs) * Math.PI * 2 + d.random();
+    const lean = d.between(0.5, 0.9);
+    const long = height * d.between(0.3, 0.42);
+    piece.solid(new CylinderGeometry(0.06, 0.18, long, 7), bark, {
+      at: [
+        Math.sin(angle) * Math.sin(lean) * long * 0.5,
+        height * 0.5 + Math.cos(lean) * long * 0.5,
+        Math.cos(angle) * Math.sin(lean) * long * 0.5,
+      ],
+      turn: [Math.cos(angle) * lean, 0, -Math.sin(angle) * lean],
+    });
+  }
+  // Many masses of leaves, large and small, each frilled at its edge, heaped into a crown.
+  const clumps = 24 + d.roll(12);
+  const crown = height * 0.78;
+  for (let clump = 0; clump < clumps; clump++) {
+    const angle = d.between(0, Math.PI * 2);
+    const out = height * d.between(0, 0.36) ** 0.8;
+    const radius = height * d.between(0.07, 0.15);
+    const y = crown + height * d.between(-0.12, 0.18) - out * 0.3;
+    const tone = shade(leaves, d.between(-0.15, 0.15));
+    piece.solid(
+      lumpy(
+        lumpy(new IcosahedronGeometry(radius, 4), 0.22, { seed: d.roll(999), scale: 3 / radius }),
+        0.05,
+        { seed: d.roll(999), scale: 8 / radius },
+      ),
+      (point) =>
+        blend(
+          shade(tone, -0.6),
+          shade(tone, 0.2),
+          Math.min(1, Math.max(0, (point.y - crown + height * 0.2) / (height * 0.45))),
+        ),
+      { at: [Math.cos(angle) * out, y, Math.sin(angle) * out * 0.8], size: [1, 0.85, 1] },
+    );
+  }
+}
+
+/** A pale birch, dashed with dark marks, under a light, airy crown. */
+export function birch(piece: Piece, { height = 7, leaves = linear("#8fae4a") } = {}) {
+  const d = piece.diorama;
+  piece.solid(
+    new CylinderGeometry(0.08, 0.14, height * 0.85, 10),
+    (at) => blend(linear("#a8a290"), linear("#ece6d8"), Math.min(1, at.y / height + 0.2)),
+    { at: [0, height * 0.42, 0] },
+  );
+  for (let mark = 0; mark < 12; mark++) {
+    const y = d.between(0.3, height * 0.8);
+    const angle = d.between(-1.2, 1.2);
+    piece.solid(new BoxGeometry(d.between(0.06, 0.16), 0.035, 0.03), linear("#2a2622"), {
+      at: [Math.sin(angle) * 0.11, y, Math.cos(angle) * 0.11],
+      turn: [0, angle, d.between(-0.3, 0.3)],
+    });
+  }
+  for (let clump = 0; clump < 9; clump++) {
+    const radius = height * d.between(0.07, 0.11);
+    const tone = shade(leaves, d.between(-0.2, 0.2));
+    piece.solid(
+      lumpy(new IcosahedronGeometry(radius, 2), 0.2, { seed: d.roll(999), scale: 3 / radius }),
+      tone,
+      {
+        at: [d.between(-0.9, 0.9), height * d.between(0.62, 1), d.between(-0.6, 0.6)],
+        size: [1, 1.25, 1],
+      },
+    );
+  }
+}
+
+/** A dead tree: a bare, gnarled trunk forking into crooked branches and twigs. */
+export function deadTree(piece: Piece, { height = 5, bark = linear("#3a302c") } = {}) {
+  const d = piece.diorama;
+  piece.solid(
+    lumpy(new CylinderGeometry(0.1, 0.3, height * 0.6, 9, 4), 0.15, {
+      seed: d.roll(999),
+      scale: 3,
+    }),
+    bark,
+    { at: [0, height * 0.3, 0] },
+  );
+  const branches = 4 + d.roll(4);
+  for (let branch = 0; branch < branches; branch++) {
+    const side = branch % 2 === 0 ? -1 : 1;
+    const y = height * d.between(0.35, 0.7);
+    const length = height * d.between(0.22, 0.42);
+    const lean = side * d.between(0.5, 1.1);
+    const [x, top] = [Math.sin(lean) * length, y + Math.cos(lean) * length];
+    piece.solid(new CylinderGeometry(0.025, 0.08, length, 6), bark, {
+      at: [x * 0.5, (y + top) / 2, d.between(-0.15, 0.15)],
+      turn: [d.between(-0.3, 0.3), 0, -lean],
+    });
+    piece.solid(new CylinderGeometry(0.01, 0.03, length * 0.5, 5), bark, {
+      at: [x * 0.95 + side * 0.1, top + length * 0.18, 0],
+      turn: [0, 0, -lean * 0.3],
+    });
+  }
+}
+
+/** A fern: a fan of long, flat fronds arching out from the ground. */
+export function fern(
+  piece: Piece,
+  at: Vec3,
+  { colour, size = 1 }: { colour: Vec3; size?: number },
+) {
+  const d = piece.diorama;
+  const fronds = 6 + d.roll(4);
+  for (let frond = 0; frond < fronds; frond++) {
+    const angle = (frond / fronds) * Math.PI * 2 + d.random() * 0.5;
+    const lean = d.between(0.7, 1.15);
+    const length = size * d.between(0.6, 1);
+    piece.solid(new ConeGeometry(0.12 * size, length, 4), shade(colour, d.between(-0.3, 0.2)), {
+      at: [
+        at[0] + Math.sin(angle) * Math.sin(lean) * length * 0.5,
+        at[1] + Math.cos(lean) * length * 0.5,
+        at[2] + Math.cos(angle) * Math.sin(lean) * length * 0.5,
+      ],
+      turn: [Math.cos(angle) * lean, 0, -Math.sin(angle) * lean],
+      size: [1, 1, 0.25],
+    });
+  }
+}
+
+/** A tuft of grass blades, dark at the root and light at the tips. */
+export function tuft(
+  piece: Piece,
+  at: Vec3,
+  { colour, size = 1 }: { colour: Vec3; size?: number },
+) {
+  const d = piece.diorama;
+  const blades = 4 + d.roll(4);
+  const paint = (point: { y: number }) =>
+    blend(
+      shade(colour, -0.8),
+      shade(colour, 0.25),
+      Math.min(1, Math.max(0, (point.y - at[1]) / (size * 0.45))),
+    );
+  for (let blade = 0; blade < blades; blade++) {
+    const tall = size * d.between(0.2, 0.5);
+    piece.solid(new ConeGeometry(0.03 * size, tall, 3), paint, {
+      at: [
+        at[0] + d.between(-0.12, 0.12) * size,
+        at[1] + tall / 2 - 0.02,
+        at[2] + d.between(-0.12, 0.12) * size,
+      ],
+      turn: [d.between(-0.45, 0.45), d.between(0, 3), d.between(-0.45, 0.45)],
+    });
+  }
+}
+
+/**
+ * Grass over a patch of ground, `count` tufts about `at`, `spread` metres
+ * across, set on the ground's `height`, and the odd pebble among it.
+ */
+export function meadow(
+  d: Diorama,
+  at: Vec3,
+  {
+    spread = 6,
+    count = 60,
+    colours,
+    height,
+    pebbles = linear("#8a7c68"),
+    keep = () => true,
+  }: {
+    spread?: number;
+    count?: number;
+    colours: readonly Vec3[];
+    height: (x: number, z: number) => number;
+    pebbles?: Vec3;
+    keep?: (x: number, z: number) => boolean;
+  },
+) {
+  const piece = d.piece([at[0], 0, at[2]]);
+  for (let index = 0; index < count; index++) {
+    const [x, z] = [d.between(-spread, spread) / 2, d.between(-spread, spread) / 2];
+    if (!keep(at[0] + x, at[2] + z)) continue;
+    tuft(piece, [x, height(at[0] + x, at[2] + z), z], {
+      colour: d.pick(colours),
+      size: d.between(0.7, 1.4),
+    });
+  }
+  for (let index = 0; index < count / 12; index++) {
+    const [x, z] = [d.between(-spread, spread) / 2, d.between(-spread, spread) / 2];
+    const size = d.between(0.06, 0.18);
+    piece.solid(
+      lumpy(new IcosahedronGeometry(size, 2), 0.25, { seed: d.roll(999), scale: 6 }),
+      shade(pebbles, d.between(-0.4, 0.3)),
+      { at: [x, height(at[0] + x, at[2] + z) + size * 0.3, z], size: [1, 0.6, 1] },
+    );
+  }
+  return piece;
+}
+
+/** A mushroom, perhaps one that glows. */
+export function mushroom(
+  piece: Piece,
+  at: Vec3,
+  { cap, size = 1, glows = false }: { cap: Vec3; size?: number; glows?: boolean },
+) {
+  const d = piece.diorama;
+  const tall = 0.22 * size;
+  piece.solid(new CylinderGeometry(0.03 * size, 0.045 * size, tall, 6), linear("#e8dcc0"), {
+    at: [at[0], at[1] + tall / 2, at[2]],
+  });
+  const capAt: Vec3 = [at[0], at[1] + tall, at[2]];
+  const capShape = new SphereGeometry(0.11 * size, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  if (glows) piece.glow(capShape, cap, { at: capAt, size: [1, 0.7, 1] });
+  else piece.solid(capShape, cap, { at: capAt, size: [1, 0.7, 1] });
+  if (!glows && d.random() < 0.6) {
+    for (let spot = 0; spot < 3; spot++) {
+      const angle = d.between(0, Math.PI * 2);
+      piece.solid(new SphereGeometry(0.018 * size, 5, 4), linear("#f4eee0"), {
+        at: [
+          capAt[0] + Math.cos(angle) * 0.06 * size,
+          capAt[1] + 0.05 * size,
+          capAt[2] + Math.sin(angle) * 0.06 * size,
+        ],
+      });
+    }
+  }
+}

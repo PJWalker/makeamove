@@ -9,9 +9,10 @@ const loadStage = () => import(/* webpackChunkName: "backdropStage" */ "./backdr
 /**
  * The lobby's backdrop: an adventuring party seen from behind, making their
  * way through a scene (a cave, a forest at night, a castle stair, a fiery
- * cavern, a dragon's lair, a snowy mountain top) drawn as Gaussian splats and laid out afresh each
- * time (backdropScene.ts, backdropStage.ts). It moves on to another every
- * half minute, or when asked.
+ * cavern, a dragon's lair, a snowy mountain top) built as a painted, cel-lit
+ * diorama that pops up like a page of a pop-up book, laid out afresh each time
+ * (backdropScene.ts, backdropStage.ts). It moves on to another every half
+ * minute, or when asked.
  */
 function LobbyBackdrop() {
   const canvasRef = useRef<HTMLCanvasElement>(null);

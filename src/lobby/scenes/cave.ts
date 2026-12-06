@@ -1,411 +1,203 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { paintedBoulder, paintedPanel, paintedRibbon, paintedTube } from "../envSculpt";
-import { godRay, partyTorsoCentres } from "../godRays";
-import { party } from "../party";
-import { rockFloor, rockWalls, spikes } from "../rock";
-import type { Hollow, Section } from "../rock";
-import { scouting } from "../sceneRecipe";
-import type { SceneRecipe } from "../sceneRecipe";
 import {
-  BONE,
-  BRONZE,
-  DARK_LEATHER,
-  DARK_STEEL,
-  GOLD,
-  palette,
-  sculptor,
-  STEEL,
-  WOOD,
-} from "../sculpt";
-import type { Sculptor } from "../sculpt";
-import { add, hex, MOTION, scale } from "../splat";
-import type { Splat, Vec3 } from "../splat";
-import { strays } from "../strays";
+  BoxGeometry,
+  CircleGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  SphereGeometry,
+  TorusGeometry,
+} from "three/webgpu";
+import type { Diorama } from "../diorama/diorama";
+import { ground } from "../diorama/ground";
+import { blend, linear, shade } from "../diorama/kit";
+import type { Piece, Vec3 } from "../diorama/kit";
+import { fbm } from "../diorama/noise";
+import { party } from "../diorama/party";
+import { crystals, rock } from "../diorama/props";
+import strays from "../diorama/strays";
+import { arch, drips, root, scouting, strata, wing } from "./common";
 
 /*
  * The party making their way down a cave by torchlight and the wizard's
- * wisp. Sculpted geological strata, arched rock ribs, crystal clusters,
- * hanging roots, reflective puddles and ancient relics frame the passage.
+ * wisp: arches of banded rock standing one behind the other into the dark,
+ * stalactites, crystals glowing in the walls, roots hanging from the roof,
+ * still puddles, and now and then an old door set into the rock.
  */
 
-const NEAR = 5;
-const FAR = -46;
+const FAR = -48;
 
-function section(z: number): Section {
-  const depth = (NEAR - z) / (NEAR - FAR);
-  const twist = 1 - Math.max(0, 1 - depth * 1.45);
-  const weave = Math.sin(z * 0.16) * 1.15 + Math.sin(z * 0.055 + 0.9) * 0.7;
-  const bulge = Math.sin(z * 0.27 + 0.6) * 0.48 + Math.sin(z * 0.71 - 1.1) * 0.18;
-  const arch = Math.sin(z * 0.21 - 0.4) * 0.38 + Math.sin(z * 0.63 + 0.8) * 0.16;
-  return {
-    middle: -0.0022 * Math.min(0, z) ** 2 + weave * twist,
-    halfWidth: (4.9 - 1.9 * depth) * (1 + bulge * 0.18),
-    height: (5.3 - 1.7 * depth) * (1 + arch * 0.12),
-  };
+const ROCKS = [
+  ["#5a4a5e", "#4a3c50", "#6a5468", "#3e3446"],
+  ["#5e4a3a", "#4c3c30", "#6e5642", "#3e3028"],
+  ["#3e4a5a", "#34404e", "#4a5868", "#2c3644"],
+];
+const CRYSTALS = ["#5ae0ff", "#c07aff", "#7affb0"];
+
+/** An old door in the rock, banded with iron, a light showing round its edges. */
+function door(piece: Piece) {
+  const d = piece.diorama;
+  const wood = linear("#5a3a24");
+  piece.glow(new BoxGeometry(1.3, 2.3, 0.05), linear("#ffb050"), { at: [0, 1.1, -0.05] });
+  piece.solid(new BoxGeometry(1.2, 2.2, 0.12), wood, { at: [0, 1.1, 0] });
+  piece.solid(new CylinderGeometry(0.6, 0.6, 0.12, 16, 1, false, -Math.PI / 2, Math.PI), wood, {
+    at: [0, 2.2, 0],
+    turn: [Math.PI / 2, 0, 0],
+  });
+  for (const y of [0.5, 1.4, 2.1])
+    piece.solid(new BoxGeometry(1.24, 0.08, 0.15), linear("#3a3438"), { at: [0, y, 0.01] });
+  piece.solid(new TorusGeometry(0.08, 0.02, 4, 10), linear("#c89a3a"), { at: [0.38, 1.1, 0.09] });
+  d.pointLight([0, 1.2, 0.6], linear("#ffa050"), { strength: 1.5, reach: 4, period: 5, piece });
 }
 
-const CAVE: Hollow = {
-  near: NEAR,
-  far: FAR,
-  section,
-  wallPaints: palette(["#7a5a38", "#60442e", "#4a3832", "#3e343e", "#96704a", "#2c2224"]),
-  floorPaints: palette(["#705438", "#543e2c", "#3a2e2a", "#8a6842"]),
-  ribs: true,
-};
-
-function caveDoor(sculpt: Sculptor, base: Vec3, side: -1 | 1) {
-  const { random } = sculpt;
-  const halfW = 0.55 + random() * 0.25;
-  const height = 1.85 + random() * 0.45;
-  for (const offset of [-halfW, halfW]) {
-    paintedTube(sculpt, {
-      from: add(base, [0, 0, offset]),
-      to: add(base, [0, height, offset]),
-      radii: [0.09, 0.085],
-      colour: DARK_STEEL,
-    });
+/** A puddle of still water, catching the light in a few bright streaks. */
+function puddle(piece: Piece, tint: Vec3) {
+  const d = piece.diorama;
+  const size = d.between(0.6, 1.4);
+  piece.glow(new CircleGeometry(size, 14), tint, {
+    turn: [-Math.PI / 2, 0, 0],
+    size: [1.6, 1, 1],
+    at: [0, 0.03, 0],
+  });
+  for (let streak = 0; streak < 3; streak++) {
+    piece.glow(
+      new BoxGeometry(d.between(0.3, 0.8) * size, 0.01, 0.03),
+      blend(tint, [1, 1, 1], 0.5),
+      {
+        at: [d.between(-0.5, 0.5) * size, 0.04, d.between(-0.4, 0.4) * size],
+      },
+    );
   }
-  paintedTube(sculpt, {
-    from: add(base, [0, height, -halfW - 0.08]),
-    to: add(base, [0, height, halfW + 0.08]),
-    radii: [0.1, 0.1],
-    colour: DARK_STEEL,
-  });
-  paintedPanel(sculpt, {
-    centre: add(base, [side * 0.02, height * 0.5, 0]),
-    axes: [
-      [0, 0, 1],
-      [0, 1, 0],
-    ],
-    size: [halfW * 0.9, height * 0.48],
-    normal: [-side, 0, 0],
-    colour: WOOD,
-    grain: "up",
-    vary: 0.18,
-    rows: 5,
-    cols: 4,
-  });
-  paintedBoulder(sculpt, {
-    centre: add(base, [-side * 0.06, height * 0.48, 0]),
-    radii: [0.055, 0.065, 0.065],
-    colour: BRONZE,
-  });
 }
 
-function caveDiscovery(sculpt: Sculptor, z: number) {
-  const { random, spread, pick, patch, speck } = sculpt;
-  const { middle, halfWidth } = section(z);
-  const side = random() < 0.5 ? -1 : 1;
-  const discoveries = ["torch", "door", "trap", "particles", "skeleton", "sword", "blood"] as const;
-
-  switch (pick(discoveries)) {
-    case "torch": {
-      const at: Vec3 = [middle + side * (halfWidth - 0.16), 1.3 + random() * 1.5, z];
-      paintedTube(sculpt, {
-        from: add(at, [side * 0.16, -0.48, 0]),
-        to: at,
-        radii: [0.038, 0.028],
-        colour: BRONZE,
-        vary: 0.16,
-      });
-      paintedBoulder(sculpt, {
-        centre: add(at, [0, 0.04, 0]),
-        radii: [0.055, 0.05, 0.055],
-        colour: DARK_STEEL,
-      });
-      const flameColour = pick([hex("#66d6ff"), hex("#b56cff"), hex("#62f4a5"), hex("#ff89c9")]);
-      speck(add(at, [0, 0.18, 0]), 0.18, scale(flameColour, 0.35), 0.55);
-      for (let index = 0; index < 16; index++) {
-        speck(
-          add(at, [spread(0.06), 0.12 + random() * 0.34, spread(0.06)]),
-          [0.028, 0.048, 0.028],
-          flameColour,
-          0.78,
-          { motion: MOTION.drift, phase: random() },
-        );
+export default function cave(d: Diorama, seed: string) {
+  d.light({
+    haze: { colour: linear("#0a0a14"), start: 3, density: 0.05, most: 0.96 },
+    ambience: { sky: linear("#4a4e80"), ground: linear("#3a2a30"), strength: 0.6 },
+    rim: 0.7,
+  });
+  d.backdrop = linear("#07080e");
+  const rocks = d.pick(ROCKS).map((hex) => linear(hex));
+  const bend = d.between(1.5, 3) * (d.random() < 0.5 ? -1 : 1);
+  const phase = d.between(0, 6);
+  const path = (z: number) => Math.sin(z * 0.08 + phase) * bend - Math.sin(phase) * bend;
+  const lumps = d.roll(9999);
+  const height = (x: number, z: number) =>
+    (fbm(x * 0.3, z * 0.3, lumps) - 0.5) * 0.35 + Math.max(0, Math.abs(x - path(z)) - 3) * 0.25;
+  ground(d, {
+    height,
+    far: FAR - 4,
+    width: 40,
+    colour: (at) => {
+      const patch = fbm(at.x * 0.25, at.z * 0.25, lumps + 1);
+      return shade(rocks[Math.floor(patch * 2.4) % rocks.length] ?? rocks[0]!, -0.4);
+    },
+  });
+  // Arches of rock, one behind the other, down into the dark.
+  const banded = strata(rocks, d.between(0.5, 0.9), d.between(-0.12, 0.12));
+  for (let index = 0, z = -1.5; z > FAR; z -= d.between(4.5, 7), index++) {
+    const piece = d.piece([path(z), 0, z]);
+    const opening = d.between(3.2, 4.6);
+    const tall = d.between(4.6, 6.2);
+    arch(piece, banded, { opening, height: tall });
+    drips(piece, rocks[3] ?? rocks[0]!, {
+      height: tall - 0.2,
+      count: 4,
+      spread: opening * 0.8,
+      up: false,
+    });
+    if (index === 0)
+      for (let hang = 0; hang < 4; hang++) {
+        const part = piece.part([d.between(-opening, opening) * 0.8, 0, d.between(-0.3, 0.3)]);
+        root(part, linear("#4a3a2a"), tall - 0.3);
       }
-      break;
+  }
+  // Wings of rock between the arches, narrowing the passage here and there.
+  for (let z = -4; z > FAR; z -= d.between(3, 5)) {
+    for (const side of [-1, 1] as const) {
+      if (d.random() < 0.4) continue;
+      const piece = d.piece([path(z) + side * d.between(2.6, 3.6), 0, z]);
+      wing(piece, banded, { side, height: d.between(3, 6) });
     }
-    case "door": {
-      caveDoor(sculpt, [middle + side * (halfWidth - 0.1), 0, z], side);
-      break;
-    }
-    case "trap": {
-      const centre: Vec3 = [middle + spread(halfWidth * 0.55), 0.02, z];
-      const radius = 0.34 + random() * 0.28;
-      paintedBoulder(sculpt, {
-        centre,
-        radii: [radius, 0.022, radius * 0.65],
-        colour: DARK_STEEL,
-        vary: 0.12,
-      });
-      for (let spike = 0; spike < 6; spike++) {
-        const angle = (spike / 6) * Math.PI * 2 + spread(0.3);
-        const distance = (0.3 + random() * 0.65) * radius;
-        const at = add(centre, [
-          Math.cos(angle) * distance,
-          0.02,
-          Math.sin(angle) * distance * 0.65,
-        ]);
-        paintedTube(sculpt, {
-          from: at,
-          to: add(at, [spread(0.03), 0.18 + random() * 0.16, spread(0.03)]),
-          radii: [0.022, 0.004],
-          colour: STEEL,
-          columns: 1,
+  }
+  // Boulders, stalagmites and crystals along the floor's edges.
+  const glows = CRYSTALS.map((hex) => linear(hex));
+  let lit = 0;
+  for (let index = 0; index < 18; index++) {
+    const z = d.between(FAR * 0.7, 0);
+    const side = d.random() < 0.5 ? -1 : 1;
+    const x = path(z) + side * d.between(1.6, 3.2);
+    const piece = d.piece([x, height(x, z), z]);
+    const roll = d.random();
+    if (roll < 0.35) {
+      const glow = d.pick(glows);
+      crystals(piece, [0, 0, 0], { colour: glow, size: d.between(0.7, 1.4), count: 4 + d.roll(4) });
+      if (lit < 3 && z < -3) {
+        lit++;
+        d.pointLight([0, 0.8, 0.4], glow, {
+          strength: 1.4,
+          reach: 5,
+          period: 6,
+          kind: "steady",
+          piece,
         });
       }
-      break;
-    }
-    case "particles": {
-      const centre: Vec3 = [middle + spread(halfWidth * 0.55), 0.6 + random() * 1.7, z];
-      const colour = pick([hex("#75baff"), hex("#dc82ff"), hex("#72f0c1"), hex("#ffd66b")]);
-      for (let index = 0; index < 16; index++) {
-        speck(
-          add(centre, [spread(0.55), spread(0.6), spread(0.55)]),
-          0.02 + random() * 0.02,
-          colour,
-          0.8,
-          { motion: MOTION.drift, phase: random() },
-        );
+    } else if (roll < 0.75) {
+      rock(piece, { size: d.between(0.35, 0.9), colour: rocks[1] ?? rocks[0]!, top: rocks[2] });
+    } else {
+      for (let spike = 0; spike < 3; spike++) {
+        const tall = d.between(0.5, 1.6);
+        piece.solid(new ConeGeometry(0.22, tall, 12, 4), rocks[2] ?? rocks[0]!, {
+          at: [d.between(-0.3, 0.3), tall / 2, 0],
+        });
       }
-      break;
-    }
-    case "skeleton": {
-      const base: Vec3 = [middle + spread(halfWidth * 0.55), 0.1, z];
-      paintedBoulder(sculpt, {
-        centre: add(base, [0, 0.68, 0]),
-        radii: [0.12, 0.14, 0.11],
-        colour: BONE,
-        vary: 0.12,
-      });
-      paintedTube(sculpt, {
-        from: add(base, [0, 0.56, 0]),
-        to: add(base, [0, 0.2, 0]),
-        radii: [0.04, 0.03],
-        colour: BONE,
-      });
-      paintedTube(sculpt, {
-        from: add(base, [-0.08, 0.48, 0]),
-        to: add(base, [-0.36, 0.2, spread(0.12)]),
-        radii: [0.028, 0.018],
-        colour: BONE,
-      });
-      paintedTube(sculpt, {
-        from: add(base, [0.08, 0.48, 0]),
-        to: add(base, [0.36, 0.2, spread(0.12)]),
-        radii: [0.028, 0.018],
-        colour: BONE,
-      });
-      paintedTube(sculpt, {
-        from: add(base, [-0.08, 0.2, 0]),
-        to: add(base, [-0.32, 0.02, 0.18]),
-        radii: [0.034, 0.018],
-        colour: BONE,
-      });
-      paintedTube(sculpt, {
-        from: add(base, [0.08, 0.2, 0]),
-        to: add(base, [0.32, 0.02, -0.18]),
-        radii: [0.034, 0.018],
-        colour: BONE,
-      });
-      break;
-    }
-    case "sword": {
-      const base: Vec3 = [middle + spread(halfWidth * 0.55), 0.05, z];
-      const bladeTip = add(base, [0.68 + random() * 0.22, 0.1, spread(0.18)]);
-      paintedTube(sculpt, {
-        from: base,
-        to: bladeTip,
-        radii: [0.022, 0.008],
-        colour: STEEL,
-        columns: 1,
-      });
-      paintedTube(sculpt, {
-        from: add(base, [-0.12, 0, -0.04]),
-        to: add(base, [0.12, 0, 0.04]),
-        radii: [0.026, 0.024],
-        colour: GOLD,
-      });
-      paintedTube(sculpt, {
-        from: add(base, [-0.16, -0.04, -0.02]),
-        to: add(base, [-0.24, 0.02, 0.02]),
-        radii: [0.028, 0.02],
-        colour: DARK_LEATHER,
-      });
-      break;
-    }
-    case "blood": {
-      const centre: Vec3 = [middle + spread(halfWidth * 0.55), 0.02, z];
-      const radius = 0.26 + random() * 0.42;
-      const blood = pick([hex("#7a1717"), hex("#981f1f"), hex("#5e1218")]);
-      for (let index = 0; index < 8; index++) {
-        const angle = (index / 8) * Math.PI * 2 + spread(0.35);
-        const distance = random() * radius * 0.65;
-        patch(
-          add(centre, [Math.cos(angle) * distance, 0, Math.sin(angle) * distance * 0.6]),
-          [0, 1, 0],
-          [Math.cos(angle), 0, Math.sin(angle)],
-          [radius * 0.55, radius * 0.28],
-          blood,
-          0.78,
-          random(),
-          MOTION.still,
-          true,
-        );
-      }
-      break;
-    }
-    default: {
-      break;
     }
   }
-}
-
-function caveDetails(sculpt: Sculptor) {
-  const { random, spread, pick, patch, speck } = sculpt;
-  const crystalColours = [hex("#66a0cc"), hex("#9878cc"), hex("#68c4b4"), hex("#c4b278")];
-
-  for (let cluster = 0; cluster < 10; cluster++) {
-    const z = 1.5 - cluster * 2.8 - random() * 1.8;
-    const { middle, halfWidth } = section(z);
-    const side = cluster % 2 === 0 ? -1 : 1;
-    const base: Vec3 = [middle + side * (halfWidth - 1 - random() * 0.7), 0.02, z];
-    const crystal = pick(crystalColours);
-    const count = 3 + Math.floor(random() * 3);
-    speck(add(base, [0, 0.22, 0]), 0.34, scale(crystal, 0.16), 0.45);
-    for (let index = 0; index < count; index++) {
-      const tall = 0.22 + random() * 0.52;
-      const offset: Vec3 = [spread(0.18), 0, spread(0.18)];
-      const tip = add(base, add(offset, [spread(0.14), tall, spread(0.14)]));
-      paintedTube(sculpt, {
-        from: add(base, offset),
-        to: tip,
-        radii: [0.032 + random() * 0.022, 0.005],
-        colour: crystal,
-        folds: 5,
-        vary: 0.16,
-        gradient: [0.75, 1.35],
-      });
-      speck(tip, 0.024, scale(crystal, 1.4), 0.85);
-    }
+  for (let index = 0; index < 3; index++) {
+    const z = d.between(-14, -3);
+    const x = path(z) + d.between(-1.8, 1.8);
+    puddle(d.piece([x, height(x, z), z]), linear("#1e2a44"));
   }
-
-  for (let cluster = 0; cluster < 8; cluster++) {
-    const z = 1.2 - cluster * 3.2 - random() * 2;
-    const { middle, halfWidth } = section(z);
-    const centre: Vec3 = [middle + spread(halfWidth * 0.68), 0.015, z];
-    const count = 2 + Math.floor(random() * 3);
-    const cap = pick([hex("#8a5838"), hex("#aa8258"), hex("#64784a"), hex("#967288")]);
-    for (let index = 0; index < count; index++) {
-      const at = add(centre, [spread(0.3), 0, spread(0.3)]);
-      const height = 0.06 + random() * 0.12;
-      paintedTube(sculpt, {
-        from: at,
-        to: add(at, [0, height, 0]),
-        radii: [0.018, 0.022],
-        colour: BONE,
-        columns: 1,
-      });
-      paintedBoulder(sculpt, {
-        centre: add(at, [0, height + 0.022, 0]),
-        radii: [0.06 + random() * 0.03, 0.026, 0.06 + random() * 0.03],
-        colour: cap,
-        vary: 0.2,
-        detail: 0.8,
-      });
-    }
+  if (d.random() < 0.5) {
+    const z = d.between(-16, -9);
+    const side = d.random() < 0.5 ? -1 : 1;
+    const piece = d.piece([path(z) + side * 3.2, 0, z]);
+    piece.body.rotation.y = -side * 0.7;
+    door(piece);
   }
-
-  for (let pool = 0; pool < 5; pool++) {
-    const z = -2.5 - pool * 4.8 - random() * 2.5;
-    const { middle, halfWidth } = section(z);
-    const centre: Vec3 = [middle + spread(halfWidth * 0.42), 0.024, z];
-    const radius = 0.35 + random() * 0.6;
-    for (let index = 0; index < 7; index++) {
-      const angle = (index / 7) * Math.PI * 2 + spread(0.3);
-      const dist = random() * radius * 0.55;
-      patch(
-        add(centre, [Math.cos(angle) * dist, 0, Math.sin(angle) * dist * 0.55]),
-        [0, 1, 0],
-        [1, 0, spread(0.25)],
-        [radius * 0.72, radius * 0.36],
-        pick([hex("#2a445c"), hex("#3c5e7a"), hex("#5e7680")]),
-        0.52,
-        random(),
-        MOTION.still,
-        true,
-      );
-    }
-  }
-
-  for (let root = 0; root < 8; root++) {
-    const z = -4 - root * 3.1 - random() * 1.8;
-    const { middle, halfWidth, height } = section(z);
-    const side = root % 2 === 0 ? -1 : 1;
-    const start: Vec3 = [
-      middle + side * halfWidth * (0.52 + random() * 0.35),
-      height * (0.76 + random() * 0.16),
-      z,
-    ];
-    const reach = 0.95 + random() * 1.75;
-    paintedRibbon(sculpt, {
-      points: [
-        start,
-        add(start, [side * reach * 0.18, -reach * 0.52, spread(0.2)]),
-        add(start, [side * reach * 0.42, -reach, spread(0.28)]),
-      ],
-      radii: [0.04, 0.008],
-      colour: WOOD,
-      around: 2,
-      segments: 6,
-      vary: 0.22,
-      gradient: [0.7, 1.1],
+  // Something old left lying about: a fallen statue's head, or what's left of an earlier party.
+  if (d.random() < 0.5) {
+    const z = d.between(-12, -6);
+    const piece = d.piece([path(z) + d.between(-2.4, 2.4), 0, z]);
+    piece.solid(new SphereGeometry(0.45, 24, 16), linear("#8a8478"), {
+      at: [0, 0.35, 0],
+      turn: [0.3, d.between(-1, 1), 0.6],
+    });
+    piece.solid(new SphereGeometry(0.12, 12, 8), linear("#7a7468"), {
+      at: [0.1, 0.4, 0.4],
+      turn: [0.3, 0, 0.6],
+      size: [1, 1.4, 1],
     });
   }
-
-  for (let discovery = 0; discovery < 8; discovery++) {
-    caveDiscovery(sculpt, 0.5 - discovery * 3.5 - random() * 2.2);
-  }
-}
-
-function cave(random: () => number, splats: Splat[]) {
-  const rock = sculptor(random, splats, 280);
-  const people = sculptor(random, splats, 900);
-  rockWalls(rock, CAVE);
-  rockFloor(rock, CAVE, 16);
-  spikes(rock, CAVE);
-  caveDetails(rock);
-  const spot = ([x0, , z0]: Vec3): Vec3 => {
-    const z = Math.max(-8.8, Math.min(2.2, z0 + (random() * 2 - 1) * 1.8));
-    const { middle, halfWidth } = section(z);
-    const limit = Math.max(1.8, halfWidth - 0.9);
-    const x = middle + Math.max(-limit, Math.min(limit, x0 + (random() * 2 - 1) * 1.2));
-    return [x, 0, z];
+  // Light far down the passage, so the arches stand out against it one behind the other.
+  const beyond = FAR * d.between(0.45, 0.6);
+  const glow = d.pick(glows);
+  const far = d.piece([path(beyond), 0, beyond]);
+  crystals(far, [0, 0, 0], { colour: glow, size: 2.2, count: 8 });
+  d.pointLight([0, 1.5, 1], glow, {
+    strength: 14,
+    reach: 22,
+    period: 7,
+    kind: "steady",
+    piece: far,
+  });
+  const spot = (z: number, across: number): Vec3 => {
+    const at = z + d.between(-0.5, 0.5);
+    const x = path(at) + across;
+    return [x, height(x, at), at];
   };
-  const scouts = scouting(() => {
-    const z = -12 - random() * 22;
-    const { middle } = section(z);
-    return [middle + (random() - 0.5) * 3.2, 1.3 + random() * 2.2, z];
+  strays(d, () => spot(-10 - d.random() * 5, d.between(-1.5, 1.5)), { soil: true });
+  party(d, [spot(-0.6, -0.9), spot(-2.4, 0.9), spot(-4.6, -0.5), spot(-6.8, 0.7)], {
+    seed,
+    scouts: scouting(d, path, { wide: 2.4 }),
   });
-  const shaftZ = -14 - random() * 14;
-  const shaftSec = section(shaftZ);
-  godRay(rock, {
-    from: [shaftSec.middle + (random() - 0.5) * 1.6, shaftSec.height * 0.92, shaftZ],
-    to: [shaftSec.middle + (random() - 0.5) * 2.4, 0.1, shaftZ + 2.5],
-    colour: [0.42, 0.55, 0.8],
-    width: 0.85,
-    opacity: 0.032,
-  });
-  strays(people, () => spot([(random() * 2 - 1) * 2, 0, -8.5]));
-  const places = [
-    spot([-3.6, 0, 1.2]),
-    spot([-1.2, 0, -1.8]),
-    spot([1.2, 0, -4.8]),
-    spot([3.6, 0, -7.2]),
-  ] as const;
-  const lights = party(people, places, { scouts });
-  return { lights, partyAt: partyTorsoCentres(places), ambient: [0.006, 0.007, 0.014] as Vec3 };
 }
-
-export default cave satisfies SceneRecipe;
