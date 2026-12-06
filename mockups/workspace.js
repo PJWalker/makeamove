@@ -1206,6 +1206,7 @@ if (new URLSearchParams(location.search).get("dock") === "1") {
     section,
     feedback,
     button,
+    icon,
     panelNodes,
     tasks,
   });

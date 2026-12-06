@@ -10,6 +10,24 @@ This is a proposal, not an implementation. The review directly inspected the lob
 
 ### Inspector + table dock
 
+**Current-style command bar prototype:** open
+`http://127.0.0.1:5175/workspace.html?dock=1&bar=1`, or choose **Current-style bar**.
+It mirrors the app's scene-tinted surfaces, gold/bronze control treatment and
+Cabin/Fraunces typography, from `src/styles/tokens.css`,
+`src/styles/primitives.css`, `src/table/Palette.css` and `src/table/Hotbar.css`.
+
+The row is **icon-only favourites | subject, verb, content, object, execute,
+log toggle | D4, D6, D10, D12, D20, D100**. All 12 favourites remain available
+through horizontal scrolling. The subject follows the selected token; clearing
+selection falls back to Kestrel, the example player's character. A manually
+chosen subject stays until selection changes. Typing `/` in content opens the
+verb field, and `/r` finds the roll preview; Cmd/Ctrl+K and clicking the verb work
+too. The log expands above the bar. Quick-die buttons add explicitly scripted
+results to that log; they are not random rolls. More controls retains multiline
+input, favourite settings and D8. Narrow containers put dice on a second row
+and wrap the sentence, rather than removing controls.
+On phones the favourites also get their own scrollable row.
+
 Open `http://127.0.0.1:5175/workspace.html?dock=1` after serving `mockups/`.
 These three alternatives explore the contextual Inspector and unified
 chat/command/favourites idea. They reuse the full-tool inventory below, rather

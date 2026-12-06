@@ -27,6 +27,7 @@ export function mountDockStudy(api) {
     ["tray", "Stacked tray"],
     ["shelf", "Command shelf"],
     ["console", "Split console"],
+    ["bar", "Current-style bar"],
   ].forEach(([id, label]) => {
     $(".study-header nav").append(
       api.button(label, { "data-dock-layout": id, "aria-pressed": String(id === "tray") }),
@@ -115,6 +116,12 @@ export function mountDockStudy(api) {
     $("#selection-kind").value = "";
     $$(".map-token").forEach((node) => node.classList.remove("selected"));
     showInspector("tool");
+    syncSubject();
+  }
+
+  function syncSubject() {
+    if (document.body.hasAttribute("data-command-bar"))
+      $("#speaking-as").value = selected?.id === "token" ? selected.name : "Kestrel";
   }
 
   function hideInspector() {
@@ -133,7 +140,7 @@ export function mountDockStudy(api) {
     <header class="dock-heading">
       <strong>At the table</strong>
       <span id="recent-message">Mira: I’ll watch the passage.</span>
-      <button id="history-toggle" aria-expanded="true">History <span id="unread"></span></button>
+      <button type="button" id="history-toggle" aria-expanded="true" title="Show/hide chat and action log"><span class="history-icon">${api.icon("chat")}</span><span class="history-caption">History</span> <span id="unread"></span></button>
       <label class="history-size">Height <input id="history-height" type="range" min="120" max="300" value="180" aria-label="History height"></label>
     </header>
     <section id="table-history" aria-label="Chat and roll history">
@@ -160,12 +167,65 @@ export function mountDockStudy(api) {
       </div>
     </form>
     <button id="expand-shelf" aria-label="Expand shelf" aria-expanded="false" aria-controls="dock-composer hotbar" title="Expand shelf">↑</button>
+    <div class="bar-dice" role="group" aria-label="Quick dice"></div>
     </div>`;
   $(".favourites header").append(favouriteSettings);
   $(".favourites").append(hotbar);
   const input = $("#table-input");
   const verbQuery = $("#verb-query");
   const log = $("#table-log");
+  const dieFixtures = [
+    [4, 3],
+    [6, 4],
+    [10, 7],
+    [12, 8],
+    [20, 14],
+    [100, 65],
+  ];
+  dieFixtures.forEach(([sides, value]) => {
+    $(".bar-dice").append(
+      api.button(`D${sides}`, {
+        "data-die": sides,
+        "data-result": value,
+        title: `Roll d${sides} · fixed outcome preview`,
+        "aria-label": `Roll d${sides}`,
+      }),
+    );
+  });
+  const d8 = api.button("D8", {
+    type: "button",
+    "data-die": "8",
+    "data-result": "5",
+    class: "bar-only",
+    title: "Roll d8 · fixed outcome preview",
+    "aria-label": "Roll d8",
+  });
+  $(".compose-extras").append(d8);
+  const favouriteIcons = [
+    "select",
+    "combat",
+    "reference",
+    "characters",
+    "character",
+    "scribe",
+    "reference",
+    "library",
+    "wall",
+    "light",
+    "notes",
+    "effect",
+  ];
+  $$("#hotbar button").forEach((node, index) => {
+    const shortcut = $("kbd", node);
+    const art = document.createElement("span");
+    art.className = "hotbar-icon";
+    art.innerHTML = api.icon(favouriteIcons[index]);
+    const label = document.createElement("span");
+    label.className = "hotbar-label";
+    label.textContent = node.dataset.hotbar;
+    node.setAttribute("aria-label", node.dataset.hotbar);
+    node.replaceChildren(shortcut, art, label);
+  });
   const commands = [
     { id: "say", label: "says", kind: "message" },
     ...TOOLS.map((entry) => ({
@@ -211,7 +271,8 @@ export function mountDockStudy(api) {
   });
 
   function renderQuery() {
-    const query = verbQuery.value.toLowerCase().trim();
+    const typed = verbQuery.value.toLowerCase().trim();
+    const query = document.body.hasAttribute("data-command-bar") && typed === "r" ? "roll" : typed;
     commandButtons.forEach((node, id) => {
       const entry = commands.find((candidate) => candidate.id === id);
       node.closest(".command-row").hidden = !entry.label.toLowerCase().includes(query);
@@ -267,10 +328,24 @@ export function mountDockStudy(api) {
   }
 
   function history(open) {
+    const showLatest =
+      open && document.body.hasAttribute("data-command-bar") && $("#unread").textContent !== "";
     dock.classList.toggle("history-open", open);
     $("#history-toggle").setAttribute("aria-expanded", String(open));
     $('[data-show-panel="chat"]').setAttribute("aria-pressed", String(open));
-    if (open) $("#unread").textContent = "";
+    $("#history-toggle").setAttribute(
+      "aria-label",
+      document.body.hasAttribute("data-command-bar")
+        ? `${open ? "Hide" : "Show"} chat and action log`
+        : "History",
+    );
+    if (open) {
+      $("#unread").textContent = "";
+      if (showLatest) {
+        log.scrollTop = log.scrollHeight;
+        $("#new-message").hidden = true;
+      }
+    }
   }
 
   function addMessage(author, text, options = {}) {
@@ -292,15 +367,21 @@ export function mountDockStudy(api) {
     if (options.roll) {
       const outcome = document.createElement("div");
       outcome.className = "roll-outcome";
-      outcome.innerHTML =
-        "<strong>8</strong><span>Mixed hit<br><small>Fixed outcome fixture</small></span>";
+      const result = document.createElement("strong");
+      result.textContent = options.die ? String(options.die.value) : "8";
+      const resultLabel = document.createElement("span");
+      resultLabel.textContent = options.die ? `d${options.die.sides}` : "Mixed hit";
+      const detail = document.createElement("small");
+      detail.textContent = "Fixed outcome fixture";
+      resultLabel.append(document.createElement("br"), detail);
+      outcome.append(result, resultLabel);
       article.append(outcome);
       const choices = document.createElement("div");
       choices.className = "row";
       ["Take a Condition", "Draw attention", "Sacrifice something"].forEach((label) =>
         choices.append(api.button(label, { "data-demo": `${label} — outcome choice preview` })),
       );
-      article.append(choices);
+      if (!options.die) article.append(choices);
     }
     const messageActions = document.createElement("nav");
     messageActions.setAttribute("aria-label", "Message actions");
@@ -362,9 +443,57 @@ export function mountDockStudy(api) {
     pickVerb(commands[0]);
   }
 
+  function transition(update) {
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      document.startViewTransition(update);
+    else update();
+  }
+
+  function updateExpansionToggle() {
+    const expanded = dock.classList.contains("shelf-expanded");
+    const bar = document.body.hasAttribute("data-command-bar");
+    const toggle = $("#expand-shelf");
+    toggle.textContent = bar ? (expanded ? "×" : "⋯") : expanded ? "↓" : "↑";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.setAttribute(
+      "aria-label",
+      expanded
+        ? bar
+          ? "Hide more controls"
+          : "Collapse shelf"
+        : bar
+          ? "Show more controls"
+          : "Expand shelf",
+    );
+    toggle.title = toggle.getAttribute("aria-label");
+  }
+
   function layout(id) {
     const update = () => {
-      document.body.dataset.dockStudy = id;
+      const bar = id === "bar";
+      document.body.dataset.dockStudy = bar ? "shelf" : id;
+      document.body.toggleAttribute("data-command-bar", bar);
+      if (bar) {
+        $(".compose-sentence").append($("#history-toggle"));
+        $(".bar-dice").append($("#expand-shelf"));
+        favouriteSettings.type = "button";
+        $(".compose-extras").append(favouriteSettings, $(".history-size"));
+        syncSubject();
+        if (!$("#app-style-fonts")) {
+          const fonts = document.createElement("link");
+          fonts.id = "app-style-fonts";
+          fonts.rel = "stylesheet";
+          fonts.href =
+            "https://fonts.googleapis.com/css2?family=Cabin:ital,wght@0,400..700;1,400..700&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&display=swap";
+          document.head.append(fonts);
+        }
+      } else {
+        $(".dock-heading").append($(".history-size"));
+        $(".dock-heading").insertBefore($("#history-toggle"), $(".history-size"));
+        $(".dock-row").insertBefore($("#expand-shelf"), $(".bar-dice"));
+        $(".favourites header").append(favouriteSettings);
+      }
+      updateExpansionToggle();
       $$("[data-dock-layout]").forEach((node) =>
         node.setAttribute("aria-pressed", String(node.dataset.dockLayout === id)),
       );
@@ -374,13 +503,12 @@ export function mountDockStudy(api) {
           "Command shelf: favourites beside a subject–verb–object sentence. Expand for more space; history and verb choices rise over the scene.",
         console:
           "Split console: conversation on the left, favourites and command results on the right; one shared composer below.",
+        bar: "Current-style bar: icon favourites | selected subject, verb, content and target, execute and log toggle | quick dice. Select Mira or clear selection to try the subject binding.",
       };
       $("#layout-note").textContent = descriptions[id];
-      history(id !== "shelf" && innerWidth > 800);
+      history(id !== "shelf" && !bar && innerWidth > 800);
     };
-    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      document.startViewTransition(update);
-    else update();
+    transition(update);
   }
 
   document.addEventListener(
@@ -401,6 +529,18 @@ export function mountDockStudy(api) {
       if (target?.dataset.hotbar) {
         event.stopImmediatePropagation();
         run(commands.find((entry) => entry.id === `action:${target.dataset.hotbar}`));
+        return;
+      }
+      if (target?.dataset.die) {
+        event.stopImmediatePropagation();
+        addMessage(
+          `${$("#speaking-as").value} · Quick die`,
+          "Quick-dice layout preview. This is a scripted result, not a random roll.",
+          { roll: true, die: { sides: target.dataset.die, value: target.dataset.result } },
+        );
+        if (dock.classList.contains("history-open")) log.scrollTop = log.scrollHeight;
+        else $("#unread").textContent = "New";
+        api.feedback(`d${target.dataset.die}: fixed preview result added to the action log.`);
         return;
       }
       if (target?.id === "palette-button" || target?.id === "table-verb") {
@@ -520,20 +660,14 @@ export function mountDockStudy(api) {
     true,
   );
   $("#history-toggle").addEventListener("click", () =>
-    history(!dock.classList.contains("history-open")),
+    transition(() => history(!dock.classList.contains("history-open"))),
   );
   $("#expand-shelf").addEventListener("click", () => {
     const update = () => {
-      const expanded = dock.classList.toggle("shelf-expanded");
-      const toggle = $("#expand-shelf");
-      toggle.textContent = expanded ? "↓" : "↑";
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.setAttribute("aria-label", expanded ? "Collapse shelf" : "Expand shelf");
-      toggle.title = expanded ? "Collapse shelf" : "Expand shelf";
+      dock.classList.toggle("shelf-expanded");
+      updateExpansionToggle();
     };
-    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      document.startViewTransition(update);
-    else update();
+    transition(update);
   });
   new ResizeObserver(() => {
     if (document.body.dataset.dockStudy === "shelf")
@@ -602,7 +736,7 @@ export function mountDockStudy(api) {
   api.showTool("select");
   $(".map-token.kestrel").classList.add("selected");
   showInspector("selection");
-  layout("tray");
+  layout(new URLSearchParams(location.search).has("bar") ? "bar" : "tray");
   if (innerWidth <= 800) {
     hideInspector();
     history(false);
@@ -615,6 +749,7 @@ export function mountDockStudy(api) {
     selectionChanged(next) {
       if (!selected || selected.id !== next.id) selected = { id: next.id, name: next.label };
       showInspector("selection");
+      syncSubject();
     },
   };
 }

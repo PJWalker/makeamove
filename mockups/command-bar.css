@@ -1,0 +1,225 @@
+/* Current-app token values and control treatment: styles/tokens.css,
+   styles/primitives.css, table/Palette.css and table/Hotbar.css. */
+.bar-dice,
+.bar-only,
+.hotbar-icon,
+.history-icon {
+  display: none;
+}
+body[data-command-bar] {
+  --scene-oklch: oklch(20% 0.07 250);
+  --surface: oklch(from var(--scene-oklch) calc(18% + l * 5%) min(c, 0.025) h / 0.96);
+  --surface-solid: oklch(from var(--scene-oklch) calc(15% + l * 4%) min(c, 0.025) h);
+  --surface-raised: oklch(from var(--scene-oklch) calc(22% + l * 5%) min(c, 0.03) h);
+  --surface-sunken: oklch(from var(--scene-oklch) calc(12% + l * 3%) min(c, 0.02) h);
+  --accent: oklch(80% 0.12 82);
+  --accent-soft: oklch(80% 0.12 82 / 0.12);
+  --accent-ink: oklch(22% 0.04 85);
+  --bronze: oklch(52% 0.06 70);
+  --gilt-hi: oklch(92% 0.08 88);
+  --gilt: oklch(74% 0.11 78);
+  --gilt-lo: oklch(48% 0.08 70);
+  --gilt-metal: linear-gradient(
+    to bottom,
+    var(--gilt-hi),
+    var(--gilt) 42%,
+    var(--gilt-lo) 54%,
+    oklch(66% 0.1 76)
+  );
+  --ground: var(--surface-solid);
+  --raised: var(--surface-raised);
+  --line: #ffffff22;
+  --text: oklch(from var(--scene-oklch) 100% min(c, 0.01) h / 0.95);
+  --muted: oklch(100% 0 0 / 0.7);
+  --gold: var(--accent);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .9 0 0 0 0 .75 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  font-family: "Cabin", system-ui, sans-serif;
+  scrollbar-color: var(--bronze) transparent;
+}
+body[data-command-bar] h1,
+body[data-command-bar] h2,
+body[data-command-bar] h3 {
+  font-family: "Fraunces", Georgia, serif;
+}
+body[data-command-bar] .campaign-header,
+body[data-command-bar] .options,
+body[data-command-bar] .panel-content,
+body[data-command-bar] .table-dock,
+body[data-command-bar] #command-results {
+  background:
+    var(--grain),
+    linear-gradient(
+      to bottom right,
+      var(--surface-raised),
+      var(--surface) 38%,
+      var(--surface-solid)
+    );
+}
+body[data-command-bar] .study-header,
+body[data-command-bar] .study-note,
+body[data-command-bar] .scene-status,
+body[data-command-bar] #table-history {
+  background: var(--surface-solid);
+}
+body[data-command-bar] button:not(.map-token) {
+  border-color: var(--line);
+  border-radius: 2px;
+  background: var(--raised);
+  box-shadow:
+    inset 1px 1px 0 #ffffff1a,
+    inset -1px -1px 0 #0004,
+    1px 1px 2px #0008;
+}
+body[data-command-bar] button:not(.map-token):hover {
+  background: var(--surface-raised);
+  border-color: var(--bronze);
+}
+body[data-command-bar] button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+body[data-command-bar] input:not([type="checkbox"], [type="range"]),
+body[data-command-bar] select,
+body[data-command-bar] textarea {
+  background: var(--surface-sunken);
+  border: 1px solid #fff1;
+  border-image: linear-gradient(to bottom right, #0000, var(--bronze)) 1;
+  box-shadow: inset 1px 1px 1px 2px #000;
+}
+body[data-command-bar] .roll-card {
+  background: var(--surface-raised);
+}
+body[data-command-bar] .table-dock {
+  container-type: inline-size;
+  container-name: command-bar;
+  box-shadow:
+    inset 0 1px 0 #ffffff1f,
+    2px 4px 14px -6px #0009;
+}
+body[data-command-bar] .dock-heading {
+  display: none;
+}
+body[data-command-bar] .dock-row,
+body[data-command-bar] .shelf-expanded .dock-row {
+  grid-template-columns: minmax(100px, 180px) minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 8px;
+}
+body[data-command-bar] .favourites,
+body[data-command-bar] .shelf-expanded .favourites,
+body[data-command-bar] #dock-composer,
+body[data-command-bar] .shelf-expanded #dock-composer {
+  grid-column: auto;
+  grid-row: auto;
+}
+body[data-command-bar] .favourites > header,
+body[data-command-bar] .hotbar-label {
+  display: none;
+}
+body[data-command-bar] .hotbar-icon,
+body[data-command-bar] .history-icon {
+  display: inline-flex;
+}
+body[data-command-bar] #hotbar {
+  gap: 4px;
+}
+body[data-command-bar] .table-dock:not(.shelf-expanded) #hotbar button,
+body[data-command-bar] .table-dock.shelf-expanded #hotbar button {
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+body[data-command-bar] #hotbar .icon {
+  width: 22px;
+  height: 22px;
+}
+body[data-command-bar] #hotbar kbd {
+  font-size: 9px;
+  color: var(--muted);
+}
+body[data-command-bar] .compose-sentence {
+  flex-wrap: nowrap;
+}
+body[data-command-bar] #sentence-argument {
+  min-width: 80px;
+}
+body[data-command-bar] #table-verb {
+  border: 0;
+  background: var(--accent-soft);
+  box-shadow: none;
+  color: var(--accent);
+}
+body[data-command-bar] #table-submit {
+  background: var(--gilt-metal);
+  color: var(--accent-ink);
+  border-color: var(--gilt-lo);
+  text-shadow: 0 1px 0 #ffffff59;
+}
+body[data-command-bar] .history-caption {
+  display: none;
+}
+body[data-command-bar] #history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 5px;
+}
+body[data-command-bar] .bar-dice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+body[data-command-bar] .bar-dice button {
+  min-width: 36px;
+  height: 36px;
+  padding: 4px 6px;
+}
+body[data-command-bar] .bar-dice #expand-shelf {
+  grid-column: auto;
+  grid-row: auto;
+  align-self: center;
+}
+body[data-command-bar] .shelf-expanded .bar-only {
+  display: inline-flex;
+}
+@container command-bar (max-width: 1050px) {
+  body[data-command-bar] .dock-row,
+  body[data-command-bar] .shelf-expanded .dock-row {
+    grid-template-columns: 140px minmax(0, 1fr);
+  }
+  body[data-command-bar] .bar-dice {
+    grid-column: 1 / -1;
+    justify-self: end;
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+@container command-bar (max-width: 560px) {
+  body[data-command-bar] .dock-row,
+  body[data-command-bar] .shelf-expanded .dock-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  body[data-command-bar] .compose-sentence {
+    flex-wrap: wrap;
+  }
+  body[data-command-bar] .bar-dice {
+    gap: 2px;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  body[data-command-bar] .bar-dice button {
+    padding: 4px;
+    min-width: 32px;
+    font-size: 12px;
+  }
+}
