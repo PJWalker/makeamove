@@ -191,14 +191,7 @@ export default function lair(d: Diorama, seed: string) {
   const beast = d.piece([d.between(-1, 1), 1.6, LAIR - 0.5]);
   beast.body.rotation.y = d.between(-0.3, 0.3);
   beast.body.scale.setScalar(1.7);
-  const jaws = dragon(beast);
-  const flare = d.pointLight([jaws[0] * 1.7, jaws[1] * 1.7, jaws[2] * 1.7], linear("#ff8a2a"), {
-    strength: 40,
-    reach: 26,
-    kind: "burst",
-    piece: beast,
-  });
-  flare.castShadow = false;
+  dragon(beast);
   for (let index = 0; index < 9; index++) {
     const side = index % 2 === 0 ? -1 : 1;
     const z = d.between(-30, -8);

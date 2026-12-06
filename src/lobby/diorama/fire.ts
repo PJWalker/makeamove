@@ -17,7 +17,10 @@ import { scale } from "./vec";
  * rolls the brightest off and the bloom spreads it.
  */
 
-const HEAT: [number, Vec3][] = [
+/** Light that runs through colours as it grows: stops from where it fades out (0) to its brightest (1). */
+export type Glow = readonly (readonly [number, Vec3])[];
+
+export const HEAT: Glow = [
   [0, [0, 0, 0]],
   [0.25, [0.45, 0.05, 0.01]],
   [0.5, [1.3, 0.4, 0.07]],
@@ -25,19 +28,25 @@ const HEAT: [number, Vec3][] = [
   [1, [3, 2.6, 2]],
 ];
 
-/** The light fire gives off, from where it's hottest (1) to where it fades out (0). */
-export function heat(t: number): Vec3 {
+/** The light `glow` gives at `t`, from where it fades out (0) to its brightest (1). */
+export function shine(glow: Glow, t: number): Vec3 {
   const clamped = Math.min(1, Math.max(0, t));
-  const upper = HEAT.findIndex(([stop]) => stop >= clamped);
-  const [high, to] = HEAT[Math.max(1, upper)] ?? HEAT[1]!;
-  const [low, from] = HEAT[Math.max(1, upper) - 1] ?? HEAT[0]!;
-  const mix = (clamped - low) / (high - low);
+  const upper = Math.max(
+    1,
+    glow.findIndex(([stop]) => stop >= clamped),
+  );
+  const [high, to] = glow[upper] ?? glow.at(-1)!;
+  const [low, from] = glow[upper - 1] ?? glow[0]!;
+  const mix = high === low ? 1 : (clamped - low) / (high - low);
   return [
     from[0] + (to[0] - from[0]) * mix,
     from[1] + (to[1] - from[1]) * mix,
     from[2] + (to[2] - from[2]) * mix,
   ];
 }
+
+/** The light fire gives off, from where it's hottest (1) to where it fades out (0). */
+export const heat = (t: number) => shine(HEAT, t);
 
 /**
  * A flat card of light, facing +z, out to `outline` (a point on its edge for
