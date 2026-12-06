@@ -8,6 +8,81 @@ This is a proposal, not an implementation. The review directly inspected the lob
 
 ## Playable HTML mockups
 
+**The full-tool layout studies supersede the simplified tabletop sketch.**
+Serve `mockups/` as below and open `http://127.0.0.1:5175/workspace.html`.
+The three alternatives change workspace organisation, not the functionality
+budget. The current app is the source of the inventory, not a template for the
+new layout. The existing blue/gold visual theme is retained to make the
+structural comparison easier.
+
+| Alternative | Organisation | Trade-off to try |
+| --- | --- | --- |
+| Rail + inspector | A compact vertical tool rail and a dedicated labelled inspector. Content panels dock on either side or float. | Creation and selection settings remain stable and readable; the inspector consumes scene width. |
+| Toolbar + ribbon | Tools across the top, a separate options band, two content docks, and an independently expandable selection inspector. | More room for dense option groups and simultaneous sheet/chat; the ribbon consumes scene height. |
+| Canvas-first shelf | All tools in a compact shelf near the bottom of the scene; options and content windows sit over the map instead of reserving permanent columns. | Maximum scene area with controls closed; open windows can obscure parts of the map. |
+
+Each uses the same fixture inventory: 12 canvas tools, 13 panel types, all
+creation-option fields, selection properties/actions, scene settings, and all
+12 hotbar positions. Routine moves expand within the character sheet; other
+editors use non-modal panes. No routine action requires a modal dialog.
+
+Try Effects and Select for dense option sets; choose different selection types;
+open Libraries, Layers, Items or Sound; dock a panel left/right or detach it;
+move and resize floating panels; switch the GM/player preview; search commands;
+reorder tools or slots by dragging or Alt+Arrow. Panel content scrolls
+independently. On phones, all tools/panels remain in scrollable icon rails,
+editors use dismissible non-modal drawers, and the full hotbar scrolls.
+
+### Functionality inventory used for the layout studies
+
+| Tool | Creation options retained | Related editing surface |
+| --- | --- | --- |
+| Select | Tokens, Maps, Drawings, Shapes, Text, Pins, Walls, Lights, Effects, Fog of War filters | Selection inspector; common actions and arrangement |
+| Pan | No creation options in the existing toolbar | Pan/zoom/fit controls and shortcut guidance |
+| Draw | Colour/opacity, width, Smart Shapes, layer | Drawing colour/layer and conversion to shape |
+| Shapes | All five shapes, outline/fill colour and opacity, layer | Outline width and selection appearance |
+| Text | Colour/opacity, all four font families, bold, italic, layer | Text and style editing |
+| Measure | No creation options in the existing toolbar | Grid type, cell size/offset, units and diagonal rule in Scene settings |
+| Ping | No creation options in the existing toolbar | Cursor/ping colour in Settings |
+| Pins | Target chosen after placement | Target type/search/change/open in the selection inspector |
+| Walls | No creation options in the existing toolbar | Wall/door and open/closed; map wall-detection controls |
+| Lights | Lamp, area of light, area of dark | Colour, bright/dim radii, flicker; area tone |
+| Effects | All five effects, colour/opacity, glow, sight obscuring, all five shapes | Effect, colour and sight properties |
+| Fog of War | Reveal/hide, all five shapes | Reveal/hide selection; Explore/By hand/Off and explored-area reset in Scene settings |
+
+The selection inspector also includes token name, linked character, stats,
+size, image override, style, background/border and name visibility. Map
+alignment exposes cell counts; wall detection exposes Darkness/Detail and its
+result action. Common controls include locking, visibility, copying/cutting,
+duplicating, grouping, deletion, and front/back arrangement.
+
+All registered panel types have a reachable surface: Scenes, Layers, My
+Character, Characters, Combat, Chat, Libraries, Reference, Scribe, Items, Notes,
+Sound and Members. The panels reserve room for list/detail views, nested
+library content, character/playbook/Struggle/relationship/gear editors,
+homebrew gear and move forms, rich-text notes, rich chat cards, playlists and
+volume controls, GM assistance, member management, and scene management.
+Campaign controls include settings, relationships, help, panel arrangement,
+autohide, invite and backup access. Hotbar configuration reserves name/icon/
+shortcut editing as well as all twelve action slots.
+
+Sources: `src/workspace/tools.ts`, `src/table/Toolbar.tsx`,
+`src/table/SelectionBar.tsx`, `src/table/visionFields.tsx`,
+`src/table/TokenOptionsDialog.tsx`, `src/table/SceneSettingsFields.tsx`,
+`src/workspace/panelLayout.ts`, the panel components, and campaign/selection
+command definitions.
+
+**Limits:** these are capacity and interaction studies, not a replacement app.
+No drawing engine, complete compendium, rules resolution, campaign storage,
+file import/export, network, audio or model is connected. All controls either
+change local UI fixtures or explicitly report that they are a preview.
+Combat is labelled as capacity-only because DW2 has no initiative tracker.
+GM-only tools remain visible but disabled in the player comparison; this is
+not a complete permission model. The fixture inventory is shared by the
+alternatives, but is not automatically generated from the app's registries.
+
+### Earlier flow sketch
+
 Open `mockups/index.html` in a browser, or serve the folder with
 `python3 -m http.server 5175 --bind 127.0.0.1 --directory mockups` and visit
 `http://127.0.0.1:5175/`. The prototype has no dependencies and does not read or
