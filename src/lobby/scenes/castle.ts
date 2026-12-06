@@ -172,20 +172,21 @@ function banner(piece: Piece, [field, charge]: [Vec3, Vec3]) {
 
 /** A tall lancet window full of moonlight, and the light falling in from it. */
 function window_(piece: Piece, side: -1 | 1, moon: Vec3) {
+  // Layers well apart (frame against the wall, glass, then bars), so the depth buffer never confuses them.
   piece.solid(new ShapeGeometry(lancet(1.5, 4.2)), linear("#3a3440"), {
-    at: [0, 0, -0.03],
+    at: [side * 0.08, 0, 0],
     turn: [0, (-side * Math.PI) / 2, 0],
     size: 1.15,
   });
   piece.glow(new ShapeGeometry(lancet(1.3, 4)), moon, { turn: [0, (-side * Math.PI) / 2, 0] });
   // Mullion and tracery bars.
   piece.solid(new BoxGeometry(0.06, 4, 0.08), linear("#2a2630"), {
-    at: [0, 2, 0],
+    at: [-side * 0.1, 2, 0],
     turn: [0, (-side * Math.PI) / 2, 0],
   });
   for (const y of [1.3, 2.6])
     piece.solid(new BoxGeometry(1.3, 0.06, 0.08), linear("#2a2630"), {
-      at: [0, y, 0],
+      at: [-side * 0.1, y, 0],
       turn: [0, (-side * Math.PI) / 2, 0],
     });
   // The shaft of moonlight slanting down onto the stair.
@@ -242,7 +243,7 @@ export default function castle(d: Diorama, seed: string) {
         banner(piece, d.random() < 0.7 ? house : d.pick(houses));
       } else {
         piece.hinge.position.y += 1.8;
-        piece.hinge.position.x -= side * 0.02;
+        piece.hinge.position.x -= side * 0.15;
         window_(piece, side, moon);
       }
     }

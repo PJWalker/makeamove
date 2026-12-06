@@ -38,7 +38,7 @@ import { nextKind, OVERLAP, SCENE_SECONDS } from "./slideshow";
 /** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
 const SKY_FADE = 0.8;
 const DARK = "#04050a";
-const CLIP = { near: 0.1, far: 90 };
+const CLIP = { near: 0.4, far: 90 };
 /** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
 const ASPECT = 1.6;
 const CROP = 0.72;
