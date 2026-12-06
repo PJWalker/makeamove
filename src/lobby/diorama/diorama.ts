@@ -230,8 +230,23 @@ export class Diorama {
 
   /** A new piece standing at `at`; ground pieces rise and sink rather than folding. */
   piece(at: Vec3, { ground = false } = {}) {
-    const piece = new Piece(this, at, { ground });
-    const order = ground ? 0 : clamp01((at[2] - DEPTH.far) / (DEPTH.near - DEPTH.far));
+    return this.stand(new Piece(this, at, { ground }), ground);
+  }
+
+  /** A new piece whose light (what it lays over things) can change colour as it plays: it, and that colour. */
+  tintedPiece(at: Vec3) {
+    const additive = new GlowMaterial(this.haze, { additive: true });
+    const piece = this.stand(
+      new Piece(this, at, { materials: { ...this.materials, additive } }),
+      false,
+    );
+    return { piece, tint: additive.color };
+  }
+
+  private stand(piece: Piece, ground: boolean) {
+    const order = ground
+      ? 0
+      : clamp01((piece.hinge.position.z - DEPTH.far) / (DEPTH.near - DEPTH.far));
     this.pieces.push({ piece, order });
     this.root.add(piece.hinge);
     return piece;

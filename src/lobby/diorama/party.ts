@@ -2,6 +2,7 @@
 import { IcosahedronGeometry } from "three/webgpu";
 import flightPlan from "../wispFlight";
 import type { Diorama } from "./diorama";
+import { halo } from "./fire";
 import { linear } from "./kit";
 import type { Vec3 } from "./kit";
 import { add, sub } from "./vec";
@@ -22,15 +23,20 @@ import { dwarf, ranger, warrior, wizard } from "./members";
 /** The colours the wizard's wisp passes through, slowly, in turn. */
 const HUES = ["#6aaaff", "#b47aff", "#5affa0", "#ffb850", "#ff6aaa"].map((hex) => linear(hex));
 
-/** The wizard's wisp: a bright core in a halo, bobbing about the wizard's hand and now and then off to scout. */
+/**
+ * The wizard's wisp: a white-hot spark in a glow of whatever colour it's
+ * passing through, lighting what's round it in that colour, bobbing about
+ * the wizard's hand and now and then off to scout.
+ */
 function wisp(d: Diorama, home: Vec3, { scouts, seed }: { scouts: readonly Vec3[]; seed: string }) {
-  const piece = d.piece(home);
+  const { piece, tint } = d.tintedPiece(home);
   const orb = piece.part();
-  orb.glow(new IcosahedronGeometry(0.07, 2), [1, 1, 1]);
-  orb.sheen(new IcosahedronGeometry(0.16, 2), [0.25, 0.45, 0.9]);
-  orb.sheen(new IcosahedronGeometry(0.3, 2), [0.08, 0.14, 0.32]);
+  orb.glow(new IcosahedronGeometry(0.035, 2), [1, 1, 1]);
+  orb.sheen(new IcosahedronGeometry(0.07, 2), [1.6, 1.6, 1.6]);
+  orb.sheen(halo(0.3, [1.2, 1.2, 1.2], 1.6), "own");
+  orb.sheen(halo(1.1, [0.22, 0.22, 0.22]), "own", { at: [0, 0, -0.01] });
   const light = d.pointLight([0, 0, 0], HUES[0] ?? [1, 1, 1], {
-    strength: 2.5,
+    strength: 3,
     reach: 7,
     period: 2.9,
     piece: orb.body,
@@ -55,6 +61,7 @@ function wisp(d: Diorama, home: Vec3, { scouts, seed }: { scouts: readonly Vec3[
       from[1] + (to[1] - from[1]) * mix,
       from[2] + (to[2] - from[2]) * mix,
     );
+    tint.copy(light.color);
   });
 }
 

@@ -5,8 +5,6 @@ import {
   CylinderGeometry,
   IcosahedronGeometry,
   PlaneGeometry,
-  Shape,
-  ShapeGeometry,
 } from "three/webgpu";
 import type { BufferGeometry } from "three/webgpu";
 
@@ -144,76 +142,6 @@ export function rock(
       turn: [0, d.between(0, 6), d.between(-0.15, 0.15)],
     },
   );
-}
-
-/** A teardrop of flame, as a flat card facing the viewer. */
-function tongue(width: number, height: number, lean: number) {
-  const shape = new Shape();
-  shape.moveTo(0, 0);
-  shape.bezierCurveTo(width, 0, width * 0.9, height * 0.45, lean * width * 0.4, height);
-  shape.bezierCurveTo(-width * 0.6, height * 0.5, -width, 0.05 * height, 0, 0);
-  return new ShapeGeometry(shape, 8);
-}
-
-/**
- * A flame: tongues of red, orange and yellow, one before the other, licking
- * up and changing shape on every pose. Returns its part, to light.
- */
-export function flame(piece: Piece, at: Vec3, size = 1) {
-  const d = piece.diorama;
-  const part = piece.part(at);
-  const tiers: [number, number, Vec3][] = [
-    [0.2, 0.55, linear("#e0402a")],
-    [0.15, 0.42, linear("#ff8a2a")],
-    [0.1, 0.3, linear("#ffd04a")],
-    [0.05, 0.16, linear("#fff6d0")],
-  ];
-  for (const [index, [width, height, colour]] of tiers.entries()) {
-    part.glow(tongue(width * size, height * size, d.between(-0.6, 0.6)), colour, {
-      at: [0, -0.04 * size, index * 0.012],
-    });
-  }
-  // A tongue to either side, behind.
-  for (const side of [-1, 1]) {
-    part.glow(tongue(0.08 * size, 0.3 * size, side * 0.8), linear("#e0402a"), {
-      at: [side * 0.08 * size, -0.02 * size, -0.01],
-    });
-  }
-  const phase = d.between(0, 10);
-  d.onPose((seconds) => {
-    const t = seconds * 9 + phase;
-    part.body.scale.set(
-      1 + Math.sin(t * 1.3) * 0.08,
-      1 + Math.sin(t) * 0.16 + Math.sin(t * 2.7) * 0.06,
-      1,
-    );
-    part.body.rotation.z = Math.sin(t * 0.7) * 0.09;
-  });
-  return part;
-}
-
-export const TORCHLIGHT = linear("#ff9a4a");
-
-/** A torch: a stave with a flame on top, and its light. */
-export function torch(piece: Piece, hand: Vec3, { lean = 0.15, size = 1, strength = 4 } = {}) {
-  const d = piece.diorama;
-  const length = 0.62 * size;
-  const top: Vec3 = [hand[0] + Math.sin(lean) * length * 0.55, hand[1] + length * 0.5, hand[2]];
-  piece.solid(new CylinderGeometry(0.03 * size, 0.022 * size, length, 5), linear("#5a3a24"), {
-    at: hand,
-    turn: [0, 0, -lean],
-  });
-  piece.solid(new CylinderGeometry(0.05 * size, 0.04 * size, 0.1 * size, 6), linear("#2e2a2a"), {
-    at: [top[0], top[1] - 0.03, top[2]],
-  });
-  flame(piece, top, size * 0.9);
-  d.pointLight([top[0], top[1] + 0.25 * size, top[2]], TORCHLIGHT, {
-    strength,
-    reach: 8,
-    period: d.between(3, 4.6),
-    piece,
-  });
-  return top;
 }
 
 /** A crystal's glow: dim and deep at its root at height `base`, brightening up its shaft to a pale tip. */

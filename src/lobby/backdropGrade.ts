@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
+import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import {
   clamp,
   dot,
@@ -8,6 +9,7 @@ import {
   fract,
   length,
   max,
+  min,
   mix,
   screenCoordinate,
   screenUV,
@@ -39,6 +41,8 @@ const LUMA = vec3(0.2126, 0.7152, 0.0722);
 /** Where the shoulder starts rolling the brightest colours off, and the brightest it lets them be. */
 const KNEE = 0.62;
 const CEILING = 0.96;
+/** The brightest light the picture takes in. */
+const HOTTEST = 12;
 
 /** Rolls brightness above the knee off smoothly towards the ceiling. */
 const shoulder = (light: Node<"float">) =>
@@ -62,8 +66,12 @@ function backdropGrade(picture: Node<"vec4">) {
     /** Device pixels per CSS pixel, so the card's tooth stays the same size. */
     pixelRatio: uniform(1),
   };
-  const level = max(dot(picture.rgb, LUMA), 0.0001);
-  const rolled = picture.rgb.mul(shoulder(level).div(level));
+  // Nothing brighter than paint can hold, even a surface a light all but touches, then
+  // light spilling from the brightest things into the air round them.
+  const held = vec4(min(picture.rgb, HOTTEST), 1);
+  const lit = held.rgb.add(bloom(held, 0.55, 0.45, 0.9).rgb);
+  const level = max(dot(lit, LUMA), 0.0001);
+  const rolled = lit.mul(shoulder(level).div(level));
   const rolledLevel = dot(rolled, LUMA);
   const middling = smoothstep(0.01, 0.12, rolledLevel).mul(smoothstep(0.85, 0.4, rolledLevel));
   const painted = mix(vec3(rolledLevel), rolled, middling.mul(0.18).add(1));

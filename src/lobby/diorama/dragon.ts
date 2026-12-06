@@ -2,7 +2,6 @@
 import {
   CatmullRomCurve3,
   ConeGeometry,
-  IcosahedronGeometry,
   Shape,
   ShapeGeometry,
   SphereGeometry,
@@ -10,6 +9,7 @@ import {
   Vector3,
 } from "three/webgpu";
 import { burstAt } from "./diorama";
+import { halo, heat } from "./fire";
 import { blend, linear, shade } from "./kit";
 import type { Piece, Vec3 } from "./kit";
 
@@ -169,20 +169,22 @@ export default function dragon(piece: Piece): Vec3 {
   }
   // Smoke curling from the nostrils between bursts, and the bursts of fire.
   const fire = head.part([0, -0.2, 1.7]);
-  const tongues: [number, number, string][] = [
-    [0.9, 5, "#e0402a"],
-    [0.6, 4.2, "#ff8a2a"],
-    [0.35, 3.2, "#ffd04a"],
-    [0.15, 2, "#fff6d0"],
+  // Layers of fire, the hottest innermost, each cooling and thinning towards its end.
+  const tongues: [number, number, number][] = [
+    [0.9, 5, 0.35],
+    [0.6, 4.2, 0.5],
+    [0.35, 3.2, 0.7],
+    [0.15, 2, 0.95],
   ];
-  for (const [radius, long, colour] of tongues) {
-    fire.glow(new ConeGeometry(radius, long, 10, 1, true), linear(colour), {
-      at: [0, 0, long / 2],
-      turn: [-Math.PI / 2, 0, 0],
-    });
+  for (const [radius, long, hottest] of tongues) {
+    fire.sheen(
+      new ConeGeometry(radius, long, 16, 8, true),
+      (at) => heat(hottest * (1 - Math.max(0, at.z) / long) ** 0.6),
+      { at: [0, 0, long / 2], turn: [-Math.PI / 2, 0, 0] },
+    );
   }
   for (let puff = 0; puff < 6; puff++) {
-    fire.glow(new IcosahedronGeometry(d.between(0.3, 0.6), 1), linear("#ffb040"), {
+    fire.sheen(halo(d.between(0.6, 1), heat(0.45), 1.4), "own", {
       at: [d.between(-0.6, 0.6), d.between(-0.4, 0.4), d.between(3, 5)],
     });
   }

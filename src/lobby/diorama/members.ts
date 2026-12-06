@@ -14,7 +14,8 @@ import {
 
 import { blend, linear, shade, spanning } from "./kit";
 import type { Piece, Vec3 } from "./kit";
-import { folded, lumpy, torch } from "./props";
+import { torch } from "./fire";
+import { folded, lumpy } from "./props";
 import { belt, BRASS, cape, DARK_LEATHER, LEATHER, legs, limb, shield, SKIN, STEEL } from "./gear";
 import type { Hold } from "./gear";
 
