@@ -17,8 +17,6 @@ import { CLOSE_SECONDS, OPEN_SECONDS } from "./diorama/diorama";
 import { linear } from "./diorama/kit";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
-import { govern, governedScale, governor, retry } from "./resolution";
-import type { FrameSample } from "./resolution";
 import { nextKind, OVERLAP, SCENE_SECONDS } from "./slideshow";
 
 /*
@@ -30,8 +28,8 @@ import { nextKind, OVERLAP, SCENE_SECONDS } from "./slideshow";
  * each other. Every so often, or when the viewer asks, the scene folds away
  * and the next opens in its place (slideshow.ts). The finished picture is
  * graded (backdropGrade.ts). It's drawn 30 times a second, or every frame
- * while the eye is moving, at a resolution chosen from how long frames take
- * (resolution.ts). Paused, or with reduced motion, it's a still picture
+ * while the eye is moving, at the screen's full resolution. Paused, or with
+ * reduced motion, it's a still picture
  * (playback.ts), and moves on only when asked.
  */
 
@@ -132,14 +130,10 @@ export function stageBackdrop(
   const renderer = new WebGPURenderer({
     canvas,
     powerPreference: "low-power",
-    trackTimestamp: true,
   });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.setClearColor(DARK);
-  /** Whether the GPU can time its own work; until then, the gaps between frames are measured. */
-  let timed = false;
-  let measuring = false;
 
   const stage = new Scene();
   const camera = new PerspectiveCamera();
@@ -164,7 +158,6 @@ export function stageBackdrop(
     hidden: document.hidden,
     reducedMotion: reducedMotion.matches,
   };
-  let resolution = governor();
   const eye = new Vector3(...VIEWER.eye);
   const target = new Vector3(...VIEWER.target);
   const pointer = { x: 0, y: 0 };
@@ -206,13 +199,12 @@ export function stageBackdrop(
     clear.lerp(clearTo.setRGB(...current.scene.diorama.backdrop), 1 - Math.exp(-easing / SKY_FADE));
     renderer.setClearColor(clear);
     pipeline.render();
-    if (timed && !measuring) void measureGpu(seconds);
   };
 
-  const applyResolution = () => {
+  const applySize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || !current) return;
-    renderer.setPixelRatio(governedScale(resolution, devicePixelRatio));
+    renderer.setPixelRatio(devicePixelRatio);
     renderer.setSize(width, height, false);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
     configureFrame(camera, width / height);
@@ -232,29 +224,6 @@ export function stageBackdrop(
     show();
   };
 
-  /** Takes in how long a frame took, and adjusts the resolution or gives up. */
-  function judge(seconds: number, sample: FrameSample) {
-    const before = resolution;
-    resolution = govern(resolution, sample, devicePixelRatio);
-    if (resolution.gaveUp && !before.gaveUp) {
-      console.warn("The lobby's backdrop can't keep up on this device, so it's paused.");
-      dispatch({ type: "pause" });
-    } else if (resolution.rung !== before.rung) {
-      applyResolution();
-      if (playbackMode(state) !== "off") draw(seconds, false);
-    }
-  }
-
-  /** Times the frame just drawn on the GPU, once it's finished. */
-  async function measureGpu(seconds: number) {
-    measuring = true;
-    const milliseconds = await renderer.resolveTimestampsAsync("render");
-    measuring = false;
-    if (!disposed && typeof milliseconds === "number" && milliseconds > 0) {
-      judge(seconds, { milliseconds, measure: "gpu" });
-    }
-  }
-
   const tick = (now: number) => {
     animation = requestAnimationFrame(tick);
     const moving = settling();
@@ -264,7 +233,6 @@ export function stageBackdrop(
     shownFor += Math.min(0.1, sinceLast / 1000);
     if (shownFor >= SCENE_SECONDS) next();
     draw(now / 1000, true);
-    if (sinceLast && !timed) judge(now / 1000, { milliseconds: sinceLast, measure: "interval" });
   };
 
   /** Brings the canvas in line with the playback: animating, a still picture, or nothing. */
@@ -283,7 +251,7 @@ export function stageBackdrop(
   }
 
   const resize = () => {
-    applyResolution();
+    applySize();
     // Resizing clears the canvas, so draw straight away rather than waiting for the next frame.
     if (playbackMode(state) === "animate") draw(performance.now() / 1000, false);
     else show();
@@ -339,7 +307,7 @@ export function stageBackdrop(
     stage.add(scene.diorama.root);
     shownFor = 0;
     onSceneChange(scene.kind);
-    applyResolution();
+    applySize();
     if (!animate) {
       lastSeconds = seconds;
       show();
@@ -367,8 +335,6 @@ export function stageBackdrop(
       return;
     }
     if (disposed) return;
-    // Only WebGPU's backend can time its own work.
-    timed = "isWebGPUBackend" in renderer.backend && renderer.hasFeature("timestamp-query");
     const first = await prepare(kind);
     if (!first) return;
     resizing.observe(canvas);
@@ -412,7 +378,6 @@ export function stageBackdrop(
       dispatch({ type: "pause" });
     },
     play: () => {
-      resolution = retry(resolution);
       dispatch({ type: "play" });
     },
     next,

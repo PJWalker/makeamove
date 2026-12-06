@@ -8,7 +8,7 @@
  */
 
 export interface Playback {
-  /** Paused by the viewer, or because the device couldn't keep up. */
+  /** Paused by the viewer. */
   paused: boolean;
   hidden: boolean;
   reducedMotion: boolean;
