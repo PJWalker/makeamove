@@ -130,12 +130,12 @@ export function sky(d: Diorama, spec: SkySpec) {
       const bright = d.random() < 0.08;
       const size = d.between(0.1, 0.22) * (bright ? 2 : 1);
       const reach = size * (bright ? 5 : 2.5);
-      const colour = blend(overhead, [1, 0.95, 0.85], 0.55 + d.random() * 0.45);
-      piece.solid(
+      const colour = scale(blend(overhead, [1, 0.95, 0.85], 0.55 + d.random() * 0.45), 0.8);
+      piece.sheen(
         new CircleGeometry(reach, 20, 0, Math.PI * 2),
         (point) => {
           const out = Math.min(1, Math.hypot(point.x - at[0], point.y - at[1]) / reach);
-          return blend(colour, skyAt(point.y), out ** 0.35);
+          return scale(colour, (1 - out) ** 3);
         },
         { at },
       );
@@ -160,10 +160,11 @@ export function sky(d: Diorama, spec: SkySpec) {
         // Brightest just above its lower hem, which is soft, then fading up into the sky.
         const ends = Math.min(1, (35 - Math.abs(x)) / 14);
         const strength = Math.min(1, row / 0.12) * (1 - row) ** 1.6 * ends * 0.75;
-        paint.set(blend(skyAt(y), hue, strength), index * 3);
+        paint.set(scale(hue, strength * 0.6), index * 3);
       }
       geometry.setAttribute("color", new BufferAttribute(paint, 3));
-      piece.solid(geometry, "own", {
+      geometry.computeVertexNormals();
+      piece.sheen(geometry, "own", {
         at: [(curtain - 1) * 45 + d.between(-10, 10), 0, BACK + 0.4 + curtain * 0.05],
       });
     }
