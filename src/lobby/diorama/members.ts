@@ -30,12 +30,12 @@ export function warrior(piece: Piece, hold: Hold) {
   piece.solid(
     folded(new CylinderGeometry(0.23, 0.29, 0.34, 24, 2, true), 12, { depth: 0.03 }),
     mail,
-    { at: [0, 0.86, 0] },
+    { at: [0, 0.86, 0], finish: "metal" },
   );
   piece.solid(
     lumpy(new CylinderGeometry(0.27, 0.22, 0.62, 24, 4), 0.04, { seed: 3, scale: 4 }),
     mail,
-    { at: [0, 1.2, 0] },
+    { at: [0, 1.2, 0], finish: "metal" },
   );
   piece.solid(new BoxGeometry(0.36, 0.7, 0.02), tabard, {
     at: [0, 1.08, 0.235],
@@ -49,6 +49,7 @@ export function warrior(piece: Piece, hold: Hold) {
         new SphereGeometry(0.16 - plate * 0.015, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2.2),
         shade(STEEL, -plate * 0.15),
         {
+          finish: "metal",
           at: [side * (0.3 + plate * 0.03), 1.45 - plate * 0.07, 0],
           turn: [0, 0, -side * 0.35],
         },
@@ -63,16 +64,25 @@ export function warrior(piece: Piece, hold: Hold) {
     ],
     { radius: 0.07, colour: mail, end: 0.06 },
   );
-  piece.solid(new CylinderGeometry(0.075, 0.065, 0.16, 12), STEEL, { at: [-0.385, 1.04, 0.04] });
+  piece.solid(new CylinderGeometry(0.075, 0.065, 0.16, 12), STEEL, {
+    finish: "metal",
+    at: [-0.385, 1.04, 0.04],
+  });
   const hand: Vec3 = hold === "none" ? [0.39, 1, 0.04] : [0.42, 1.12, -0.18];
   limb(piece, [[0.33, 1.38, 0], hand], { radius: 0.07, colour: mail, end: 0.06 });
   // A helm with a brow band, and a crest of horsehair.
-  piece.solid(new SphereGeometry(0.155, 24, 16), STEEL, { at: [0, 1.65, 0], size: [1, 1.08, 1] });
+  piece.solid(new SphereGeometry(0.155, 24, 16), STEEL, {
+    finish: "metal",
+    at: [0, 1.65, 0],
+    size: [1, 1.08, 1],
+  });
   piece.solid(new TorusGeometry(0.155, 0.02, 8, 28), shade(STEEL, -0.3), {
+    finish: "metal",
     at: [0, 1.6, 0],
     turn: [Math.PI / 2, 0, 0],
   });
   piece.solid(new CylinderGeometry(0.16, 0.18, 0.1, 24, 1, true), shade(STEEL, -0.2), {
+    finish: "metal",
     at: [0, 1.53, 0],
   });
   for (let tuft = 0; tuft < 7; tuft++) {
@@ -91,11 +101,13 @@ export function warrior(piece: Piece, hold: Hold) {
       turn,
     });
     piece.solid(new BoxGeometry(0.3, 0.04, 0.05), BRASS, {
+      finish: "metal",
       at: [at[0] + Math.sin(-turn[2]) * 0.06, at[1] + Math.cos(turn[2]) * 0.06, at[2]],
       turn,
     });
     piece.solid(new CylinderGeometry(0.022, 0.022, 0.16, 8), DARK_LEATHER, { at, turn });
     piece.solid(new SphereGeometry(0.035, 10, 8), BRASS, {
+      finish: "metal",
       at: [at[0] - Math.sin(-turn[2]) * 0.1, at[1] - Math.cos(turn[2]) * 0.1, at[2]],
     });
   };
@@ -106,6 +118,7 @@ export function warrior(piece: Piece, hold: Hold) {
       turn: [0, 0, 0.3],
     });
     piece.solid(new BoxGeometry(0.08, 0.06, 0.04), BRASS, {
+      finish: "metal",
       at: [-0.44, 0.24, 0.08],
       turn: [0, 0, 0.3],
     });
@@ -184,6 +197,7 @@ export function dwarf(piece: Piece, hold: Hold) {
       { radius: 0.035, colour: beard, end: 0.025 },
     );
     piece.solid(new TorusGeometry(0.035, 0.012, 6, 12), BRASS, {
+      finish: "metal",
       at: [side * 0.21, 0.85, 0.01],
       turn: [Math.PI / 2, 0, 0],
     });
@@ -199,6 +213,7 @@ export function dwarf(piece: Piece, hold: Hold) {
   for (let rivet = 0; rivet < 8; rivet++) {
     const angle = (rivet / 8) * Math.PI * 2;
     piece.solid(new SphereGeometry(0.014, 6, 4), BRASS, {
+      finish: "metal",
       at: [Math.sin(angle) * 0.2, 1.17, Math.cos(angle) * 0.2],
     });
   }
@@ -263,6 +278,7 @@ export function ranger(piece: Piece, hold: Hold) {
     turn: [0, 0, -0.4],
   });
   piece.solid(new TorusGeometry(0.075, 0.012, 6, 16), BRASS, {
+    finish: "metal",
     at: [quiver[0] + 0.11, quiver[1] + 0.25, quiver[2]],
     turn: [Math.PI / 2, 0, -0.4],
   });
@@ -365,9 +381,17 @@ export function wizard(piece: Piece, hold: Hold): Vec3 | undefined {
   // A wide brim and a tall, crumpled hat that bends back at the tip.
   const hat = piece.part([0, 1.54, 0]);
   const blue = linear("#2a2a7e");
-  hat.solid(folded(new CylinderGeometry(0.38, 0.38, 0.025, 32), 6, { depth: 0.05 }), blue, {});
-  hat.solid(new CylinderGeometry(0.165, 0.2, 0.07, 24), trim, { at: [0, 0.05, 0] });
-  hat.solid(new BoxGeometry(0.06, 0.06, 0.02), linear("#c0c8d0"), { at: [0, 0.05, 0.2] });
+  hat.solid(folded(new CylinderGeometry(0.38, 0.38, 0.025, 32), 6, { depth: 0.05 }), blue, {
+    finish: "velvet",
+  });
+  hat.solid(new CylinderGeometry(0.165, 0.2, 0.07, 24), trim, {
+    finish: "velvet",
+    at: [0, 0.05, 0],
+  });
+  hat.solid(new BoxGeometry(0.06, 0.06, 0.02), linear("#c0c8d0"), {
+    finish: "metal",
+    at: [0, 0.05, 0.2],
+  });
   const segments: [Vec3, number, number, number][] = [
     [[0, 0.22, 0], 0.18, 0.11, 0],
     [[0, 0.42, 0.04], 0.11, 0.07, 0.35],
@@ -378,7 +402,7 @@ export function wizard(piece: Piece, hold: Hold): Vec3 | undefined {
     hat.solid(
       lumpy(new CylinderGeometry(top, bottom, 0.2, 20, 2), 0.06, { seed: 13, scale: 6 }),
       (point) => blend(shade(blue, -0.2), blue, Math.min(1, point.y)),
-      { at, turn: [lean, 0, 0] },
+      { finish: "velvet", at, turn: [lean, 0, 0] },
     );
   }
   const phase = d.between(0, 6);

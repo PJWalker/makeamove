@@ -9,10 +9,10 @@ import {
 } from "three/webgpu";
 import type { Light, Material, Mesh, Object3D } from "three/webgpu";
 import seededRandom from "../../lib/seededRandom";
-import { ambienceUniforms, CelMaterial, GlowMaterial, hazeUniforms } from "./cel";
+import { ambienceUniforms, CelMaterial, CrystalMaterial, GlowMaterial, hazeUniforms } from "./cel";
 import type { Haze } from "./cel";
 import { Piece } from "./kit";
-import type { Materials, Vec3 } from "./kit";
+import type { Finish, Materials, Vec3 } from "./kit";
 
 /*
  * One diorama: a scene of the lobby's backdrop, laid out from a seed as
@@ -148,9 +148,15 @@ export class Diorama {
   constructor(seed: string) {
     this.random = seededRandom(seed);
     const { haze, rim, ambience } = this;
+    const lit = (finish: Finish) =>
+      new CelMaterial({ lights: this.lights, ambience, haze, rim, finish });
     this.materials = {
-      cel: new CelMaterial({ lights: this.lights, ambience, haze, rim }),
+      matte: lit("matte"),
+      metal: lit("metal"),
+      snow: lit("snow"),
+      velvet: lit("velvet"),
       glow: new GlowMaterial(haze),
+      crystal: new CrystalMaterial(haze),
       additive: new GlowMaterial(haze, { additive: true }),
     };
     this.skyMaterial = new MeshBasicNodeMaterial({
@@ -234,7 +240,15 @@ export class Diorama {
   /** A piece of the sky, drawn behind everything, fading in rather than standing up. */
   skyPiece() {
     const piece = new Piece(this, [0, 0, 0], {
-      materials: { cel: this.skyMaterial, glow: this.skyMaterial, additive: this.skyGlowMaterial },
+      materials: {
+        matte: this.skyMaterial,
+        metal: this.skyMaterial,
+        snow: this.skyMaterial,
+        velvet: this.skyMaterial,
+        glow: this.skyMaterial,
+        crystal: this.skyMaterial,
+        additive: this.skyGlowMaterial,
+      },
     });
     this.root.add(piece.hinge);
     return piece;

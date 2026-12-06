@@ -162,6 +162,7 @@ export default function mountain(d: Diorama, seed: string) {
     height,
     width: 60,
     far: FAR - 4,
+    finish: "snow",
     colour: (at, up) => {
       // Snow where it lies, bare rock where the slope is too steep to hold it.
       const bare = Math.min(

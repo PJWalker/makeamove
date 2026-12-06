@@ -42,7 +42,7 @@ function hoard(piece: Piece, size: number) {
       scale: 3,
     }),
     (at) => blend(golds[3]!, golds[2]!, Math.min(1, Math.max(0, at.y / size))),
-    { size: [1.4, 0.45, 1] },
+    { finish: "metal", size: [1.4, 0.45, 1] },
   );
   for (let index = 0; index < size * 14; index++) {
     const angle = d.between(0, Math.PI * 2);
@@ -52,6 +52,7 @@ function hoard(piece: Piece, size: number) {
     const roll = d.random();
     if (roll < 0.75)
       piece.solid(new CylinderGeometry(0.09, 0.09, 0.02, 8), d.pick(golds), {
+        finish: "metal",
         at,
         turn: [d.between(-0.6, 0.6), 0, d.between(-0.6, 0.6)],
       });
@@ -62,10 +63,12 @@ function hoard(piece: Piece, size: number) {
       });
     else {
       piece.solid(new CylinderGeometry(0.12, 0.06, 0.2, 8), golds[1]!, {
+        finish: "metal",
         at: [at[0], at[1] + 0.1, at[2]],
         turn: [d.between(-0.4, 0.4), 0, d.between(-0.4, 0.4)],
       });
       piece.solid(new CylinderGeometry(0.03, 0.08, 0.1, 6), golds[1]!, {
+        finish: "metal",
         at: [at[0], at[1] + 0.02, at[2]],
       });
     }
@@ -113,11 +116,15 @@ function brazier(piece: Piece) {
   for (let leg = 0; leg < 3; leg++) {
     const angle = (leg / 3) * Math.PI * 2;
     piece.solid(new CylinderGeometry(0.03, 0.04, 1.1, 4), iron, {
+      finish: "metal",
       at: [Math.cos(angle) * 0.22, 0.5, Math.sin(angle) * 0.22],
       turn: [Math.sin(angle) * 0.25, 0, -Math.cos(angle) * 0.25],
     });
   }
-  piece.solid(new CylinderGeometry(0.45, 0.22, 0.32, 10, 1, true), iron, { at: [0, 1.15, 0] });
+  piece.solid(new CylinderGeometry(0.45, 0.22, 0.32, 10, 1, true), iron, {
+    finish: "metal",
+    at: [0, 1.15, 0],
+  });
   piece.glow(new CylinderGeometry(0.4, 0.4, 0.02, 10), linear("#ff6a2a"), { at: [0, 1.26, 0] });
   flame(piece, [0, 1.28, 0], 2);
   d.pointLight([0, 2, 0], linear("#ff9a4a"), {

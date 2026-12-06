@@ -119,9 +119,15 @@ function bay(d: Diorama, z: number, { half, stone }: { half: number; stone: Vec3
 function sconce(piece: Piece, side: -1 | 1) {
   const d = piece.diorama;
   const iron = linear("#2a2628");
-  piece.solid(new BoxGeometry(0.1, 0.4, 0.2), iron, { at: [0, 0, 0] });
-  piece.solid(new CylinderGeometry(0.12, 0.05, 0.22, 6), iron, { at: [-side * 0.22, 0.12, 0] });
-  piece.solid(new BoxGeometry(0.28, 0.05, 0.05), iron, { at: [-side * 0.12, -0.05, 0] });
+  piece.solid(new BoxGeometry(0.1, 0.4, 0.2), iron, { finish: "metal", at: [0, 0, 0] });
+  piece.solid(new CylinderGeometry(0.12, 0.05, 0.22, 6), iron, {
+    finish: "metal",
+    at: [-side * 0.22, 0.12, 0],
+  });
+  piece.solid(new BoxGeometry(0.28, 0.05, 0.05), iron, {
+    finish: "metal",
+    at: [-side * 0.12, -0.05, 0],
+  });
   flame(piece, [-side * 0.22, 0.24, 0.02], 1.1);
   d.pointLight([-side * 0.5, 0.5, 0.2], linear("#ff9a4a"), {
     strength: 4,

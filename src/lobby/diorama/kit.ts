@@ -34,7 +34,12 @@ export interface Place {
   turn?: Vec3;
   size?: Vec3 | number;
   faceted?: boolean;
+  /** What the surface of a lit solid is like; matte if not said. */
+  finish?: Finish;
 }
+
+/** What a lit solid's surface is like: painted matte, polished metal, velvet's soft nap, or snow that glints. */
+export type Finish = "matte" | "metal" | "snow" | "velvet";
 
 const scratch = { matrix: new Matrix4(), quaternion: new Quaternion(), euler: new Euler() };
 
@@ -105,14 +110,18 @@ function ready(geometry: BufferGeometry, colour: Paint, faceted: boolean): Buffe
   return colour === "own" ? loose : painted(loose, colour);
 }
 
-export interface Materials {
-  /** Lit solids. */
-  cel: Material;
+/** What a diorama's solids are made of: a lit material for each finish, and the rest. */
+export interface Materials extends Record<Finish, Material> {
   /** Things that shine by their own light. */
   glow: Material;
+  /** Clear, glowing crystal, its facets catching the light. */
+  crystal: Material;
   /** Light that adds to what's behind it: shafts, sparks, haze. */
   additive: Material;
 }
+type Batch = keyof Materials;
+/** Batches that are solid enough to cast and catch shadows. */
+const SHADOWED: ReadonlySet<Batch> = new Set(["matte", "metal", "snow", "velvet"]);
 
 /**
  * A colour, or one that varies over a solid by position (in the piece's own
@@ -140,9 +149,7 @@ export class Piece {
   readonly hinge = new Group();
   /** Where the piece's own motion (swaying, breathing) is put. */
   readonly body = new Group();
-  private readonly solids: BufferGeometry[] = [];
-  private readonly glows: BufferGeometry[] = [];
-  private readonly sheens: BufferGeometry[] = [];
+  private readonly batches = new Map<Batch, BufferGeometry[]>();
   private readonly parts: Piece[] = [];
 
   /** The diorama it stands in. */
@@ -159,21 +166,33 @@ export class Piece {
     this.hinge.add(this.body);
   }
 
-  /** Adds a lit solid. */
+  /** Adds a lit solid, of the finish its place says. */
   solid(geometry: BufferGeometry, colour: Paint, place?: Place) {
-    this.solids.push(ready(placed(geometry, place), colour, place?.faceted ?? false));
-    return this;
+    return this.batch(
+      place?.finish ?? "matte",
+      ready(placed(geometry, place), colour, place?.faceted ?? false),
+    );
   }
 
   /** Adds a solid that glows with its own light. */
   glow(geometry: BufferGeometry, colour: Paint, place?: Place) {
-    this.glows.push(ready(placed(geometry, place), colour, false));
-    return this;
+    return this.batch("glow", ready(placed(geometry, place), colour, false));
+  }
+
+  /** Adds a crystal, glowing from within, each of its facets catching the light differently. */
+  crystal(geometry: BufferGeometry, colour: Paint, place?: Place) {
+    return this.batch("crystal", ready(placed(geometry, place), colour, true));
   }
 
   /** Adds a sheen of light laid over what's behind it. */
   sheen(geometry: BufferGeometry, colour: Paint, place?: Place) {
-    this.sheens.push(ready(placed(geometry, place), colour, false));
+    return this.batch("additive", ready(placed(geometry, place), colour, false));
+  }
+
+  private batch(kind: Batch, geometry: BufferGeometry) {
+    const batch = this.batches.get(kind);
+    if (batch) batch.push(geometry);
+    else this.batches.set(kind, [geometry]);
     return this;
   }
 
@@ -193,16 +212,10 @@ export class Piece {
 
   /** Merges the solids into meshes. */
   finish() {
-    for (const [geometries, material, shadows] of [
-      [this.solids, this.materials.cel, true],
-      [this.glows, this.materials.glow, false],
-      [this.sheens, this.materials.additive, false],
-    ] as const) {
-      if (geometries.length > 0) this.body.add(merged(geometries, material, shadows));
+    for (const [kind, geometries] of this.batches) {
+      this.body.add(merged(geometries, this.materials[kind], SHADOWED.has(kind)));
     }
-    this.solids.length = 0;
-    this.glows.length = 0;
-    this.sheens.length = 0;
+    this.batches.clear();
     for (const part of this.parts) part.finish();
   }
 }

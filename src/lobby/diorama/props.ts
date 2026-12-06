@@ -248,7 +248,7 @@ export function crystals(
     const tip = new ConeGeometry(radius, radius * 2.2, 6);
     tip.translate(0, tall + radius * 1.1, 0);
     const glowing = crystalGlow(tone, base[1], tall);
-    piece.glow(prism, glowing, { at: base, turn: lean });
-    piece.glow(tip, glowing, { at: base, turn: lean });
+    piece.crystal(prism, glowing, { at: base, turn: lean });
+    piece.crystal(tip, glowing, { at: base, turn: lean });
   }
 }

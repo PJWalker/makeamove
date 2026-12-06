@@ -89,7 +89,10 @@ export function belt(
 ) {
   const d = piece.diorama;
   piece.solid(new CylinderGeometry(radius, radius, 0.07, 20), colour, { at: [0, y, 0] });
-  piece.solid(new BoxGeometry(0.08, 0.07, 0.02), BRASS, { at: [0, y, radius + 0.005] });
+  piece.solid(new BoxGeometry(0.08, 0.07, 0.02), BRASS, {
+    finish: "metal",
+    at: [0, y, radius + 0.005],
+  });
   for (const side of [-1, 1]) {
     if (d.random() < 0.3) continue;
     const angle = side * d.between(0.5, 1.1);
@@ -170,10 +173,14 @@ export function shield(piece: Piece, at: Vec3, turn: Vec3) {
   const [field, charge] = [linear(fieldHex), linear(chargeHex)];
   piece.solid(new CylinderGeometry(0.3, 0.3, 0.05, 32), field, { at, turn });
   piece.solid(new TorusGeometry(0.3, 0.025, 8, 32), BRASS, {
+    finish: "metal",
     at,
     turn: [turn[0] + Math.PI / 2, turn[1], turn[2]],
   });
   piece.solid(new BoxGeometry(0.08, 0.55, 0.055), charge, { at, turn });
   piece.solid(new BoxGeometry(0.55, 0.08, 0.055), charge, { at, turn });
-  piece.solid(new SphereGeometry(0.07, 16, 10), BRASS, { at: [at[0], at[1], at[2] + 0.04] });
+  piece.solid(new SphereGeometry(0.07, 16, 10), BRASS, {
+    finish: "metal",
+    at: [at[0], at[1], at[2] + 0.04],
+  });
 }
