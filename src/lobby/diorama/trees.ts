@@ -218,12 +218,15 @@ export function tuft(
 ) {
   const d = piece.diorama;
   const blades = 4 + d.roll(4);
-  const paint = (point: { y: number }) =>
-    blend(
-      shade(colour, -0.8),
-      shade(colour, 0.25),
-      Math.min(1, Math.max(0, (point.y - at[1]) / (size * 0.45))),
-    );
+  const paint = piece.rooted(
+    (point) =>
+      blend(
+        colour,
+        shade(colour, 0.25),
+        Math.min(1, Math.max(0, (point.y - at[1]) / (size * 0.45))),
+      ),
+    size * 0.25,
+  );
   for (let blade = 0; blade < blades; blade++) {
     const tall = size * d.between(0.2, 0.5);
     piece.solid(new ConeGeometry(0.03 * size, tall, 3), paint, {

@@ -2,7 +2,6 @@
 import {
   BoxGeometry,
   CircleGeometry,
-  ConeGeometry,
   CylinderGeometry,
   SphereGeometry,
   TorusGeometry,
@@ -15,7 +14,7 @@ import { fbm } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { crystals, rock } from "../diorama/props";
 import strays from "../diorama/strays";
-import { arch, drips, root, scouting, strata, wing } from "./common";
+import { arch, root, scouting, stalagmite, strata, wing } from "./common";
 
 /*
  * The party making their way down a cave by torchlight and the wizard's
@@ -98,13 +97,7 @@ export default function cave(d: Diorama, seed: string) {
     const piece = d.piece([path(z), 0, z]);
     const opening = d.between(3.2, 4.6);
     const tall = d.between(4.6, 6.2);
-    arch(piece, banded, { opening, height: tall });
-    drips(piece, rocks[3] ?? rocks[0]!, {
-      height: tall - 0.2,
-      count: 4,
-      spread: opening * 0.8,
-      up: false,
-    });
+    arch(piece, banded, { opening, height: tall, hanging: 4 });
     if (index === 0)
       for (let hang = 0; hang < 4; hang++) {
         const part = piece.part([d.between(-opening, opening) * 0.8, 0, d.between(-0.3, 0.3)]);
@@ -144,12 +137,11 @@ export default function cave(d: Diorama, seed: string) {
     } else if (roll < 0.75) {
       rock(piece, { size: d.between(0.35, 0.9), colour: rocks[1] ?? rocks[0]!, top: rocks[2] });
     } else {
-      for (let spike = 0; spike < 3; spike++) {
-        const tall = d.between(0.5, 1.6);
-        piece.solid(new ConeGeometry(0.22, tall, 12, 4), rocks[2] ?? rocks[0]!, {
-          at: [d.between(-0.3, 0.3), tall / 2, 0],
+      for (let spike = 0; spike < 3; spike++)
+        stalagmite(piece, [d.between(-0.3, 0.3), 0, d.between(-0.15, 0.15)], {
+          tall: d.between(0.5, 1.6),
+          colour: rocks[2] ?? rocks[0]!,
         });
-      }
     }
   }
   for (let index = 0; index < 3; index++) {

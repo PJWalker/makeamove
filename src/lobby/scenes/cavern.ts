@@ -8,7 +8,7 @@ import { fbm } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { crystals, lumpy, rock } from "../diorama/props";
 import strays from "../diorama/strays";
-import { arch, drips, scouting, strata, wing } from "./common";
+import { arch, scouting, strata, wing } from "./common";
 
 /*
  * A deep cavern: the party picking their way along a ledge of black basalt
@@ -161,8 +161,8 @@ export default function cavern(d: Diorama, seed: string) {
       reach: 16,
       thick: 1.4,
       rough: 0.8,
+      hanging: 6,
     });
-    drips(piece, walls[2] ?? walls[0]!, { height: 11, count: 6, spread: 8, up: false });
   }
   for (let z = -2; z > FAR; z -= d.between(4, 7)) {
     const ledgeSide = d.piece([path(z) - side * d.between(2.6, 4), 0, z]);

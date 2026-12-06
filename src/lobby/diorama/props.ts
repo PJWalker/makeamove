@@ -130,12 +130,15 @@ export function rock(
   const height = size * tall;
   piece.solid(
     geometry,
-    (point) =>
-      blend(
-        colour,
-        capped,
-        Math.min(1, Math.max(0, (point.y - at[1] - height * 0.2) / (height * 0.7))) ** 1.5,
-      ),
+    piece.rooted(
+      (point) =>
+        blend(
+          colour,
+          capped,
+          Math.min(1, Math.max(0, (point.y - at[1] - height * 0.2) / (height * 0.7))) ** 1.5,
+        ),
+      height * 0.25,
+    ),
     {
       at: [at[0], at[1] + height * 0.3, at[2]],
       size: [size * d.between(0.9, 1.4), height, size * d.between(0.8, 1.2)],

@@ -18,7 +18,7 @@ import { flame } from "../diorama/fire";
 import { lumpy, rock, shaft } from "../diorama/props";
 import strays from "../diorama/strays";
 import { scale } from "../diorama/vec";
-import { arch, drips, scouting, strata, wing } from "./common";
+import { arch, scouting, strata, wing } from "./common";
 
 /*
  * A dragon's lair: a vast domed chamber, its floor heaped with gold, ruined
@@ -173,8 +173,8 @@ export default function lair(d: Diorama, seed: string) {
       reach: 16,
       thick: 1.4,
       rough: 0.6,
+      hanging: 6,
     });
-    drips(piece, rocks[2]!, { height: 10, count: 6, spread: 7, up: false });
   }
   for (let z = -2; z > FAR; z -= d.between(4, 6)) {
     for (const side of [-1, 1] as const) {

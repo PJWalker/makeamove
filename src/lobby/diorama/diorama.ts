@@ -11,6 +11,7 @@ import type { Light, Material, Mesh, Object3D } from "three/webgpu";
 import seededRandom from "../../lib/seededRandom";
 import { ambienceUniforms, CelMaterial, CrystalMaterial, GlowMaterial, hazeUniforms } from "./cel";
 import type { Haze } from "./cel";
+import type { Land } from "./ground";
 import { Piece } from "./kit";
 import type { Finish, Materials, Vec3 } from "./kit";
 
@@ -135,6 +136,8 @@ export class Diorama {
   readonly skyGlowMaterial: MeshBasicNodeMaterial;
   /** What shows behind everything, in linear RGB. */
   backdrop: Vec3 = [0, 0, 0];
+  /** The ground everything stands on, once it's laid. */
+  land: Land | undefined;
   private readonly presence = uniform(1);
   private readonly pieces: { piece: Piece; order: number }[] = [];
   private readonly flickers: Flicker[] = [];

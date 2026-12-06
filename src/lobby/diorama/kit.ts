@@ -166,6 +166,25 @@ export class Piece {
     this.hinge.add(this.body);
   }
 
+  /**
+   * Paint for something growing out of the ground: the ground's own colour
+   * where it meets it, turning to `paint` by `rise` above. Points are the
+   * piece's own, which stands upright where it's put.
+   */
+  rooted(paint: Vec3 | ((at: Vector3) => Vec3), rise: number) {
+    const own = (at: Vector3) => (typeof paint === "function" ? paint(at) : paint);
+    const { land } = this.diorama;
+    if (!land) return own;
+    const base = this.hinge.position;
+    const world = new Vector3();
+    return (at: Vector3) => {
+      world.set(base.x + at.x, base.y + at.y, base.z + at.z);
+      const above = world.y - land.height(world.x, world.z);
+      const t = Math.min(1, Math.max(0, above / rise));
+      return blend(land.colour(world, 1), own(at), t * t * (3 - 2 * t));
+    };
+  }
+
   /** Adds a lit solid, of the finish its place says. */
   solid(geometry: BufferGeometry, colour: Paint, place?: Place) {
     return this.batch(

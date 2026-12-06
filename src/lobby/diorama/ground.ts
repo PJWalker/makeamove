@@ -46,6 +46,7 @@ export function ground(
     colours.set(colour(at.fromBufferAttribute(position, index), normals.getY(index)), index * 3);
   }
   sheet.setAttribute("color", new BufferAttribute(colours, 3));
+  d.land = { height, colour };
   const piece = d.piece([0, 0, 0], { ground: true });
   piece.solid(sheet.toNonIndexed(), "own", { finish });
   sheet.dispose();
