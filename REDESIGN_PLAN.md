@@ -18,7 +18,7 @@ than simplifying the app's capabilities to fit the design.
 | Alternative | Organisation | Trade-off to try |
 | --- | --- | --- |
 | Stacked tray | Expandable, height-adjustable history above favourites and a shared composer. | Conversation stays beside the action without covering it, but expanding history reduces scene height. |
-| Command shelf | Favourites and composer stay docked; history and command results rise over the scene. | Keeps scene dimensions stable, but the open history can cover tokens. |
+| Command shelf | Favourites and a sentence-style composer share one compact row; expand it for full-width favourites, multiline text and extra controls. History and verb choices rise over the scene. | Keeps the resting dock shallow; favourites scroll in compact mode, and open history can cover tokens. |
 | Split console | Conversation on the left, favourites and command results on the right; composer spans both. | Makes communication and actions simultaneously scannable, but needs more horizontal space. |
 
 The left Inspector shows Kestrel or Mira's example sheet when their token is
@@ -31,9 +31,15 @@ dockable. On phones, Inspector and content drawers cover the workspace when
 open; the dock collapses into a single column with scrollable favourites.
 
 Chat is no longer a sidebar panel: its rail button opens dock history.
-Message and Command are explicit input modes, with Send and Run actions.
-`/` or Ctrl/Cmd+K enters command search; Escape restores the message draft.
-Run requires a selected result. Favourites and palette results dispatch through
+The composer follows the live palette's subject–verb–object pattern
+(`src/table/Palette.tsx`): **Kestrel says [message] to Everyone** is the default.
+Subject and object are editable; clicking **says** or Ctrl/Cmd+K opens a separate
+verb search without replacing the message argument. Choosing a verb commits it
+to the sentence rather than executing it. Actions show an approach/argument and
+target; global commands omit unused subject/object slots. Send becomes Run.
+Escape closes verb search; Escape from a committed action restores **says** and
+the message draft. `/` remains a shortcut into verb search.
+Favourites and palette results dispatch through
 the same illustrative command entries. All 12 favourites remain available,
 including their existing ordering and settings preview.
 

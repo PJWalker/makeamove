@@ -141,25 +141,33 @@ export function mountDockStudy(api) {
       <div id="table-log" tabindex="0" aria-label="Scrollable conversation"></div>
       <button id="new-message" hidden>New message — jump to latest</button>
     </section>
+    <section id="command-results" aria-label="Verb picker" hidden><label class="verb-search">Change the verb <input id="verb-query" type="search" placeholder="Search actions, moves or tools…" aria-label="Search verbs"></label><div id="command-list"></div><p id="command-empty" hidden>No matching commands. Try a tool, move or panel name.</p></section>
+    <div class="dock-row">
     <section class="favourites" aria-label="Favourite commands"><header><strong>Favourites <small>12 / 12</small></strong></header></section>
-    <section id="command-results" aria-label="Command search results" hidden><strong>Choose a command, then Run</strong><div id="command-list"></div><p id="command-empty" hidden>No matching commands. Try a tool, move or panel name.</p></section>
     <form id="dock-composer">
-      <div class="compose-controls">
-        <nav aria-label="Composer mode"><button type="button" data-mode="chat" aria-pressed="true">Message</button><button type="button" data-mode="command" aria-pressed="false">Command</button></nav>
-        <label>As <select id="speaking-as"><option>Kestrel</option><option>Rowan</option><option>Mira</option></select></label>
-        <label>To <select id="send-to"><option>Everyone</option><option>Mira · whisper</option><option>Rowan · whisper</option></select></label>
+      <div id="reply-context" hidden><span></span><button type="button" id="cancel-reply">Cancel reply</button></div>
+      <div class="compose-sentence" aria-label="Subject verb argument object">
+        <label id="sentence-subject"><span class="sr-only">Subject</span><select id="speaking-as"><option>Kestrel</option><option>Rowan</option><option>Mira</option></select></label>
+        <button type="button" id="table-verb" aria-expanded="false" aria-controls="command-results" title="Change verb (Ctrl/Cmd+K)">says</button>
+        <label id="sentence-argument"><span class="sr-only" id="argument-label">Message</span><textarea id="table-input" rows="1" placeholder="Something…" aria-labelledby="argument-label"></textarea></label>
+        <label id="sentence-object"><span id="sentence-preposition">to</span><span class="sr-only">Object</span><select id="send-to"><option>Everyone</option><option>Mira</option><option>Rowan</option></select></label>
+        <button type="submit" id="table-submit">Send</button>
+      </div>
+      <div class="compose-extras">
         <button type="button" id="quick-dice">Dice</button>
         <button type="button" id="insert-link">Link an entry</button>
+        <small id="composer-hint">Enter sends · Shift+Enter adds a line · Click says or ⌘K to change the verb</small>
       </div>
-      <div id="reply-context" hidden><span></span><button type="button" id="cancel-reply">Cancel reply</button></div>
-      <div class="compose-input"><label class="sr-only" for="table-input">Message or command query</label><textarea id="table-input" rows="1" placeholder="Say something…  / for commands"></textarea><button type="submit" id="table-submit">Send</button></div>
-      <small id="composer-hint">Enter sends · Shift+Enter adds a line · / or ⌘K opens commands</small>
-    </form>`;
+    </form>
+    <button id="expand-shelf" aria-label="Expand shelf" aria-expanded="false" aria-controls="dock-composer hotbar" title="Expand shelf">↑</button>
+    </div>`;
   $(".favourites header").append(favouriteSettings);
   $(".favourites").append(hotbar);
   const input = $("#table-input");
+  const verbQuery = $("#verb-query");
   const log = $("#table-log");
   const commands = [
+    { id: "say", label: "says", kind: "message" },
     ...TOOLS.map((entry) => ({
       id: `tool:${entry.id}`,
       label: entry.label,
@@ -186,6 +194,7 @@ export function mountDockStudy(api) {
     ].map(([target, label]) => ({ id: `task:${target}`, target, label, kind: "task" })),
     { id: "dice", label: "Roll 2d6 · outcome fixture", kind: "action" },
   ];
+  chosen = commands[0];
   const commandButtons = new Map();
   commands.forEach((entry) => {
     const row = document.createElement("div");
@@ -202,45 +211,59 @@ export function mountDockStudy(api) {
   });
 
   function renderQuery() {
-    const query = input.value.toLowerCase().trim();
-    chosen = undefined;
+    const query = verbQuery.value.toLowerCase().trim();
     commandButtons.forEach((node, id) => {
       const entry = commands.find((candidate) => candidate.id === id);
       node.closest(".command-row").hidden = !entry.label.toLowerCase().includes(query);
       node.disabled = !!entry.gm && $("#role").value === "Player";
-      node.setAttribute("aria-pressed", "false");
+      node.setAttribute("aria-pressed", String(chosen?.id === id));
     });
     $("#table-submit").disabled = true;
     $("#command-empty").hidden = !!$("#command-list .command-row:not([hidden])");
   }
 
-  function setMode(next) {
-    if (mode === "chat" && next === "command") draft = input.value;
-    if (mode === "command" && next === "chat") input.value = draft;
-    else if (mode !== next) input.value = "";
-    mode = next;
-    if (mode === "command") {
-      $("#task-pane").hidden = true;
-      $("#campaign-menu").hidden = true;
-      $("#campaign-menu-button").setAttribute("aria-expanded", "false");
-      if (innerWidth <= 800) hideInspector();
-    }
-    dock.classList.toggle("commands-active", mode === "command");
-    $$("[data-mode]").forEach((node) =>
-      node.setAttribute("aria-pressed", String(node.dataset.mode === mode)),
-    );
-    $("#command-results").hidden = mode !== "command";
+  function closeVerbPicker() {
+    dock.classList.remove("commands-active");
+    $("#command-results").hidden = true;
+    $("#table-verb").setAttribute("aria-expanded", "false");
+    $("#table-submit").disabled = !!chosen?.gm && $("#role").value === "Player";
+  }
+
+  function openVerbPicker(query = "") {
+    if (mode === "chat") draft = input.value;
+    $("#task-pane").hidden = true;
+    $("#campaign-menu").hidden = true;
+    $("#campaign-menu-button").setAttribute("aria-expanded", "false");
+    if (innerWidth <= 800) hideInspector();
+    dock.classList.add("commands-active");
+    $("#command-results").hidden = false;
+    $("#table-verb").setAttribute("aria-expanded", "true");
+    verbQuery.value = query;
+    renderQuery();
+    verbQuery.focus();
+  }
+
+  function pickVerb(entry) {
+    if (mode === "chat") draft = input.value;
+    chosen = entry;
+    mode = entry.kind === "message" ? "chat" : "command";
+    closeVerbPicker();
+    $("#table-verb").textContent = entry.label;
     $("#table-submit").textContent = mode === "chat" ? "Send" : "Run";
-    $("#table-submit").disabled = mode === "command";
-    input.placeholder =
-      mode === "chat"
-        ? "Say something…  / for commands"
-        : "Find a tool, move, panel or other command…";
+    const hasSentence = entry.kind === "message" || entry.kind === "action";
+    $("#sentence-subject").hidden = !hasSentence;
+    $("#sentence-object").hidden = !hasSentence;
+    $("#sentence-argument").hidden = !hasSentence;
+    $("#sentence-preposition").textContent = mode === "chat" ? "to" : "on";
+    $("#argument-label").textContent = mode === "chat" ? "Message" : "Approach / argument";
+    input.value = mode === "chat" ? draft : "";
+    input.placeholder = mode === "chat" ? "Something…" : "Describe your approach…";
     $("#composer-hint").textContent =
       mode === "chat"
-        ? "Enter sends · Shift+Enter adds a line · / or ⌘K opens commands"
-        : "Choose an explicit result · Enter runs it · Escape returns to your message draft";
-    if (mode === "command") renderQuery();
+        ? "Enter sends · Shift+Enter adds a line · Click says or ⌘K to change the verb"
+        : "Enter runs · Click the verb or ⌘K to change it · Escape restores says and your message";
+    if (hasSentence) input.focus();
+    else $("#table-submit").focus();
   }
 
   function history(open) {
@@ -258,7 +281,7 @@ export function mountDockStudy(api) {
     who.textContent = author;
     const meta = document.createElement("small");
     meta.textContent = options.whisper
-      ? "Whisper · demo"
+      ? `Whisper to ${options.recipient} · demo`
       : options.roll
         ? "Illustrative result · not a real roll"
         : "Demo message";
@@ -296,7 +319,7 @@ export function mountDockStudy(api) {
     });
     const reply = api.button("Reply");
     reply.addEventListener("click", () => {
-      if (mode !== "chat") setMode("chat");
+      if (mode !== "chat") pickVerb(commands[0]);
       replyTo = author;
       $("#reply-context").hidden = false;
       $("#reply-context span").textContent = `Replying to ${author}`;
@@ -315,6 +338,7 @@ export function mountDockStudy(api) {
   }
 
   function run(entry) {
+    if (mode === "chat") draft = input.value;
     if (entry.kind === "tool") api.showTool(entry.target);
     else if (entry.kind === "panel") {
       if (entry.target === "chat") history(true);
@@ -329,13 +353,13 @@ export function mountDockStudy(api) {
     } else {
       addMessage(
         `${$("#speaking-as").value} · ${entry.label}`,
-        "Describe your approach. This shows the space for a move result and its choices; it does not implement this move’s rules.",
+        `${mode === "command" && input.value.trim() ? `${input.value} ` : ""}Target: ${$("#send-to").value}. This is an illustrative outcome, not this move’s rules.`,
         { roll: true },
       );
       $("#unread").textContent = "New";
       api.feedback(`${entry.label}: illustrative command outcome added to the table history.`);
     }
-    if (mode === "command") setMode("chat");
+    pickVerb(commands[0]);
   }
 
   function layout(id) {
@@ -347,7 +371,7 @@ export function mountDockStudy(api) {
       const descriptions = {
         tray: "Stacked tray: a docked conversation above favourites and input. Expanding history takes scene height, not scene width.",
         shelf:
-          "Command shelf: a shallow action dock; history and command results rise over the scene without blocking interaction.",
+          "Command shelf: favourites beside a subject–verb–object sentence. Expand for more space; history and verb choices rise over the scene.",
         console:
           "Split console: conversation on the left, favourites and command results on the right; one shared composer below.",
       };
@@ -379,10 +403,9 @@ export function mountDockStudy(api) {
         run(commands.find((entry) => entry.id === `action:${target.dataset.hotbar}`));
         return;
       }
-      if (target?.id === "palette-button") {
+      if (target?.id === "palette-button" || target?.id === "table-verb") {
         event.stopImmediatePropagation();
-        setMode("command");
-        input.focus();
+        openVerbPicker();
         return;
       }
       if (target?.id === "options-toggle") {
@@ -399,17 +422,8 @@ export function mountDockStudy(api) {
       }
       if (target?.dataset.dockLayout) layout(target.dataset.dockLayout);
       if (target?.dataset.inspector) showInspector(target.dataset.inspector);
-      if (target?.dataset.mode) {
-        setMode(target.dataset.mode);
-        input.focus();
-      }
       if (target?.dataset.command) {
-        chosen = commands.find((entry) => entry.id === target.dataset.command);
-        commandButtons.forEach((node, id) =>
-          node.setAttribute("aria-pressed", String(id === chosen.id)),
-        );
-        $("#table-submit").disabled = false;
-        input.focus();
+        pickVerb(commands.find((entry) => entry.id === target.dataset.command));
       }
       if (target?.dataset.favourite)
         api.feedback(
@@ -443,23 +457,24 @@ export function mountDockStudy(api) {
   input.addEventListener("input", () => {
     if (mode === "chat" && input.value.startsWith("/")) {
       const query = input.value.slice(1);
-      const savedDraft = draft;
-      setMode("command");
-      draft = savedDraft;
-      input.value = query;
-      renderQuery();
-    } else if (mode === "command") renderQuery();
-    else draft = input.value;
+      input.value = draft;
+      openVerbPicker(query);
+    } else if (mode === "chat") draft = input.value;
   });
+  verbQuery.addEventListener("input", renderQuery);
   $("#dock-composer").addEventListener("submit", (event) => {
     event.preventDefault();
+    if (dock.classList.contains("commands-active")) return;
     if (mode === "command") {
       if (chosen) run(chosen);
       return;
     }
     if (!input.value.trim()) return;
     const text = replyTo ? `Reply to ${replyTo}: ${input.value}` : input.value;
-    addMessage($("#speaking-as").value, text, { whisper: $("#send-to").value !== "Everyone" });
+    addMessage($("#speaking-as").value, text, {
+      whisper: $("#send-to").value !== "Everyone",
+      recipient: $("#send-to").value,
+    });
     input.value = "";
     draft = "";
     replyTo = undefined;
@@ -471,13 +486,17 @@ export function mountDockStudy(api) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         event.stopImmediatePropagation();
-        setMode("command");
-        input.focus();
+        openVerbPicker();
+      } else if (event.key === "Escape" && dock.classList.contains("commands-active")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeVerbPicker();
+        if ($("#sentence-argument").hidden) $("#table-verb").focus();
+        else input.focus();
       } else if (event.key === "Escape" && mode === "command") {
         event.preventDefault();
         event.stopImmediatePropagation();
-        setMode("chat");
-        input.focus();
+        pickVerb(commands[0]);
       } else if (
         event.target === input &&
         event.key === "Enter" &&
@@ -486,12 +505,16 @@ export function mountDockStudy(api) {
       ) {
         event.preventDefault();
         $("#dock-composer").requestSubmit();
-      } else if (event.target === input && event.key === "ArrowDown" && mode === "command") {
+      } else if (
+        event.target === verbQuery &&
+        (event.key === "ArrowDown" || event.key === "Enter")
+      ) {
         event.preventDefault();
         const first = $$("[data-command]").find(
           (node) => !node.disabled && !node.closest(".command-row").hidden,
         );
-        first?.focus();
+        if (event.key === "Enter" && first) first.click();
+        else first?.focus();
       }
     },
     true,
@@ -499,6 +522,23 @@ export function mountDockStudy(api) {
   $("#history-toggle").addEventListener("click", () =>
     history(!dock.classList.contains("history-open")),
   );
+  $("#expand-shelf").addEventListener("click", () => {
+    const update = () => {
+      const expanded = dock.classList.toggle("shelf-expanded");
+      const toggle = $("#expand-shelf");
+      toggle.textContent = expanded ? "↓" : "↑";
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.setAttribute("aria-label", expanded ? "Collapse shelf" : "Expand shelf");
+      toggle.title = expanded ? "Collapse shelf" : "Expand shelf";
+    };
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      document.startViewTransition(update);
+    else update();
+  });
+  new ResizeObserver(() => {
+    if (document.body.dataset.dockStudy === "shelf")
+      workspace.style.setProperty("--shelf-height", `${dock.offsetHeight}px`);
+  }).observe(dock);
   $("#history-height").addEventListener("input", (event) => {
     workspace.style.setProperty("--history-height", `${event.target.value}px`);
     history(true);
@@ -522,20 +562,18 @@ export function mountDockStudy(api) {
     );
   });
   $("#quick-dice").addEventListener("click", () => {
-    setMode("command");
-    input.value = "Roll 2d6";
-    renderQuery();
-    input.focus();
+    openVerbPicker("Roll 2d6");
   });
   $("#insert-link").addEventListener("click", () => {
-    if (mode !== "chat") setMode("chat");
+    if (mode !== "chat") pickVerb(commands[0]);
     input.value += " [Kestrel]";
     draft = input.value;
     input.focus();
     api.feedback("Entity-link insertion preview; this text is not a connected campaign reference.");
   });
   $("#role").addEventListener("change", () => {
-    if (mode === "command") renderQuery();
+    if (dock.classList.contains("commands-active")) renderQuery();
+    else $("#table-submit").disabled = !!chosen?.gm && $("#role").value === "Player";
   });
 
   const originalCoverage = api.tasks.coverage;

@@ -280,43 +280,50 @@ body[data-dock-study] #dock-composer {
   flex-shrink: 0;
   min-width: 0;
 }
-body[data-dock-study] .compose-controls {
+body[data-dock-study] .dock-row {
+  display: contents;
+}
+body[data-dock-study] #expand-shelf {
+  display: none;
+}
+body[data-dock-study] .compose-sentence {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
 }
-body[data-dock-study] .compose-controls nav {
-  display: flex;
-  gap: 3px;
-}
-body[data-dock-study] .compose-controls label {
+body[data-dock-study] #sentence-object {
   display: flex;
   gap: 5px;
   align-items: center;
-  font-size: 11px;
 }
-body[data-dock-study] .compose-controls button,
-body[data-dock-study] .compose-controls select {
-  min-height: 28px;
-  font-size: 12px;
-  padding: 3px 6px;
+body[data-dock-study] #sentence-argument {
+  flex: 1;
+  min-width: 120px;
 }
-body[data-dock-study] .compose-controls > button:last-child {
-  margin-left: auto;
+body[data-dock-study] #table-verb {
+  color: var(--gold);
+  font-weight: 600;
 }
-body[data-dock-study] .compose-input {
+body[data-dock-study] .compose-extras {
   display: flex;
-  gap: 7px;
-  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+body[data-dock-study] .compose-extras button {
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: 11px;
 }
 body[data-dock-study] #table-input {
   min-height: 36px;
   height: 36px;
   padding: 7px;
   resize: none;
-  flex: 1;
+  width: 100%;
+  vertical-align: middle;
   font-size: 13px;
 }
 body[data-dock-study] #table-submit {
@@ -365,11 +372,15 @@ body[data-dock-study] #command-results {
   box-shadow: 0 -6px 24px #0006;
   animation: enter-pane 160ms ease-out;
 }
-body[data-dock-study] #command-results > strong {
+body[data-dock-study] .verb-search {
   font-size: 12px;
   padding: 10px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--line);
+}
+body[data-dock-study] #verb-query {
+  margin-top: 6px;
+  width: 100%;
 }
 body[data-dock-study] #command-list {
   overflow: auto;
@@ -484,6 +495,7 @@ body[data-dock-study="console"] .commands-active .favourites {
     bottom: 0;
   }
 }
+
 @media (min-width: 801px) and (max-width: 1000px) {
   body[data-dock-study] .workspace {
     --dock-base: 282px;
@@ -606,12 +618,6 @@ body[data-dock-study="console"] .commands-active .favourites {
   body[data-dock-study] #dock-composer {
     padding: 6px;
   }
-  body[data-dock-study] .compose-controls {
-    gap: 5px;
-  }
-  body[data-dock-study] .compose-controls > button:last-child {
-    margin-left: 0;
-  }
   body[data-dock-study] #table-submit {
     min-width: 52px;
     padding: 4px;
@@ -684,5 +690,98 @@ body[data-dock-study="console"] .commands-active .favourites {
     bottom: 100%;
     margin-top: 0;
     max-height: 220px;
+  }
+}
+
+body[data-dock-study="shelf"] .workspace,
+body[data-dock-study="shelf"] .workspace.options-collapsed {
+  --dock-base: var(--shelf-height, 112px);
+  grid-template-rows: 46px minmax(0, 1fr) auto;
+}
+body[data-dock-study="shelf"] .dock-row {
+  display: grid;
+  grid-template-columns: minmax(64px, 0.75fr) minmax(0, 1.25fr) 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  flex-shrink: 0;
+  view-transition-name: table-shelf;
+}
+body[data-dock-study="shelf"] #expand-shelf {
+  display: block;
+  padding: 4px;
+  align-self: start;
+}
+body[data-dock-study="shelf"] .favourites {
+  padding: 0 8px 0 0;
+  border-top: 0;
+  border-right: 1px solid var(--line);
+}
+body[data-dock-study="shelf"] #dock-composer {
+  padding: 0;
+  border-top: 0;
+}
+body[data-dock-study="shelf"] .table-dock:not(.shelf-expanded) .favourites header small,
+body[data-dock-study="shelf"] .table-dock:not(.shelf-expanded) .favourites header button,
+body[data-dock-study="shelf"] .table-dock:not(.shelf-expanded) .compose-extras {
+  display: none;
+}
+body[data-dock-study="shelf"] .table-dock:not(.shelf-expanded) #hotbar button {
+  min-height: 36px;
+  width: 70px;
+}
+body[data-dock-study="shelf"] .shelf-expanded .dock-row {
+  grid-template-columns: minmax(0, 1fr) 32px;
+}
+body[data-dock-study="shelf"] .shelf-expanded .favourites {
+  grid-column: 1;
+  grid-row: 1;
+  border-right: 0;
+}
+body[data-dock-study="shelf"] .shelf-expanded #dock-composer {
+  grid-column: 1;
+  grid-row: 2;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+body[data-dock-study="shelf"] .shelf-expanded #expand-shelf {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+body[data-dock-study="shelf"] .shelf-expanded #table-input {
+  height: 84px;
+}
+body[data-dock-study="shelf"] .shelf-expanded .compose-sentence {
+  align-items: flex-start;
+}
+::view-transition-old(table-shelf),
+::view-transition-new(table-shelf) {
+  animation-duration: 160ms;
+}
+@media (max-width: 800px) {
+  body[data-dock-study="shelf"] .workspace,
+  body[data-dock-study="shelf"] .workspace.options-collapsed {
+    grid-template-rows: 80px minmax(0, 1fr) auto;
+  }
+  body[data-dock-study="shelf"] .dock-row {
+    grid-template-columns: minmax(56px, 0.5fr) minmax(0, 1.5fr) 32px;
+    gap: 5px;
+  }
+  body[data-dock-study="shelf"] .table-dock:not(.shelf-expanded) .favourites {
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+  }
+  body[data-dock-study="shelf"] .table-dock:not(.shelf-expanded) #hotbar {
+    flex: initial;
+  }
+  body[data-dock-study="shelf"] .table-dock:not(.shelf-expanded) #hotbar button {
+    width: 64px;
+  }
+  body[data-dock-study="shelf"] #sentence-argument {
+    min-width: 100px;
+  }
+  body[data-dock-study="shelf"] .shelf-expanded .dock-row {
+    grid-template-columns: minmax(0, 1fr) 32px;
   }
 }
