@@ -1,5 +1,15 @@
 @layer components {
   /* Form fields */
+  fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  legend {
+    padding: 0;
+  }
+
   .field {
     display: grid;
     gap: var(--space-2);
