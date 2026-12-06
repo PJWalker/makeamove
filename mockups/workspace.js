@@ -8,6 +8,7 @@ import {
   SETTINGS_FIELDS,
   HOTBAR,
 } from "./workspace-inventory.js";
+import { mountDockStudy } from "./inspector-dock.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -17,6 +18,7 @@ let previousChange;
 let nextChange;
 let zoom = 100;
 let draggedButton;
+let dockStudy;
 const placements = new Map();
 const panelNodes = new Map();
 const optionNodes = new Map();
@@ -158,6 +160,7 @@ function showTool(id) {
   $("#options-toggle").textContent = "Collapse options";
   $("#options-toggle").setAttribute("aria-expanded", "true");
   applyRole();
+  dockStudy?.toolSelected(tool);
 }
 
 TOOLS.forEach((tool) => {
@@ -205,6 +208,7 @@ function showSelection() {
       "These are unavailable in the player preview; the inventory remains visible for comparison.",
     );
   applyRole();
+  dockStudy?.selectionChanged(selection);
 }
 actions([...ARRANGE, ...SELECTION_ACTIONS], $("#selection-actions"));
 
@@ -860,7 +864,7 @@ function applyRole() {
   const selection = SELECTIONS.find((entry) => entry.id === $("#selection-kind").value);
   $$("#selection-options input, #selection-options select, #selection-options button").forEach(
     (node) => {
-      node.disabled = player && !!selection.gm;
+      node.disabled = player && !!selection?.gm;
     },
   );
 }
@@ -910,6 +914,7 @@ document.addEventListener("click", (event) => {
       $("#options-toggle").textContent = "Options";
       $("#options-toggle").setAttribute("aria-expanded", "false");
     }
+
     placePanel(target.dataset.showPanel, event.shiftKey ? "left" : "right");
   }
   if (target.dataset.dock) placePanel(target.dataset.panelId, target.dataset.dock);
@@ -1190,4 +1195,18 @@ if (innerWidth <= 800) {
   workspace.classList.add("options-collapsed");
   $("#options-toggle").textContent = "Options";
   $("#options-toggle").setAttribute("aria-expanded", "false");
+}
+
+if (new URLSearchParams(location.search).get("dock") === "1") {
+  dockStudy = mountDockStudy({
+    showTool,
+    showSelection,
+    placePanel,
+    openTask,
+    section,
+    feedback,
+    button,
+    panelNodes,
+    tasks,
+  });
 }

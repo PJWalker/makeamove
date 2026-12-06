@@ -7,6 +7,10 @@ STORY: Switch layouts, exercise the densest tool, open panels, edit beside the m
 FIRST VIEWPORT: Full GM toolset, Effects options, scene, 12 hotbar slots, two panel docks.
 FORM: Three requested alternatives: rail+inspector, toolbar+ribbon, canvas-first shelf.
 This is a standalone UI fixture, not the campaign engine; nothing reaches real storage.
+The ?dock=1 study instead compares stacked tray, command shelf and split console:
+one contextual Inspector, all tools/panels, and chat + favourites + command input
+in one non-modal table dock. Blue/gold theme; selected character and rich roll
+card in the first viewport. This extends the mockups, not the production app.
 -->
 <html lang="en">
   <head>
@@ -18,6 +22,7 @@ This is a standalone UI fixture, not the campaign engine; nothing reaches real s
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23192530'/%3E%3Cpath d='M8 23V9l8 9 8-9v14' fill='none' stroke='%23dfb766' stroke-width='3'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="inspector-dock.css" />
     <script type="module" src="workspace.js"></script>
   </head>
   <body data-layout="rail">
@@ -30,6 +35,7 @@ This is a standalone UI fixture, not the campaign engine; nothing reaches real s
         <button data-layout="float" aria-pressed="false">Canvas-first shelf</button>
       </nav>
       <button id="coverage-button">Inventory &amp; limits</button>
+      <a href="workspace.html?dock=1" id="dock-study-link">Inspector + table dock →</a>
     </header>
     <p class="study-note" id="layout-note">
       Rail + inspector: compact tools, labelled options beside the map. Full functionality

@@ -8,6 +8,51 @@ This is a proposal, not an implementation. The review directly inspected the lob
 
 ## Playable HTML mockups
 
+### Inspector + table dock
+
+Open `http://127.0.0.1:5175/workspace.html?dock=1` after serving `mockups/`.
+These three alternatives explore the contextual Inspector and unified
+chat/command/favourites idea. They reuse the full-tool inventory below, rather
+than simplifying the app's capabilities to fit the design.
+
+| Alternative | Organisation | Trade-off to try |
+| --- | --- | --- |
+| Stacked tray | Expandable, height-adjustable history above favourites and a shared composer. | Conversation stays beside the action without covering it, but expanding history reduces scene height. |
+| Command shelf | Favourites and composer stay docked; history and command results rise over the scene. | Keeps scene dimensions stable, but the open history can cover tokens. |
+| Split console | Conversation on the left, favourites and command results on the right; composer spans both. | Makes communication and actions simultaneously scannable, but needs more horizontal space. |
+
+The left Inspector shows Kestrel or Mira's example sheet when their token is
+selected, other selected objects' properties, or tool options when selection
+is empty. Selecting a tool opens its options without clearing selection;
+Selection / Tool switches between contexts. Token appearance and selection
+actions remain available in an expandable section. The active tool name and
+shortcut stay in the campaign header. My Character remains independently
+dockable. On phones, Inspector and content drawers cover the workspace when
+open; the dock collapses into a single column with scrollable favourites.
+
+Chat is no longer a sidebar panel: its rail button opens dock history.
+Message and Command are explicit input modes, with Send and Run actions.
+`/` or Ctrl/Cmd+K enters command search; Escape restores the message draft.
+Run requires a selected result. Favourites and palette results dispatch through
+the same illustrative command entries. All 12 favourites remain available,
+including their existing ordering and settings preview.
+
+Try selecting tokens, clearing selection, choosing dense tools, switching
+layouts with a message draft, searching for a move, pinning/replying to a
+message, changing speaker/recipient, inserting a link, and simulating an
+incoming message. Incoming messages do not move the reader's scroll position
+or input focus; a New badge and explicit jump button let them catch up.
+
+These are standalone UI fixtures, not an implementation proposal for the
+campaign engine. Messages, pins, replies, drafts and layout switching work
+locally. Roll cards have fixed illustrative outcomes, not rules-derived results;
+Mira's sheet is a layout fixture, not a generated Ranger sheet. Message
+editing/deletion and rich-text/entity-link composition show control capacity,
+not full implementations. No campaign storage, permissions, peers or dice
+engine is connected. The production app is unchanged.
+
+### Earlier full-tool studies
+
 **The full-tool layout studies supersede the simplified tabletop sketch.**
 Serve `mockups/` as below and open `http://127.0.0.1:5175/workspace.html`.
 The three alternatives change workspace organisation, not the functionality
