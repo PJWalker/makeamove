@@ -189,6 +189,9 @@ export default function cave(d: Diorama, seed: string) {
     return [x, height(x, at), at];
   };
   strays(d, () => spot(-10 - d.random() * 5, d.between(-1.5, 1.5)), { soil: true });
+  // Seen from off to one side, what lies ahead on the opposite third.
+  d.aside = [0.2, 1.5];
+  d.third = 0.33;
   party(d, [spot(-0.6, -0.9), spot(-2.4, 0.9), spot(-4.6, -0.5), spot(-6.8, 0.7)], {
     seed,
     scouts: scouting(d, path, { wide: 2.4 }),

@@ -176,6 +176,9 @@ export default function forest(d: Diorama, seed: string) {
     return ground_(trail(at) + across, at);
   };
   strays(d, () => spot(-10 - d.random() * 6), { soil: true });
+  // Seen from off to one side, what lies ahead on the opposite third.
+  d.aside = [0.2, 1.5];
+  d.third = 0.33;
   party(d, [spot(-0.6, -1), spot(-2.4, 1), spot(-4.8, -0.6), spot(-7.2, 0.8)], {
     daylight: hour === "day",
     seed,

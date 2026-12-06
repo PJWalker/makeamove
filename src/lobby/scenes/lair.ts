@@ -269,6 +269,9 @@ export default function lair(d: Diorama, seed: string) {
     return [across, height(across, at), at];
   };
   strays(d, () => spot(-9 - d.random() * 3, d.pick([-1, 1]) * d.between(1.6, 3)));
+  // Seen from off to one side, what lies ahead on the opposite third.
+  d.aside = [0.2, 1.5];
+  d.third = 0.33;
   party(d, [spot(-0.6, -0.9), spot(-2.4, 0.9), spot(-4.6, -0.5), spot(-6.8, 0.7)], {
     seed,
     scouts: scouting(d, () => 0, { near: -8, far: -18, wide: 3.5, low: 1.5, high: 5 }),

@@ -62,6 +62,12 @@ export function linear(hex: string): Vec3 {
   return [r, g, b];
 }
 
+/** A colour from its hue, saturation and lightness (each 0 to 1, as CSS's hsl()), in linear light. */
+export function hsl(hue: number, saturation: number, lightness: number): Vec3 {
+  const { r, g, b } = new Color().setHSL(hue, saturation, lightness);
+  return [r, g, b];
+}
+
 /** A colour lightened (amount above 0) or darkened (below), keeping its hue. */
 export function shade(colour: Vec3, amount: number): Vec3 {
   const factor = 2 ** amount;

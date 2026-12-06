@@ -6,7 +6,6 @@ import cavern from "./scenes/cavern";
 import forest from "./scenes/forest";
 import lair from "./scenes/lair";
 import mountain from "./scenes/mountain";
-import tower from "./scenes/tower";
 
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 /*
@@ -15,7 +14,7 @@ import tower from "./scenes/tower";
  * through one of several scenes (scenes/), each laid out afresh from a seed.
  */
 
-const RECIPES = { cave, forest, castle, tower, cavern, lair, mountain } satisfies Record<
+const RECIPES = { cave, forest, castle, cavern, lair, mountain } satisfies Record<
   string,
   (d: Diorama, seed: string) => void
 >;
@@ -32,7 +31,16 @@ export function buildScene(kind: SceneKind, seed = freshSeed()) {
   const diorama = new Diorama(seed);
   RECIPES[kind](diorama, seed);
   diorama.finish();
-  const shot = compose({ party: diorama.party, feature: diorama.feature }, () => diorama.random());
+  const shot = compose(
+    {
+      party: diorama.party,
+      feature: diorama.feature,
+      above: diorama.above,
+      aside: diorama.aside,
+      third: diorama.third,
+    },
+    () => diorama.random(),
+  );
   return { kind, diorama, shot };
 }
 export type BackdropScene = ReturnType<typeof buildScene>;

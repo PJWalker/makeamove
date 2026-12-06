@@ -114,6 +114,12 @@ function chosenKind(): number | undefined {
   return kind === undefined ? undefined : SCENE_KINDS.indexOf(kind);
 }
 
+/** In development, `?seed=<seed>` lays every scene out from that seed, to see one again. */
+function chosenSeed() {
+  if (!import.meta.env.DEV) return freshSeed();
+  return new URLSearchParams(location.search).get("seed") ?? freshSeed();
+}
+
 /** Lets the browser paint before a scene is laid out, which takes a moment. */
 const breather = () =>
   new Promise<void>((resolve) => {
@@ -287,7 +293,7 @@ export function stageBackdrop(
     try {
       await breather();
       if (disposed) return undefined;
-      const scene = buildScene(sceneKind, freshSeed());
+      const scene = buildScene(sceneKind, chosenSeed());
       // Ready its shaders standing open, so none are left to compile when it's shown.
       scene.diorama.pose(0, Infinity);
       const alone = new Scene();

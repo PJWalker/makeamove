@@ -139,6 +139,11 @@ export class Diorama {
   /** What the scene is framed around: where the party stand, and what lies ahead of them, once they're placed. */
   party: Vec3[] = [];
   feature: Vec3 | undefined;
+  /** How high above the party the viewer should be, for a scene that wants looking down into. */
+  above: readonly [number, number] | undefined;
+  /** How far to one side the viewer stands, and how far towards a third what lies ahead is set, for a scene framed off-centre. */
+  aside: readonly [number, number] | undefined;
+  third: number | undefined;
   /** The ground everything stands on, once it's laid. */
   land: Land | undefined;
   private readonly presence = uniform(1);

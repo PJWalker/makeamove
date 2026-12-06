@@ -248,6 +248,9 @@ export default function cavern(d: Diorama, seed: string) {
     return [x, height(x, at), at];
   };
   strays(d, () => spot(-10 - d.random() * 5, d.between(-1, 1)));
+  // Seen from off to one side, what lies ahead on the opposite third.
+  d.aside = [0.2, 1.5];
+  d.third = 0.33;
   party(d, [spot(-0.6, -0.6), spot(-2.4, 0.6), spot(-4.6, -0.4), spot(-6.8, 0.5)], {
     seed,
     scouts: scouting(d, (z) => edge(z) + side * 4, { wide: 4, low: 0.5, high: 5 }),

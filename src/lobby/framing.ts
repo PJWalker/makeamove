@@ -16,6 +16,11 @@ import type { Vec3 } from "./diorama/kit";
 export interface Focus {
   party: readonly Vec3[];
   feature?: Vec3 | undefined;
+  /** How high above the party the eye may be, if the scene wants a particular angle. */
+  above?: readonly [number, number] | undefined;
+  /** How far to one side of the party the eye may stand, and how far towards the opposite third the feature is set; none unless the scene asks. */
+  aside?: readonly [number, number] | undefined;
+  third?: number | undefined;
 }
 
 /** Where the eye is, where it looks, its vertical field of view in degrees, and which way it drifts. */
@@ -56,16 +61,21 @@ export function compose(focus: Focus, random: () => number): Shot {
   const high = random() < 0.4;
   const fov = range(44, 54);
   const eye = new Vector3(
-    centre.x + side * range(0.2, 1.5),
-    centre.y + (high ? range(3, 3.8) : range(1.6, 2.4)),
+    centre.x + side * range(...(focus.aside ?? [0, 0])),
+    // Never below head height over the nearest of them, so the eye never sinks into the ground behind them.
+    Math.max(
+      centre.y + range(...(focus.above ?? (high ? [3, 3.8] : [1.6, 2.4]))),
+      (feet.find((at) => at.z === nearest)?.y ?? centre.y) + 1.7,
+    ),
     nearest + range(4.4, 6.2),
   );
-  // What lies ahead sits on a third: to the other side from the eye, and up a third.
+  // What lies ahead sits towards a third, if the scene wants it: to the other side from the eye, and up.
   const ahead = eye.distanceTo(feature);
   const vertical = Math.tan(radians(fov / 2));
+  const third = focus.third ?? 0;
   const target = feature
     .clone()
-    .add(new Vector3(side * ahead * vertical * NARROWEST * 0.33, -ahead * vertical * 0.33, 0));
+    .add(new Vector3(side * ahead * vertical * NARROWEST * third, -ahead * vertical * third, 0));
   // Bring the party in if it'd fall off the bottom or the sides.
   const view = new Vector3();
   for (let step = 0; step < 24; step++) {

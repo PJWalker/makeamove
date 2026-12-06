@@ -254,6 +254,9 @@ export default function mountain(d: Diorama, seed: string) {
     return [x, height(x, at), at];
   };
   strays(d, () => spot(-14 - d.random() * 4, d.between(-1.2, 1.2)));
+  // Seen from off to one side, what lies ahead on the opposite third.
+  d.aside = [0.2, 1.5];
+  d.third = 0.33;
   party(d, [spot(-0.6, -0.8), spot(-2.4, 0.8), spot(-4.6, -0.5), spot(-6.8, 0.6)], {
     seed,
     daylight: hour === "day",
