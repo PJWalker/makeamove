@@ -155,6 +155,7 @@ export default function cave(d: Diorama, seed: string) {
     const piece = d.piece([path(z) + side * 3.2, 0, z]);
     piece.body.rotation.y = -side * 0.7;
     door(piece);
+    d.feature = [path(z) + side * 3.2, 1.4, z];
   }
   // Something old left lying about: a fallen statue's head, or what's left of an earlier party.
   if (d.random() < 0.5) {

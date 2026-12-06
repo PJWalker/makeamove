@@ -250,6 +250,7 @@ export default function castle(d: Diorama, seed: string) {
   // A great door at the stair's head, light showing round it.
   const head = FAR + 4;
   const top = d.piece([0, stairAt(head), head]);
+  d.feature = [0, stairAt(head) + 3, head];
   top.glow(new ShapeGeometry(lancet(3.4, 6.2)), linear("#ffc070"), { at: [0, 0, -0.1] });
   top.solid(new ShapeGeometry(lancet(3, 5.8)), linear("#5a3a24"), {});
   top.solid(new BoxGeometry(0.06, 5.6, 0.06), linear("#2a2026"), { at: [0, 2.8, 0.02] });

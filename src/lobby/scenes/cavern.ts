@@ -189,6 +189,7 @@ export default function cavern(d: Diorama, seed: string) {
   // A fall pouring from high on the far side into the river.
   const fallZ = d.between(-34, -26);
   const fall = d.piece([edge(fallZ) + side * d.between(6, 9), -1.2, fallZ]);
+  d.feature = [fall.hinge.position.x, 5, fallZ];
   for (let sheet = 0; sheet < 3; sheet++) {
     const wide = d.between(0.6, 1.2);
     fall.glow(

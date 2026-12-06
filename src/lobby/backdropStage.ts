@@ -11,7 +11,9 @@ import {
 } from "three/webgpu";
 import { reducedMotion } from "../ui/transition";
 import backdropGrade from "./backdropGrade";
-import { buildScene, freshSeed, SCENE_KINDS, VIEWER } from "./backdropScene";
+import { buildScene, freshSeed, SCENE_KINDS } from "./backdropScene";
+import { between, drifted } from "./framing";
+import type { Shot } from "./framing";
 import type { BackdropScene, SceneKind } from "./backdropScene";
 import { CLOSE_SECONDS, OPEN_SECONDS } from "./diorama/diorama";
 import { linear } from "./diorama/kit";
@@ -55,8 +57,8 @@ const SLACK = 2;
  * and a narrow screen sees more of the sky above rather than losing the party
  * off the sides.
  */
-function configureFrame(camera: PerspectiveCamera, aspect: number) {
-  const below = Math.tan(((VIEWER.fov / 2) * Math.PI) / 180);
+function configureFrame(camera: PerspectiveCamera, aspect: number, fov: number) {
+  const below = Math.tan(((fov / 2) * Math.PI) / 180);
   const half = Math.max(below, (below * ASPECT * CROP) / aspect);
   const { near, far } = CLIP;
   camera.projectionMatrix.makePerspective(
@@ -158,8 +160,10 @@ export function stageBackdrop(
     hidden: document.hidden,
     reducedMotion: reducedMotion.matches,
   };
-  const eye = new Vector3(...VIEWER.eye);
-  const target = new Vector3(...VIEWER.target);
+  const target = new Vector3();
+  /** The canvas's shape, and the field of view the frame was last set for. */
+  let aspect = 1;
+  let framedFov = 0;
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
@@ -168,6 +172,19 @@ export function stageBackdrop(
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
+
+  /** Where the eye is at a moment: drifting through the current scene's shot, or moving to it from the last one's. */
+  const shotAt = (seconds: number): Shot => {
+    const own = ({ scene, opened }: Showing) =>
+      drifted(scene.shot, state.reducedMotion ? 0 : Math.max(0, seconds - opened));
+    if (!current) throw new Error("There's no scene on show to frame.");
+    if (!leaving) return own(current);
+    return between(
+      own(leaving),
+      own(current),
+      (seconds - current.opened + OVERLAP) / (OVERLAP + 1.2),
+    );
+  };
 
   /** Draws the scenes on show at a moment; `moving` lets the eye move towards the mouse. */
   const draw = (seconds: number, moving: boolean) => {
@@ -178,8 +195,13 @@ export function stageBackdrop(
       sway.y += (pointer.y - sway.y) * closing;
     }
     lastSeconds = seconds;
-    camera.position.set(eye.x + sway.x * SWAY.x, eye.y + sway.y * SWAY.y, eye.z);
-    camera.lookAt(target);
+    const { eye, target: looking, fov } = shotAt(seconds);
+    camera.position.set(eye[0] + sway.x * SWAY.x, eye[1] + sway.y * SWAY.y, eye[2]);
+    camera.lookAt(target.set(...looking));
+    if (fov !== framedFov) {
+      framedFov = fov;
+      configureFrame(camera, aspect, fov);
+    }
     camera.updateMatrixWorld();
     if (leaving?.closing !== undefined && seconds - leaving.closing > CLOSE_SECONDS) {
       leaving.scene.diorama.dispose();
@@ -207,7 +229,8 @@ export function stageBackdrop(
     renderer.setPixelRatio(devicePixelRatio);
     renderer.setSize(width, height, false);
     grade.settings.pixelRatio.value = renderer.getPixelRatio();
-    configureFrame(camera, width / height);
+    aspect = width / height;
+    framedFov = 0;
   };
 
   let animation = 0;

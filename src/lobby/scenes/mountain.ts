@@ -220,6 +220,7 @@ export default function mountain(d: Diorama, seed: string) {
   const cairnSide = d.random() < 0.5 ? -1 : 1;
   const cairnX = ridge(cairnZ) + cairnSide * 1.6;
   const marker = d.piece([cairnX, height(cairnX, cairnZ), cairnZ]);
+  d.feature = [cairnX, height(cairnX, cairnZ) + 1.2, cairnZ];
   const top = cairn(marker);
   marker.solid(new CylinderGeometry(0.03, 0.04, 1.6, 5), linear("#5a3a24"), {
     at: [0, top + 0.6, 0],

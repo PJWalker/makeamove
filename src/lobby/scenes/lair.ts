@@ -192,6 +192,7 @@ export default function lair(d: Diorama, seed: string) {
   beast.body.rotation.y = d.between(-0.3, 0.3);
   beast.body.scale.setScalar(1.7);
   dragon(beast);
+  d.feature = [beast.hinge.position.x + 0.3, 7.7, LAIR + 5.3];
   for (let index = 0; index < 9; index++) {
     const side = index % 2 === 0 ? -1 : 1;
     const z = d.between(-30, -8);

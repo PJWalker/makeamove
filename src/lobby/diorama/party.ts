@@ -92,6 +92,7 @@ export function party(
   places: readonly [Vec3, Vec3, Vec3, Vec3],
   { scouts, daylight = false, seed }: Outing,
 ) {
+  d.party = [...places];
   const spots = [...places];
   for (let index = spots.length - 1; index > 0; index--) {
     const swap = d.roll(index + 1);

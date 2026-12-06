@@ -136,6 +136,9 @@ export class Diorama {
   readonly skyGlowMaterial: MeshBasicNodeMaterial;
   /** What shows behind everything, in linear RGB. */
   backdrop: Vec3 = [0, 0, 0];
+  /** What the scene is framed around: where the party stand, and what lies ahead of them, once they're placed. */
+  party: Vec3[] = [];
+  feature: Vec3 | undefined;
   /** The ground everything stands on, once it's laid. */
   land: Land | undefined;
   private readonly presence = uniform(1);
