@@ -4,7 +4,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
-import { fbm } from "../diorama/noise";
+import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { rock, shaft } from "../diorama/props";
 import strays from "../diorama/strays";
@@ -45,7 +45,9 @@ export default function forest(d: Diorama, seed: string) {
   const knoll = d.roll(9999);
   const height = (x: number, z: number) => {
     const off = Math.abs(x - trail(z));
-    return (fbm(x * 0.08, z * 0.08, knoll) - 0.5) * 1.2 + Math.max(0, off - 3) ** 1.3 * 0.08;
+    // Gentle along the trail, rolling into hummocks and banks away from it.
+    const away = Math.min(1, Math.max(0, (off - 1.5) / 6));
+    return relief([x, z], knoll, 0.5 + away * 1.1) + Math.max(0, off - 3) ** 1.3 * 0.08;
   };
   const grass = season.grass.map((hex) => linear(hex));
   const dirt = [linear("#8a6a44"), linear("#76583a")];

@@ -4,7 +4,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
-import { fbm } from "../diorama/noise";
+import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { crystals, lumpy, rock } from "../diorama/props";
 import strays from "../diorama/strays";
@@ -96,7 +96,7 @@ export default function cavern(d: Diorama, seed: string) {
   const onLedge = (x: number, z: number) => (x - edge(z)) * side < 0;
   const height = (x: number, z: number) => {
     const across = (x - edge(z)) * side;
-    const rough = (fbm(x * 0.4, z * 0.4, lumps) - 0.5) * 0.3;
+    const rough = relief([x, z], lumps, 0.4);
     if (across < 0) return rough + Math.max(0, -across - 4) * 0.4;
     return -1.4 + rough * 0.5 + Math.max(0, across - 10) * 0.5;
   };

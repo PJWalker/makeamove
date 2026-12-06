@@ -10,7 +10,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
-import { fbm } from "../diorama/noise";
+import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { crystals, rock } from "../diorama/props";
 import strays from "../diorama/strays";
@@ -81,7 +81,7 @@ export default function cave(d: Diorama, seed: string) {
   const path = (z: number) => Math.sin(z * 0.08 + phase) * bend - Math.sin(phase) * bend;
   const lumps = d.roll(9999);
   const height = (x: number, z: number) =>
-    (fbm(x * 0.3, z * 0.3, lumps) - 0.5) * 0.35 + Math.max(0, Math.abs(x - path(z)) - 3) * 0.25;
+    relief([x, z], lumps, 0.45) + Math.max(0, Math.abs(x - path(z)) - 2.5) ** 1.3 * 0.3;
   ground(d, {
     height,
     far: FAR - 4,

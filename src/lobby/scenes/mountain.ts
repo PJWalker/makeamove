@@ -10,7 +10,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
-import { fbm } from "../diorama/noise";
+import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { lumpy, rock } from "../diorama/props";
 import strays from "../diorama/strays";
@@ -153,9 +153,7 @@ export default function mountain(d: Diorama, seed: string) {
   // The ridge climbs gently away, and falls off steeply to either side.
   const height = (x: number, z: number) => {
     const off = Math.abs(x - ridge(z));
-    return (
-      -z * 0.08 + (fbm(x * 0.2, z * 0.2, lumps) - 0.5) * 0.8 - Math.max(0, off - 2.5) ** 1.4 * 0.35
-    );
+    return -z * 0.08 + relief([x, z], lumps, 0.9) - Math.max(0, off - 2.5) ** 1.4 * 0.35;
   };
   const stones = STONE.map((hex) => linear(hex));
   ground(d, {

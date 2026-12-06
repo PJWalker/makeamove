@@ -12,7 +12,7 @@ import dragon from "../diorama/dragon";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
-import { fbm } from "../diorama/noise";
+import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { flame } from "../diorama/fire";
 import { lumpy, rock, shaft } from "../diorama/props";
@@ -147,7 +147,7 @@ export default function lair(d: Diorama, seed: string) {
   const rocks = ROCKS.map((hex) => linear(hex));
   const lumps = d.roll(9999);
   const height = (x: number, z: number) =>
-    (fbm(x * 0.25, z * 0.25, lumps) - 0.5) * 0.4 + Math.max(0, Math.abs(x) - 9) * 0.4;
+    relief([x, z], lumps, 0.4) + Math.max(0, Math.abs(x) - 8) ** 1.2 * 0.4;
   ground(d, {
     height,
     width: 44,

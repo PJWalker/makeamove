@@ -27,7 +27,7 @@ export interface Land {
 /** Lays the ground down as the diorama's page, to rise and sink as it opens and closes. */
 export function ground(
   d: Diorama,
-  { height, colour, width = 90, near = 7, far = -62, step = 0.7, finish = "matte" }: Land,
+  { height, colour, width = 90, near = 7, far = -62, step = 0.5, finish = "matte" }: Land,
 ) {
   const depth = near - far;
   const sheet = new PlaneGeometry(width, depth, Math.round(width / step), Math.round(depth / step));
