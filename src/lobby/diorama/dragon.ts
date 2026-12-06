@@ -1,15 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import {
-  BufferAttribute,
-  CatmullRomCurve3,
-  ConeGeometry,
-  CylinderGeometry,
-  Shape,
-  ShapeGeometry,
-  SphereGeometry,
-  TubeGeometry,
-  Vector3,
-} from "three/webgpu";
+import { Outline, cutOut } from "./outline";
+import { cone, cylinder, sphere } from "./solids";
+import { Spline, tube } from "./tube";
 import { burstAt } from "./diorama";
 import { HEAT, halo, shine } from "./fire";
 import type { Glow } from "./fire";
@@ -56,27 +48,21 @@ const KINDS: Kind[] = [
 
 /** A curve through `points`, each less `from`. */
 const curve = (points: Vec3[], from: Vec3 = [0, 0, 0]) =>
-  new CatmullRomCurve3(
-    points.map(([x, y, z]) => new Vector3(x - from[0], y - from[1], z - from[2])),
-  );
+  new Spline(points.map(([x, y, z]) => [x - from[0], y - from[1], z - from[2]]));
 
 /** A smooth tube along `line` whose radius runs from `from` at its start to `to` at its end. */
-function tapered(line: CatmullRomCurve3, [from, to]: [number, number]) {
+function tapered(line: Spline, [from, to]: [number, number]) {
   const [segments, around] = [40, 12];
-  const geometry = new TubeGeometry(line, segments, 1, around, false);
-  const position = geometry.getAttribute("position");
-  const centre = new Vector3();
-  const point = new Vector3();
-  for (let index = 0; index < position.count; index++) {
+  return tube(line, { segments, radius: 1, around }).moved((at, index) => {
     const along = Math.floor(index / (around + 1)) / segments;
-    line.getPointAt(along, centre);
-    point
-      .fromBufferAttribute(position, index)
-      .sub(centre)
-      .multiplyScalar(from + (to - from) * along);
-    position.setXYZ(index, centre.x + point.x, centre.y + point.y, centre.z + point.z);
-  }
-  return geometry;
+    const centre = line.pointAt(along);
+    const radius = from + (to - from) * along;
+    return [
+      centre[0] + (at[0] - centre[0]) * radius,
+      centre[1] + (at[1] - centre[1]) * radius,
+      centre[2] + (at[2] - centre[2]) * radius,
+    ];
+  });
 }
 
 const smooth = (from: number, to: number, value: number) => {
@@ -101,26 +87,22 @@ interface Scaling {
  * its own colours.
  */
 function scaly(
-  line: CatmullRomCurve3,
+  line: Spline,
   [from, to]: [number, number],
   { swell = 0, colours: [hide, belly, dark], size = 0.32 }: Scaling,
 ) {
   if (!hide || !belly || !dark) throw new RangeError("A dragon's hide needs three colours.");
-  const length = line.getLength();
+  const { length } = line;
   const segments = Math.ceil((length / size) * 6);
   const [around, rowsAround] = [56, 14];
-  const geometry = new TubeGeometry(line, segments, 1, around, false);
-  const position = geometry.getAttribute("position");
-  const normal = geometry.getAttribute("normal");
-  const colours = new Float32Array(position.count * 3);
-  const centre = new Vector3();
-  const out = new Vector3();
-  for (let index = 0; index < position.count; index++) {
+  const solid = tube(line, { segments, radius: 1, around });
+  const colours = new Float32Array(solid.count * 3);
+  for (let index = 0; index < solid.count; index++) {
     const along = Math.floor(index / (around + 1)) / segments;
-    line.getPointAt(along, centre);
-    out.fromBufferAttribute(normal, index);
+    const centre = line.pointAt(along);
+    const out = solid.normalAt(index);
     const radius = from + (to - from) * along + Math.sin(along * Math.PI) * swell;
-    const underneath = smooth(-0.3, -0.6, out.y);
+    const underneath = smooth(-0.3, -0.6, out[1]);
     // Scales: offset by half in alternate rows, their free edges rounded.
     const u = (along * length) / size;
     const row = Math.floor(u);
@@ -133,32 +115,30 @@ function scaly(
     const plate = smooth(0, 0.08, across) * (1 - 0.5 * across);
     const raised = scale + (plate - scale) * underneath;
     const lift = radius * (1 + (0.07 - underneath * 0.03) * raised);
-    position.setXYZ(
-      index,
-      centre.x + out.x * lift,
-      centre.y + out.y * lift,
-      centre.z + out.z * lift,
-    );
-    const back = blend(hide, shade(hide, -0.35), smooth(0.4, 0.9, out.y));
+    solid.put(index, [
+      centre[0] + out[0] * lift,
+      centre[1] + out[1] * lift,
+      centre[2] + out[2] * lift,
+    ]);
+    const back = blend(hide, shade(hide, -0.35), smooth(0.4, 0.9, out[1]));
     const skin = blend(back, belly, underneath);
     const lit = blend(shade(skin, -0.9), skin, 0.35 + 0.65 * raised);
     const rim = edge > 0.02 && edge < 0.12 && underneath < 0.5 ? 0.5 : 0;
     colours.set(blend(blend(lit, shade(skin, 0.4), rim), dark, (1 - raised) * 0.25), index * 3);
   }
-  geometry.setAttribute("color", new BufferAttribute(colours, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+  solid.colours = colours;
+  return solid.computeNormals();
 }
 
 /** A folded wing: a membrane between long fingers, its edge scalloped between them, held close. */
 function wing(piece: Piece, [membrane, bone]: [Vec3, Vec3], side: -1 | 1) {
-  const shape = new Shape();
+  const shape = new Outline();
   shape.moveTo(0, 0);
   shape.lineTo(1.2, 2.6);
-  shape.quadraticCurveTo(1.7, 1.9, 2.6, 1.9);
-  shape.quadraticCurveTo(2.7, 1.2, 3.4, 0.9);
-  shape.quadraticCurveTo(2.9, 0.3, 3.2, -0.4);
-  shape.quadraticCurveTo(1.6, 0.1, 0, 0);
+  shape.quadraticCurveTo([1.7, 1.9], [2.6, 1.9]);
+  shape.quadraticCurveTo([2.7, 1.2], [3.4, 0.9]);
+  shape.quadraticCurveTo([2.9, 0.3], [3.2, -0.4]);
+  shape.quadraticCurveTo([1.6, 0.1], [0, 0]);
   const fingers: [number, number][] = [
     [1.2, 2.6],
     [2.6, 1.9],
@@ -168,15 +148,19 @@ function wing(piece: Piece, [membrane, bone]: [Vec3, Vec3], side: -1 | 1) {
   const at: Vec3 = [side * 0.6, 1.7, 0];
   const turn: Vec3 = [0.2, side === 1 ? 0.5 : Math.PI - 0.5, 0.6 * side];
   // Darker along the fingers, and veined between.
-  const veined = (point: Vector3) => {
-    const angle = Math.atan2(point.y, point.x);
+  const veined = (point: Vec3) => {
+    const angle = Math.atan2(point[1], point[0]);
     const nearest = Math.min(...fingers.map(([x, y]) => Math.abs(angle - Math.atan2(y, x))));
     const vein = Math.abs(Math.sin(angle * 14)) ** 12 * 0.3;
     return blend(membrane, shade(membrane, -0.7), Math.min(1, smooth(0.25, 0, nearest) + vein));
   };
-  piece.solid(new ShapeGeometry(shape, 12), (point) => veined(point), { at, turn, size: 1.1 });
+  piece.solid(cutOut(shape, { curveSegments: 12 }), (point) => veined(point), {
+    at,
+    turn,
+    size: 1.1,
+  });
   for (const [x, y] of fingers) {
-    piece.solid(new ConeGeometry(0.07, Math.hypot(x, y), 8), bone, {
+    piece.solid(cone({ radius: 0.07, height: Math.hypot(x, y), radialSegments: 8 }), bone, {
       at,
       turn: [turn[0], turn[1], turn[2] - Math.atan2(x, y)],
       size: 1.1,
@@ -190,19 +174,38 @@ type Face = [Vec3, Vec3, Vec3, Vec3, Vec3];
 /** The head: a long, lumpy skull with heavy brows, swept horns and a fringe of spikes. Returns its hinged lower jaw. */
 function skull(head: Piece, [hide, belly, dark, eye, ivory]: Face) {
   const d = head.diorama;
-  head.solid(lumpy(new SphereGeometry(0.55, 32, 24), 0.08, { seed: d.roll(999), scale: 5 }), hide, {
-    size: [0.95, 0.78, 1.05],
+  head.solid(
+    lumpy(sphere({ radius: 0.55, widthSegments: 32, heightSegments: 24 }), 0.08, {
+      seed: d.roll(999),
+      scale: 5,
+    }),
+    hide,
+    {
+      size: [0.95, 0.78, 1.05],
+    },
+  );
+  const snout = cylinder({
+    radiusTop: 0.24,
+    radiusBottom: 0.42,
+    height: 1.3,
+    radialSegments: 20,
+    heightSegments: 8,
   });
-  const snout = new CylinderGeometry(0.24, 0.42, 1.3, 20, 8);
   snout.rotateX(Math.PI / 2);
   head.solid(lumpy(snout, 0.05, { seed: d.roll(999), scale: 4 }), hide, {
     at: [0, 0.02, 0.78],
     size: [1, 0.55, 1],
   });
   const jaw = head.part([0, -0.16, 0.1]);
-  const chin = new CylinderGeometry(0.18, 0.34, 1.2, 16, 6);
+  const chin = cylinder({
+    radiusTop: 0.18,
+    radiusBottom: 0.34,
+    height: 1.2,
+    radialSegments: 16,
+    heightSegments: 6,
+  });
   chin.rotateX(Math.PI / 2);
-  jaw.solid(chin, (at) => blend(belly, hide, smooth(-0.15, 0, at.y)), {
+  jaw.solid(chin, (at) => blend(belly, hide, smooth(-0.15, 0, at[1])), {
     at: [0, -0.08, 0.66],
     size: [0.9, 0.36, 1],
   });
@@ -211,27 +214,35 @@ function skull(head: Piece, [hide, belly, dark, eye, ivory]: Face) {
     for (let tooth = 0; tooth < 5; tooth++) {
       const z = 0.5 + tooth * 0.2;
       const across = side * (0.21 - tooth * 0.025);
-      head.solid(new ConeGeometry(0.03, 0.14 - tooth * 0.012, 6), ivory, {
+      head.solid(cone({ radius: 0.03, height: 0.14 - tooth * 0.012, radialSegments: 6 }), ivory, {
         at: [across, -0.12, z],
         turn: [Math.PI, 0, 0],
       });
-      jaw.solid(new ConeGeometry(0.025, 0.1, 6), ivory, { at: [across * 0.9, 0.02, z] });
+      jaw.solid(cone({ radius: 0.025, height: 0.1, radialSegments: 6 }), ivory, {
+        at: [across * 0.9, 0.02, z],
+      });
     }
     // Heavy brows over glowing, slitted eyes, and nostrils.
-    head.solid(new SphereGeometry(0.15, 16, 10), shade(hide, -0.25), {
-      at: [side * 0.25, 0.27, 0.28],
-      size: [1.2, 0.5, 1.7],
-      turn: [0.2, side * 0.3, 0],
-    });
-    head.glow(new SphereGeometry(0.08, 12, 8), eye, {
+    head.solid(
+      sphere({ radius: 0.15, widthSegments: 16, heightSegments: 10 }),
+      shade(hide, -0.25),
+      {
+        at: [side * 0.25, 0.27, 0.28],
+        size: [1.2, 0.5, 1.7],
+        turn: [0.2, side * 0.3, 0],
+      },
+    );
+    head.glow(sphere({ radius: 0.08, widthSegments: 12, heightSegments: 8 }), eye, {
       at: [side * 0.3, 0.16, 0.36],
       size: [0.7, 0.45, 1],
     });
-    head.glow(new SphereGeometry(0.02, 6, 6), [0, 0, 0], {
+    head.glow(sphere({ radius: 0.02, widthSegments: 6, heightSegments: 6 }), [0, 0, 0], {
       at: [side * 0.355, 0.16, 0.38],
       size: [0.6, 1.6, 0.6],
     });
-    head.solid(new SphereGeometry(0.035, 8, 6), dark, { at: [side * 0.1, 0.1, 1.38] });
+    head.solid(sphere({ radius: 0.035, widthSegments: 8, heightSegments: 6 }), dark, {
+      at: [side * 0.1, 0.1, 1.38],
+    });
     // Horns sweeping back, darkening to their tips.
     head.solid(
       tapered(
@@ -243,19 +254,23 @@ function skull(head: Piece, [hide, belly, dark, eye, ivory]: Face) {
         ]),
         [0.13, 0.01],
       ),
-      (at) => blend(ivory, dark, smooth(-0.3, -1.6, at.z)),
+      (at) => blend(ivory, dark, smooth(-0.3, -1.6, at[2])),
     );
     // A fringe of spikes along the back of the jaw.
     for (let spike = 0; spike < 5; spike++) {
-      head.solid(new ConeGeometry(0.05 - spike * 0.006, 0.36 - spike * 0.04, 8), dark, {
-        at: [side * (0.44 - spike * 0.02), -0.04 - spike * 0.06, -0.1 - spike * 0.12],
-        turn: [-1.3, 0, side * 1.2],
-      });
+      head.solid(
+        cone({ radius: 0.05 - spike * 0.006, height: 0.36 - spike * 0.04, radialSegments: 8 }),
+        dark,
+        {
+          at: [side * (0.44 - spike * 0.02), -0.04 - spike * 0.06, -0.1 - spike * 0.12],
+          turn: [-1.3, 0, side * 1.2],
+        },
+      );
     }
   }
   // A ridge of small spikes down the snout.
   for (let spike = 0; spike < 4; spike++) {
-    head.solid(new ConeGeometry(0.035, 0.12, 6), dark, {
+    head.solid(cone({ radius: 0.035, height: 0.12, radialSegments: 6 }), dark, {
       at: [0, 0.27 - spike * 0.03, 0.55 + spike * 0.22],
     });
   }
@@ -273,8 +288,8 @@ function breath(fire: Piece, glow: Glow) {
   ];
   for (const [radius, long, hottest] of layers) {
     fire.sheen(
-      new ConeGeometry(radius, long, 20, 10, true),
-      (at) => shine(glow, hottest * (1 - Math.max(0, at.z) / long) ** 0.6),
+      cone({ radius, height: long, radialSegments: 20, heightSegments: 10, openEnded: true }),
+      (at) => shine(glow, hottest * (1 - Math.max(0, at[2]) / long) ** 0.6),
       { at: [0, 0, long / 2], turn: [-Math.PI / 2, 0, 0] },
     );
   }
@@ -286,23 +301,19 @@ function breath(fire: Piece, glow: Glow) {
 }
 
 /** Spines down the back, from the head along the neck and the coil to the tail. */
-function spines(
-  [neck, body]: [Piece, Piece],
-  [neckLine, coil]: [CatmullRomCurve3, CatmullRomCurve3],
-  dark: Vec3,
-) {
+function spines([neck, body]: [Piece, Piece], [neckLine, coil]: [Spline, Spline], dark: Vec3) {
   for (let index = 0; index < 34; index++) {
     const along = index / 33;
     const onNeck = along < 0.25;
     const t = onNeck ? 1 - along * 4 : 1 - (along - 0.25) / 0.75;
-    const at = (onNeck ? neckLine : coil).getPointAt(t);
+    const at = (onNeck ? neckLine : coil).pointAt(t);
     const tall = onNeck ? 0.45 : 0.75 * (1 - along) + 0.15;
     const radius = onNeck ? 1.2 - t * 0.7 : 1.3 * t + 0.12;
-    const base = at.y + radius * 0.92;
+    const base = at[1] + radius * 0.92;
     (onNeck ? neck : body).solid(
-      new ConeGeometry(tall * 0.35, tall, 12, 2),
-      (point) => blend(dark, shade(dark, 0.8), smooth(base, base + tall, point.y)),
-      { at: [at.x, base + tall * 0.4, at.z], size: [0.35, 1, 1], turn: [-0.4, 0, 0] },
+      cone({ radius: tall * 0.35, height: tall, radialSegments: 12, heightSegments: 2 }),
+      (point) => blend(dark, shade(dark, 0.8), smooth(base, base + tall, point[1])),
+      { at: [at[0], base + tall * 0.4, at[2]], size: [0.35, 1, 1], turn: [-0.4, 0, 0] },
     );
   }
 }
@@ -339,7 +350,7 @@ function legs(piece: Piece, colours: Vec3[], ivory: Vec3) {
     piece.solid(scaly(curve(points), [thick, thick * 0.55], { colours, size: 0.18 }), "own");
     const foot = points.at(-1) ?? [0, 0, 0];
     for (const claw of [-1, 0, 1])
-      piece.solid(new ConeGeometry(0.06, 0.34, 8), ivory, {
+      piece.solid(cone({ radius: 0.06, height: 0.34, radialSegments: 8 }), ivory, {
         at: [foot[0] + claw * 0.15, 0.05, foot[2] + 0.25],
         turn: [Math.PI / 2 + 0.3, claw * 0.3, 0],
       });
@@ -434,7 +445,7 @@ export default function dragon(piece: Piece) {
       0,
     );
     jaw.body.rotation.x = 0.05 + roaring * 0.45 + rearing * 0.2;
-    neck.body.scale.setScalar(1 + Math.sin(seconds * 0.8) * 0.015);
+    neck.body.scale = 1 + Math.sin(seconds * 0.8) * 0.015;
     fire.body.scale.set(
       0.3 + roaring * 0.7 + Math.sin(seconds * 31) * 0.04 * roaring,
       0.3 + roaring * 0.7,

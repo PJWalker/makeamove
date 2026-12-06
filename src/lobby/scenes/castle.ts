@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { BoxGeometry, ShapeGeometry } from "three/webgpu";
+import { cutOut } from "../diorama/outline";
+import { box } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { blend, hsl, linear, shade } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
@@ -68,24 +69,28 @@ function destination(d: Diorama, stair: Flight, glow: Vec3) {
   const height = Math.min(stair.headroom - 0.3, width * d.between(1.3, 2.2));
   const shape = arch(width, height, d.random());
   // The wall it's set in, across the way.
-  piece.solid(new BoxGeometry(stair.width + 2, stair.headroom + 3, 0.6), shade(glow, -2.5), {
-    at: [0, (stair.headroom + 3) / 2 - 0.5, -0.45],
-  });
+  piece.solid(
+    box({ width: stair.width + 2, height: stair.headroom + 3, depth: 0.6 }),
+    shade(glow, -2.5),
+    {
+      at: [0, (stair.headroom + 3) / 2 - 0.5, -0.45],
+    },
+  );
   const kind = d.random();
   if (kind < 0.15) {
-    piece.solid(new ShapeGeometry(shape), linear("#050408"), {
+    piece.solid(cutOut(shape), linear("#050408"), {
       at: [0, 0, -0.1],
     });
     return beside(end, 0, floor + height / 2);
   }
-  piece.glow(new ShapeGeometry(shape), glow, { at: [0, 0, -0.1] });
+  piece.glow(cutOut(shape), glow, { at: [0, 0, -0.1] });
   if (kind < 0.55) {
     // A door, light showing round its edges.
-    piece.solid(new ShapeGeometry(arch(width * 0.9, height * 0.94, 0.5)), linear("#5a3a24"), {
+    piece.solid(cutOut(arch(width * 0.9, height * 0.94, 0.5)), linear("#5a3a24"), {
       at: [0, 0, 0.02],
     });
     for (const y of [0.25, 0.6])
-      piece.solid(new BoxGeometry(width * 0.9, 0.08, 0.05), linear("#2a2026"), {
+      piece.solid(box({ width: width * 0.9, height: 0.08, depth: 0.05 }), linear("#2a2026"), {
         finish: "metal",
         at: [0, height * y, 0.06],
       });
@@ -93,7 +98,7 @@ function destination(d: Diorama, stair: Flight, glow: Vec3) {
     // A portcullis, raised a little.
     const raised = d.between(0, 0.4) * height;
     for (let x = -width / 2 + 0.1; x < width / 2; x += 0.22)
-      piece.solid(new BoxGeometry(0.06, height - raised, 0.06), linear("#2a2a30"), {
+      piece.solid(box({ width: 0.06, height: height - raised, depth: 0.06 }), linear("#2a2a30"), {
         finish: "metal",
         at: [x, raised + (height - raised) / 2, 0.06],
       });
@@ -241,10 +246,14 @@ function runner(d: Diorama, stair: Flight, { colour, sight }: { colour: Vec3; si
       const station = along(stair.curve, step + stair.tread / 2);
       const at = beside(station, 0, stepAt(stair, step + 0.001) + 0.015);
       if (at[1] > sight.feet + 0.1 && inTheWay(sight, step, at)) continue;
-      piece.solid(new BoxGeometry(stair.width * 0.34, 0.03, stair.tread + 0.01), colour, {
-        at: [at[0] - origin.x, at[1], at[2] - origin.z],
-        turn: [0, -station.heading, 0],
-      });
+      piece.solid(
+        box({ width: stair.width * 0.34, height: 0.03, depth: stair.tread + 0.01 }),
+        colour,
+        {
+          at: [at[0] - origin.x, at[1], at[2] - origin.z],
+          turn: [0, -station.heading, 0],
+        },
+      );
     }
   }
 }

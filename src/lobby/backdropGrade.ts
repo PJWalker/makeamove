@@ -1,130 +1,73 @@
-/* eslint-disable @typescript-eslint/no-magic-numbers */
-import { bloom } from "three/addons/tsl/display/BloomNode.js";
-import {
-  clamp,
-  dot,
-  exp,
-  float,
-  floor,
-  fract,
-  length,
-  log,
-  max,
-  min,
-  mix,
-  pow,
-  screenCoordinate,
-  screenUV,
-  smoothstep,
-  step,
-  uniform,
-  vec2,
-  vec3,
-  vec4,
-} from "three/tsl";
-import { Vector3 } from "three/webgpu";
-import type { Node, PassNode } from "three/webgpu";
+import { PostEffect } from "@pixi/3d";
+import type { EffectFragment } from "@pixi/3d";
+import { BloomEffect } from "@pixi/3d/extras";
+import PainterlyEffect from "./backdropPainterly";
 
 /*
- * The finish on the backdrop's picture, for three's render pipeline, working
+ * The finish on the backdrop's picture, as post effects on the view, working
  * on the colours as lit (linear light), so every scene, a sunlit forest or a
  * cave lit by one torch, ends up painted in the same range:
  *   - an exposure, from how bright the picture is overall, that brings dim
  *     scenes up and bright ones down part of the way, as a painter keys a
  *     picture without making night look like day;
  *   - light spilling from the brightest things into the air round them;
- *   - a shoulder that rolls the brightest colours off rather than blowing
- *     them out, and a toe that keeps the darkest from going to black;
- *   - shadows leaning cool and lights leaning warm, more colour in the
- *     middle tones and less in the brightest, as paint has;
- *   - a vignette, darkening the corners;
- *   - the tooth of the card it's printed on, still on the screen while the
- *     scene moves over it;
- *   - a fade into the dark across the top, behind the lobby's title.
+ *   - paint's colour, and the card it's printed on (backdropPainterly.ts).
+ * The view then only encodes the result for the screen.
  */
 
-/** How far down the picture the fade from the dark reaches. */
-const FADE = 0.22;
-const LUMA = vec3(0.2126, 0.7152, 0.0722);
-/** Where the shoulder starts rolling the brightest colours off, and the brightest it lets them be. */
-const KNEE = 0.62;
-const CEILING = 0.96;
-/** The brightest light the picture takes in. */
-const HOTTEST = 12;
-/** The overall brightness a picture is keyed to, how far towards it each is brought, and the limits. */
-const KEY = 0.2;
-const ADAPTING = 0.65;
-const [DIMMEST, BRIGHTEST] = [0.6, 1.5];
-/** How many places across and down the picture's brightness is measured. */
-const SAMPLES = 6;
-
-/** Rolls brightness above the knee off smoothly towards the ceiling. */
-const shoulder = (light: Node<"float">) =>
-  mix(
-    light,
-    float(KNEE).add(float(CEILING - KNEE).mul(exp(light.sub(KNEE).div(KNEE - CEILING)).oneMinus())),
-    step(KNEE, light),
-  );
-
-/** A repeatable number in [0, 1) for a point. */
-const fibre = (point: Node<"vec2">) => {
-  const p3 = fract(vec3(point.x, point.y, point.x).mul(vec3(0.1031, 0.103, 0.0973)));
-  const mixed = p3.add(dot(p3, p3.yxz.add(33.33)));
-  return fract(mixed.x.add(mixed.y).mul(mixed.z));
-};
-
-/** How much to brighten or darken `picture` by: from the average of its log brightness, below the title. */
-function exposure(picture: PassNode) {
-  const texture = picture.getTextureNode();
-  let total: Node<"float"> = float(0);
-  for (let across = 0; across < SAMPLES; across++) {
-    for (let down = 0; down < SAMPLES; down++) {
-      const at = vec2((across + 0.5) / SAMPLES, 0.3 + ((down + 0.5) / SAMPLES) * 0.65);
-      const seen = min(texture.sample(at).rgb, HOTTEST);
-      total = total.add(log(dot(seen, LUMA).add(0.001)));
+/*
+ * The exposure, from the average of the picture's log brightness below the
+ * title (6 × 6 places), keyed to 0.2, brought 65% of the way there, and kept
+ * between 0.6 and 1.5; nothing brighter than 12, even a surface a light all
+ * but touches. `uv` runs down the picture, from the title at the top.
+ */
+const EXPOSURE: EffectFragment = {
+  gpu: /* wgsl */ `
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  var total = 0.0;
+  for (var across = 0; across < 6; across++) {
+    for (var down = 0; down < 6; down++) {
+      let at = vec2<f32>((f32(across) + 0.5) / 6.0, 0.3 + (f32(down) + 0.5) / 6.0 * 0.65);
+      let seen = min(sampleColor(at).rgb, vec3<f32>(12.0));
+      total += log(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)) + 0.001);
     }
   }
-  const average = exp(total.div(SAMPLES * SAMPLES));
-  return clamp(pow(float(KEY).div(average), ADAPTING), DIMMEST, BRIGHTEST);
+  let average = exp(total / 36.0);
+  let exposure = clamp(pow(0.2 / average, 0.65), 0.6, 1.5);
+  return vec4<f32>(min(sampleColor(uv).rgb, vec3<f32>(12.0)) * exposure, 1.0);
+}
+`,
+  gl: /* glsl */ `
+vec4 effect(vec2 uv) {
+  float total = 0.0;
+  for (int across = 0; across < 6; across++) {
+    for (int down = 0; down < 6; down++) {
+      vec2 at = vec2((float(across) + 0.5) / 6.0, 0.3 + (float(down) + 0.5) / 6.0 * 0.65);
+      vec3 seen = min(sampleColor(at).rgb, vec3(12.0));
+      total += log(dot(seen, vec3(0.2126, 0.7152, 0.0722)) + 0.001);
+    }
+  }
+  float average = exp(total / 36.0);
+  float exposure = clamp(pow(0.2 / average, 0.65), 0.6, 1.5);
+  return vec4(min(sampleColor(uv).rgb, vec3(12.0)) * exposure, 1.0);
+}
+`,
+};
+
+/** Brings the picture to its exposure, before the light spills. */
+class ExposureEffect extends PostEffect {
+  protected override readonly fragment = EXPOSURE;
 }
 
-/** Paint's colour: shadows cool, lights warm, the middle tones richer and the brightest paler. */
-function painterly(light: Node<"vec3">) {
-  const level = max(dot(light, LUMA), 0.0001);
-  const rolled = light.mul(shoulder(level).div(level));
-  const rolledLevel = dot(rolled, LUMA);
-  const toed = rolled.mul(0.97).add(vec3(0.012, 0.012, 0.02));
-  const tinted = toed.mul(
-    mix(vec3(0.92, 0.96, 1.08), vec3(1.05, 1, 0.93), smoothstep(0.05, 0.6, rolledLevel)),
-  );
-  const middling = smoothstep(0.01, 0.12, rolledLevel).mul(smoothstep(0.85, 0.4, rolledLevel));
-  const saturation = middling
-    .mul(0.2)
-    .add(1)
-    .sub(smoothstep(0.7, 0.95, rolledLevel).mul(0.25));
-  return mix(vec3(dot(tinted, LUMA)), tinted, saturation);
-}
-
-function backdropGrade(picture: PassNode) {
-  const settings = {
-    /** The dark the picture fades into, in linear light. */
-    dark: uniform(new Vector3()),
-    /** Device pixels per CSS pixel, so the card's tooth stays the same size. */
-    pixelRatio: uniform(1),
+/** The passes that finish the backdrop's picture, in order, and the last, to set as the canvas changes. */
+export default function backdropGrade() {
+  const painterly = new PainterlyEffect();
+  return {
+    passes: [
+      new ExposureEffect(),
+      new BloomEffect({ threshold: 0.9, intensity: 1, radius: 0.85 }),
+      painterly,
+    ],
+    painterly,
   };
-  // Nothing brighter than paint can hold, even a surface a light all but touches.
-  const exposed = vec4(min(picture.rgb, HOTTEST).mul(exposure(picture)), 1);
-  const lit = exposed.rgb.add(bloom(exposed, 0.5, 0.5, 1.3).rgb);
-  const painted = painterly(lit);
-  const cell = floor(screenCoordinate.xy.div(settings.pixelRatio.mul(1.5)));
-  const tooth = fibre(cell)
-    .mul(0.05)
-    .add(fibre(floor(cell.mul(0.25)).add(17)).mul(0.03))
-    .add(0.96);
-  const corner = length(screenUV.sub(0.5).mul(vec2(1, 0.8))).mul(1.6);
-  const vignetted = mix(painted.mul(tooth), settings.dark, smoothstep(0.6, 1.2, corner).mul(0.35));
-  const output = vec4(mix(settings.dark, vignetted, clamp(screenUV.y.div(FADE), 0, 1)), 1);
-  return { output, settings };
 }
-
-export default backdropGrade;

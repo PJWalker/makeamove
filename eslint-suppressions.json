@@ -1606,6 +1606,21 @@
       "count": 1
     }
   },
+  "src/lobby/__tests__/LobbyBackdrop.test.tsx": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/lobby/backdropGrade.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 2
+    }
+  },
+  "src/lobby/backdropPainterly.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 2
+    }
+  },
   "src/lobby/backdropScene.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -1615,16 +1630,26 @@
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
+    "import/avoid-importing-barrel-files": {
+      "count": 2
+    },
     "promise/avoid-new": {
       "count": 1
     }
   },
-  "src/lobby/diorama/cel.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    },
-    "camelcase": {
-      "count": 2
+  "src/lobby/diorama/celBits.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/lobby/diorama/diorama.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/lobby/diorama/kit.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
     }
   },
   "src/lobby/diorama/sky.ts": {
@@ -3914,6 +3939,11 @@
       "count": 1
     }
   },
+  "src/table/dice/__tests__/plausibility.test.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
   "src/table/dice/__tests__/tray.test.ts": {
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -3932,6 +3962,9 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    },
     "no-param-reassign": {
       "count": 2
     },
@@ -3944,9 +3977,12 @@
   },
   "src/table/dice/painter.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 30
+      "count": 15
     },
     "@typescript-eslint/restrict-template-expressions": {
+      "count": 2
+    },
+    "import/avoid-importing-barrel-files": {
       "count": 2
     },
     "no-multi-assign": {
@@ -3982,14 +4018,16 @@
       "count": 1
     }
   },
+  "src/table/dice/rounding.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
   "src/table/dice/shapes.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 29
-    },
     "@typescript-eslint/no-shadow": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-type-assertion": {
+    "import/avoid-importing-barrel-files": {
       "count": 1
     },
     "unicorn/no-array-reduce": {
@@ -4002,6 +4040,9 @@
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 7
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
     }
   },
   "src/table/dockStrip.ts": {

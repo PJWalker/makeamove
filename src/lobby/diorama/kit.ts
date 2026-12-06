@@ -1,24 +1,16 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import {
-  BufferAttribute,
-  Color,
-  Euler,
-  Group,
-  Matrix4,
-  Mesh,
-  Quaternion,
-  Vector3,
-} from "three/webgpu";
-import type { BufferGeometry, Material, Object3D } from "three/webgpu";
+import { Container3D, Geometry3D, Mesh3D } from "@pixi/3d";
+import type { BaseMaterial3D } from "@pixi/3d";
 import type { Diorama } from "./diorama";
+import { composed, cross, merged, turnedAbout, unit } from "./solid";
+import type { Solid } from "./solid";
 import type { Vec3 } from "./vec";
 
 export type { Vec3 } from "./vec";
 
 /*
- * What a diorama's pieces are made of: simple solids (three's geometries),
- * each painted one flat colour and placed, then merged into a few meshes per
+ * What a diorama's pieces are made of: simple solids (solids.ts), each
+ * painted one flat colour and placed, then merged into a few meshes per
  * piece. A piece is one cut-out of the diorama (a tree, a rock, a wall, a
  * member of the party) standing on a hinge at its foot, so it can pop up
  * when the scene opens and fold flat when it closes, as a pop-up book's do.
@@ -41,31 +33,49 @@ export interface Place {
 /** What a lit solid's surface is like: painted matte, polished metal, velvet's soft nap, or snow that glints. */
 export type Finish = "matte" | "metal" | "snow" | "velvet";
 
-const scratch = { matrix: new Matrix4(), quaternion: new Quaternion(), euler: new Euler() };
-
-/** Moves a geometry into place. */
-export function placed(geometry: BufferGeometry, { at, turn, size }: Place = {}) {
+/** Moves a solid into place. */
+export function placed(solid: Solid, { at, turn, size }: Place = {}) {
   const scale: Vec3 = typeof size === "number" ? [size, size, size] : (size ?? [1, 1, 1]);
-  scratch.euler.set(...(turn ?? [0, 0, 0]));
-  scratch.quaternion.setFromEuler(scratch.euler);
-  scratch.matrix.compose(
-    new Vector3(...(at ?? [0, 0, 0])),
-    scratch.quaternion,
-    new Vector3(...scale),
-  );
-  return geometry.applyMatrix4(scratch.matrix);
+  return solid.transform(composed(at ?? [0, 0, 0], turn ?? [0, 0, 0], scale));
 }
 
-/** A colour as linear RGB, from a CSS hex colour. */
+/** One channel of an sRGB colour, in linear light. */
+const toLinear = (channel: number) =>
+  channel <= 0.040_45 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+
+/** A colour as linear RGB, from a CSS hex colour (#rgb or #rrggbb). */
 export function linear(hex: string): Vec3 {
-  const { r, g, b } = new Color(hex);
-  return [r, g, b];
+  const digits = hex.replace("#", "");
+  const full = digits.length === 3 ? digits.replaceAll(/./g, "$&$&") : digits;
+  const value = Number.parseInt(full, 16);
+  return [
+    toLinear(((value >> 16) & 255) / 255),
+    toLinear(((value >> 8) & 255) / 255),
+    toLinear((value & 255) / 255),
+  ];
 }
 
-/** A colour from its hue, saturation and lightness (each 0 to 1, as CSS's hsl()), in linear light. */
+/** One channel of a colour from its hue, as CSS's hsl() works it out. */
+function hueChannel(low: number, high: number, hue: number) {
+  const turn = hue - Math.floor(hue);
+  if (turn < 1 / 6) return low + (high - low) * 6 * turn;
+  if (turn < 1 / 2) return high;
+  if (turn < 2 / 3) return low + (high - low) * 6 * (2 / 3 - turn);
+  return low;
+}
+
+/** A colour from its hue, saturation and lightness (each 0 to 1, as CSS's hsl()), taken as linear light. */
 export function hsl(hue: number, saturation: number, lightness: number): Vec3 {
-  const { r, g, b } = new Color().setHSL(hue, saturation, lightness);
-  return [r, g, b];
+  const high =
+    lightness <= 0.5
+      ? lightness * (1 + saturation)
+      : lightness + saturation - lightness * saturation;
+  const low = 2 * lightness - high;
+  return [
+    hueChannel(low, high, hue + 1 / 3),
+    hueChannel(low, high, hue),
+    hueChannel(low, high, hue - 1 / 3),
+  ];
 }
 
 /** A colour lightened (amount above 0) or darkened (below), keeping its hue. */
@@ -83,67 +93,50 @@ export function blend(from: Vec3, to: Vec3, amount: number): Vec3 {
   ];
 }
 
-/** Paints every vertex of a geometry `colour`, or the colour `colourAt` gives its position. */
-function painted(geometry: BufferGeometry, colour: Exclude<Paint, "own">) {
-  const position = geometry.getAttribute("position");
-  const colours = new Float32Array(position.count * 3);
-  const at = new Vector3();
-  for (let index = 0; index < position.count; index++) {
-    const [r, g, b] =
-      typeof colour === "function" ? colour(at.fromBufferAttribute(position, index)) : colour;
-    colours.set([r, g, b], index * 3);
-  }
-  geometry.setAttribute("color", new BufferAttribute(colours, 3));
-  return geometry;
-}
+/**
+ * A colour, or one that varies over a solid by position (in the piece's own
+ * space), or "own" for a solid that comes with its colours already.
+ */
+export type Paint = Vec3 | "own" | ((at: Vec3) => Vec3);
 
 /**
- * Readies a geometry to be merged with others: no uv, not indexed, painted,
- * and with faceted normals if it's `faceted`, smooth ones otherwise.
+ * Readies a solid to be merged with others: painted, and with faceted
+ * normals if it's `faceted`, smooth ones otherwise.
  */
-function ready(geometry: BufferGeometry, colour: Paint, faceted: boolean): BufferGeometry {
-  geometry.deleteAttribute("uv");
-  geometry.deleteAttribute("uv1");
-  let shaped = geometry;
-  if (!faceted && colour !== "own") {
-    // Weld shared corners so the normals are smooth across them.
-    shaped.deleteAttribute("normal");
-    shaped = mergeVertices(shaped);
-    shaped.computeVertexNormals();
-  }
-  const loose = shaped.index ? shaped.toNonIndexed() : shaped;
-  if (faceted) loose.computeVertexNormals();
-  return colour === "own" ? loose : painted(loose, colour);
+function ready(solid: Solid, colour: Paint, faceted: boolean): Solid {
+  if (colour === "own") return solid.unindexed();
+  // Weld shared corners so the normals are smooth across them.
+  const shaped = faceted ? solid.unindexed().computeNormals() : solid.welded().computeNormals();
+  return shaped.paint(typeof colour === "function" ? colour : () => colour);
 }
 
 /** What a diorama's solids are made of: a lit material for each finish, and the rest. */
-export interface Materials extends Record<Finish, Material> {
+export interface Materials extends Record<Finish, BaseMaterial3D> {
   /** Things that shine by their own light. */
-  glow: Material;
+  glow: BaseMaterial3D;
   /** Clear, glowing crystal, its facets catching the light. */
-  crystal: Material;
+  crystal: BaseMaterial3D;
   /** Light that adds to what's behind it: shafts, sparks, haze. */
-  additive: Material;
+  additive: BaseMaterial3D;
 }
 type Batch = keyof Materials;
 /** Batches that are solid enough to cast and catch shadows. */
 const SHADOWED: ReadonlySet<Batch> = new Set(["matte", "metal", "snow", "velvet"]);
 
-/**
- * A colour, or one that varies over a solid by position (in the piece's own
- * space), or "own" for a solid that comes with its colours already.
- */
-export type Paint = Vec3 | "own" | ((at: Vector3) => Vec3);
-
-/** One mesh of `geometries`, all of `material`, casting and catching shadows if `shadows`. */
-function merged(geometries: readonly BufferGeometry[], material: Material, shadows: boolean) {
-  const geometry = mergeGeometries([...geometries]);
-  for (const each of geometries) each.dispose();
-  geometry.computeBoundingSphere();
-  const mesh = new Mesh(geometry, material);
-  mesh.castShadow = shadows;
-  mesh.receiveShadow = shadows;
-  return mesh;
+/** The geometry to draw `solids` as one mesh, each corner's colour opaque. */
+export function geometryOf(solids: readonly Solid[]) {
+  const whole = merged(solids);
+  const rgb = whole.colours ?? new Float32Array(whole.count * 3).fill(1);
+  const colors = new Float32Array(whole.count * 4);
+  for (let index = 0; index < whole.count; index++) {
+    colors.set(rgb.subarray(index * 3, index * 3 + 3), index * 4);
+    colors[index * 4 + 3] = 1;
+  }
+  return new Geometry3D({
+    positions: whole.positions,
+    normals: whole.normals ?? new Float32Array(whole.count * 3),
+    colors,
+  });
 }
 
 /**
@@ -152,10 +145,10 @@ function merged(geometries: readonly BufferGeometry[], material: Material, shado
  */
 export class Piece {
   /** Turns about the piece's foot, to pop it up or fold it away. */
-  readonly hinge = new Group();
+  readonly hinge = new Container3D();
   /** Where the piece's own motion (swaying, breathing) is put. */
-  readonly body = new Group();
-  private readonly batches = new Map<Batch, BufferGeometry[]>();
+  readonly body = new Container3D();
+  private readonly batches = new Map<Batch, Solid[]>();
   private readonly parts: Piece[] = [];
 
   /** The diorama it stands in. */
@@ -169,7 +162,7 @@ export class Piece {
     this.ground = ground;
     this.materials = materials;
     this.hinge.position.set(...at);
-    this.hinge.add(this.body);
+    this.hinge.addChild(this.body);
   }
 
   /**
@@ -177,82 +170,90 @@ export class Piece {
    * where it meets it, turning to `paint` by `rise` above. Points are the
    * piece's own, which stands upright where it's put.
    */
-  rooted(paint: Vec3 | ((at: Vector3) => Vec3), rise: number) {
-    const own = (at: Vector3) => (typeof paint === "function" ? paint(at) : paint);
+  rooted(paint: Vec3 | ((at: Vec3) => Vec3), rise: number) {
+    const own = (at: Vec3) => (typeof paint === "function" ? paint(at) : paint);
     const { land } = this.diorama;
     if (!land) return own;
-    const base = this.hinge.position;
-    const world = new Vector3();
-    return (at: Vector3) => {
-      world.set(base.x + at.x, base.y + at.y, base.z + at.z);
-      const above = world.y - land.height(world.x, world.z);
+    const { x, y, z } = this.hinge.position;
+    return (at: Vec3) => {
+      const world: Vec3 = [x + at[0], y + at[1], z + at[2]];
+      const above = world[1] - land.height(world[0], world[2]);
       const t = Math.min(1, Math.max(0, above / rise));
       return blend(land.colour(world, 1), own(at), t * t * (3 - 2 * t));
     };
   }
 
   /** Adds a lit solid, of the finish its place says. */
-  solid(geometry: BufferGeometry, colour: Paint, place?: Place) {
+  solid(solid: Solid, colour: Paint, place?: Place) {
     return this.batch(
       place?.finish ?? "matte",
-      ready(placed(geometry, place), colour, place?.faceted ?? false),
+      ready(placed(solid, place), colour, place?.faceted ?? false),
     );
   }
 
   /** Adds a solid that glows with its own light. */
-  glow(geometry: BufferGeometry, colour: Paint, place?: Place) {
-    return this.batch("glow", ready(placed(geometry, place), colour, false));
+  glow(solid: Solid, colour: Paint, place?: Place) {
+    return this.batch("glow", ready(placed(solid, place), colour, false));
   }
 
   /** Adds a crystal, glowing from within, each of its facets catching the light differently. */
-  crystal(geometry: BufferGeometry, colour: Paint, place?: Place) {
-    return this.batch("crystal", ready(placed(geometry, place), colour, true));
+  crystal(solid: Solid, colour: Paint, place?: Place) {
+    return this.batch("crystal", ready(placed(solid, place), colour, true));
   }
 
   /** Adds a sheen of light laid over what's behind it. */
-  sheen(geometry: BufferGeometry, colour: Paint, place?: Place) {
-    return this.batch("additive", ready(placed(geometry, place), colour, false));
+  sheen(solid: Solid, colour: Paint, place?: Place) {
+    return this.batch("additive", ready(placed(solid, place), colour, false));
   }
 
-  private batch(kind: Batch, geometry: BufferGeometry) {
+  private batch(kind: Batch, solid: Solid) {
     const batch = this.batches.get(kind);
-    if (batch) batch.push(geometry);
-    else this.batches.set(kind, [geometry]);
+    if (batch) batch.push(solid);
+    else this.batches.set(kind, [solid]);
     return this;
   }
 
   /** A part that moves on its own (a cape, a flame, a head), placed in this piece's body. */
   part(at: Vec3 = [0, 0, 0]): Piece {
     const part = new Piece(this.diorama, at, { materials: this.materials });
-    this.body.add(part.hinge);
+    this.body.addChild(part.hinge);
     this.parts.push(part);
     return part;
   }
 
   /** Adds something already made, such as a light. */
-  add(object: Object3D) {
-    this.body.add(object);
+  add(object: Container3D) {
+    this.body.addChild(object);
     return this;
   }
 
   /** Merges the solids into meshes. */
   finish() {
-    for (const [kind, geometries] of this.batches) {
-      this.body.add(merged(geometries, this.materials[kind], SHADOWED.has(kind)));
+    for (const [kind, solids] of this.batches) {
+      const shadows = SHADOWED.has(kind);
+      this.body.addChild(
+        new Mesh3D({
+          geometry: geometryOf(solids),
+          material: this.materials[kind],
+          castShadow: shadows,
+          receiveShadow: shadows,
+        }),
+      );
     }
     this.batches.clear();
     for (const part of this.parts) part.finish();
   }
 }
 
-const UP = new Vector3(0, 1, 0);
-
-/** Stretches a geometry made standing along y, centred, so it reaches from `from` to `to`. */
-export function spanning(make: (length: number) => BufferGeometry, from: Vec3, to: Vec3) {
-  const start = new Vector3(...from);
-  const direction = new Vector3(...to).sub(start);
-  const length = direction.length();
-  const geometry = make(length);
-  geometry.applyQuaternion(new Quaternion().setFromUnitVectors(UP, direction.normalize()));
-  return geometry.translate(...start.addScaledVector(direction, length / 2).toArray());
+/** Stretches a solid made standing along y, centred, so it reaches from `from` to `to`. */
+export function spanning(make: (length: number) => Solid, from: Vec3, to: Vec3) {
+  const direction: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  const length = Math.hypot(...direction);
+  const along = unit(direction);
+  const solid = make(length);
+  const axis = cross([0, 1, 0], along);
+  if (Math.hypot(...axis) > 1e-9)
+    solid.transform(turnedAbout(unit(axis), Math.acos(Math.max(-1, Math.min(1, along[1])))));
+  else if (along[1] < 0) solid.rotateZ(Math.PI);
+  return solid.translate((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
 }

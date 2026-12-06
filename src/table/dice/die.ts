@@ -1,4 +1,4 @@
-import { MathUtils, Quaternion, Vector3 } from "three/webgpu";
+import { Quaternion, Vector3 } from "@pixi/3d";
 import { chipModel, dieModel, paint, resolveColour } from "./painter";
 import type { ChipModel, Model } from "./painter";
 import type { DieHull, DiePose, DieThrow, DieTray } from "./physics";
@@ -24,6 +24,14 @@ const FLICK_MS = 70;
 /** How much bigger a die is drawn for each unit it's lifted off the table. */
 const LIFT_GROWTH = 0.05;
 const MS_PER_SECOND = 1000;
+
+/** A direction picked evenly from all round. */
+function randomDirection() {
+  const z = 2 * Math.random() - 1;
+  const a = 2 * Math.PI * Math.random();
+  const ring = Math.sqrt(1 - z * z);
+  return new Vector3(ring * Math.cos(a), ring * Math.sin(a), z);
+}
 
 const dice = new WeakMap<HTMLCanvasElement, Die>();
 /** The die drawn in `canvas`, if any. */
@@ -105,7 +113,7 @@ export class Die {
   }
 
   private draw(rotation: Quaternion, into = this.canvas) {
-    paint(this.model, rotation, into);
+    paint(this.model.node, rotation, into);
   }
 
   /**
@@ -194,7 +202,7 @@ export class Die {
         cancelAnimationFrame(frame);
         this.motion = undefined;
         this.show(lowered(this.view));
-        this.rotation.copy(final);
+        this.rotation.copyFrom(final);
         if (!this.disposed) {
           this.flick();
           this.draw(this.rotation);
@@ -275,7 +283,7 @@ export class Die {
   tumble(into = this.canvas): () => void {
     const rest = this.rotation.clone();
     const rotation = rest.clone();
-    const axis = new Vector3().randomDirection();
+    const axis = randomDirection();
     const spin = new Quaternion();
     let settling: { start: number; from: Quaternion } | undefined;
     const start = performance.now();
@@ -284,7 +292,7 @@ export class Die {
       const turn = (SPIN_SPEED * (now - last)) / MS_PER_SECOND;
       last = now;
       const t = settling ? Math.min(1, (now - settling.start) / SETTLE_MS) : 0;
-      if (settling) rotation.slerpQuaternions(settling.from, rest, MathUtils.smoothstep(t, 0, 1));
+      if (settling) settling.from.slerp(rest, (1 - Math.cos(Math.PI * t)) / 2, rotation);
       else rotation.premultiply(spin.setFromAxisAngle(axis, turn));
       this.flick(settling ? undefined : now - start);
       if (!this.disposed) this.draw(rotation, into);

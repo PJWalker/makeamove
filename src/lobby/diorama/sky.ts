@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { BufferAttribute, CircleGeometry, Mesh, PlaneGeometry, RingGeometry } from "three/webgpu";
+import { circle, plane, ring } from "./solids";
 import { fbm } from "./noise";
 import { scale } from "./vec";
 import type { Diorama, Mood } from "./diorama";
@@ -65,17 +65,14 @@ function cloud(
   });
   const tall = Math.max(...billows.map(({ y, radius }) => y + radius)) + 1;
   const seed = d.roll(9999);
-  const sheet = new PlaneGeometry(
-    width + 6,
-    tall + 3,
-    Math.round(width * 2.5),
-    Math.round(tall * 3),
-  );
+  const sheet = plane({
+    width: width + 6,
+    height: tall + 3,
+    widthSegments: Math.round(width * 2.5),
+    heightSegments: Math.round(tall * 3),
+  });
   sheet.translate(0, (tall + 3) / 2 - 2, 0);
-  const position = sheet.getAttribute("position");
-  const colours = new Float32Array(position.count * 3);
-  for (let index = 0; index < position.count; index++) {
-    const [x, y] = [position.getX(index), position.getY(index)];
+  return sheet.paint(([x, y]) => {
     let density = 0;
     let rise = 0;
     for (const billow of billows) {
@@ -90,10 +87,8 @@ function cloud(
       1,
       Math.max(0, rise * 0.8 + 0.45 + (fbm(x * 0.2, y * 0.5, seed + 1) - 0.5) * 0.4),
     );
-    colours.set(blend(skyAt(y + lift), blend(shadow, lit, light), cover), index * 3);
-  }
-  sheet.setAttribute("color", new BufferAttribute(colours, 3));
-  return sheet;
+    return blend(skyAt(y + lift), blend(shadow, lit, light), cover);
+  });
 }
 
 /** Paints the sky for `d`. */
@@ -114,9 +109,14 @@ export function sky(d: Diorama, spec: SkySpec) {
     );
   };
   // Finely divided, so its gradient matches the clouds' exactly where they thin into it.
-  const backing = new PlaneGeometry(SPAN.right - SPAN.left, SPAN.high - SPAN.low, 1, 480);
+  const backing = plane({
+    width: SPAN.right - SPAN.left,
+    height: SPAN.high - SPAN.low,
+    widthSegments: 1,
+    heightSegments: 480,
+  });
   backing.translate(0, (SPAN.high + SPAN.low) / 2, 0);
-  piece.solid(backing, (at) => skyAt(at.y), { at: [0, 0, BACK] });
+  piece.solid(backing, (at) => skyAt(at[1]), { at: [0, 0, BACK] });
   d.backdrop = colours.at(-1) ?? [0, 0, 0];
   const overhead = skyAt(horizon + 20);
   if (spec.stars) {
@@ -132,9 +132,9 @@ export function sky(d: Diorama, spec: SkySpec) {
       const reach = size * (bright ? 5 : 2.5);
       const colour = scale(blend(overhead, [1, 0.95, 0.85], 0.55 + d.random() * 0.45), 0.8);
       piece.sheen(
-        new CircleGeometry(reach, 20, 0, Math.PI * 2),
+        circle({ radius: reach, segments: 20, thetaStart: 0, thetaLength: Math.PI * 2 }),
         (point) => {
-          const out = Math.min(1, Math.hypot(point.x - at[0], point.y - at[1]) / reach);
+          const out = Math.min(1, Math.hypot(point[0] - at[0], point[1] - at[1]) / reach);
           return scale(colour, (1 - out) ** 3);
         },
         { at },
@@ -145,25 +145,23 @@ export function sky(d: Diorama, spec: SkySpec) {
     const hues = spec.aurora.map((hex) => linear(hex));
     for (let curtain = 0; curtain < 3; curtain++) {
       const hue = hues[curtain % hues.length] ?? [0, 1, 0.5];
-      const geometry = new PlaneGeometry(70, 1, 40, 8);
-      const position = geometry.getAttribute("position");
-      const paint = new Float32Array(position.count * 3);
+      const geometry = plane({ width: 70, height: 1, widthSegments: 40, heightSegments: 8 });
       const base = d.between(18, 30);
       const phase = d.between(0, 6);
-      for (let index = 0; index < position.count; index++) {
-        const x = position.getX(index);
-        const row = position.getY(index) + 0.5;
-        const fold = Math.sin(x * 0.09 + phase) * 6 + Math.sin(x * 0.23 + phase) * 2;
-        const tall = 14 + Math.sin(x * 0.05 + phase * 2) * 5;
-        const y = base + fold + row * tall;
-        position.setXY(index, x, y);
-        // Brightest just above its lower hem, which is soft, then fading up into the sky.
+      // Brightest just above its lower hem, which is soft, then fading up into the sky.
+      geometry.paint(([x, y]) => {
+        const row = y + 0.5;
         const ends = Math.min(1, (35 - Math.abs(x)) / 14);
         const strength = Math.min(1, row / 0.12) * (1 - row) ** 1.6 * ends * 0.75;
-        paint.set(scale(hue, strength * 0.6), index * 3);
-      }
-      geometry.setAttribute("color", new BufferAttribute(paint, 3));
-      geometry.computeVertexNormals();
+        return scale(hue, strength * 0.6);
+      });
+      geometry
+        .moved(([x, y, z]) => {
+          const fold = Math.sin(x * 0.09 + phase) * 6 + Math.sin(x * 0.23 + phase) * 2;
+          const tall = 14 + Math.sin(x * 0.05 + phase * 2) * 5;
+          return [x, base + fold + (y + 0.5) * tall, z];
+        })
+        .computeNormals();
       piece.sheen(geometry, "own", {
         at: [(curtain - 1) * 45 + d.between(-10, 10), 0, BACK + 0.4 + curtain * 0.05],
       });
@@ -175,9 +173,9 @@ export function sky(d: Diorama, spec: SkySpec) {
     const reach = radius * (4 + glows.length * 1.5);
     // A glow about it, shed over the sky and any cloud passing it, fading smoothly through its colours.
     piece.sheen(
-      new RingGeometry(radius * 0.02, reach, 64, 24),
+      ring({ innerRadius: radius * 0.02, outerRadius: reach, thetaSegments: 64, phiSegments: 24 }),
       (at) => {
-        const out = Math.max(0, Math.hypot(at.x - x, at.y - y) - radius) / (reach - radius);
+        const out = Math.max(0, Math.hypot(at[0] - x, at[1] - y) - radius) / (reach - radius);
         const along = Math.min(0.999, out) * glows.length;
         const tone = glows[Math.floor(along)] ?? [0, 0, 0];
         const fade = Math.min(1, out * 1.15) ** 0.6;
@@ -188,13 +186,13 @@ export function sky(d: Diorama, spec: SkySpec) {
       },
       { at: [x, y, BACK + 0.8] },
     );
-    piece.solid(new CircleGeometry(radius, 48), linear(colour), { at: [x, y, BACK + 0.85] });
+    piece.solid(circle({ radius, segments: 48 }), linear(colour), { at: [x, y, BACK + 0.85] });
     if (moon) {
       for (let crater = 0; crater < 5; crater++) {
         const angle = d.between(0, Math.PI * 2);
         const out = d.between(0.1, 0.65) * radius;
         piece.solid(
-          new CircleGeometry(radius * d.between(0.1, 0.22), 20),
+          circle({ radius: radius * d.between(0.1, 0.22), segments: 20 }),
           shade(linear(colour), -0.35),
           {
             at: [x + Math.cos(angle) * out, y + Math.sin(angle) * out, BACK + 0.86],
@@ -223,13 +221,8 @@ export function sky(d: Diorama, spec: SkySpec) {
       });
     }
   }
+  // The sky doesn't write depth; it's drawn farthest first, its backing behind its clouds.
   piece.finish();
-  // The sky doesn't write depth, so draw its backing first, then its clouds, then the glow over them, whatever their distances.
-  piece.hinge.traverse((object) => {
-    if (!(object instanceof Mesh)) return;
-    if (object.material === d.skyGlowMaterial) object.renderOrder = -1;
-    else object.renderOrder = object.parent === piece.body ? -3 : -2;
-  });
   return piece;
 }
 

@@ -1,12 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import {
-  BoxGeometry,
-  ConeGeometry,
-  CylinderGeometry,
-  IcosahedronGeometry,
-  OctahedronGeometry,
-  SphereGeometry,
-} from "three/webgpu";
+import { icosahedron, octahedron } from "../diorama/polyhedra";
+import { box, cone, cylinder, sphere } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import dragon from "../diorama/dragon";
 import { ground } from "../diorama/ground";
@@ -38,11 +32,23 @@ function hoard(piece: Piece, size: number) {
   const d = piece.diorama;
   const golds = GOLD.map((hex) => linear(hex));
   piece.solid(
-    lumpy(new SphereGeometry(size, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0.15, {
-      seed: d.roll(999),
-      scale: 3,
-    }),
-    (at) => blend(golds[3]!, golds[2]!, Math.min(1, Math.max(0, at.y / size))),
+    lumpy(
+      sphere({
+        radius: size,
+        widthSegments: 18,
+        heightSegments: 10,
+        phiStart: 0,
+        phiLength: Math.PI * 2,
+        thetaStart: 0,
+        thetaLength: Math.PI / 2,
+      }),
+      0.15,
+      {
+        seed: d.roll(999),
+        scale: 3,
+      },
+    ),
+    (at) => blend(golds[3]!, golds[2]!, Math.min(1, Math.max(0, at[1] / size))),
     { finish: "metal", size: [1.4, 0.45, 1] },
   );
   for (let index = 0; index < size * 14; index++) {
@@ -52,26 +58,38 @@ function hoard(piece: Piece, size: number) {
     const at: Vec3 = [Math.cos(angle) * out * size * 1.4, y + 0.02, Math.sin(angle) * out * size];
     const roll = d.random();
     if (roll < 0.75)
-      piece.solid(new CylinderGeometry(0.09, 0.09, 0.02, 8), d.pick(golds), {
-        finish: "metal",
-        at,
-        turn: [d.between(-0.6, 0.6), 0, d.between(-0.6, 0.6)],
-      });
+      piece.solid(
+        cylinder({ radiusTop: 0.09, radiusBottom: 0.09, height: 0.02, radialSegments: 8 }),
+        d.pick(golds),
+        {
+          finish: "metal",
+          at,
+          turn: [d.between(-0.6, 0.6), 0, d.between(-0.6, 0.6)],
+        },
+      );
     else if (roll < 0.9)
-      piece.glow(new OctahedronGeometry(d.between(0.07, 0.14), 0), linear(d.pick(GEMS)), {
+      piece.glow(octahedron({ radius: d.between(0.07, 0.14), detail: 0 }), linear(d.pick(GEMS)), {
         at,
         size: [1, 1.4, 1],
       });
     else {
-      piece.solid(new CylinderGeometry(0.12, 0.06, 0.2, 8), golds[1]!, {
-        finish: "metal",
-        at: [at[0], at[1] + 0.1, at[2]],
-        turn: [d.between(-0.4, 0.4), 0, d.between(-0.4, 0.4)],
-      });
-      piece.solid(new CylinderGeometry(0.03, 0.08, 0.1, 6), golds[1]!, {
-        finish: "metal",
-        at: [at[0], at[1] + 0.02, at[2]],
-      });
+      piece.solid(
+        cylinder({ radiusTop: 0.12, radiusBottom: 0.06, height: 0.2, radialSegments: 8 }),
+        golds[1]!,
+        {
+          finish: "metal",
+          at: [at[0], at[1] + 0.1, at[2]],
+          turn: [d.between(-0.4, 0.4), 0, d.between(-0.4, 0.4)],
+        },
+      );
+      piece.solid(
+        cylinder({ radiusTop: 0.03, radiusBottom: 0.08, height: 0.1, radialSegments: 6 }),
+        golds[1]!,
+        {
+          finish: "metal",
+          at: [at[0], at[1] + 0.02, at[2]],
+        },
+      );
     }
   }
 }
@@ -80,11 +98,18 @@ function hoard(piece: Piece, size: number) {
 function pillar(piece: Piece, stone: Vec3) {
   const d = piece.diorama;
   const drums = 2 + d.roll(5);
-  piece.solid(new BoxGeometry(1.3, 0.35, 1.3), shade(stone, -0.2), { at: [0, 0.17, 0] });
+  piece.solid(box({ width: 1.3, height: 0.35, depth: 1.3 }), shade(stone, -0.2), {
+    at: [0, 0.17, 0],
+  });
   for (let index = 0; index < drums; index++) {
     const last = index === drums - 1;
     piece.solid(
-      new CylinderGeometry(0.48, 0.5, last ? d.between(0.4, 0.9) : 1, 12),
+      cylinder({
+        radiusTop: 0.48,
+        radiusBottom: 0.5,
+        height: last ? d.between(0.4, 0.9) : 1,
+        radialSegments: 12,
+      }),
       shade(stone, d.between(-0.15, 0.15)),
       {
         at: [d.between(-0.04, 0.04), 0.35 + index + (last ? 0 : 0.5), 0],
@@ -95,7 +120,7 @@ function pillar(piece: Piece, stone: Vec3) {
     if (!last)
       for (let flute = 0; flute < 8; flute++) {
         const angle = (flute / 8) * Math.PI * 2;
-        piece.solid(new BoxGeometry(0.06, 0.96, 0.06), shade(stone, -0.35), {
+        piece.solid(box({ width: 0.06, height: 0.96, depth: 0.06 }), shade(stone, -0.35), {
           at: [Math.cos(angle) * 0.48, 0.85 + index, Math.sin(angle) * 0.48],
         });
       }
@@ -103,10 +128,14 @@ function pillar(piece: Piece, stone: Vec3) {
   // A fallen drum beside it.
   if (d.random() < 0.6) {
     const side = d.random() < 0.5 ? -1 : 1;
-    piece.solid(new CylinderGeometry(0.48, 0.48, 1, 12), stone, {
-      at: [side * 1.2, 0.46, d.between(-0.4, 0.4)],
-      turn: [0, d.between(0, 3), Math.PI / 2],
-    });
+    piece.solid(
+      cylinder({ radiusTop: 0.48, radiusBottom: 0.48, height: 1, radialSegments: 12 }),
+      stone,
+      {
+        at: [side * 1.2, 0.46, d.between(-0.4, 0.4)],
+        turn: [0, d.between(0, 3), Math.PI / 2],
+      },
+    );
   }
 }
 
@@ -116,17 +145,36 @@ function brazier(piece: Piece) {
   const iron = linear("#2e2828");
   for (let leg = 0; leg < 3; leg++) {
     const angle = (leg / 3) * Math.PI * 2;
-    piece.solid(new CylinderGeometry(0.03, 0.04, 1.1, 4), iron, {
-      finish: "metal",
-      at: [Math.cos(angle) * 0.22, 0.5, Math.sin(angle) * 0.22],
-      turn: [Math.sin(angle) * 0.25, 0, -Math.cos(angle) * 0.25],
-    });
+    piece.solid(
+      cylinder({ radiusTop: 0.03, radiusBottom: 0.04, height: 1.1, radialSegments: 4 }),
+      iron,
+      {
+        finish: "metal",
+        at: [Math.cos(angle) * 0.22, 0.5, Math.sin(angle) * 0.22],
+        turn: [Math.sin(angle) * 0.25, 0, -Math.cos(angle) * 0.25],
+      },
+    );
   }
-  piece.solid(new CylinderGeometry(0.45, 0.22, 0.32, 10, 1, true), iron, {
-    finish: "metal",
-    at: [0, 1.15, 0],
-  });
-  piece.glow(new CylinderGeometry(0.4, 0.4, 0.02, 10), linear("#ff6a2a"), { at: [0, 1.26, 0] });
+  piece.solid(
+    cylinder({
+      radiusTop: 0.45,
+      radiusBottom: 0.22,
+      height: 0.32,
+      radialSegments: 10,
+      heightSegments: 1,
+      openEnded: true,
+    }),
+    iron,
+    {
+      finish: "metal",
+      at: [0, 1.15, 0],
+    },
+  );
+  piece.glow(
+    cylinder({ radiusTop: 0.4, radiusBottom: 0.4, height: 0.02, radialSegments: 10 }),
+    linear("#ff6a2a"),
+    { at: [0, 1.26, 0] },
+  );
   flame(piece, [0, 1.28, 0], 2);
   d.pointLight([0, 2, 0], linear("#ff9a4a"), {
     strength: 6,
@@ -155,9 +203,9 @@ export default function lair(d: Diorama, seed: string) {
     colour: (at) => {
       // Flagstones near, giving way to gold-strewn floor towards the hoard.
       const gold =
-        Math.min(1, Math.max(0, (-at.z - 10) / 10)) * fbm(at.x * 0.5, at.z * 0.5, lumps + 3);
+        Math.min(1, Math.max(0, (-at[2] - 10) / 10)) * fbm(at[0] * 0.5, at[2] * 0.5, lumps + 3);
       return blend(
-        shade(rocks[Math.floor(fbm(at.x * 0.4, at.z * 0.4, lumps + 1) * 3)] ?? rocks[0]!, -0.2),
+        shade(rocks[Math.floor(fbm(at[0] * 0.4, at[2] * 0.4, lumps + 1) * 3)] ?? rocks[0]!, -0.2),
         linear(GOLD[3]!),
         gold,
       );
@@ -190,7 +238,7 @@ export default function lair(d: Diorama, seed: string) {
   hoard(hoardPiece, 5.5);
   const beast = d.piece([d.between(-1, 1), 1.6, LAIR - 0.5]);
   beast.body.rotation.y = d.between(-0.3, 0.3);
-  beast.body.scale.setScalar(1.7);
+  beast.body.scale = 1.7;
   dragon(beast);
   d.feature = [beast.hinge.position.x + 0.3, 7.7, LAIR + 5.3];
   for (let index = 0; index < 9; index++) {
@@ -231,7 +279,7 @@ export default function lair(d: Diorama, seed: string) {
   });
   for (let index = 0; index < 24; index++) {
     const mote = beam.part([d.between(-1.4, 1.4), d.between(1, 12), d.between(-1, 1)]);
-    mote.glow(new IcosahedronGeometry(0.025, 0), linear("#fff0c0"));
+    mote.glow(icosahedron({ radius: 0.025, detail: 0 }), linear("#fff0c0"));
     const [phase, speed] = [d.between(0, 10), d.between(0.1, 0.3)];
     d.onPose((seconds) => {
       mote.body.position.set(
@@ -245,22 +293,35 @@ export default function lair(d: Diorama, seed: string) {
   for (let index = 0; index < 3; index++) {
     const z = d.between(-14, -5);
     const piece = d.piece([d.between(-3, 3), height(0, z), z]);
-    piece.solid(new SphereGeometry(0.16, 8, 6), linear("#d8ccb0"), {
+    piece.solid(sphere({ radius: 0.16, widthSegments: 8, heightSegments: 6 }), linear("#d8ccb0"), {
       at: [0, 0.12, 0],
       size: [1, 0.9, 1.15],
     });
     for (let bone = 0; bone < 3; bone++)
-      piece.solid(new CylinderGeometry(0.03, 0.03, d.between(0.4, 0.7), 5), linear("#c8bca0"), {
-        at: [d.between(-0.5, 0.5), 0.04, d.between(-0.4, 0.4)],
-        turn: [Math.PI / 2, d.between(0, 3), 0],
-      });
+      piece.solid(
+        cylinder({
+          radiusTop: 0.03,
+          radiusBottom: 0.03,
+          height: d.between(0.4, 0.7),
+          radialSegments: 5,
+        }),
+        linear("#c8bca0"),
+        {
+          at: [d.between(-0.5, 0.5), 0.04, d.between(-0.4, 0.4)],
+          turn: [Math.PI / 2, d.between(0, 3), 0],
+        },
+      );
   }
   const spear = d.piece([d.between(-2, 2), 0, d.between(-12, -7)]);
-  spear.solid(new CylinderGeometry(0.025, 0.025, 1.8, 5), linear("#5a3a24"), {
-    at: [0, 0.6, 0],
-    turn: [0.9, d.between(0, 3), 0],
-  });
-  spear.solid(new ConeGeometry(0.06, 0.3, 4), linear("#8a8a90"), {
+  spear.solid(
+    cylinder({ radiusTop: 0.025, radiusBottom: 0.025, height: 1.8, radialSegments: 5 }),
+    linear("#5a3a24"),
+    {
+      at: [0, 0.6, 0],
+      turn: [0.9, d.between(0, 3), 0],
+    },
+  );
+  spear.solid(cone({ radius: 0.06, height: 0.3, radialSegments: 4 }), linear("#8a8a90"), {
     at: [0, 1.3, 0.7],
     turn: [0.9, 0, 0],
   });

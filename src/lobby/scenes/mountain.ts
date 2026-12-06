@@ -1,14 +1,9 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import {
-  BoxGeometry,
-  BufferAttribute,
-  CylinderGeometry,
-  IcosahedronGeometry,
-  PlaneGeometry,
-} from "three/webgpu";
+import { icosahedron } from "../diorama/polyhedra";
+import { box, cylinder, plane } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
-import { blend, linear, shade } from "../diorama/kit";
+import { blend, linear, shade, spanning } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
@@ -55,17 +50,12 @@ function range(
     (fbm(x * 0.15, 0, seed) - 0.5) * tall * 0.12 +
     (fbm(x * 0.6, 3, seed) - 0.5) * tall * 0.04;
   const [across, up] = [Math.round(width * 1.5), 24];
-  const sheet = new PlaneGeometry(width, 1, across, up);
-  const position = sheet.getAttribute("position");
-  const colours = new Float32Array(position.count * 3);
+  const sheet = plane({ width, height: 1, widthSegments: across, heightSegments: up });
   const base = -4;
-  for (let index = 0; index < position.count; index++) {
-    const x = position.getX(index);
-    const row = position.getY(index) + 0.5;
-    const top = ridgeAt(x);
-    const y = base + (top - base) * row ** 0.8;
-    position.setY(index, y);
-    // Snow above a ragged line, and down gullies below it; rock darker towards the foot.
+  // Snow above a ragged line, and down gullies below it; rock darker towards the foot.
+  sheet.paint(([x, along]) => {
+    const row = along + 0.5;
+    const y = base + (ridgeAt(x) - base) * row ** 0.8;
     const snowline = tall * (0.45 + (fbm(x * 0.2, 7, seed) - 0.5) * 0.3);
     const gully = Math.max(0, Math.sin(x * 0.45 + fbm(x * 0.08, y * 0.08, seed) * 5)) ** 2;
     const snow = Math.min(
@@ -73,9 +63,9 @@ function range(
       Math.max(0, (y - snowline) / (tall * 0.3) + gully * 0.6 - (1 - row) * 0.5),
     );
     const bare = blend(shade(colour, -0.35), colour, Math.min(1, Math.max(0, y / tall)) ** 0.7);
-    colours.set(blend(bare, blend(shade(lit, -0.4), lit, row), snow), index * 3);
-  }
-  sheet.setAttribute("color", new BufferAttribute(colours, 3));
+    return blend(bare, blend(shade(lit, -0.4), lit, row), snow);
+  });
+  sheet.moved(([x, along, z]) => [x, base + (ridgeAt(x) - base) * (along + 0.5) ** 0.8, z]);
   // Painted as it's lit at this hour, rather than lit, as a matte painting is: it's too far off for its forms to catch the light.
   piece.glow(sheet, "own");
 }
@@ -89,7 +79,7 @@ function cairn(piece: Piece) {
     const size = 0.55 - index * 0.06;
     const tall = d.between(0.16, 0.26);
     piece.solid(
-      lumpy(new IcosahedronGeometry(size, 3), 0.15, { seed: d.roll(999) }),
+      lumpy(icosahedron({ radius: size, detail: 3 }), 0.15, { seed: d.roll(999) }),
       d.pick(stones),
       {
         at: [d.between(-0.05, 0.05), y + tall / 2, 0],
@@ -99,7 +89,7 @@ function cairn(piece: Piece) {
     );
     y += tall * 0.9;
   }
-  piece.solid(new BoxGeometry(0.25, 0.08, 0.2), SNOW, { at: [0, y + 0.02, 0] });
+  piece.solid(box({ width: 0.25, height: 0.08, depth: 0.2 }), SNOW, { at: [0, y + 0.02, 0] });
   return y;
 }
 
@@ -117,7 +107,7 @@ function flags(piece: Piece, from: Vec3, to: Vec3) {
       from[2] + (to[2] - from[2]) * along,
     ];
     const flag = piece.part(at);
-    flag.solid(new PlaneGeometry(0.22, 0.28), colours[index % colours.length]!, {
+    flag.solid(plane({ width: 0.22, height: 0.28 }), colours[index % colours.length]!, {
       at: [0, -0.14, 0],
       turn: [0, Math.atan2(to[0] - from[0], to[2] - from[2]) + Math.PI / 2, 0],
     });
@@ -133,11 +123,15 @@ function flags(piece: Piece, from: Vec3, to: Vec3) {
     [from, middle],
     [middle, to],
   ] as const) {
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const line = piece.part([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
-    line.solid(new CylinderGeometry(0.008, 0.008, long, 3), linear("#3a302a"));
-    line.body.lookAt(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    line.body.rotateX(Math.PI / 2);
+    piece.solid(
+      spanning(
+        (long) =>
+          cylinder({ radiusTop: 0.008, radiusBottom: 0.008, height: long, radialSegments: 3 }),
+        a,
+        b,
+      ),
+      linear("#3a302a"),
+    );
   }
 }
 
@@ -165,10 +159,10 @@ export default function mountain(d: Diorama, seed: string) {
       // Snow where it lies, bare rock where the slope is too steep to hold it.
       const bare = Math.min(
         1,
-        Math.max(0, (0.82 - up) * 5 + (fbm(at.x * 0.5, at.z * 0.5, lumps + 1) - 0.5)),
+        Math.max(0, (0.82 - up) * 5 + (fbm(at[0] * 0.5, at[2] * 0.5, lumps + 1) - 0.5)),
       );
       return blend(
-        blend(SNOW, linear("#c8d4ea"), fbm(at.x * 0.3, at.z * 0.3, lumps + 2) * 0.6),
+        blend(SNOW, linear("#c8d4ea"), fbm(at[0] * 0.3, at[2] * 0.3, lumps + 2) * 0.6),
         stones[1]!,
         bare,
       );
@@ -222,24 +216,32 @@ export default function mountain(d: Diorama, seed: string) {
   const marker = d.piece([cairnX, height(cairnX, cairnZ), cairnZ]);
   d.feature = [cairnX, height(cairnX, cairnZ) + 1.2, cairnZ];
   const top = cairn(marker);
-  marker.solid(new CylinderGeometry(0.03, 0.04, 1.6, 5), linear("#5a3a24"), {
-    at: [0, top + 0.6, 0],
-  });
+  marker.solid(
+    cylinder({ radiusTop: 0.03, radiusBottom: 0.04, height: 1.6, radialSegments: 5 }),
+    linear("#5a3a24"),
+    {
+      at: [0, top + 0.6, 0],
+    },
+  );
   const poleAt: Vec3 = [
     -cairnSide * 3.6,
     height(cairnX - cairnSide * 3.6, cairnZ - 3) - height(cairnX, cairnZ),
     -3,
   ];
-  marker.solid(new CylinderGeometry(0.035, 0.045, 2.6, 5), linear("#5a3a24"), {
-    at: [poleAt[0], poleAt[1] + 1.3, poleAt[2]],
-  });
+  marker.solid(
+    cylinder({ radiusTop: 0.035, radiusBottom: 0.045, height: 2.6, radialSegments: 5 }),
+    linear("#5a3a24"),
+    {
+      at: [poleAt[0], poleAt[1] + 1.3, poleAt[2]],
+    },
+  );
   flags(marker, [0, top + 1.35, 0], [poleAt[0], poleAt[1] + 2.5, poleAt[2]]);
   // Snow blowing across the ridge on the wind.
   const wind = d.random() < 0.5 ? -1 : 1;
   for (let index = 0; index < 70; index++) {
     const z = d.between(-24, 2);
     const flake = d.piece([0, 0, z]).part();
-    flake.glow(new IcosahedronGeometry(d.between(0.015, 0.035), 0), SNOW);
+    flake.glow(icosahedron({ radius: d.between(0.015, 0.035), detail: 0 }), SNOW);
     const [speed, y, offset] = [d.between(2.5, 5), d.between(0, 5), d.between(0, 40)];
     d.onPose((seconds) => {
       const across = ((seconds * speed + offset) % 40) - 20;

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { BoxGeometry, CylinderGeometry, IcosahedronGeometry } from "three/webgpu";
+import { icosahedron } from "../diorama/polyhedra";
+import { box, cylinder } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
@@ -56,8 +57,8 @@ export default function forest(d: Diorama, seed: string) {
     height,
     far: FAR - 10,
     colour: (at) => {
-      const off = Math.abs(at.x - trail(at.z));
-      const patch = fbm(at.x * 0.18, at.z * 0.18, knoll + 1);
+      const off = Math.abs(at[0] - trail(at[2]));
+      const patch = fbm(at[0] * 0.18, at[2] * 0.18, knoll + 1);
       if (off < 1.1 + patch * 0.8) return shade(dirt[patch > 0.5 ? 0 : 1] ?? dirt[0]!, night);
       return shade(
         grass[Math.min(grass.length - 1, Math.floor(patch * grass.length * 1.2))] ?? grass[0]!,
@@ -124,11 +125,22 @@ export default function forest(d: Diorama, seed: string) {
       rock(piece, { size: d.between(0.3, 0.7), colour: linear("#7a7480"), top: linear("#6a9a44") });
     else if (roll < 0.92) {
       piece.body.rotation.y = d.between(0, Math.PI);
-      piece.solid(new CylinderGeometry(0.28, 0.32, d.between(2, 3.4), 9), linear("#5a4030"), {
-        at: [0, 0.25, 0],
-        turn: [0, 0, Math.PI / 2],
+      piece.solid(
+        cylinder({
+          radiusTop: 0.28,
+          radiusBottom: 0.32,
+          height: d.between(2, 3.4),
+          radialSegments: 9,
+        }),
+        linear("#5a4030"),
+        {
+          at: [0, 0.25, 0],
+          turn: [0, 0, Math.PI / 2],
+        },
+      );
+      piece.solid(box({ width: 1.6, height: 0.1, depth: 0.4 }), linear("#4a7a34"), {
+        at: [0, 0.52, 0],
       });
-      piece.solid(new BoxGeometry(1.6, 0.1, 0.4), linear("#4a7a34"), { at: [0, 0.52, 0] });
     } else {
       for (let cap = 0; cap < 4; cap++) {
         mushroom(piece, [d.between(-0.3, 0.3), 0, d.between(-0.3, 0.3)], {
@@ -161,8 +173,8 @@ export default function forest(d: Diorama, seed: string) {
       const z = d.between(-24, 1);
       const piece = d.piece([trail(z) + d.between(-6, 6), d.between(0.4, 2.4), z]);
       const fly = piece.part();
-      fly.glow(new IcosahedronGeometry(0.035, 1), linear("#f0ff8a"));
-      fly.sheen(new IcosahedronGeometry(0.12, 1), blend(linear("#f0ff8a"), [0, 0, 0], 0.8));
+      fly.glow(icosahedron({ radius: 0.035, detail: 1 }), linear("#f0ff8a"));
+      fly.sheen(icosahedron({ radius: 0.12, detail: 1 }), blend(linear("#f0ff8a"), [0, 0, 0], 0.8));
       const glint = d.between(0, 20);
       d.onPose((seconds) => {
         const t = seconds * 0.4 + glint;

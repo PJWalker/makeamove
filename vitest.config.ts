@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     exclude: [...configDefaults.exclude, "tests/**", ".claude/**"],
+    // Its ES modules import each other without file extensions, which only a bundler resolves.
+    server: { deps: { inline: ["quickhull3d"] } },
     browser: {
       provider: playwright(),
       instances: [

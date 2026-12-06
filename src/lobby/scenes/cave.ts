@@ -1,11 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import {
-  BoxGeometry,
-  CircleGeometry,
-  CylinderGeometry,
-  SphereGeometry,
-  TorusGeometry,
-} from "three/webgpu";
+import { box, circle, cylinder, sphere, torus } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
@@ -36,15 +30,36 @@ const CRYSTALS = ["#5ae0ff", "#c07aff", "#7affb0"];
 function door(piece: Piece) {
   const d = piece.diorama;
   const wood = linear("#5a3a24");
-  piece.glow(new BoxGeometry(1.3, 2.3, 0.05), linear("#ffb050"), { at: [0, 1.1, -0.05] });
-  piece.solid(new BoxGeometry(1.2, 2.2, 0.12), wood, { at: [0, 1.1, 0] });
-  piece.solid(new CylinderGeometry(0.6, 0.6, 0.12, 16, 1, false, -Math.PI / 2, Math.PI), wood, {
-    at: [0, 2.2, 0],
-    turn: [Math.PI / 2, 0, 0],
+  piece.glow(box({ width: 1.3, height: 2.3, depth: 0.05 }), linear("#ffb050"), {
+    at: [0, 1.1, -0.05],
   });
+  piece.solid(box({ width: 1.2, height: 2.2, depth: 0.12 }), wood, { at: [0, 1.1, 0] });
+  piece.solid(
+    cylinder({
+      radiusTop: 0.6,
+      radiusBottom: 0.6,
+      height: 0.12,
+      radialSegments: 16,
+      heightSegments: 1,
+      openEnded: false,
+      thetaStart: -Math.PI / 2,
+      thetaLength: Math.PI,
+    }),
+    wood,
+    {
+      at: [0, 2.2, 0],
+      turn: [Math.PI / 2, 0, 0],
+    },
+  );
   for (const y of [0.5, 1.4, 2.1])
-    piece.solid(new BoxGeometry(1.24, 0.08, 0.15), linear("#3a3438"), { at: [0, y, 0.01] });
-  piece.solid(new TorusGeometry(0.08, 0.02, 4, 10), linear("#c89a3a"), { at: [0.38, 1.1, 0.09] });
+    piece.solid(box({ width: 1.24, height: 0.08, depth: 0.15 }), linear("#3a3438"), {
+      at: [0, y, 0.01],
+    });
+  piece.solid(
+    torus({ radius: 0.08, tube: 0.02, radialSegments: 4, tubularSegments: 10 }),
+    linear("#c89a3a"),
+    { at: [0.38, 1.1, 0.09] },
+  );
   d.pointLight([0, 1.2, 0.6], linear("#ffa050"), { strength: 1.5, reach: 4, period: 5, piece });
 }
 
@@ -52,14 +67,14 @@ function door(piece: Piece) {
 function puddle(piece: Piece, tint: Vec3) {
   const d = piece.diorama;
   const size = d.between(0.6, 1.4);
-  piece.glow(new CircleGeometry(size, 14), tint, {
+  piece.glow(circle({ radius: size, segments: 14 }), tint, {
     turn: [-Math.PI / 2, 0, 0],
     size: [1.6, 1, 1],
     at: [0, 0.03, 0],
   });
   for (let streak = 0; streak < 3; streak++) {
     piece.glow(
-      new BoxGeometry(d.between(0.3, 0.8) * size, 0.01, 0.03),
+      box({ width: d.between(0.3, 0.8) * size, height: 0.01, depth: 0.03 }),
       blend(tint, [1, 1, 1], 0.5),
       {
         at: [d.between(-0.5, 0.5) * size, 0.04, d.between(-0.4, 0.4) * size],
@@ -87,7 +102,7 @@ export default function cave(d: Diorama, seed: string) {
     far: FAR - 4,
     width: 40,
     colour: (at) => {
-      const patch = fbm(at.x * 0.25, at.z * 0.25, lumps + 1);
+      const patch = fbm(at[0] * 0.25, at[2] * 0.25, lumps + 1);
       return shade(rocks[Math.floor(patch * 2.4) % rocks.length] ?? rocks[0]!, -0.4);
     },
   });
@@ -161,11 +176,15 @@ export default function cave(d: Diorama, seed: string) {
   if (d.random() < 0.5) {
     const z = d.between(-12, -6);
     const piece = d.piece([path(z) + d.between(-2.4, 2.4), 0, z]);
-    piece.solid(new SphereGeometry(0.45, 24, 16), linear("#8a8478"), {
-      at: [0, 0.35, 0],
-      turn: [0.3, d.between(-1, 1), 0.6],
-    });
-    piece.solid(new SphereGeometry(0.12, 12, 8), linear("#7a7468"), {
+    piece.solid(
+      sphere({ radius: 0.45, widthSegments: 24, heightSegments: 16 }),
+      linear("#8a8478"),
+      {
+        at: [0, 0.35, 0],
+        turn: [0.3, d.between(-1, 1), 0.6],
+      },
+    );
+    piece.solid(sphere({ radius: 0.12, widthSegments: 12, heightSegments: 8 }), linear("#7a7468"), {
       at: [0.1, 0.4, 0.4],
       turn: [0.3, 0, 0.6],
       size: [1, 1.4, 1],

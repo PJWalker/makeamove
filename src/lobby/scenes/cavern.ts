@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { BoxGeometry, CylinderGeometry, IcosahedronGeometry, PlaneGeometry } from "three/webgpu";
+import { icosahedron } from "../diorama/polyhedra";
+import { box, cylinder, plane } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
@@ -64,11 +65,11 @@ function columns(piece: Piece, colour: Vec3) {
     const tall = d.between(0.6, 3) * (index === 0 ? 1.3 : 1);
     const at: Vec3 = [Math.cos(angle) * out, tall / 2 - 0.4, Math.sin(angle) * out];
     piece.solid(
-      new CylinderGeometry(0.28, 0.3, tall, 6),
+      cylinder({ radiusTop: 0.28, radiusBottom: 0.3, height: tall, radialSegments: 6 }),
       (point) =>
-        point.y > at[1] + tall / 2 - 0.02
+        point[1] > at[1] + tall / 2 - 0.02
           ? shade(colour, 0.6)
-          : blend(shade(colour, -0.4), colour, Math.min(1, (point.y + 0.4) / 2)),
+          : blend(shade(colour, -0.4), colour, Math.min(1, (point[1] + 0.4) / 2)),
       { at, turn: [0, d.between(0, 1), 0], faceted: true },
     );
   }
@@ -105,22 +106,22 @@ export default function cavern(d: Diorama, seed: string) {
     width: 50,
     far: FAR - 4,
     colour: (at) => {
-      if (!onLedge(at.x, at.z)) return shade(walls[3] ?? walls[0]!, -0.5);
+      if (!onLedge(at[0], at[2])) return shade(walls[3] ?? walls[0]!, -0.5);
       return shade(
-        walls[Math.floor(fbm(at.x * 0.3, at.z * 0.3, lumps + 1) * 3)] ?? walls[0]!,
+        walls[Math.floor(fbm(at[0] * 0.3, at[2] * 0.3, lumps + 1) * 3)] ?? walls[0]!,
         -0.1,
       );
     },
   });
   // The river itself, glowing or dark, flowing towards the viewer in channels.
   const river = d.piece([0, 0, 0], { ground: true });
-  const surface = new PlaneGeometry(40, 70, 60, 100);
+  const surface = plane({ width: 40, height: 70, widthSegments: 60, heightSegments: 100 });
   surface.rotateX(-Math.PI / 2);
   surface.translate(side * 20, -1.05, -26);
   const bright = linear(fluid.bright);
   const dark = linear(fluid.dark);
   river.glow(surface, (at) => {
-    const flow = fbm(at.x * 0.35 + Math.sin(at.z * 0.2) * 0.6, at.z * 0.08, lumps + 2);
+    const flow = fbm(at[0] * 0.35 + Math.sin(at[2] * 0.2) * 0.6, at[2] * 0.08, lumps + 2);
     return blend(dark, bright, Math.min(1, Math.max(0, (flow - 0.42) * 3.2)) ** 1.3);
   });
   // Crust or ripples drifting down the river.
@@ -132,11 +133,11 @@ export default function cavern(d: Diorama, seed: string) {
     const size = d.between(0.3, 1.3);
     if (lava)
       plate.solid(
-        lumpy(new IcosahedronGeometry(size, 3), 0.3, { seed: d.roll(999), scale: 2 }),
+        lumpy(icosahedron({ radius: size, detail: 3 }), 0.3, { seed: d.roll(999), scale: 2 }),
         crust,
         { size: [1, 0.12, 0.8] },
       );
-    else plate.glow(new BoxGeometry(size * 1.6, 0.01, 0.05), blend(crust, dark, 0.4));
+    else plate.glow(box({ width: size * 1.6, height: 0.01, depth: 0.05 }), blend(crust, dark, 0.4));
     const speed = d.between(0.25, 0.5);
     d.onPose((seconds) => {
       plate.hinge.position.z = ((from - FAR + seconds * speed) % (2 - FAR)) + FAR;
@@ -179,7 +180,7 @@ export default function cavern(d: Diorama, seed: string) {
     for (let link = 0; link < 3 + d.roll(3); link++) {
       const long = d.between(0.3, 0.8);
       const turn = d.between(-1.4, 1.4);
-      crack.glow(new BoxGeometry(0.05, 0.01, long), shade(glow, 0.3), {
+      crack.glow(box({ width: 0.05, height: 0.01, depth: long }), shade(glow, 0.3), {
         at: [at[0] + (Math.sin(turn) * long) / 2, 0, at[2] - (Math.cos(turn) * long) / 2],
         turn: [0, -turn, 0],
       });
@@ -193,8 +194,15 @@ export default function cavern(d: Diorama, seed: string) {
   for (let sheet = 0; sheet < 3; sheet++) {
     const wide = d.between(0.6, 1.2);
     fall.glow(
-      new CylinderGeometry(wide, wide * 1.3, 14, 8, 28, true),
-      (at) => blend(bright, dark, (Math.sin(at.y * 2.3 + sheet) * 0.5 + 0.5) * 0.6),
+      cylinder({
+        radiusTop: wide,
+        radiusBottom: wide * 1.3,
+        height: 14,
+        radialSegments: 8,
+        heightSegments: 28,
+        openEnded: true,
+      }),
+      (at) => blend(bright, dark, (Math.sin(at[1] * 2.3 + sheet) * 0.5 + 0.5) * 0.6),
       { at: [(sheet - 1) * 0.9, 7, -sheet * 0.3], size: [1, 1, 0.4] },
     );
   }
@@ -205,10 +213,14 @@ export default function cavern(d: Diorama, seed: string) {
     tall: 0.5,
   });
   for (let splash = 0; splash < 6; splash++) {
-    fall.glow(new IcosahedronGeometry(d.between(0.25, 0.6), 3), blend(bright, [1, 1, 1], 0.3), {
-      at: [d.between(-1, 1), 0.2, d.between(-0.4, 0.6)],
-      size: [1, 0.6, 1],
-    });
+    fall.glow(
+      icosahedron({ radius: d.between(0.25, 0.6), detail: 3 }),
+      blend(bright, [1, 1, 1], 0.3),
+      {
+        at: [d.between(-1, 1), 0.2, d.between(-0.4, 0.6)],
+        size: [1, 0.6, 1],
+      },
+    );
   }
   d.pointLight([0, 1.5, 1], glow, { strength: lava ? 8 : 4, reach: 12, period: 3, piece: fall });
   // Basalt columns stepping up along the ledge's edge and across the river.
@@ -234,12 +246,12 @@ export default function cavern(d: Diorama, seed: string) {
     const z = d.between(-26, 2);
     const speck = d.piece([edge(z) + side * d.between(0.5, 8), -1, z]);
     const mote = speck.part();
-    mote.glow(new IcosahedronGeometry(d.between(0.02, 0.05), 0), rising);
+    mote.glow(icosahedron({ radius: d.between(0.02, 0.05), detail: 0 }), rising);
     const [speed, drift, phase] = [d.between(0.4, 1), d.between(-0.4, 0.4), d.between(0, 20)];
     d.onPose((seconds) => {
       const t = ((seconds * speed + phase) % 6) / 6;
       mote.hinge.position.set(drift * t * 4 + Math.sin(seconds + phase) * 0.2, t * 7, 0);
-      mote.hinge.scale.setScalar(1 - t);
+      mote.hinge.scale = 1 - t;
     });
   }
   const spot = (z: number, across: number): Vec3 => {

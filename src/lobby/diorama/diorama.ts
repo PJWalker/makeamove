@@ -1,23 +1,26 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { uniform } from "three/tsl";
 import {
-  AdditiveBlending,
+  Box,
+  Container3D,
   DirectionalLight,
-  Group,
-  MeshBasicNodeMaterial,
+  linearRgbToSrgb,
+  Mesh3D,
   PointLight,
-} from "three/webgpu";
-import type { Light, Material, Mesh, Object3D } from "three/webgpu";
+  Vector3,
+} from "@pixi/3d";
+import type { BaseMaterial3D, Light } from "@pixi/3d";
 import seededRandom from "../../lib/seededRandom";
-import { ambienceUniforms, CelMaterial, CrystalMaterial, GlowMaterial, hazeUniforms } from "./cel";
-import type { Haze } from "./cel";
+import { celMaterial, crystalMaterial, glowMaterial, setAround, setHaze } from "./celBits";
+import type { Around, Haze } from "./celBits";
 import type { Land } from "./ground";
 import { Piece } from "./kit";
-import type { Finish, Materials, Vec3 } from "./kit";
+import type { Materials, Vec3 } from "./kit";
+import { unit } from "./solid";
+import { scale } from "./vec";
 
 /*
  * One diorama: a scene of the lobby's backdrop, laid out from a seed as
- * pieces standing on a ground (kit.ts), lit as a painter would (cel.ts),
+ * pieces standing on a ground (kit.ts), lit as a painter would (celBits.ts),
  * with a sky behind. It opens like a page of a pop-up book, the
  * ground rising and then each piece standing up, the farthest first, and
  * closes again the other way. Its torches flicker, its trees sway, and its
@@ -119,21 +122,27 @@ interface LightOptions {
   reach?: number;
   period?: number;
   kind?: Flicker["kind"];
-  piece?: Object3D | Piece | undefined;
+  piece?: Container3D | Piece | undefined;
 }
 
-const isMesh = (object: Object3D): object is Mesh => "isMesh" in object && object.isMesh === true;
-const isLight = (object: Object3D): object is Light =>
-  "isLight" in object && object.isLight === true;
+/** Sets a light's colour from linear RGB, putting any brightness over 1 into how strong it is; how much that was. */
+export function colourLight(light: Light, colour: Vec3) {
+  const most = Math.max(1, ...colour);
+  light.color = linearRgbToSrgb(colour.map((channel) => channel / most));
+  return most;
+}
+
+/** Where the sun's shadows fall: everything a diorama's eye can see. */
+const SHADOWED = new Box(new Vector3(-30, -6, -52), new Vector3(30, 22, 8));
 
 export class Diorama {
-  readonly root = new Group();
+  readonly root = new Container3D();
   readonly random: () => number;
   readonly lights: Light[] = [];
   readonly materials: Materials;
   /** The sky's own material, which fades in over the last diorama's, and the light its sun or moon sheds over it. */
-  readonly skyMaterial: MeshBasicNodeMaterial;
-  readonly skyGlowMaterial: MeshBasicNodeMaterial;
+  readonly skyMaterial = glowMaterial({ sky: true });
+  readonly skyGlowMaterial = glowMaterial({ sky: true, additive: true });
   /** What shows behind everything, in linear RGB. */
   backdrop: Vec3 = [0, 0, 0];
   /** What the scene is framed around: where the party stand, and what lies ahead of them, once they're placed. */
@@ -146,78 +155,61 @@ export class Diorama {
   third: number | undefined;
   /** The ground everything stands on, once it's laid. */
   land: Land | undefined;
-  private readonly presence = uniform(1);
   private readonly pieces: { piece: Piece; order: number }[] = [];
   private readonly flickers: Flicker[] = [];
   private readonly motions: ((seconds: number) => void)[] = [];
   private sun: DirectionalLight | undefined;
-
-  private readonly haze = hazeUniforms({ colour: [0, 0, 0], start: 0, density: 0, most: 0 });
-  private readonly rim = uniform(1);
-  private readonly ambience = ambienceUniforms();
+  /** Every material it made, lit or not, for setting its air and light, and freeing. */
+  private readonly made: BaseMaterial3D[] = [];
+  /** The air and the light all around, once they're set, for materials made after. */
+  private air: { haze: Haze; around: Around; rim: number } | undefined;
 
   constructor(seed: string) {
     this.random = seededRandom(seed);
-    const { haze, rim, ambience } = this;
-    const lit = (finish: Finish) =>
-      new CelMaterial({ lights: this.lights, ambience, haze, rim, finish });
     this.materials = {
-      matte: lit("matte"),
-      metal: lit("metal"),
-      snow: lit("snow"),
-      velvet: lit("velvet"),
-      glow: new GlowMaterial(haze),
-      crystal: new CrystalMaterial(haze),
-      additive: new GlowMaterial(haze, { additive: true }),
+      matte: this.keep(celMaterial("matte")),
+      metal: this.keep(celMaterial("metal")),
+      snow: this.keep(celMaterial("snow")),
+      velvet: this.keep(celMaterial("velvet")),
+      glow: this.keep(glowMaterial()),
+      crystal: this.keep(crystalMaterial()),
+      additive: this.keep(glowMaterial({ additive: true })),
     };
-    this.skyMaterial = new MeshBasicNodeMaterial({
-      vertexColors: true,
-      fog: false,
-      transparent: true,
-      depthWrite: false,
-    });
-    this.skyMaterial.opacityNode = this.presence;
-    this.skyGlowMaterial = new MeshBasicNodeMaterial({
-      vertexColors: true,
-      fog: false,
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-    });
-    this.skyGlowMaterial.opacityNode = this.presence;
+    this.made.push(this.skyMaterial, this.skyGlowMaterial);
+  }
+
+  private keep<T extends BaseMaterial3D>(material: T) {
+    this.made.push(material);
+    this.dress(material);
+    return material;
+  }
+
+  /** Gives a material the air and, if it's lit, the light all around. */
+  private dress(material: BaseMaterial3D) {
+    if (!this.air) return;
+    setHaze(material, this.air.haze);
+    if (material.lit) setAround(material, this.air.around, this.air.rim);
   }
 
   /** Sets the air and the light everywhere: haze, sky and ground light, and the sun or moon. */
   light(mood: Mood) {
-    this.haze.colour.value.set(...mood.haze.colour);
-    this.haze.start.value = mood.haze.start;
-    this.haze.density.value = mood.haze.density;
-    this.haze.most.value = mood.haze.most;
-    this.rim.value = mood.rim;
     const { sky, ground, strength } = mood.ambience;
-    this.ambience.sky.value.set(...sky).multiplyScalar(strength);
-    this.ambience.ground.value.set(...ground).multiplyScalar(strength);
-    if (!mood.sun) {
-      // The lighting needs a light to work from, even where nothing but torches shine.
-      const none = new DirectionalLight(0x00_00_00, 0);
-      this.root.add(none);
-      this.lights.push(none);
-      return;
-    }
-    const sun = new DirectionalLight(0xff_ff_ff, mood.sun.strength);
-    sun.color.setRGB(...mood.sun.colour);
-    sun.position
-      .set(...mood.sun.from)
-      .normalize()
-      .multiplyScalar(40);
-    sun.target.position.set(0, 0, -14);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0008;
-    sun.shadow.normalBias = 0.04;
-    Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 30, bottom: -30, far: 110 });
-    sun.shadow.camera.updateProjectionMatrix();
-    this.root.add(sun, sun.target);
+    const around = {
+      sky: scale(sky, strength),
+      ground: scale(ground, strength),
+    };
+    this.air = { haze: mood.haze, around, rim: mood.rim };
+    for (const material of this.made) this.dress(material);
+    if (!mood.sun) return;
+    const sun = new DirectionalLight({
+      castShadow: true,
+      shadow: { bounds: SHADOWED, bias: 0.001, normalBias: 0.1 },
+    });
+    sun.intensity = mood.sun.strength * colourLight(sun, mood.sun.colour);
+    const [x, y, z] = unit(mood.sun.from);
+    sun.position.set(x * 40, y * 40, z * 40);
+    sun.lookAt({ x: 0, y: 0, z: -14 });
+    this.root.addChild(sun);
     this.lights.push(sun);
     this.sun = sun;
   }
@@ -244,14 +236,17 @@ export class Diorama {
     return this.stand(new Piece(this, at, { ground }), ground);
   }
 
-  /** A new piece whose light (what it lays over things) can change colour as it plays: it, and that colour. */
+  /** A new piece whose light (what it lays over things) can change colour as it plays: it, and a way to set that colour. */
   tintedPiece(at: Vec3) {
-    const additive = new GlowMaterial(this.haze, { additive: true });
+    const additive = this.keep(glowMaterial({ additive: true }));
     const piece = this.stand(
       new Piece(this, at, { materials: { ...this.materials, additive } }),
       false,
     );
-    return { piece, tint: additive.color };
+    const tint = (colour: Vec3) => {
+      additive.baseColor = linearRgbToSrgb([...colour]);
+    };
+    return { piece, tint };
   }
 
   private stand(piece: Piece, ground: boolean) {
@@ -259,7 +254,7 @@ export class Diorama {
       ? 0
       : clamp01((piece.hinge.position.z - DEPTH.far) / (DEPTH.near - DEPTH.far));
     this.pieces.push({ piece, order });
-    this.root.add(piece.hinge);
+    this.root.addChild(piece.hinge);
     return piece;
   }
 
@@ -276,7 +271,7 @@ export class Diorama {
         additive: this.skyGlowMaterial,
       },
     });
-    this.root.add(piece.hinge);
+    this.root.addChild(piece.hinge);
     return piece;
   }
 
@@ -286,13 +281,14 @@ export class Diorama {
     colour: Vec3,
     { strength = 6, reach = 9, period = 3.7, kind = "flame", piece }: LightOptions = {},
   ) {
-    const light = new PointLight(0xff_ff_ff, strength, reach, 2);
-    light.color.setRGB(...colour);
+    const light = new PointLight({ range: reach });
+    const most = colourLight(light, colour);
+    light.intensity = strength * most;
     light.position.set(...at);
     if (piece instanceof Piece) piece.add(light);
-    else (piece ?? this.root).add(light);
+    else (piece ?? this.root).addChild(light);
     this.lights.push(light);
-    this.flickers.push({ light, strength, period, kind });
+    this.flickers.push({ light, strength: strength * most, period, kind });
     return light;
   }
 
@@ -315,9 +311,6 @@ export class Diorama {
   /** Merges every piece's solids, ready to draw. */
   finish() {
     for (const { piece } of this.pieces) piece.finish();
-    this.root.traverse((object) => {
-      object.matrixAutoUpdate = true;
-    });
   }
 
   /**
@@ -354,28 +347,24 @@ export class Diorama {
           -easeIn(clamp01((closing - CLOSING.spread - CLOSING.piece) / CLOSING.ground)) * 12;
       }
     }
-    this.presence.value = closing === undefined ? clamp01(opened / OPENING.ground) : 1;
+    const presence = closing === undefined ? clamp01(opened / OPENING.ground) : 1;
+    this.skyMaterial.alpha = presence;
+    this.skyGlowMaterial.alpha = presence;
   }
 
   /** Every mesh, so the renderer can ready its shaders. */
   meshes() {
-    const meshes: Mesh[] = [];
+    const meshes: Mesh3D[] = [];
     this.root.traverse((object) => {
-      if (isMesh(object)) meshes.push(object);
+      if (object instanceof Mesh3D) meshes.push(object);
     });
     return meshes;
   }
 
   dispose() {
     this.root.removeFromParent();
-    const materials = new Set<Material>();
-    this.root.traverse((object) => {
-      if (isMesh(object)) {
-        object.geometry.dispose();
-        for (const material of [object.material].flat()) materials.add(material);
-      }
-      if (isLight(object)) object.dispose();
-    });
-    for (const material of materials) material.dispose();
+    for (const mesh of this.meshes()) mesh.geometry.destroy();
+    this.root.destroy({ children: true });
+    for (const material of this.made) material.destroy();
   }
 }

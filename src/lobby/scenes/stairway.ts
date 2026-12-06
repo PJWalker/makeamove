@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry } from "three/webgpu";
+import { Solid } from "../diorama/solid";
+import { box, cylinder } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { blend, shade } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
@@ -112,25 +113,17 @@ function prism(corners: readonly [number, number][], bottom: number, top: number
     [d, a],
   ] as const)
     quad(low[one]!, low[other]!, high[other]!, high[one]!);
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(faces), 3));
-  geometry.computeVertexNormals();
+  const solid = new Solid(faces).computeNormals();
   // Wound whichever way the corners came; make sure the top faces up.
-  if (geometry.getAttribute("normal").getY(0) < 0) {
-    const position = geometry.getAttribute("position");
-    for (let index = 0; index < position.count; index += 3) {
-      const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)];
-      position.setXYZ(
-        index,
-        position.getX(index + 2),
-        position.getY(index + 2),
-        position.getZ(index + 2),
-      );
-      position.setXYZ(index + 2, x, y, z);
+  if (solid.normalAt(0)[1] < 0) {
+    for (let index = 0; index < solid.count; index += 3) {
+      const first = solid.at(index);
+      solid.put(index, solid.at(index + 2));
+      solid.put(index + 2, first);
     }
-    geometry.computeVertexNormals();
+    solid.computeNormals();
   }
-  return geometry;
+  return solid;
 }
 
 /** The newel a tight spiral turns round, if it's too tight for an inner wall; how wide, and where. */
@@ -207,7 +200,14 @@ export function walls(
         const station = along(flight.curve, s + shift);
         const at = beside(station, out, floor + layer * course + course / 2);
         if (inTheWay(sight, s, at)) continue;
-        const block = new BoxGeometry(0.5, course * 0.96, long * 0.97, 2, 2, 2);
+        const block = box({
+          width: 0.5,
+          height: course * 0.96,
+          depth: long * 0.97,
+          widthSegments: 2,
+          heightSegments: 2,
+          depthSegments: 2,
+        });
         piece.solid(
           rough > 0.005 ? lumpy(block, rough, { seed: d.roll(999), scale: 3 }) : block,
           tone(),
@@ -224,7 +224,12 @@ export function walls(
     const top = Math.max(stepAt(flight, flight.length), 0) + flight.headroom + 2;
     const bottom = Math.min(stepAt(flight, flight.length), 0) - 1;
     d.piece([inner.x, 0, inner.z], { ground: true }).solid(
-      new CylinderGeometry(inner.radius, inner.radius * 1.08, top - bottom, 28),
+      cylinder({
+        radiusTop: inner.radius,
+        radiusBottom: inner.radius * 1.08,
+        height: top - bottom,
+        radialSegments: 28,
+      }),
       shade(colour, 0.05),
       { at: [0, (top + bottom) / 2, 0] },
     );
@@ -242,7 +247,7 @@ export function ribs(
     const station = along(flight.curve, s);
     const at = beside(station, 0, stepAt(flight, s) + flight.headroom);
     if (inTheWay(sight, s, at)) continue;
-    d.piece(at).solid(new BoxGeometry(flight.width + 0.6, 0.45, 0.45), colour, {
+    d.piece(at).solid(box({ width: flight.width + 0.6, height: 0.45, depth: 0.45 }), colour, {
       turn: [0, -station.heading, 0],
     });
   }

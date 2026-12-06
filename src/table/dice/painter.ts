@@ -1,20 +1,17 @@
 import {
-  CanvasTexture,
+  Container3D,
   DirectionalLight,
-  HemisphereLight,
-  Mesh,
-  MeshBasicMaterial,
-  MeshPhysicalMaterial,
-  OrthographicCamera,
+  FlatMaterial,
+  Geometry3D,
+  Material3D,
+  Mesh3D,
   PlaneGeometry,
-  PMREMGenerator,
-  Scene,
-  SRGBColorSpace,
-  WebGPURenderer,
-} from "three/webgpu";
-import type { Quaternion } from "three/webgpu";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+  View3D,
+} from "@pixi/3d";
+import type { Quaternion } from "@pixi/3d";
+import { autoDetectRenderer, Color, Container, Texture } from "pixi.js";
 import { contrastingTextColour } from "../../lib/colour";
+import type { Surface } from "./rounding";
 import type { DieLook } from "./types";
 import {
   CHIP_FACE_OFFSET,
@@ -35,7 +32,7 @@ import {
 
 /** A die or chip ready to draw; dispose() frees what's its own. */
 export interface Model {
-  mesh: Mesh;
+  node: Container3D;
   dispose: () => void;
 }
 
@@ -44,44 +41,61 @@ export interface ChipModel extends Model {
   show: (text: string) => void;
 }
 
+/** How far in front of the dice the camera sits, and how deep it sees. */
+const CAMERA_DISTANCE = 100;
+
 async function startStage() {
-  const renderer = new WebGPURenderer({ antialias: true, alpha: true });
-  await renderer.init();
-  renderer.setClearColor(0x00_00_00, 0);
-  renderer.setPixelRatio(devicePixelRatio);
-  renderer.setSize(SLOT, SLOT, false);
-  const scene = new Scene();
-  const reflections = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = reflections.fromScene(room, 0.02).texture;
-  scene.environmentIntensity = 0.3;
-  room.dispose();
-  reflections.dispose();
-  const key = new DirectionalLight(0xff_ff_ff, 1.1);
-  key.position.set(-2, 3, 4);
-  const rim = new DirectionalLight(0xff_ff_ff, 0.6);
-  rim.position.set(3, -1, 2);
-  scene.add(new HemisphereLight(0xff_ff_ff, 0x33_40_55, 0.85), key, rim);
-  const camera = new OrthographicCamera(-SLOT / 2, SLOT / 2, SLOT / 2, -SLOT / 2, -100, 100);
-  return { renderer, scene, camera };
+  const renderer = await autoDetectRenderer({
+    preference: "webgpu",
+    width: SLOT,
+    height: SLOT,
+    resolution: devicePixelRatio,
+    antialias: true,
+    backgroundAlpha: 0,
+  });
+  const view = new View3D({
+    width: SLOT,
+    height: SLOT,
+    // A dim fill from above: a brighter one would gloss the clearcoat over in white.
+    environment: { skyColor: 0x33_33_33, groundColor: 0x00_00_00, intensity: 0.5 },
+  });
+  const { camera } = view;
+  camera.mode = "orthographic";
+  camera.orthographicSize = SLOT / 2;
+  camera.near = 1;
+  camera.far = 2 * CAMERA_DISTANCE;
+  camera.position.set(0, 0, CAMERA_DISTANCE);
+  const lights = [
+    { intensity: 2.5, x: -2, y: 3, z: 4 },
+    { intensity: 1.2, x: 3, y: -1, z: 2 },
+  ].map(({ intensity, ...position }) => {
+    const light = new DirectionalLight({ color: 0xff_ff_ff, intensity, position });
+    light.lookAt({ x: 0, y: 0, z: 0 });
+    return light;
+  });
+  view.root.addChild(...lights);
+  const stage = new Container();
+  stage.addChild(view);
+  return { renderer, view, stage };
 }
 const stage = await startStage();
 
 const dieFinish = {
   roughness: 0.2,
-  metalness: 0.12,
-  clearcoat: 1,
-  clearcoatRoughness: 0.06,
-  specularIntensity: 1,
-  iridescence: 0.12,
+  metallic: 0.12,
+  clearcoat: { factor: 1, roughness: 0.06 },
+  specular: { factor: 1 },
+  iridescence: { factor: 0.12 },
 };
 // Satin rather than glossy: a flat face turned to the light would shine its label away.
-const chipFinish = { ...dieFinish, roughness: 0.55, clearcoat: 0.3, iridescence: 0 };
+const chipFinish = { ...dieFinish, roughness: 0.55, clearcoat: { factor: 0.3, roughness: 0.06 } };
+/** How much darker a chip's rim is than its faces: half the light. */
+const RIM_SHADE = 0.73;
 
 const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
 /**
- * A CSS colour, as it reads where `context` sits in the page, as hex: three
- * can't read oklch() or custom properties. `context` must be in the document.
+ * A CSS colour, as it reads where `context` sits in the page, as hex: the
+ * renderer can't read oklch() or custom properties. `context` must be in the document.
  */
 export function resolveColour(colour: string, context: Element): string {
   const sample = document.createElement("span");
@@ -97,8 +111,19 @@ export function resolveColour(colour: string, context: Element): string {
   return `#${[r!, g!, b!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Each surface's geometry, made once. */
+const geometries = new WeakMap<Surface, Geometry3D>();
+function geometryOf(surface: Surface) {
+  let geometry = geometries.get(surface);
+  if (!geometry) {
+    geometry = new Geometry3D(surface);
+    geometries.set(surface, geometry);
+  }
+  return geometry;
+}
+
 /** Labels are shared by every die that shows the same text in the same colour at the same size. */
-const labels = new Map<string, { geometry: PlaneGeometry; material: MeshBasicMaterial }>();
+const labels = new Map<string, { geometry: PlaneGeometry; material: FlatMaterial }>();
 /**
  * A face's number or text, drawn on a square `size` units across, facing +Z.
  * Text of two lines puts a smaller caption over the main line.
@@ -124,11 +149,9 @@ function labelParts(text: string, colour: string, size: number) {
       context.font = font(64);
       context.fillText(second, 64, 84, 104);
     }
-    const map = new CanvasTexture(canvas);
-    map.colorSpace = SRGBColorSpace;
     made = {
-      geometry: new PlaneGeometry(size, size),
-      material: new MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+      geometry: new PlaneGeometry({ width: size, height: size, flipV: true }),
+      material: new FlatMaterial({ baseColorTexture: Texture.from(canvas), alphaMode: "blend" }),
     };
     labels.set(key, made);
   }
@@ -136,69 +159,76 @@ function labelParts(text: string, colour: string, size: number) {
 }
 
 function label(text: string, colour: string, size: number) {
-  const { geometry, material } = labelParts(text, colour, size);
-  return new Mesh(geometry, material);
+  return new Mesh3D(labelParts(text, colour, size));
 }
 
 /** A die as `look` draws it, in `colour` (hex), labelled so its first face shows label `first`. */
 export function dieModel({ sides, label: labelOf }: DieLook, first: number, colour: string): Model {
   const shape = shapeFor(sides);
-  const material = new MeshPhysicalMaterial({ ...dieFinish, color: colour });
-  const mesh = new Mesh(shape.geometry, material);
-  mesh.scale.setScalar(SCALE);
+  const material = new Material3D({ ...dieFinish, baseColor: colour });
+  const node = new Container3D({ scale: SCALE });
+  node.addChild(new Mesh3D({ geometry: geometryOf(shape.surface), material }));
   const labelColour = contrastingTextColour(colour);
   for (const [index, face] of shape.faces.entries()) {
     const number = label(labelOf(labelOnFace(first, index, sides)), labelColour, face.size);
-    number.position.copy(face.centre).addScaledVector(face.normal, 0.003);
-    number.quaternion.copy(face.labelRotation);
-    mesh.add(number);
+    number.position.copyFrom(face.centre.clone().addScaledVector(face.normal, 0.003));
+    number.quaternion.copyFrom(face.labelRotation);
+    node.addChild(number);
   }
   return {
-    mesh,
+    node,
     dispose: () => {
-      material.dispose();
+      node.destroy({ children: true });
+      material.destroy();
     },
   };
 }
 
 /** A chip in `colour` (hex) with `front` on the face towards the viewer and `back` on the other. */
 export function chipModel(front: string, back: string, colour: string): ChipModel {
-  const face = new MeshPhysicalMaterial({ ...chipFinish, color: colour });
-  const rim = new MeshPhysicalMaterial({ ...chipFinish, color: colour });
-  rim.color.multiplyScalar(0.5);
-  const mesh = new Mesh(chipShape(), [rim, face, face]);
-  mesh.scale.setScalar(SCALE);
+  const shape = chipShape();
+  const face = new Material3D({ ...chipFinish, baseColor: colour });
+  const rim = new Material3D({
+    ...chipFinish,
+    baseColor: new Color(colour).multiply([RIM_SHADE, RIM_SHADE, RIM_SHADE]),
+  });
+  const node = new Container3D({ scale: SCALE });
+  node.addChild(
+    new Mesh3D({ geometry: geometryOf(shape.rim), material: rim }),
+    new Mesh3D({ geometry: geometryOf(shape.faces), material: face }),
+  );
   const labelColour = contrastingTextColour(colour);
   const sides = [1, -1].map((side) => {
     const words = label(side > 0 ? front : back, labelColour, CHIP_LABEL_SIZE);
     words.position.z = side * CHIP_FACE_OFFSET;
     if (side < 0) words.rotation.y = Math.PI;
-    mesh.add(words);
+    node.addChild(words);
     return words;
   });
   return {
-    mesh,
+    node,
     /** Shows `shown` on both faces. */
     show: (shown) => {
       const { material } = labelParts(shown, labelColour, CHIP_LABEL_SIZE);
       for (const words of sides) words.material = material;
     },
     dispose: () => {
-      face.dispose();
-      rim.dispose();
+      node.destroy({ children: true });
+      face.destroy();
+      rim.destroy();
     },
   };
 }
 
-/** Draws `model`, turned by `rotation`, into `canvas`, sizing it to the renderer's pixels. */
-export function paint(model: Model, rotation: Quaternion, canvas: HTMLCanvasElement) {
-  const { renderer, scene, camera } = stage;
-  model.mesh.quaternion.copy(rotation);
-  scene.add(model.mesh);
-  renderer.render(scene, camera);
-  scene.remove(model.mesh);
+/** Draws `node`, turned by `rotation`, into `canvas`, sizing it to the renderer's pixels. */
+export function paint(node: Container3D, rotation: Quaternion, canvas: HTMLCanvasElement) {
+  const { renderer, view, stage: root } = stage;
+  node.quaternion.copyFrom(rotation);
+  view.root.addChild(node);
+  renderer.render(root);
+  node.removeFromParent();
   // A WebGPU canvas only holds its picture until the task ends, so it's copied straight away.
-  const source = renderer.domElement;
+  const source = renderer.canvas;
   if (canvas.width !== source.width || canvas.height !== source.height) {
     canvas.width = source.width;
     canvas.height = source.height;
@@ -214,20 +244,12 @@ export function paint(model: Model, rotation: Quaternion, canvas: HTMLCanvasElem
  */
 export function renderBlank(sides: number) {
   const shape = shapeFor(sides);
-  const material = new MeshPhysicalMaterial({ ...dieFinish, color: 0x80_80_80 });
-  const mesh = new Mesh(shape.geometry, material);
-  mesh.scale.setScalar(SCALE);
+  const material = new Material3D({ ...dieFinish, baseColor: 0x80_80_80 });
+  const node = new Container3D({ scale: SCALE });
+  node.addChild(new Mesh3D({ geometry: geometryOf(shape.surface), material }));
   const canvas = document.createElement("canvas");
-  paint(
-    {
-      mesh,
-      dispose: () => {
-        material.dispose();
-      },
-    },
-    shape.rest,
-    canvas,
-  );
-  material.dispose();
+  paint(node, shape.rest, canvas);
+  node.destroy({ children: true });
+  material.destroy();
   return canvas.toDataURL("image/webp", 0.9);
 }

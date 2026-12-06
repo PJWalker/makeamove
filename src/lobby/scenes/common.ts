@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { CylinderGeometry, ExtrudeGeometry, LatheGeometry, Shape, Vector2 } from "three/webgpu";
-import type { Vector3 } from "three/webgpu";
+import { Outline, extruded } from "../diorama/outline";
+import { cylinder, lathe } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { blend, shade } from "../diorama/kit";
 import { lumpy } from "../diorama/props";
@@ -49,7 +49,7 @@ export function rugged(
 /** Bands of colour by height, as rock strata: `bands` from the bottom up, each `thick` metres. */
 export function strata(bands: readonly Vec3[], thick: number, tilt = 0.08): Paint {
   return (at) =>
-    bands[Math.abs(Math.floor((at.y + at.x * tilt) / thick)) % bands.length] ?? bands[0]!;
+    bands[Math.abs(Math.floor((at[1] + at[0] * tilt) / thick)) % bands.length] ?? bands[0]!;
 }
 
 export interface Arch {
@@ -74,7 +74,7 @@ export function arch(
   { opening, height, reach = 14, thick = 0.9, rough = 0.35, hanging = 0 }: Arch,
 ) {
   const d = piece.diorama;
-  const shape = new Shape();
+  const shape = new Outline();
   const top = height + d.between(3, 6);
   shape.moveTo(-opening - reach, -1);
   for (const [x, y] of rugged(
@@ -132,7 +132,7 @@ export function arch(
   ))
     shape.lineTo(x, y);
   shape.lineTo(-opening, -1);
-  const solid = new ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 2 });
+  const solid = extruded(shape, { depth: thick, curveSegments: 2 });
   piece.solid(solid, colour, { at: [0, 0, -thick / 2], faceted: true });
   for (let drip = 0; drip < hanging; drip++) {
     const x = d.between(-0.75, 0.75) * opening;
@@ -147,7 +147,7 @@ export function arch(
 }
 
 /** The colour `paint` gives at `at`. */
-function paintAt(paint: Paint, at: Vector3): Vec3 {
+function paintAt(paint: Paint, at: Vec3): Vec3 {
   if (typeof paint === "function") return paint(at);
   return paint === "own" ? [0.5, 0.5, 0.5] : paint;
 }
@@ -159,14 +159,11 @@ function paintAt(paint: Paint, at: Vector3): Vec3 {
  */
 function spire(radius: number, long: number, flare: number) {
   const steps = 16;
-  const profile = Array.from({ length: steps + 1 }, (_, step) => {
+  const profile = Array.from({ length: steps + 1 }, (_, step): [number, number] => {
     const t = step / steps;
-    return new Vector2(radius * ((1 - t) ** 0.9 + flare * (1 - t) ** 7) + 0.001, t * long);
+    return [radius * ((1 - t) ** 0.9 + flare * (1 - t) ** 7) + 0.001, t * long];
   });
-  return new LatheGeometry(
-    [new Vector2(0.001, -0.3), new Vector2(radius * (1 + flare), -0.3), ...profile],
-    16,
-  );
+  return lathe([[0.001, -0.3], [radius * (1 + flare), -0.3], ...profile], { segments: 16 });
 }
 
 /**
@@ -180,9 +177,9 @@ function stalactite(piece: Piece, from: Vec3, { rock, deep }: { rock: Paint; dee
   const radius = d.between(0.12, 0.28);
   const flare = 2.2;
   const [across, top, depth] = from;
-  const paint = (at: Vector3) => {
+  const paint = (at: Vec3) => {
     const own = paintAt(rock, at);
-    return blend(own, shade(own, 0.35), Math.min(1, Math.max(0, (top - at.y) / long)) ** 1.5);
+    return blend(own, shade(own, 0.35), Math.min(1, Math.max(0, (top - at[1]) / long)) ** 1.5);
   };
   piece.solid(lumpy(spire(radius, long, flare), 0.1, { seed: d.roll(999), scale: 3 }), paint, {
     at: [across, top + 0.15, depth],
@@ -199,7 +196,7 @@ export function stalagmite(
 ) {
   const d = piece.diorama;
   const paint = piece.rooted(
-    (point) => blend(colour, shade(colour, 0.3), Math.min(1, (point.y - at[1]) / tall)),
+    (point) => blend(colour, shade(colour, 0.3), Math.min(1, (point[1] - at[1]) / tall)),
     tall * 0.3,
   );
   piece.solid(lumpy(spire(radius, tall, 2.4), 0.1, { seed: d.roll(999), scale: 3 }), paint, {
@@ -221,7 +218,7 @@ export function wing(
 ) {
   const d = piece.diorama;
   // Drawn mirrored for the left, rather than flipped, so its faces still face out.
-  const shape = new Shape();
+  const shape = new Outline();
   shape.moveTo(0, -1);
   const lean = d.between(0.2, 1.4);
   for (const [x, y] of rugged(
@@ -235,7 +232,7 @@ export function wing(
     shape.lineTo(x * side, y);
   shape.lineTo(reach * side, height + d.between(0, 3));
   shape.lineTo(reach * side, -1);
-  const solid = new ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 2 });
+  const solid = extruded(shape, { depth: thick, curveSegments: 2 });
   piece.solid(solid, colour, { at: [0, 0, -thick / 2], faceted: true });
 }
 
@@ -243,10 +240,14 @@ export function wing(
 export function root(piece: Piece, colour: Vec3, height: number) {
   const d = piece.diorama;
   const long = d.between(0.6, 1.8);
-  piece.solid(new CylinderGeometry(0.015, 0.035, long, 4), colour, {
-    at: [0, height - long / 2, 0],
-    turn: [d.between(-0.1, 0.1), 0, d.between(-0.1, 0.1)],
-  });
+  piece.solid(
+    cylinder({ radiusTop: 0.015, radiusBottom: 0.035, height: long, radialSegments: 4 }),
+    colour,
+    {
+      at: [0, height - long / 2, 0],
+      turn: [d.between(-0.1, 0.1), 0, d.between(-0.1, 0.1)],
+    },
+  );
 }
 
 /** Places for the wisp to fly off to, down a passage that runs along `path`. */

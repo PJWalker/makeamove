@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { PointLight, Vector3 } from "three/webgpu";
-import type { Mesh } from "three/webgpu";
+import { PointLight } from "@pixi/3d";
 import { describe, expect, it } from "vite-plus/test";
 import LobbyBackdrop from "../LobbyBackdrop";
 import { buildScene, SCENE_KINDS } from "../backdropScene";
@@ -18,9 +17,7 @@ describe("the lobby's backdrop", () => {
 /** Every vertex of a scene, in order, so two layouts can be compared. */
 function picture(kind: SceneKind, seed: string) {
   const { diorama } = buildScene(kind, seed);
-  return diorama
-    .meshes()
-    .flatMap((mesh: Mesh) => Array.from(mesh.geometry.getAttribute("position").array, Number));
+  return diorama.meshes().flatMap((mesh) => Array.from(mesh.geometry.positions, Number));
 }
 
 /** Where each of a scene's point lights is, seconds into it. */
@@ -29,8 +26,7 @@ function lightsAt(kind: SceneKind, seed: string, times: readonly number[]) {
   const lights = diorama.lights.filter((light) => light instanceof PointLight);
   return times.map((seconds) => {
     diorama.pose(seconds, Infinity);
-    diorama.root.updateMatrixWorld(true);
-    return lights.map((light) => light.getWorldPosition(new Vector3()));
+    return lights.map((light) => light.getGlobalPosition());
   });
 }
 

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { Vector3 } from "three/webgpu";
 import type { Vec3 } from "./diorama/kit";
+import { cross, unit } from "./diorama/solid";
+import { add, scale, sub } from "./diorama/vec";
 
 /*
  * Where the viewer stands for a scene, chosen from where things are in it,
@@ -39,6 +40,7 @@ const MARGIN = 0.8;
 const DRIFT = 0.035;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
  * Composes a shot of a scene around `focus`, picking among framings with
@@ -46,62 +48,54 @@ const radians = (degrees: number) => (degrees * Math.PI) / 180;
  */
 export function compose(focus: Focus, random: () => number): Shot {
   const range = (low: number, high: number) => low + random() * (high - low);
-  const feet =
-    focus.party.length > 0 ? focus.party.map((at) => new Vector3(...at)) : [new Vector3()];
-  const centre = new Vector3();
-  for (const at of feet) centre.add(at);
-  centre.divideScalar(feet.length);
-  const nearest = Math.max(...feet.map((at) => at.z));
+  const feet: readonly Vec3[] = focus.party.length > 0 ? focus.party : [[0, 0, 0]];
+  let centre: Vec3 = [0, 0, 0];
+  for (const at of feet) centre = add(centre, at);
+  centre = scale(centre, 1 / feet.length);
+  const nearest = Math.max(...feet.map((at) => at[2]));
   // With nothing standing out, the way ahead, far down it.
-  const feature = focus.feature
-    ? new Vector3(...focus.feature)
-    : centre.clone().add(new Vector3(0, 2.5, -16));
+  const feature = focus.feature ?? add(centre, [0, 2.5, -16]);
   const side = random() < 0.5 ? -1 : 1;
   // Low and looking up, or high and looking down the way ahead.
   const high = random() < 0.4;
   const fov = range(44, 54);
-  const eye = new Vector3(
-    centre.x + side * range(...(focus.aside ?? [0, 0])),
+  const eye: Vec3 = [
+    centre[0] + side * range(...(focus.aside ?? [0, 0])),
     // Never below head height over the nearest of them, so the eye never sinks into the ground behind them.
     Math.max(
-      centre.y + range(...(focus.above ?? (high ? [3, 3.8] : [1.6, 2.4]))),
-      (feet.find((at) => at.z === nearest)?.y ?? centre.y) + 1.7,
+      centre[1] + range(...(focus.above ?? (high ? [3, 3.8] : [1.6, 2.4]))),
+      (feet.find((at) => at[2] === nearest)?.[1] ?? centre[1]) + 1.7,
     ),
     nearest + range(4.4, 6.2),
-  );
+  ];
   // What lies ahead sits towards a third, if the scene wants it: to the other side from the eye, and up.
-  const ahead = eye.distanceTo(feature);
+  const ahead = Math.hypot(...sub(feature, eye));
   const vertical = Math.tan(radians(fov / 2));
   const third = focus.third ?? 0;
-  const target = feature
-    .clone()
-    .add(new Vector3(side * ahead * vertical * NARROWEST * third, -ahead * vertical * third, 0));
+  let target = add(feature, [
+    side * ahead * vertical * NARROWEST * third,
+    -ahead * vertical * third,
+    0,
+  ]);
   // Bring the party in if it'd fall off the bottom or the sides.
-  const view = new Vector3();
   for (let step = 0; step < 24; step++) {
-    view.subVectors(target, eye).normalize();
+    const view = unit(sub(target, eye));
+    const right = unit(cross(view, [0, 1, 0]));
+    const up = cross(right, view);
     const worst = Math.max(
       ...feet.map((at) => {
-        const to = at.clone().sub(eye);
-        const along = to.dot(view);
-        const right = new Vector3().crossVectors(view, new Vector3(0, 1, 0)).normalize();
-        const up = new Vector3().crossVectors(right, view);
+        const to = sub(at, eye);
+        const along = dot(to, view);
         return Math.max(
-          -to.dot(up) / along / vertical,
-          Math.abs(to.dot(right)) / along / (vertical * NARROWEST),
+          -dot(to, up) / along / vertical,
+          Math.abs(dot(to, right)) / along / (vertical * NARROWEST),
         );
       }),
     );
     if (worst < MARGIN) break;
-    target.lerp(centre, 0.12);
+    target = add(target, scale(sub(centre, target), 0.12));
   }
-  const drift = new Vector3(-side * 0.4, 0, -1).normalize().multiplyScalar(DRIFT);
-  return {
-    eye: [eye.x, eye.y, eye.z],
-    target: [target.x, target.y, target.z],
-    fov,
-    drift: [drift.x, drift.y, drift.z],
-  };
+  return { eye, target, fov, drift: scale(unit([-side * 0.4, 0, -1]), DRIFT) };
 }
 
 /** Where `shot` has drifted to `seconds` into its scene. */

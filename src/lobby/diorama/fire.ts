@@ -1,10 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import {
-  BufferAttribute,
-  BufferGeometry,
-  CylinderGeometry,
-  IcosahedronGeometry,
-} from "three/webgpu";
+import { Solid } from "./solid";
+import { icosahedron } from "./polyhedra";
+import { cylinder } from "./solids";
 import { linear } from "./kit";
 import type { Piece, Vec3 } from "./kit";
 import { scale } from "./vec";
@@ -86,18 +83,8 @@ function card(
         );
     }
   }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("color", new BufferAttribute(new Float32Array(colours), 3));
-  geometry.setAttribute(
-    "normal",
-    new BufferAttribute(
-      new Float32Array(positions.length).map((_, axis) => (axis % 3 === 2 ? 1 : 0)),
-      3,
-    ),
-  );
-  geometry.setIndex(index);
-  return geometry;
+  const normals = positions.map((_, axis) => (axis % 3 === 2 ? 1 : 0));
+  return new Solid(positions, { indices: index, normals, colours });
 }
 
 /** A teardrop of flame `width` across and `height` tall from its base, its tip leaning by `lean`. */
@@ -166,7 +153,7 @@ export function flame(piece: Piece, at: Vec3, size = 1) {
       1,
     );
     part.body.rotation.z = Math.sin(t * 0.7) * 0.09;
-    air.body.scale.setScalar(1 + Math.sin(t * 0.9) * 0.05);
+    air.body.scale = 1 + Math.sin(t * 0.9) * 0.05;
   });
   sparks(piece, at, size);
   return part;
@@ -177,7 +164,7 @@ function sparks(piece: Piece, at: Vec3, size: number) {
   const d = piece.diorama;
   for (let index = 0; index < 4; index++) {
     const spark = piece.part(at);
-    spark.sheen(new IcosahedronGeometry(0.012 * size, 1), heat(0.7));
+    spark.sheen(icosahedron({ radius: 0.012 * size, detail: 1 }), heat(0.7));
     const [speed, drift, phase] = [d.between(0.5, 0.9), d.between(-0.3, 0.3), d.between(0, 10)];
     d.onPose((seconds) => {
       const t = (seconds * speed + phase) % 1;
@@ -186,7 +173,7 @@ function sparks(piece: Piece, at: Vec3, size: number) {
         at[1] + (0.3 + t * 0.9) * size,
         at[2],
       );
-      spark.hinge.scale.setScalar(1 - t);
+      spark.hinge.scale = 1 - t;
     });
   }
 }
@@ -198,13 +185,31 @@ export function torch(piece: Piece, hand: Vec3, { lean = 0.15, size = 1, strengt
   const d = piece.diorama;
   const length = 0.62 * size;
   const top: Vec3 = [hand[0] + Math.sin(lean) * length * 0.55, hand[1] + length * 0.5, hand[2]];
-  piece.solid(new CylinderGeometry(0.03 * size, 0.022 * size, length, 5), linear("#5a3a24"), {
-    at: hand,
-    turn: [0, 0, -lean],
-  });
-  piece.solid(new CylinderGeometry(0.05 * size, 0.04 * size, 0.1 * size, 6), linear("#2e2a2a"), {
-    at: [top[0], top[1] - 0.03, top[2]],
-  });
+  piece.solid(
+    cylinder({
+      radiusTop: 0.03 * size,
+      radiusBottom: 0.022 * size,
+      height: length,
+      radialSegments: 5,
+    }),
+    linear("#5a3a24"),
+    {
+      at: hand,
+      turn: [0, 0, -lean],
+    },
+  );
+  piece.solid(
+    cylinder({
+      radiusTop: 0.05 * size,
+      radiusBottom: 0.04 * size,
+      height: 0.1 * size,
+      radialSegments: 6,
+    }),
+    linear("#2e2a2a"),
+    {
+      at: [top[0], top[1] - 0.03, top[2]],
+    },
+  );
   flame(piece, top, size * 0.9);
   d.pointLight([top[0], top[1] + 0.25 * size, top[2]], TORCHLIGHT, {
     strength,

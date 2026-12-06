@@ -1,14 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, max-lines-per-function, no-console */
-import { pass } from "three/tsl";
-import {
-  Color,
-  PCFShadowMap,
-  PerspectiveCamera,
-  RenderPipeline,
-  Scene,
-  Vector3,
-  WebGPURenderer,
-} from "three/webgpu";
+import { Camera3D, linearRgbToSrgb, View3D } from "@pixi/3d";
+import type { Matrix4 } from "@pixi/3d";
+import { Application } from "pixi.js";
 import { reducedMotion } from "../ui/transition";
 import backdropGrade from "./backdropGrade";
 import { buildScene, freshSeed, SCENE_KINDS } from "./backdropScene";
@@ -16,14 +9,14 @@ import { between, drifted } from "./framing";
 import type { Shot } from "./framing";
 import type { BackdropScene, SceneKind } from "./backdropScene";
 import { CLOSE_SECONDS, OPEN_SECONDS } from "./diorama/diorama";
-import { linear } from "./diorama/kit";
+import { blend, linear } from "./diorama/kit";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
 import { nextKind, OVERLAP, SCENE_SECONDS } from "./slideshow";
 
 /*
  * Puts the lobby's backdrop scenes (backdropScene.ts) on a canvas with
- * three's WebGPU renderer (WebGL where WebGPU is missing), and keeps them
+ * PixiJS 3D on WebGPU (WebGL where WebGPU is missing), and keeps them
  * alive: each opens like a page of a pop-up book, its torches flicker, its
  * trees sway, the wisp flies off to scout and back, and the viewer's eye
  * follows the mouse a little, so the layers of the diorama shift against
@@ -53,23 +46,24 @@ const FRAME = 1000 / 30;
 const SLACK = 2;
 
 /**
- * Frames the view so the party stays at the bottom: the bottom edge stays put,
- * and a narrow screen sees more of the sky above rather than losing the party
- * off the sides.
+ * A camera that frames the view so the party stays at the bottom: the bottom
+ * edge stays put, and a narrow screen sees more of the sky above rather than
+ * losing the party off the sides.
  */
-function configureFrame(camera: PerspectiveCamera, aspect: number, fov: number) {
-  const below = Math.tan(((fov / 2) * Math.PI) / 180);
-  const half = Math.max(below, (below * ASPECT * CROP) / aspect);
-  const { near, far } = CLIP;
-  camera.projectionMatrix.makePerspective(
-    -half * aspect * near,
-    half * aspect * near,
-    (2 * half - below) * near,
-    -below * near,
-    near,
-    far,
-  );
-  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+class FramedCamera extends Camera3D {
+  /** How far below the middle the bottom edge is, as the tangent of the angle down to it. */
+  below = Math.tan(Math.PI / 8);
+
+  override computeProjection(aspect: number, out: Matrix4) {
+    const { below } = this;
+    const half = Math.max(below, (below * ASPECT * CROP) / aspect);
+    this.fov = (2 * Math.atan(half) * 180) / Math.PI;
+    super.computeProjection(aspect, out);
+    // Shift the frame up, so its bottom edge is `below` down whatever its height.
+    const { elements } = out;
+    elements[9] = -(elements[11] ?? -1) * ((half - below) / half);
+    return out;
+  }
 }
 
 export interface BackdropPlayback {
@@ -123,7 +117,7 @@ function chosenSeed() {
 /** Lets the browser paint before a scene is laid out, which takes a moment. */
 const breather = () =>
   new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
+    requestAnimationFrame(() => setTimeout(resolve, 0));
   });
 
 /** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
@@ -135,19 +129,19 @@ export function stageBackdrop(
     console.warn("The lobby's backdrop is left dark: it needs a GPU.");
     return { pause: noop, play: noop, next: noop, dispose: noop };
   }
-  const renderer = new WebGPURenderer({
-    canvas,
-    powerPreference: "low-power",
+  const app = new Application();
+  const camera = new FramedCamera({ near: CLIP.near, far: CLIP.far });
+  const grade = backdropGrade();
+  grade.painterly.setDark(linear(DARK));
+  const view = new View3D({
+    camera,
+    autoResize: true,
+    shadowQuality: "high",
+    toneMapping: "none",
+    background: DARK,
+    passes: grade.passes,
   });
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
-  renderer.setClearColor(DARK);
-
-  const stage = new Scene();
-  const camera = new PerspectiveCamera();
-  const grade = backdropGrade(pass(stage, camera));
-  grade.settings.dark.value.set(...linear(DARK));
-  const pipeline = new RenderPipeline(renderer, grade.output);
+  app.stage.addChild(view);
 
   /** The scene on show, and the one before it while it closes. */
   let current: Showing | undefined;
@@ -166,14 +160,10 @@ export function stageBackdrop(
     hidden: document.hidden,
     reducedMotion: reducedMotion.matches,
   };
-  const target = new Vector3();
-  /** The canvas's shape, and the field of view the frame was last set for. */
-  let aspect = 1;
-  let framedFov = 0;
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
-  const [clear, clearTo] = [new Color(DARK), new Color()];
+  let clear = linear(DARK);
   let skyAt = -Infinity;
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
@@ -203,12 +193,8 @@ export function stageBackdrop(
     lastSeconds = seconds;
     const { eye, target: looking, fov } = shotAt(seconds);
     camera.position.set(eye[0] + sway.x * SWAY.x, eye[1] + sway.y * SWAY.y, eye[2]);
-    camera.lookAt(target.set(...looking));
-    if (fov !== framedFov) {
-      framedFov = fov;
-      configureFrame(camera, aspect, fov);
-    }
-    camera.updateMatrixWorld();
+    camera.lookAt({ x: looking[0], y: looking[1], z: looking[2] });
+    camera.below = Math.tan((fov / 2) * (Math.PI / 180));
     if (leaving?.closing !== undefined && seconds - leaving.closing > CLOSE_SECONDS) {
       leaving.scene.diorama.dispose();
       leaving = undefined;
@@ -224,19 +210,19 @@ export function stageBackdrop(
     // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
     const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
     skyAt = seconds;
-    clear.lerp(clearTo.setRGB(...current.scene.diorama.backdrop), 1 - Math.exp(-easing / SKY_FADE));
-    renderer.setClearColor(clear);
-    pipeline.render();
+    const to = current.scene.diorama.backdrop;
+    const share = 1 - Math.exp(-easing / SKY_FADE);
+    clear = blend(clear, to, share);
+    view.background = linearRgbToSrgb([...clear]);
+    app.render();
   };
 
   const applySize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || !current) return;
-    renderer.setPixelRatio(devicePixelRatio);
-    renderer.setSize(width, height, false);
-    grade.settings.pixelRatio.value = renderer.getPixelRatio();
-    aspect = width / height;
-    framedFov = 0;
+    app.renderer.resolution = devicePixelRatio;
+    app.renderer.resize(width, height);
+    grade.painterly.setPixelRatio(devicePixelRatio);
   };
 
   let animation = 0;
@@ -294,12 +280,6 @@ export function stageBackdrop(
       await breather();
       if (disposed) return undefined;
       const scene = buildScene(sceneKind, chosenSeed());
-      // Ready its shaders standing open, so none are left to compile when it's shown.
-      scene.diorama.pose(0, Infinity);
-      const alone = new Scene();
-      alone.add(scene.diorama.root);
-      await renderer.compileAsync(alone, camera);
-      scene.diorama.root.removeFromParent();
       if (!disposed) return scene;
       scene.diorama.dispose();
     } catch (error) {
@@ -308,6 +288,7 @@ export function stageBackdrop(
     return undefined;
   }
 
+  let preparing: ReturnType<typeof setTimeout> | undefined;
   /** Starts building the scene after the one on show. */
   const prepareNext = () => {
     if (only === undefined && SCENE_KINDS.length > 1) {
@@ -333,7 +314,7 @@ export function stageBackdrop(
       scene,
       opened: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - OPEN_SECONDS,
     };
-    stage.add(scene.diorama.root);
+    view.root.addChild(scene.diorama.root);
     shownFor = 0;
     onSceneChange(scene.kind);
     applySize();
@@ -341,12 +322,20 @@ export function stageBackdrop(
       lastSeconds = seconds;
       show();
     }
-    prepareNext();
+    // Building a scene holds up the page, so the next waits until this one has opened.
+    upcoming = undefined;
+    clearTimeout(preparing);
+    preparing = setTimeout(prepareNext, animate ? OPEN_SECONDS * 1000 : 0);
   }
 
   /** Moves on to the next scene as soon as it's ready. */
   function next() {
-    if (switching || !upcoming) return;
+    if (switching) return;
+    if (!upcoming) {
+      clearTimeout(preparing);
+      prepareNext();
+    }
+    if (!upcoming) return;
     switching = true;
     void upcoming.then((scene) => {
       switching = false;
@@ -357,15 +346,28 @@ export function stageBackdrop(
   }
 
   const load = async () => {
+    // Lay the first scene out while the renderer starts.
+    const building = prepare(kind);
     try {
-      await renderer.init();
+      await app.init({
+        canvas,
+        preference: "webgpu",
+        powerPreference: "low-power",
+        antialias: true,
+        autoStart: false,
+        sharedTicker: false,
+        resolution: devicePixelRatio,
+        width: canvas.clientWidth || 1,
+        height: canvas.clientHeight || 1,
+        background: DARK,
+      });
     } catch (error) {
       console.warn("The lobby's backdrop needs WebGPU or WebGL, so it's left dark.", error);
+      void building.then((scene) => scene?.diorama.dispose());
       return;
     }
-    if (disposed) return;
-    const first = await prepare(kind);
-    if (!first) return;
+    const first = await building;
+    if (!first || disposed) return;
     resizing.observe(canvas);
     bringOn(first);
     lastSeconds = performance.now() / 1000;
@@ -412,6 +414,7 @@ export function stageBackdrop(
     next,
     dispose() {
       disposed = true;
+      clearTimeout(preparing);
       stopLoop();
       resizing.disconnect();
       globalThis.removeEventListener("pointermove", move);
@@ -421,8 +424,7 @@ export function stageBackdrop(
       document.removeEventListener("visibilitychange", visibility);
       for (const { scene } of showings()) scene.diorama.dispose();
       void upcoming?.then((scene) => scene?.diorama.dispose());
-      pipeline.dispose();
-      void renderer.dispose();
+      app.destroy({ removeView: false }, { children: true });
     },
   };
 }

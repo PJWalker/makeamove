@@ -1,14 +1,18 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { IcosahedronGeometry } from "three/webgpu";
 import flightPlan from "../wispFlight";
+import { icosahedron } from "./polyhedra";
+import { colourLight } from "./diorama";
 import type { Diorama } from "./diorama";
 import { halo } from "./fire";
-import { linear } from "./kit";
+import { blend, linear } from "./kit";
 import type { Vec3 } from "./kit";
 import { add, sub } from "./vec";
 import { alive } from "./gear";
 import type { Hold } from "./gear";
-import { dwarf, ranger, warrior, wizard } from "./members";
+import dwarf from "./dwarf";
+import ranger from "./ranger";
+import warrior from "./warrior";
+import wizard from "./wizard";
 
 /*
  * The adventuring party, seen from behind: a warrior, a dwarf, a ranger and
@@ -31,8 +35,8 @@ const HUES = ["#6aaaff", "#b47aff", "#5affa0", "#ffb850", "#ff6aaa"].map((hex) =
 function wisp(d: Diorama, home: Vec3, { scouts, seed }: { scouts: readonly Vec3[]; seed: string }) {
   const { piece, tint } = d.tintedPiece(home);
   const orb = piece.part();
-  orb.glow(new IcosahedronGeometry(0.035, 2), [1, 1, 1]);
-  orb.sheen(new IcosahedronGeometry(0.07, 2), [1.6, 1.6, 1.6]);
+  orb.glow(icosahedron({ radius: 0.035, detail: 2 }), [1, 1, 1]);
+  orb.sheen(icosahedron({ radius: 0.07, detail: 2 }), [1.6, 1.6, 1.6]);
   orb.sheen(halo(0.3, [1.2, 1.2, 1.2], 1.6), "own");
   orb.sheen(halo(1.1, [0.22, 0.22, 0.22]), "own", { at: [0, 0, -0.01] });
   const light = d.pointLight([0, 0, 0], HUES[0] ?? [1, 1, 1], {
@@ -56,12 +60,9 @@ function wisp(d: Diorama, home: Vec3, { scouts, seed }: { scouts: readonly Vec3[
     const mix = (1 - Math.cos((along - step) * Math.PI)) / 2;
     const from = HUES[step % HUES.length] ?? [1, 1, 1];
     const to = HUES[(step + 1) % HUES.length] ?? [1, 1, 1];
-    light.color.setRGB(
-      from[0] + (to[0] - from[0]) * mix,
-      from[1] + (to[1] - from[1]) * mix,
-      from[2] + (to[2] - from[2]) * mix,
-    );
-    tint.copy(light.color);
+    const colour = blend(from, to, mix);
+    colourLight(light, colour);
+    tint(colour);
   });
 }
 
