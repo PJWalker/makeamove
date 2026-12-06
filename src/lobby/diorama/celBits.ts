@@ -97,6 +97,14 @@ fn paintNoise(p: vec3<f32>) -> f32 {
 fn paintNoise3(p: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(paintNoise(p), paintNoise(p + vec3<f32>(31.4, 7.7, 19.1)), paintNoise(p + vec3<f32>(-11.3, 23.9, 5.3)));
 }
+fn brushSwirl(p: vec3<f32>) -> vec3<f32> {
+  return p + paintNoise3(p * 0.42) * 0.65;
+}
+fn brushDab(p: vec3<f32>) -> f32 {
+  let broad = paintNoise(p * vec3<f32>(1.45, 4.4, 1.45));
+  let bristle = paintNoise(p * vec3<f32>(4.2, 11.2, 4.2));
+  return broad * 0.72 + bristle * 0.28;
+}
 fn hazeShare(toEye: f32, start: f32, density: f32, most: f32) -> f32 {
   let thick = max(toEye - start, 0.0) * density;
   return (1.0 - exp(-(thick * thick + thick) * 0.5)) * most;
@@ -118,6 +126,14 @@ float paintNoise(vec3 p) {
 }
 vec3 paintNoise3(vec3 p) {
   return vec3(paintNoise(p), paintNoise(p + vec3(31.4, 7.7, 19.1)), paintNoise(p + vec3(-11.3, 23.9, 5.3)));
+}
+vec3 brushSwirl(vec3 p) {
+  return p + paintNoise3(p * 0.42) * 0.65;
+}
+float brushDab(vec3 p) {
+  float broad = paintNoise(p * vec3(1.45, 4.4, 1.45));
+  float bristle = paintNoise(p * vec3(4.2, 11.2, 4.2));
+  return broad * 0.72 + bristle * 0.28;
 }
 float hazeShare(float toEye, float start, float density, float most) {
   float thick = max(toEye - start, 0.0) * density;
@@ -167,8 +183,12 @@ const celSurfaceBit: ShaderBit = {
     fragment: {
       material: /* wgsl */ `
   let celLocal = input.vLocal;
-  albedo *= material.baseColor.rgb * (1.0 + paintNoise(celLocal * 0.55) * 0.16 + paintNoise(celLocal * 3.1) * 0.07);
-  normal = normalize(normal + paintNoise3(celLocal * 2.2) * 0.16);
+  let celSwirl = brushSwirl(celLocal);
+  let celBrush = brushDab(celSwirl);
+  let celTemp = paintNoise(celSwirl * vec3<f32>(1.8, 3.6, 1.8) + vec3<f32>(9.2, 4.1, 13.7));
+  let celBroken = mix(vec3<f32>(0.88, 0.97, 1.13), vec3<f32>(1.13, 1.01, 0.87), celTemp * 0.5 + 0.5);
+  albedo *= material.baseColor.rgb * mix(vec3<f32>(1.0), celBroken, 0.55) * (1.0 + paintNoise(celLocal * 0.55) * 0.14 + celBrush * 0.2);
+  normal = normalize(normal + paintNoise3(celSwirl * vec3<f32>(2.4, 5.6, 2.4)) * 0.24 + paintNoise3(celSwirl * 8.5) * 0.08);
   var viewDir = normalize(camera.uCameraPosition.xyz - input.vPosition);
   let celToEye = distance(camera.uCameraPosition.xyz, input.vPosition);
   let celDiffuse = material.finishA.x;
@@ -186,8 +206,12 @@ const celSurfaceBit: ShaderBit = {
     fragment: {
       material: /* glsl */ `
   vec3 celLocal = vLocal;
-  albedo *= material.baseColor.rgb * (1.0 + paintNoise(celLocal * 0.55) * 0.16 + paintNoise(celLocal * 3.1) * 0.07);
-  normal = normalize(normal + paintNoise3(celLocal * 2.2) * 0.16);
+  vec3 celSwirl = brushSwirl(celLocal);
+  float celBrush = brushDab(celSwirl);
+  float celTemp = paintNoise(celSwirl * vec3(1.8, 3.6, 1.8) + vec3(9.2, 4.1, 13.7));
+  vec3 celBroken = mix(vec3(0.88, 0.97, 1.13), vec3(1.13, 1.01, 0.87), celTemp * 0.5 + 0.5);
+  albedo *= material.baseColor.rgb * mix(vec3(1.0), celBroken, 0.55) * (1.0 + paintNoise(celLocal * 0.55) * 0.14 + celBrush * 0.2);
+  normal = normalize(normal + paintNoise3(celSwirl * vec3(2.4, 5.6, 2.4)) * 0.24 + paintNoise3(celSwirl * 8.5) * 0.08);
   vec3 viewDir = normalize(uCameraPosition.xyz - vPosition);
   float celToEye = distance(uCameraPosition.xyz, vPosition);
   float celDiffuse = material.finishA.x;
@@ -229,9 +253,9 @@ const celLightingBit = backlit(
     perLight: {
       gpu: /* wgsl */ `
     let celLight = light.color * attenuation * shadow;
-    // A hard terminator just past side-on, then light that grows smoothly towards square on.
-    let celTurned = smoothstep(0.005, 0.075, nDotL);
-    let celGradient = mix(0.45, 1.0, smoothstep(0.04, 0.95, nDotL));
+    // A painterly brushstroke terminator: broken up along the dab ridges rather than a razor-flat CG line.
+    let celTurned = smoothstep(-0.02, 0.13, nDotL + celBrush * 0.13);
+    let celGradient = mix(0.42, 1.0, smoothstep(0.02, 0.95, nDotL + celBrush * 0.08));
     celDirect += celLight * celTurned * celGradient * celDiffuse * albedo;
     // A highlight with a painted, hard edge, over a broader soft one.
     let celTint = mix(vec3<f32>(1.0), albedo, celMetal);
@@ -250,8 +274,8 @@ const celLightingBit = backlit(
 `,
       gl: /* glsl */ `
     vec3 celLight = light.color * attenuation * shadow;
-    float celTurned = smoothstep(0.005, 0.075, nDotL);
-    float celGradient = mix(0.45, 1.0, smoothstep(0.04, 0.95, nDotL));
+    float celTurned = smoothstep(-0.02, 0.13, nDotL + celBrush * 0.13);
+    float celGradient = mix(0.42, 1.0, smoothstep(0.02, 0.95, nDotL + celBrush * 0.08));
     celDirect += celLight * celTurned * celGradient * celDiffuse * albedo;
     vec3 celTint = mix(vec3(1.0), albedo, celMetal);
     float celHalf = pow(max(dot(normal, normalize(lightDir + viewDir)), 0.0), celTightness);

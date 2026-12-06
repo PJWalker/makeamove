@@ -156,16 +156,14 @@ export default function mountain(d: Diorama, seed: string) {
     far: FAR - 4,
     finish: "snow",
     colour: (at, up) => {
-      // Snow where it lies, bare rock where the slope is too steep to hold it.
+      // Impressionist snow: warm cream sunlit crests, cool blue-violet drifts, bare slate rock on steep crags.
       const bare = Math.min(
         1,
         Math.max(0, (0.82 - up) * 5 + (fbm(at[0] * 0.5, at[2] * 0.5, lumps + 1) - 0.5)),
       );
-      return blend(
-        blend(SNOW, linear("#c8d4ea"), fbm(at[0] * 0.3, at[2] * 0.3, lumps + 2) * 0.6),
-        stones[1]!,
-        bare,
-      );
+      const drift = fbm(at[0] * 0.28, at[2] * 0.28, lumps + 2);
+      const warmSnow = blend(linear("#fff4e4"), linear("#9ab0dc"), drift * 0.72);
+      return blend(warmSnow, stones[1]!, bare);
     },
   });
   // Ranges of peaks behind, each farther and paler than the last.

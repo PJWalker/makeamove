@@ -30,9 +30,11 @@ import { scale } from "./vec";
 /** How near and far pieces stand, for the order they pop up in. */
 const DEPTH = { near: 4, far: -45 };
 /** Seconds the ground takes to rise, and each piece to stand, and the spread of their starts. */
-const OPENING = { ground: 0.7, piece: 0.75, spread: 0.9 };
+const OPENING = { ground: 1.25, piece: 1.15, spread: 1.2 };
 /** Seconds each piece takes to fold away, and the spread of their starts; then the ground sinks. */
-const CLOSING = { piece: 0.5, spread: 0.45, ground: 0.6 };
+const CLOSING = { piece: 0.95, spread: 0.85, ground: 1.05 };
+/** How far a piece leans as it unfurls or settles away, in radians. */
+const TILT = 0.46;
 /** Seconds a diorama takes to open fully, and to close. */
 export const OPEN_SECONDS = OPENING.ground + OPENING.spread + OPENING.piece;
 export const CLOSE_SECONDS = CLOSING.spread + CLOSING.piece + CLOSING.ground;
@@ -68,9 +70,8 @@ export interface Flicker {
   kind?: "burst" | "flame" | "flash" | "steady" | undefined;
 }
 
-const easeOutBack = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
-const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
-const easeIn = (t: number) => t * t;
+const easeOutQuart = (t: number) => 1 - (1 - t) ** 4;
+const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 /** How brightly a flame burns at a moment: a slow swell with quicker flutters over it. */
@@ -155,10 +156,12 @@ export class Diorama {
   third: number | undefined;
   /** The ground everything stands on, once it's laid. */
   land: Land | undefined;
-  private readonly pieces: { piece: Piece; order: number }[] = [];
+  private readonly pieces: { piece: Piece; order: number; baseY: number }[] = [];
   private readonly flickers: Flicker[] = [];
   private readonly motions: ((seconds: number) => void)[] = [];
   private sun: DirectionalLight | undefined;
+  private sunStrength = 0;
+  private sunFlashes = false;
   /** Every material it made, lit or not, for setting its air and light, and freeing. */
   private readonly made: BaseMaterial3D[] = [];
   /** The air and the light all around, once they're set, for materials made after. */
@@ -206,6 +209,7 @@ export class Diorama {
       shadow: { bounds: SHADOWED, bias: 0.001, normalBias: 0.1 },
     });
     sun.intensity = mood.sun.strength * colourLight(sun, mood.sun.colour);
+    this.sunStrength = sun.intensity;
     const [x, y, z] = unit(mood.sun.from);
     sun.position.set(x * 40, y * 40, z * 40);
     sun.lookAt({ x: 0, y: 0, z: -14 });
@@ -253,7 +257,7 @@ export class Diorama {
     const order = ground
       ? 0
       : clamp01((piece.hinge.position.z - DEPTH.far) / (DEPTH.near - DEPTH.far));
-    this.pieces.push({ piece, order });
+    this.pieces.push({ piece, order, baseY: piece.hinge.position.y });
     this.root.addChild(piece.hinge);
     return piece;
   }
@@ -294,13 +298,15 @@ export class Diorama {
 
   /** Makes the sun or moon flash, as lightning does. */
   flashSun() {
-    if (this.sun)
+    if (this.sun) {
+      this.sunFlashes = true;
       this.flickers.push({
         light: this.sun,
         strength: this.sun.intensity,
         period: 1,
         kind: "flash",
       });
+    }
   }
 
   /** Something that moves with time. */
@@ -318,36 +324,44 @@ export class Diorama {
    * `closing` seconds after it began closing, if it has.
    */
   pose(seconds: number, opened: number, closing?: number) {
+    const fadeIn = smootherstep(clamp01(opened / (OPENING.ground + OPENING.spread * 0.45)));
+    const fadeOut =
+      closing === undefined
+        ? 1
+        : 1 - smootherstep(clamp01(closing / (CLOSING.spread + CLOSING.piece)));
+    const presence = fadeIn * fadeOut;
+    if (this.sun && !this.sunFlashes) this.sun.intensity = this.sunStrength * presence;
     for (const [index, flicker] of this.flickers.entries()) {
-      flicker.light.intensity = flicker.strength * strengthAt(flicker, seconds, index);
+      flicker.light.intensity = flicker.strength * strengthAt(flicker, seconds, index) * presence;
     }
     for (const motion of this.motions) motion(seconds);
-    for (const { piece, order } of this.pieces) {
+    const groundSink =
+      closing === undefined
+        ? 0
+        : smootherstep(
+            clamp01((closing - CLOSING.spread * 0.6) / (CLOSING.piece + CLOSING.ground)),
+          );
+    for (const { piece, order, baseY } of this.pieces) {
       if (piece.ground) {
-        const rising = easeOutCubic(clamp01(opened / OPENING.ground));
-        const sinking =
-          closing === undefined
-            ? 0
-            : easeIn(clamp01((closing - CLOSING.spread - CLOSING.piece) / CLOSING.ground));
-        piece.hinge.position.y = -(1 - rising) * 9 - sinking * 12;
-        piece.hinge.visible = rising > 0;
+        const rising = easeOutQuart(clamp01(opened / OPENING.ground));
+        piece.hinge.position.y = baseY - (1 - rising) * 3.2 - groundSink * 4.2;
+        piece.hinge.visible = rising > 0 && groundSink < 1;
         continue;
       }
-      const start = OPENING.ground + order * OPENING.spread;
+      const start = OPENING.ground * 0.55 + order * OPENING.spread;
       const standing = clamp01((opened - start) / OPENING.piece);
       const folding =
         closing === undefined
           ? 0
-          : easeIn(clamp01((closing - (1 - order) * CLOSING.spread) / CLOSING.piece));
+          : clamp01((closing - (1 - order) * CLOSING.spread) / CLOSING.piece);
+      const easedOpen = easeOutQuart(standing);
+      const easedClose = smootherstep(folding);
       piece.hinge.visible = standing > 0 && folding < 1;
-      piece.hinge.rotation.x =
-        (1 - easeOutBack(standing)) * (Math.PI / 2) - folding * (Math.PI / 2);
-      if (closing !== undefined) {
-        piece.hinge.position.y =
-          -easeIn(clamp01((closing - CLOSING.spread - CLOSING.piece) / CLOSING.ground)) * 12;
-      }
+      piece.hinge.rotation.x = (1 - easedOpen) * TILT - easedClose * TILT * 0.85;
+      piece.hinge.position.y = baseY - (1 - easedOpen) * 1.1 - easedClose * 1.4 - groundSink * 4.2;
+      const settle = (0.82 + 0.18 * easedOpen) * (1 - 0.22 * easedClose);
+      piece.hinge.scale.set(1, settle, 1);
     }
-    const presence = closing === undefined ? clamp01(opened / OPENING.ground) : 1;
     this.skyMaterial.alpha = presence;
     this.skyGlowMaterial.alpha = presence;
   }

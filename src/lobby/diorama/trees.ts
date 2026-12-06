@@ -103,25 +103,27 @@ export function oak(
       },
     );
   }
-  // Many masses of leaves, large and small, each frilled at its edge, heaped into a crown.
-  const clumps = 24 + d.roll(12);
+  // Many masses of leaves, large and small, each frilled at its edge, heaped into a crown with broken-colour dabs.
+  const clumps = 28 + d.roll(12);
   const crown = height * 0.78;
+  const sunTint = linear("#e6c462");
+  const shadowTint = linear("#24424e");
   for (let clump = 0; clump < clumps; clump++) {
     const angle = d.between(0, Math.PI * 2);
     const out = height * d.between(0, 0.36) ** 0.8;
     const radius = height * d.between(0.07, 0.15);
     const y = crown + height * d.between(-0.12, 0.18) - out * 0.3;
-    const tone = shade(leaves, d.between(-0.15, 0.15));
+    const tone = blend(shade(leaves, d.between(-0.18, 0.18)), sunTint, d.between(0, 0.16));
     piece.solid(
       lumpy(
-        lumpy(icosahedron({ radius, detail: 4 }), 0.22, { seed: d.roll(999), scale: 3 / radius }),
-        0.05,
+        lumpy(icosahedron({ radius, detail: 4 }), 0.24, { seed: d.roll(999), scale: 3 / radius }),
+        0.06,
         { seed: d.roll(999), scale: 8 / radius },
       ),
       (point) =>
         blend(
-          shade(tone, -0.6),
-          shade(tone, 0.2),
+          blend(shade(tone, -0.55), shadowTint, 0.28),
+          blend(shade(tone, 0.22), sunTint, 0.18),
           Math.min(1, Math.max(0, (point[1] - crown + height * 0.2) / (height * 0.45))),
         ),
       { at: [Math.cos(angle) * out, y, Math.sin(angle) * out * 0.8], size: [1, 0.85, 1] },

@@ -20,11 +20,11 @@ import { arch, root, scouting, stalagmite, strata, wing } from "./common";
 const FAR = -48;
 
 const ROCKS = [
-  ["#5a4a5e", "#4a3c50", "#6a5468", "#3e3446"],
-  ["#5e4a3a", "#4c3c30", "#6e5642", "#3e3028"],
-  ["#3e4a5a", "#34404e", "#4a5868", "#2c3644"],
+  ["#2e3c5a", "#3d4e70", "#584a44", "#222c44"],
+  ["#4a3e54", "#363858", "#685242", "#26283e"],
+  ["#34445c", "#2a384e", "#5a4c42", "#202a3c"],
 ];
-const CRYSTALS = ["#5ae0ff", "#c07aff", "#7affb0"];
+const CRYSTALS = ["#5ae0ff", "#8ec8ff", "#c07aff", "#7affb0"];
 
 /** An old door in the rock, banded with iron, a light showing round its edges. */
 function door(piece: Piece) {
@@ -85,11 +85,11 @@ function puddle(piece: Piece, tint: Vec3) {
 
 export default function cave(d: Diorama, seed: string) {
   d.light({
-    haze: { colour: linear("#0a0a14"), start: 3, density: 0.05, most: 0.96 },
-    ambience: { sky: linear("#4a4e80"), ground: linear("#3a2a30"), strength: 0.6 },
-    rim: 0.7,
+    haze: { colour: linear("#0e182a"), start: 3, density: 0.048, most: 0.94 },
+    ambience: { sky: linear("#3e588c"), ground: linear("#4a362c"), strength: 0.65 },
+    rim: 0.85,
   });
-  d.backdrop = linear("#07080e");
+  d.backdrop = linear("#0a1220");
   const rocks = d.pick(ROCKS).map((hex) => linear(hex));
   const bend = d.between(1.5, 3) * (d.random() < 0.5 ? -1 : 1);
   const phase = d.between(0, 6);

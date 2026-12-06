@@ -106,24 +106,39 @@ export default function forest(d: Diorama, seed: string) {
       });
     }
   }
-  // Undergrowth, in clumps along the trail's edges.
-  for (let index = 0; index < 26; index++) {
+  // Undergrowth, in clumps along the trail's edges, with impressionist wildflower and fallen-leaf flecks.
+  const blooms =
+    season === SEASONS[0]
+      ? ["#f0d85a", "#c888e8", "#e86858", "#f4efe0"].map((hex) => linear(hex))
+      : ["#e88830", "#d44828", "#f0c048", "#a83828"].map((hex) => linear(hex));
+  for (let index = 0; index < 34; index++) {
     const z = d.between(FAR * 0.6, 3);
     const side = d.random() < 0.5 ? -1 : 1;
-    const x = trail(z) + side * d.between(1.6, 6);
+    const x = trail(z) + side * d.between(1.5, 6.2);
     const piece = d.piece(ground_(x, z));
     const roll = d.random();
-    if (roll < 0.4)
+    if (roll < 0.32)
       fern(piece, [0, 0, 0], { colour: shade(d.pick(grass), -0.2), size: d.between(0.8, 1.4) });
-    else if (roll < 0.65)
+    else if (roll < 0.54) {
       for (let blade = 0; blade < 4; blade++)
         tuft(piece, [d.between(-0.5, 0.5), 0, d.between(-0.4, 0.4)], {
           colour: d.pick(grass),
           size: 1.4,
         });
-    else if (roll < 0.8)
-      rock(piece, { size: d.between(0.3, 0.7), colour: linear("#7a7480"), top: linear("#6a9a44") });
-    else if (roll < 0.92) {
+      for (let dab = 0; dab < 5; dab++) {
+        piece.solid(
+          icosahedron({ radius: d.between(0.035, 0.065), detail: 0 }),
+          shade(d.pick(blooms), night * 0.6),
+          { at: [d.between(-0.55, 0.55), d.between(0.18, 0.42), d.between(-0.45, 0.45)] },
+        );
+      }
+    } else if (roll < 0.72)
+      rock(piece, {
+        size: d.between(0.3, 0.75),
+        colour: linear("#7a7480"),
+        top: linear("#6a9a44"),
+      });
+    else if (roll < 0.88) {
       piece.body.rotation.y = d.between(0, Math.PI);
       piece.solid(
         cylinder({

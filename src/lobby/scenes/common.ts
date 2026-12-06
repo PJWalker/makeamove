@@ -3,6 +3,7 @@ import { Outline, extruded } from "../diorama/outline";
 import { cylinder, lathe } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { blend, shade } from "../diorama/kit";
+import { fbm } from "../diorama/noise";
 import { lumpy } from "../diorama/props";
 import type { Paint, Piece, Vec3 } from "../diorama/kit";
 
@@ -46,10 +47,22 @@ export function rugged(
   return points;
 }
 
-/** Bands of colour by height, as rock strata: `bands` from the bottom up, each `thick` metres. */
+/** Organic swirling rock strata with broken-colour mineral mottling, as painted stone walls have. */
 export function strata(bands: readonly Vec3[], thick: number, tilt = 0.08): Paint {
-  return (at) =>
-    bands[Math.abs(Math.floor((at[1] + at[0] * tilt) / thick)) % bands.length] ?? bands[0]!;
+  return (at) => {
+    const warp = (fbm(at[0] * 0.28, at[1] * 0.28 + at[2] * 0.2, 41) - 0.5) * thick * 1.4;
+    const pos = Math.abs((at[1] + at[0] * tilt + warp) / thick);
+    const index = Math.floor(pos) % bands.length;
+    const next = (index + 1) % bands.length;
+    const frac = pos - Math.floor(pos);
+    const base = blend(
+      bands[index] ?? bands[0]!,
+      bands[next] ?? bands[0]!,
+      frac * frac * (3 - 2 * frac),
+    );
+    const dab = fbm(at[0] * 0.65 + at[2] * 0.4, at[1] * 0.65, 97);
+    return shade(base, (dab - 0.5) * 0.45);
+  };
 }
 
 export interface Arch {
@@ -133,7 +146,9 @@ export function arch(
     shape.lineTo(x, y);
   shape.lineTo(-opening, -1);
   const solid = extruded(shape, { depth: thick, curveSegments: 2 });
-  piece.solid(solid, colour, { at: [0, 0, -thick / 2], faceted: true });
+  // Gently roughen the arch's faces so torchlight catches sculpted rock ridges rather than flat cut-outs.
+  const sculpted = lumpy(solid, 0.035, { seed: d.roll(999), scale: 0.7 });
+  piece.solid(sculpted, colour, { at: [0, 0, -thick / 2], faceted: true });
   for (let drip = 0; drip < hanging; drip++) {
     const x = d.between(-0.75, 0.75) * opening;
     const nearest = underside.toSorted(
@@ -233,7 +248,9 @@ export function wing(
   shape.lineTo(reach * side, height + d.between(0, 3));
   shape.lineTo(reach * side, -1);
   const solid = extruded(shape, { depth: thick, curveSegments: 2 });
-  piece.solid(solid, colour, { at: [0, 0, -thick / 2], faceted: true });
+  // Gently roughen the arch's faces so torchlight catches sculpted rock ridges rather than flat cut-outs.
+  const sculpted = lumpy(solid, 0.035, { seed: d.roll(999), scale: 0.7 });
+  piece.solid(sculpted, colour, { at: [0, 0, -thick / 2], faceted: true });
 }
 
 /** A hanging root or vine, dangling down from `height`. */

@@ -111,7 +111,7 @@ export function drifted(shot: Shot, seconds: number): Shot {
 /** Partway, by `t`, from one shot to another, easing in and out. */
 export function between(from: Shot, to: Shot, t: number): Shot {
   const clamped = Math.min(1, Math.max(0, t));
-  const eased = clamped * clamped * (3 - 2 * clamped);
+  const eased = clamped * clamped * clamped * (clamped * (clamped * 6 - 15) + 10);
   const mixed = (one: Vec3, other: Vec3): Vec3 => [
     one[0] + (other[0] - one[0]) * eased,
     one[1] + (other[1] - one[1]) * eased,
