@@ -14,6 +14,7 @@ import {
   mx_noise_vec3,
   normalView,
   normalViewGeometry,
+  floor,
   normalWorld,
   normalize,
   positionLocal,
@@ -303,12 +304,15 @@ export class CrystalMaterial extends MeshBasicNodeMaterial {
   }
 
   override setupOutput(builder: NodeBuilder, outputNode: Node<"vec4">) {
-    const facet = fract(sin(dot(normalView, vec3(12.9898, 78.233, 37.719))).mul(43_758.545));
+    // Each facet's tone is fixed to the crystal (from which way it faces in the world, not to the eye),
+    // brighter facing up, so moving the eye doesn't flicker it.
+    const facing = floor(normalWorld.mul(6)).div(6);
+    const facet = fract(sin(dot(facing, vec3(12.9898, 78.233, 37.719))).mul(43_758.545));
+    const tone = facet.mul(0.45).add(normalWorld.y.mul(0.25)).add(0.55);
     const edge = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 2.5);
-    const glint = smoothstep(0.86, 0.93, facet);
-    const lit = outputNode.rgb
-      .mul(facet.mul(facet).mul(0.9).add(0.4))
-      .add(vec3(edge.mul(0.45).add(glint.mul(0.8))));
+    // A glint where a facet mirrors the light from above, broad enough to come and go smoothly.
+    const glint = smoothstep(0.75, 0.95, dot(reflectVector, normalize(vec3(0.3, 1, 0.4)))).mul(0.5);
+    const lit = outputNode.rgb.mul(tone).add(vec3(edge.mul(0.4).add(glint)));
     return super.setupOutput(builder, hazed(vec4(lit, outputNode.a), this.haze, 0.55));
   }
 }
