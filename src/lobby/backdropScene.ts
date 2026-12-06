@@ -6,6 +6,7 @@ import cavern from "./scenes/cavern";
 import forest from "./scenes/forest";
 import lair from "./scenes/lair";
 import mountain from "./scenes/mountain";
+import tower from "./scenes/tower";
 
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 /*
@@ -14,7 +15,7 @@ import mountain from "./scenes/mountain";
  * through one of several scenes (scenes/), each laid out afresh from a seed.
  */
 
-const RECIPES = { cave, forest, castle, cavern, lair, mountain } satisfies Record<
+const RECIPES = { cave, forest, castle, tower, cavern, lair, mountain } satisfies Record<
   string,
   (d: Diorama, seed: string) => void
 >;
