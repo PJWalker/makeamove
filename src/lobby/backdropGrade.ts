@@ -1,6 +1,8 @@
-import { PostEffect } from "@pixi/3d";
-import type { EffectFragment } from "@pixi/3d";
+/* eslint-disable import/avoid-importing-barrel-files */
+import { FullscreenPass, PostEffect } from "@pixi/3d";
+import type { EffectFragment, EffectIO, RenderGraph } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
+import AmbientOcclusionEffect from "./backdropAo";
 import DepthOfFieldEffect from "./backdropDof";
 import PainterlyEffect from "./backdropPainterly";
 
@@ -8,51 +10,96 @@ import PainterlyEffect from "./backdropPainterly";
  * The finish on the backdrop's picture, as post effects on the view, working
  * on the colours as lit (linear light), so every scene, a sunlit forest or a
  * cave lit by one torch, ends up painted in the same range:
- *   - an exposure, from how bright the picture is overall, that brings dim
- *     scenes up and bright ones down part of the way, as a painter keys a
- *     picture without making night look like day;
- *   - shallow depth of field focused on the party, softening the distance;
+ *   - half-resolution bilateral SSAO deepening contact shadows in crevices;
+ *   - an exposure measured once per frame into a 1x1 target (6x6 log-average)
+ *     that brings dim scenes up and bright ones down part of the way;
+ *   - shallow depth of field focused on the party, softening the distance into
+ *     painterly bokeh;
  *   - light spilling from the brightest things into the air round them;
- *   - paint's colour, oil brushwork, and linen canvas (backdropPainterly.ts).
+ *   - contour-following anisotropic oil brushwork, paint's colour grade, and
+ *     linen canvas (backdropPainterly.ts + backdropBrushwork.ts).
  * The view then only encodes the result for the screen.
  */
 
-const EXPOSURE: EffectFragment = {
+const EXPOSURE_MEASURE: EffectFragment = {
   gpu: /* wgsl */ `
-fn effect(uv: vec2<f32>) -> vec4<f32> {
+fn effect(_uv: vec2<f32>) -> vec4<f32> {
   var total = 0.0;
   for (var across = 0; across < 6; across++) {
     for (var down = 0; down < 6; down++) {
-      let at = vec2<f32>((f32(across) + 0.5) / 6.0, 0.3 + (f32(down) + 0.5) / 6.0 * 0.65);
+      let at = vec2<f32>((f32(across) + 0.5) / 6.0, 0.28 + (f32(down) + 0.5) / 6.0 * 0.66);
       let seen = min(sampleColor(at).rgb, vec3<f32>(12.0));
-      total += log(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)) + 0.001);
+      total += log2(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)) + 0.001);
     }
   }
-  let average = exp(total / 36.0);
-  let exposure = clamp(pow(0.2 / average, 0.65), 0.6, 1.5);
-  return vec4<f32>(min(sampleColor(uv).rgb, vec3<f32>(12.0)) * exposure, 1.0);
+  let average = exp2(total / 36.0);
+  let exposure = clamp(pow(0.18 / average, 0.65), 0.42, 1.38);
+  return vec4<f32>(exposure, 0.0, 0.0, 1.0);
 }
 `,
   gl: /* glsl */ `
-vec4 effect(vec2 uv) {
+vec4 effect(vec2 _uv) {
   float total = 0.0;
   for (int across = 0; across < 6; across++) {
     for (int down = 0; down < 6; down++) {
-      vec2 at = vec2((float(across) + 0.5) / 6.0, 0.3 + (float(down) + 0.5) / 6.0 * 0.65);
+      vec2 at = vec2((float(across) + 0.5) / 6.0, 0.28 + (float(down) + 0.5) / 6.0 * 0.66);
       vec3 seen = min(sampleColor(at).rgb, vec3(12.0));
-      total += log(dot(seen, vec3(0.2126, 0.7152, 0.0722)) + 0.001);
+      total += log2(dot(seen, vec3(0.2126, 0.7152, 0.0722)) + 0.001);
     }
   }
-  float average = exp(total / 36.0);
-  float exposure = clamp(pow(0.2 / average, 0.65), 0.6, 1.5);
-  return vec4(min(sampleColor(uv).rgb, vec3(12.0)) * exposure, 1.0);
+  float average = exp2(total / 36.0);
+  float exposure = clamp(pow(0.18 / average, 0.65), 0.42, 1.38);
+  return vec4(exposure, 0.0, 0.0, 1.0);
 }
 `,
 };
 
-/** Brings the picture to its exposure, before depth of field and bloom. */
+const EXPOSURE_APPLY: EffectFragment = {
+  gpu: /* wgsl */ `
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let exposure = sampleColor2(vec2<f32>(0.5, 0.5)).r;
+  return vec4<f32>(min(sampleColor(uv).rgb, vec3<f32>(36.0)) * exposure, 1.0);
+}
+`,
+  gl: /* glsl */ `
+vec4 effect(vec2 uv) {
+  float exposure = sampleColor2(vec2(0.5, 0.5)).r;
+  return vec4(min(sampleColor(uv).rgb, vec3(36.0)) * exposure, 1.0);
+}
+`,
+};
+
+/** Brings the picture to its exposure using a 1x1 measured luminance target, before depth of field and bloom. */
 class ExposureEffect extends PostEffect {
-  protected override readonly fragment = EXPOSURE;
+  // eslint-disable-next-line @typescript-eslint/class-methods-use-this
+  public override build(graph: RenderGraph, io: EffectIO): void {
+    const measured = graph.createColor({
+      width: 1,
+      height: 1,
+      resolution: 1,
+      format: "rgba16float",
+      scaleMode: "nearest",
+      label: "exposure:measured",
+    });
+    graph.addPass(
+      new FullscreenPass({
+        renderer: io.renderer,
+        label: "exposure:measure",
+        fragment: EXPOSURE_MEASURE,
+        reads: { color: io.input },
+        writes: measured,
+      }),
+    );
+    graph.addPass(
+      new FullscreenPass({
+        renderer: io.renderer,
+        label: "exposure:apply",
+        fragment: EXPOSURE_APPLY,
+        reads: { color: io.input, color2: measured },
+        writes: io.output,
+      }),
+    );
+  }
 }
 
 /** The passes that finish the backdrop's picture, in order, plus handles for dynamic uniforms. */
@@ -61,9 +108,10 @@ export default function backdropGrade() {
   const painterly = new PainterlyEffect();
   return {
     passes: [
+      new AmbientOcclusionEffect(),
       new ExposureEffect(),
       dof,
-      new BloomEffect({ threshold: 0.9, intensity: 1, radius: 0.85 }),
+      new BloomEffect({ threshold: 1.18, intensity: 0.5, radius: 0.62 }),
       painterly,
     ],
     dof,

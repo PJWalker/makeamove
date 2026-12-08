@@ -4,8 +4,8 @@ import type { Matrix4 } from "@pixi/3d";
 import { AlphaFilter, Application, Container } from "pixi.js";
 import { reducedMotion } from "../ui/transition";
 import backdropGrade from "./backdropGrade";
-import { buildScene, freshSeed, SCENE_KINDS } from "./backdropScene";
-import { between, drifted } from "./framing";
+import { buildScene, chosenKind, chosenSeed, SCENE_KINDS } from "./backdropScene";
+import { between, drifted, partyFocus } from "./framing";
 import type { Shot } from "./framing";
 import type { BackdropScene, SceneKind } from "./backdropScene";
 import { CROSSFADE_SECONDS } from "./diorama/diorama";
@@ -25,7 +25,10 @@ import { nextKind, SCENE_SECONDS } from "./slideshow";
  */
 
 const DARK = "#04050a";
-const CLIP = { near: 0.4, far: 90 };
+/** Peak linear luminance the painterly shoulder rolls towards: SDR white, or extended HDR headroom. */
+const SDR_PEAK = 0.96;
+const HDR_PEAK = 3.2;
+const CLIP = { near: 0.4, far: 180 };
 /** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
 const ASPECT = 1.6;
 const CROP = 0.72;
@@ -38,6 +41,9 @@ const SETTLED = 0.002;
 /** Milliseconds between frames while nothing but the scene itself moves, and how early a frame may come. */
 const FRAME = 1000 / 30;
 const SLACK = 2;
+/** Adaptive resolution governor thresholds to hold >= 30fps on high-DPI displays and during crossfades. */
+const GOVERNOR = { renderMs: 22, frameMs: 40, recoverMs: 12, step: 0.12, down: 10, up: 45 };
+const minRatio = () => (devicePixelRatio > 1 ? 1 : 0.75);
 
 const smootherstep = (t: number) => {
   const c = Math.min(1, Math.max(0, t));
@@ -108,38 +114,11 @@ interface Showing {
   opened: number;
 }
 
-/** In development, `?backdrop=<kind>` shows only that kind of scene. */
-function chosenKind(): number | undefined {
-  if (!import.meta.env.DEV) return undefined;
-  const asked = new URLSearchParams(location.search).get("backdrop");
-  const kind = SCENE_KINDS.find((each) => each === asked);
-  return kind === undefined ? undefined : SCENE_KINDS.indexOf(kind);
-}
-
-/** In development, `?seed=<seed>` lays every scene out from that seed, to see one again. */
-function chosenSeed() {
-  if (!import.meta.env.DEV) return freshSeed();
-  return new URLSearchParams(location.search).get("seed") ?? freshSeed();
-}
-
 /** Lets the browser paint before a scene is laid out, which takes a moment. */
 const breather = () =>
   new Promise<void>((resolve) => {
     requestAnimationFrame(() => setTimeout(resolve, 0));
   });
-
-/** Average world position of the party's feet, for depth-of-field focus. */
-function partyFocus(eye: Vec3, points: readonly Vec3[]): number {
-  if (points.length === 0) return 8.5;
-  let [x, y, z] = [0, 0, 0];
-  for (const at of points) {
-    x += at[0];
-    y += at[1];
-    z += at[2];
-  }
-  const n = points.length;
-  return Math.hypot(x / n - eye[0], y / n + 0.9 - eye[1], z / n - eye[2]);
-}
 
 /** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
 export function stageBackdrop(
@@ -193,6 +172,8 @@ export function stageBackdrop(
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
   let lastSeconds = 0;
+  let [renderScale, avgDrawMs, avgFrameMs, slowStreak, fastStreak] = [1, 10, FRAME, 0, 0];
+  const effectiveRatio = () => Math.max(minRatio(), devicePixelRatio * renderScale);
 
   const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
   const showings = () => [leaving, current].filter((showing) => showing !== undefined);
@@ -215,8 +196,8 @@ export function stageBackdrop(
   };
 
   /** Draws the active scene(s) at a moment; `moving` lets the eye move towards the mouse. */
-  const draw = (seconds: number, moving: boolean) => {
-    if (!current) return;
+  const draw = (seconds: number, moving: boolean): number => {
+    if (!current) return 0;
     if (moving) {
       const closing = 1 - Math.exp(-Math.min(0.1, Math.max(0, seconds - lastSeconds)) * SWAY_RATE);
       sway.x += (pointer.x - sway.x) * closing;
@@ -244,19 +225,51 @@ export function stageBackdrop(
       camera.lookAt({ x: looking[0], y: looking[1], z: looking[2] });
       camera.below = below;
       showing.scene.diorama.pose(seconds);
-      showing.slot.grade.dof.setFocus(partyFocus(eyeAt, showing.scene.diorama.party));
+      const focus = partyFocus(eyeAt, showing.scene.diorama.party);
+      showing.slot.grade.dof.setFocus(focus);
+      showing.slot.grade.painterly.setFocus(focus);
     }
+    const drawStart = performance.now();
     app.render();
+    return performance.now() - drawStart;
   };
 
   const applySize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || !current) return;
-    app.renderer.resolution = devicePixelRatio;
-    app.renderer.resize(width, height);
+    const ratio = effectiveRatio();
+    app.renderer.resize(width, height, ratio);
     for (const slot of slots) {
-      slot.grade.painterly.setPixelRatio(devicePixelRatio);
-      slot.grade.dof.setPixelRatio(devicePixelRatio);
+      slot.grade.painterly.setPixelRatio(ratio);
+      slot.grade.dof.setPixelRatio(ratio);
+    }
+  };
+
+  /** Keeps frame pacing at or above 30fps by trimming internal resolution only when the GPU falls behind. */
+  const adaptResolution = (drawMs: number, sinceLast: number) => {
+    if (sinceLast <= 0 || sinceLast > 250) return;
+    avgDrawMs = avgDrawMs * 0.85 + drawMs * 0.15;
+    avgFrameMs = avgFrameMs * 0.85 + sinceLast * 0.15;
+    const minScale = minRatio() / devicePixelRatio;
+    if (avgDrawMs > GOVERNOR.renderMs || avgFrameMs > GOVERNOR.frameMs) {
+      slowStreak++;
+      fastStreak = 0;
+      if (slowStreak >= GOVERNOR.down && renderScale > minScale + 0.01) {
+        renderScale = Math.max(minScale, renderScale - GOVERNOR.step);
+        slowStreak = 0;
+        applySize();
+      }
+    } else if (renderScale < 1 && avgDrawMs < GOVERNOR.recoverMs && avgFrameMs < FRAME + 4) {
+      fastStreak++;
+      slowStreak = 0;
+      if (fastStreak >= GOVERNOR.up) {
+        renderScale = Math.min(1, renderScale + GOVERNOR.step * 0.5);
+        fastStreak = 0;
+        applySize();
+      }
+    } else {
+      slowStreak = 0;
+      fastStreak = 0;
     }
   };
 
@@ -282,7 +295,7 @@ export function stageBackdrop(
     lastDraw = now;
     shownFor += Math.min(0.1, sinceLast / 1000);
     if (shownFor >= SCENE_SECONDS) next();
-    draw(now / 1000, true);
+    adaptResolution(draw(now / 1000, true), sinceLast);
   };
 
   /** Brings the canvas in line with the playback: animating, a still picture, or nothing. */
@@ -390,26 +403,35 @@ export function stageBackdrop(
     });
   }
 
+  const hdrMedia = globalThis.matchMedia("(dynamic-range: high)");
+  let hdrCanvas = false;
+  const syncHdr = () => {
+    const peak = hdrCanvas && hdrMedia.matches ? HDR_PEAK : SDR_PEAK;
+    for (const slot of slots) slot.grade.painterly.setPeak(peak);
+  };
+
   const load = async () => {
     const building = prepare(kind);
     try {
       await app.init({
         canvas,
         preference: "webgpu",
-        powerPreference: "low-power",
         antialias: true,
         autoStart: false,
         sharedTicker: false,
-        resolution: devicePixelRatio,
+        resolution: effectiveRatio(),
         width: canvas.clientWidth || 1,
         height: canvas.clientHeight || 1,
         background: DARK,
+        ...(hdrMedia.matches ? { format: "rgba16float" } : {}),
       });
     } catch (error) {
       console.warn("The lobby's backdrop needs WebGPU or WebGL, so it's left dark.", error);
       void building.then((scene) => scene?.diorama.dispose());
       return;
     }
+    hdrCanvas = app.renderer.view.texture.source.format === "rgba16float";
+    syncHdr();
     const first = await building;
     if (!first || disposed) return;
     resizing.observe(canvas);
@@ -446,6 +468,7 @@ export function stageBackdrop(
   document.addEventListener("mouseout", leave);
   globalThis.addEventListener("blur", reset);
   reducedMotion.addEventListener("change", motion);
+  hdrMedia.addEventListener("change", syncHdr);
   document.addEventListener("visibilitychange", visibility);
 
   return {
@@ -465,6 +488,7 @@ export function stageBackdrop(
       document.removeEventListener("mouseout", leave);
       globalThis.removeEventListener("blur", reset);
       reducedMotion.removeEventListener("change", motion);
+      hdrMedia.removeEventListener("change", syncHdr);
       document.removeEventListener("visibilitychange", visibility);
       for (const { scene } of showings()) scene.diorama.dispose();
       void upcoming?.then((scene) => scene?.diorama.dispose());

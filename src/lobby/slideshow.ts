@@ -7,8 +7,6 @@
 
 /** Seconds of animation each scene is shown for before the next. */
 export const SCENE_SECONDS = 30;
-/** Seconds after the last scene starts closing that the next starts opening. */
-export const OVERLAP = 0.7;
 
 /**
  * The index of the kind of scene to show after `current`, of `count` kinds,

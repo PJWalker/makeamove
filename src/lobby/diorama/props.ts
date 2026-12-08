@@ -2,9 +2,9 @@
 import { icosahedron } from "./polyhedra";
 import { cone, cylinder, plane } from "./solids";
 
-import { blend, linear, shade } from "./kit";
-import type { Solid } from "./solid";
-import type { Piece, Vec3 } from "./kit";
+import { blend, linear, placed, shade } from "./kit";
+import { Solid } from "./solid";
+import type { Finish, Piece, Vec3 } from "./kit";
 import { scale } from "./vec";
 
 /*
@@ -84,31 +84,118 @@ export function shaft(
   }
 }
 
-/** A rock: a rounded, weathered boulder, flat underneath, its colour lightening where it faces up. */
+/**
+ * A blanket of snow settled on the upward-facing surfaces of a placed `solid`.
+ * Returns `undefined` if nothing on the solid faces up enough to hold snow.
+ */
+export function snowCap(
+  solid: Solid,
+  {
+    colour = linear("#eef3fa"),
+    thickness = 0.08,
+    threshold = 0.42,
+    seed = 0,
+  }: { colour?: Vec3; thickness?: number; threshold?: number; seed?: number } = {},
+): Solid | undefined {
+  const shaped = solid.welded().computeNormals();
+  const { indices } = shaped;
+  if (!indices) return undefined;
+  const { count } = shaped;
+  const cover = new Float32Array(count);
+  for (let index = 0; index < count; index++) {
+    const [x, , z] = shaped.at(index);
+    const [, up] = shaped.normalAt(index);
+    const wobble = Math.sin(x * 3.7 + seed) * Math.cos(z * 3.3 - seed * 1.3) * 0.08;
+    const raw = Math.min(1, Math.max(0, (up + wobble - threshold) / (1 - threshold)));
+    cover[index] = raw * raw * (3 - 2 * raw);
+  }
+  const remap = new Int32Array(count).fill(-1);
+  const positions: number[] = [];
+  const keptCover: number[] = [];
+  const keptIndices: number[] = [];
+  const tuck = thickness * 0.35;
+  const take = (index: number) => {
+    let next = remap[index]!;
+    if (next === -1) {
+      next = positions.length / 3;
+      remap[index] = next;
+      const [px, py, pz] = shaped.at(index);
+      const [nx, ny, nz] = shaped.normalAt(index);
+      const c = cover[index]!;
+      const lift = thickness * c;
+      const inset = (1 - Math.min(1, c * 3.5)) * tuck;
+      positions.push(
+        px + nx * (lift * 0.35 - inset),
+        py + lift * 0.85 + ny * (lift * 0.15 - inset),
+        pz + nz * (lift * 0.35 - inset),
+      );
+      keptCover.push(c);
+    }
+    return next;
+  };
+  for (let face = 0; face < indices.length; face += 3) {
+    const a = indices[face]!;
+    const b = indices[face + 1]!;
+    const c = indices[face + 2]!;
+    if (cover[a]! > 0 || cover[b]! > 0 || cover[c]! > 0) {
+      keptIndices.push(take(a), take(b), take(c));
+    }
+  }
+  if (keptIndices.length === 0) return undefined;
+  const rim = blend(colour, linear("#b8cce8"), 0.35);
+  const cap = new Solid(positions, { indices: keptIndices }).computeNormals();
+  cap.paint((_, index) => blend(rim, colour, Math.min(1, keptCover[index]! * 1.6)));
+  return cap;
+}
+
+/** A rock: a rounded or angular boulder (or flat-topped slab), flat underneath, lightening where it faces up. */
 export function rock(
   piece: Piece,
   {
-    at = [0, 0, 0] as Vec3,
+    at = [0, 0, 0],
     size = 1,
     colour = linear("#6a6270"),
-    top = undefined as Vec3 | undefined,
+    top,
     tall = 1,
+    snow = false,
+    finish = "stone",
+    faceted = false,
+    slab = false,
+  }: {
+    at?: Vec3;
+    size?: number;
+    colour?: Vec3;
+    top?: Vec3 | undefined;
+    tall?: number;
+    snow?: Vec3 | boolean;
+    finish?: Finish;
+    faceted?: boolean;
+    slab?: boolean;
   } = {},
 ) {
   const d = piece.diorama;
+  const spread: [number, number, number, number] = slab
+    ? [1.15, 1.75, 1.05, 1.55]
+    : [0.9, 1.4, 0.8, 1.2];
   const geometry = lumpy(
-    lumpy(icosahedron({ radius: 1, detail: 5 }), 0.5, {
+    lumpy(icosahedron({ radius: 1, detail: faceted ? 2 : 3 }), slab ? 0.35 : 0.5, {
       seed: d.roll(9999),
       scale: d.between(1, 1.6),
     }),
     0.1,
     { seed: d.roll(9999), scale: 4 },
   );
-  geometry.moved(([x, y, z]) => [x, Math.max(-0.35, y), z]);
+  const topClip = slab ? 0.42 : 99;
+  geometry.moved(([x, y, z]) => [x, Math.min(topClip, Math.max(-0.35, y)), z]);
   const capped = top ?? shade(colour, 0.35);
-  const height = size * tall;
+  const height = size * tall * (slab ? 0.65 : 1);
+  const shaped = placed(geometry, {
+    at: [at[0], at[1] + height * 0.3, at[2]],
+    size: [size * d.between(spread[0], spread[1]), height, size * d.between(spread[2], spread[3])],
+    turn: [0, d.between(0, 6), d.between(-0.15, 0.15)],
+  });
   piece.solid(
-    geometry,
+    shaped,
     piece.rooted(
       (point) =>
         blend(
@@ -118,12 +205,16 @@ export function rock(
         ),
       height * 0.25,
     ),
-    {
-      at: [at[0], at[1] + height * 0.3, at[2]],
-      size: [size * d.between(0.9, 1.4), height, size * d.between(0.8, 1.2)],
-      turn: [0, d.between(0, 6), d.between(-0.15, 0.15)],
-    },
+    { finish, faceted },
   );
+  if (snow) {
+    const cap = snowCap(shaped, {
+      colour: snow === true ? linear("#eef3fa") : snow,
+      thickness: 0.07 + size * 0.055,
+      seed: d.roll(9999),
+    });
+    if (cap) piece.solid(cap, "own", { finish: "snow" });
+  }
 }
 
 /** A crystal's glow: dim and deep at its root at height `base`, brightening up its shaft to a pale tip. */

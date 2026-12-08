@@ -44,8 +44,9 @@ export function fbm(x: number, z: number, seed: number) {
  * roughness on those, all scaled by `amount`.
  */
 export function relief([x, z]: [number, number], seed: number, amount = 1) {
-  const swells = (fbm(x * 0.05, z * 0.05, seed) - 0.5) * 2.2;
-  const hummocks = (fbm(x * 0.22, z * 0.22, seed + 7) - 0.5) * 0.7;
-  const rough = (fbm(x * 0.9, z * 0.9, seed + 13) - 0.5) * 0.14;
-  return (swells + hummocks + rough) * amount;
+  const swells = (fbm(x * 0.055, z * 0.055, seed) - 0.5) * 2.5;
+  const hummocks = (fbm(x * 0.22, z * 0.22, seed + 7) - 0.5) * 1.15;
+  const ridges = (Math.abs(fbm(x * 0.14, z * 0.14, seed + 23) - 0.5) - 0.2) * 0.85;
+  const rough = (fbm(x * 0.85, z * 0.85, seed + 13) - 0.5) * 0.32;
+  return (swells + hummocks + ridges + rough) * amount;
 }

@@ -1611,16 +1611,6 @@
       "count": 1
     }
   },
-  "src/lobby/backdropGrade.ts": {
-    "import/avoid-importing-barrel-files": {
-      "count": 2
-    }
-  },
-  "src/lobby/backdropPainterly.ts": {
-    "import/avoid-importing-barrel-files": {
-      "count": 2
-    }
-  },
   "src/lobby/backdropScene.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

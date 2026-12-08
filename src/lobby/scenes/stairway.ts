@@ -4,15 +4,16 @@ import { box, cylinder } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
+import { fbm } from "../diorama/noise";
 import { lumpy } from "../diorama/props";
 
 /*
  * A stairway inside a castle, laid along a path that curves at a steady
  * rate, anywhere from dead straight to a tight spiral round a newel, and
- * climbs or descends by steps of any size. Its walls follow it course on
- * course, of whatever stone, brick or rubble, and ribs of a vault may span
- * it. Wherever it winds back round towards the viewer, the near side is cut
- * away, as a stage set is, so the stair can be seen.
+ * climbs or descends by steps of any size. Its walls follow it as continuous
+ * masonry, and ribs of a vault may span it. Wherever it winds back round
+ * towards the viewer, the near side is cut away, as a stage set is, so the
+ * stair can be seen.
  */
 
 /** Everything that shapes a stairway. */
@@ -31,13 +32,10 @@ export interface Flight {
   ribs: number | undefined;
 }
 
-/** What its walls are built of: the blocks' colour and how much they vary, their size, and how rough. */
+/** What its walls are built of: their stone colour and how much their weathering varies. */
 export interface Masonry {
   colour: Vec3;
   variety: number;
-  long: number;
-  course: number;
-  rough: number;
 }
 
 /** Where along the path the middle of the party stands, how far apart they are, and where the way begins to curve: at the leader, so it runs straight away from the viewer behind them and turns out of sight ahead. */
@@ -96,23 +94,28 @@ export function inTheWay(sight: Sight, s: number, at: Vec3) {
   return wound || (at[2] > sight.near - 0.3 && Math.abs(at[0] - sight.x) < sight.spread + 1.8);
 }
 
-/** A solid with straight sides on four corners (x, z) from `bottom` to `top`. */
-function prism(corners: readonly [number, number][], bottom: number, top: number) {
+/** A solid with straight sides on four corners (x, z) across ascending heights `levels`. */
+function prism(corners: readonly [number, number][], levels: readonly number[]) {
   const faces: number[] = [];
   const quad = (...[a, b, c, d]: [Vec3, Vec3, Vec3, Vec3]) =>
     faces.push(...a, ...b, ...c, ...a, ...c, ...d);
-  const low = corners.map(([x, z]): Vec3 => [x, bottom, z]);
-  const high = corners.map(([x, z]): Vec3 => [x, top, z]);
+  const rings = levels.map((y) => corners.map(([x, z]): Vec3 => [x, y, z]));
+  const bottom = rings[0]!;
+  const top = rings.at(-1)!;
   const [a, b, c, d] = [0, 1, 2, 3];
-  quad(high[a]!, high[b]!, high[c]!, high[d]!);
-  quad(low[d]!, low[c]!, low[b]!, low[a]!);
-  for (const [one, other] of [
-    [a, b],
-    [b, c],
-    [c, d],
-    [d, a],
-  ] as const)
-    quad(low[one]!, low[other]!, high[other]!, high[one]!);
+  quad(top[a]!, top[b]!, top[c]!, top[d]!);
+  quad(bottom[d]!, bottom[c]!, bottom[b]!, bottom[a]!);
+  for (let band = 0; band < rings.length - 1; band++) {
+    const low = rings[band]!;
+    const high = rings[band + 1]!;
+    for (const [one, other] of [
+      [a, b],
+      [b, c],
+      [c, d],
+      [d, a],
+    ] as const)
+      quad(low[one]!, low[other]!, high[other]!, high[one]!);
+  }
   const solid = new Solid(faces).computeNormals();
   // Wound whichever way the corners came; make sure the top faces up.
   if (solid.normalAt(0)[1] < 0) {
@@ -144,13 +147,14 @@ export function steps(
   const half = flight.width / 2;
   const spiral = newel(flight) !== undefined;
   const lowest = Math.min(0, stepAt(flight, flight.length)) - 0.5;
-  const count = Math.ceil((flight.length + 10) / flight.tread);
+  const start = flight.from - Math.ceil((flight.from + 8) / flight.tread) * flight.tread;
+  const count = Math.ceil((flight.length + 2 - start) / flight.tread);
   for (let first = 0; first < count; first += 6) {
-    const s0 = -8 + first * flight.tread;
+    const s0 = start + first * flight.tread;
     const origin = along(flight.curve, s0);
     const piece = d.piece([origin.x, 0, origin.z], { ground: s0 < PARTY * 2 });
     for (let step = first; step < Math.min(count, first + 6); step++) {
-      const [from, to] = [-8 + step * flight.tread, -8 + (step + 1) * flight.tread + 0.01];
+      const [from, to] = [start + step * flight.tread, start + (step + 1) * flight.tread + 0.01];
       const top = stepAt(flight, from + 0.001);
       const [a, b] = [along(flight.curve, from), along(flight.curve, to)];
       const middle = beside(along(flight.curve, (from + to) / 2), 0, top);
@@ -163,74 +167,141 @@ export function steps(
         beside(b, -half, 0),
       ].map(([x, , z]): [number, number] => [x - origin.x, z - origin.z]);
       const bottom = spiral ? top - 0.6 : Math.min(lowest, top - 0.6);
-      const worn = lumpy(prism(corners, bottom, top), 0.014, { seed: d.roll(999), scale: 2.2 });
+      const worn = lumpy(prism(corners, [bottom, top]), 0.014, { seed: d.roll(999), scale: 2.2 });
       const baseStone = stones[step % 2 === 0 ? 0 : 1] ?? stones[0]!;
       piece.solid(worn, shade(baseStone, d.between(-0.08, 0.08)), {
         faceted: true,
+        finish: "masonry",
       });
     }
   }
 }
 
-/** One side's wall (or both, `side` -1 for the left), course on course, following the path. */
+const MOSS = linear("#3a5234");
+
+/** Weathering and damp-moss paint for a wall segment, evaluated in world space so adjacent segments meet seamlessly. */
+function wallPaint(
+  { colour, variety }: Masonry,
+  {
+    origin,
+    stepLow,
+    weatherSeed,
+    mossSeed,
+  }: { origin: Station; stepLow: number; weatherSeed: number; mossSeed: number },
+) {
+  return ([x, y, z]: Vec3): Vec3 => {
+    const [wx, wz] = [origin.x + x, origin.z + z];
+    const drift = fbm(wx * 0.28, wz * 0.28 + y * 0.22, weatherSeed) - 0.5;
+    const weathered = shade(blend(colour, [0.5, 0.5, 0.5], drift * 0.16), drift * variety * 0.9);
+    const nearFloor = Math.max(0, 1 - Math.max(0, y - stepLow) / 1.2);
+    const patch = Math.max(0, fbm(wx * 0.45, wz * 0.45, mossSeed) - 0.45) * 1.4;
+    const mossy = Math.min(0.45, nearFloor * patch);
+    return mossy > 0 ? blend(weathered, MOSS, mossy) : weathered;
+  };
+}
+
+/** Continuous wall surface along `sValues` with smooth normals and no internal vertical seam faces. */
+function wallRibbon(
+  flight: Flight,
+  {
+    side,
+    sValues,
+    innerOut,
+    outerOut,
+  }: { side: -1 | 1; sValues: readonly number[]; innerOut: number; outerOut: number },
+) {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const rows = 3;
+  // Build inner facing wall surface as a single continuous welded grid so no vertical seam bands appear.
+  for (const s of sValues) {
+    const station = along(flight.curve, s);
+    const floor = stepAt(flight, s);
+    const bottom = floor - 0.8;
+    const damp = floor + 1.2;
+    const top = floor + flight.headroom + 1;
+    const [ix, , iz] = beside(station, innerOut, 0);
+    for (const y of [bottom, damp, top]) {
+      positions.push(ix, y, iz);
+    }
+  }
+  const cols = sValues.length;
+  for (let c = 0; c < cols - 1; c++) {
+    for (let r = 0; r < rows - 1; r++) {
+      const p00 = c * rows + r;
+      const p01 = p00 + 1;
+      const p10 = (c + 1) * rows + r;
+      const p11 = p10 + 1;
+      // Face inward toward the stairway corridor.
+      if (side === 1) indices.push(p00, p01, p10, p01, p11, p10);
+      else indices.push(p00, p10, p01, p01, p10, p11);
+    }
+  }
+  // Outer back-shell for shadow casting thickness.
+  const baseOuter = positions.length / 3;
+  for (const s of sValues) {
+    const station = along(flight.curve, s);
+    const floor = stepAt(flight, s);
+    const [ox, , oz] = beside(station, outerOut, 0);
+    positions.push(ox, floor - 0.8, oz, ox, floor + flight.headroom + 1, oz);
+  }
+  for (let c = 0; c < cols - 1; c++) {
+    const p00 = baseOuter + c * 2;
+    const p01 = p00 + 1;
+    const p10 = baseOuter + (c + 1) * 2;
+    const p11 = p10 + 1;
+    if (side === 1) indices.push(p00, p10, p01, p01, p10, p11);
+    else indices.push(p00, p01, p10, p01, p11, p10);
+  }
+  return new Solid(positions, { indices }).computeNormals();
+}
+
+/** Both walls of the stairway (and the newel of a tight spiral), following the path. */
 export function walls(
   d: Diorama,
   flight: Flight,
   { masonry, sight }: { masonry: Masonry; sight: Sight },
 ) {
-  const { colour, variety, long, course, rough } = masonry;
+  const { colour } = masonry;
   const inner = newel(flight);
-  const moss = linear("#3a5234");
-  const wear = Math.max(0.038, rough);
-  const tone = (layer: number) => {
-    const weathered = shade(
-      blend(colour, [0.5, 0.5, 0.5], d.between(-0.1, 0.1)),
-      d.between(-variety - 0.08, variety + 0.08),
-    );
-    return layer < 3 && d.random() < 0.28
-      ? blend(weathered, moss, d.between(0.2, 0.45))
-      : weathered;
-  };
+  const weatherSeed = d.roll(9999);
+  const mossSeed = d.roll(9999);
+  const half = flight.width / 2;
+  const seg = Math.min(1.4, 0.2 / Math.max(Math.abs(flight.curve), 1e-4));
   for (const side of [-1, 1] as const) {
     // Round a tight spiral's newel, its inner side is the newel, not a wall.
     const newelSide = inner !== undefined && Math.sign(flight.curve) === side;
-    const out = side * (flight.width / 2 + 0.25);
-    // A piece to every six blocks along.
-    let origin = along(flight.curve, -8);
-    let piece = d.piece([origin.x, 0, origin.z], { ground: true });
-    for (let index = 0, s = -8; s < flight.length + 2; index++, s += long) {
-      if (index > 0 && index % 6 === 0) {
-        origin = along(flight.curve, s);
-        piece = d.piece([origin.x, 0, origin.z], { ground: s < PARTY });
+    const innerOut = side * (half - 0.01);
+    const outerOut = side * (half + 0.51);
+    const midOut = side * (half + 0.25);
+    const limit = newelSide ? Math.min(flight.length + 2, BEND - inner.radius) : flight.length + 2;
+    const run: number[] = [];
+    const flush = () => {
+      if (run.length < 2) {
+        run.length = 0;
+        return;
       }
-      if (newelSide && s + long > BEND - inner.radius) continue;
-      const floor = Math.min(stepAt(flight, s), stepAt(flight, s + long)) - 0.6;
-      const height = flight.headroom + Math.abs(flight.rise) * (long / flight.tread) + 0.8;
-      for (let layer = 0; layer * course < height; layer++) {
-        const shift = (layer % 2) * long * 0.5;
-        const station = along(flight.curve, s + shift);
-        const at = beside(station, out, floor + layer * course + course / 2);
-        if (inTheWay(sight, s, at)) continue;
-        const block = box({
-          width: 0.52,
-          height: course * d.between(0.9, 0.98),
-          depth: long * d.between(0.92, 0.99),
-          widthSegments: 2,
-          heightSegments: 2,
-          depthSegments: 2,
-        });
-        const settle = d.between(-0.045, 0.045);
-        piece.solid(lumpy(block, wear, { seed: d.roll(999), scale: 3.2 }), tone(layer), {
-          at: [at[0] - origin.x - side * settle, at[1], at[2] - origin.z],
-          turn: [
-            d.between(-0.03, 0.03),
-            -station.heading + d.between(-0.03, 0.03),
-            d.between(-0.025, 0.025),
-          ],
-          faceted: false,
-        });
+      const wall = wallRibbon(flight, { side, sValues: run, innerOut, outerOut });
+      const origin: Station = { x: 0, z: 0, heading: 0 };
+      const paint = wallPaint(masonry, {
+        origin,
+        stepLow: stepAt(flight, run[0]!),
+        weatherSeed,
+        mossSeed,
+      });
+      d.piece([0, 0, 0], { ground: true }).solid(wall, paint, { finish: "masonry" });
+      run.length = 0;
+    };
+    for (let s = -12; s <= limit + 0.01; s += seg) {
+      const clamped = Math.min(s, limit);
+      const at = beside(along(flight.curve, clamped), midOut, 0);
+      if (clamped > BEND && inTheWay(sight, clamped, at)) {
+        flush();
+        continue;
       }
+      run.push(clamped);
     }
+    flush();
   }
   if (inner) {
     const top = Math.max(stepAt(flight, flight.length), 0) + flight.headroom + 2;
@@ -248,17 +319,49 @@ export function walls(
         { seed: d.roll(999), scale: 2.2 },
       ),
       shade(colour, 0.05),
-      { at: [0, (top + bottom) / 2, 0] },
+      { at: [0, (top + bottom) / 2, 0], finish: "masonry" },
     );
   }
+  // Enclose the start of the staircase: perpendicular castle wing-walls blocking any view beyond,
+  // plus a solid back wall behind the entry corridor so the interior never opens into empty void.
+  const entryTop = Math.max(0, stepAt(flight, 0)) + flight.headroom + 1;
+  const entryBottom = Math.min(0, stepAt(flight, flight.length)) - 6;
+  const wallH = entryTop - entryBottom + 6;
+  const wallMidY = (entryTop + 6 + entryBottom) / 2;
+  const enc = d.piece([0, 0, 0], { ground: true });
+  const encColour = shade(colour, -0.15);
+  for (const side of [-1, 1] as const) {
+    enc.solid(box({ width: 28, height: wallH, depth: 1.2 }), encColour, {
+      at: [side * (half + 14.3), wallMidY, 0.4],
+      finish: "masonry",
+    });
+  }
+  enc.solid(box({ width: flight.width + 2, height: wallH, depth: 1.2 }), encColour, {
+    at: [0, wallMidY, 12.2],
+    finish: "masonry",
+  });
 }
 
-/** Ribs of a vault spanning the stair every `ribs` metres, stepping with it. */
+/** Ribs of a vault spanning the stair every `ribs` metres, with a continuous stone ceiling above. */
 export function ribs(
   d: Diorama,
   flight: Flight,
   { colour, sight }: { colour: Vec3; sight: Sight },
 ) {
+  // Continuous vaulted ceiling slab above the stairway (extending behind the camera) so the interior is enclosed.
+  const ceilingTone = shade(colour, -0.35);
+  const stepS = 1.6;
+  for (let s = -12; s < flight.length; s += stepS) {
+    const station = along(flight.curve, s + stepS / 2);
+    const roofY = stepAt(flight, s + stepS / 2) + flight.headroom + 0.32;
+    const at = beside(station, 0, roofY);
+    if (inTheWay(sight, s, at)) continue;
+    d.piece(at).solid(
+      box({ width: flight.width + 0.9, height: 0.26, depth: stepS + 0.25 }),
+      ceilingTone,
+      { turn: [0, -station.heading, 0], finish: "masonry" },
+    );
+  }
   if (flight.ribs === undefined) return;
   for (let s = -2; s < flight.length; s += flight.ribs) {
     const station = along(flight.curve, s);
@@ -278,7 +381,7 @@ export function ribs(
         { seed: d.roll(999), scale: 2.5 },
       ),
       colour,
-      { turn: [0, -station.heading, 0] },
+      { turn: [0, -station.heading, 0], finish: "masonry" },
     );
   }
 }

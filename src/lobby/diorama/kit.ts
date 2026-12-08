@@ -1,12 +1,67 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { Container3D, Geometry3D, Mesh3D } from "@pixi/3d";
-import type { BaseMaterial3D } from "@pixi/3d";
-import type { Diorama } from "./diorama";
+import type { BaseMaterial3D, PointLight, SpotLight } from "@pixi/3d";
 import { composed, cross, merged, turnedAbout, unit } from "./solid";
 import type { Solid } from "./solid";
+import { FINISHES } from "./surfaces";
+import type { Finish } from "./surfaces";
 import type { Vec3 } from "./vec";
 
+export { FINISHES } from "./surfaces";
+export type { Finish } from "./surfaces";
 export type { Vec3 } from "./vec";
+
+export interface Land {
+  /** How high the ground is at a point. */
+  height: (x: number, z: number) => number;
+  /** The colour at a point, and how steeply the ground there faces up (1 for flat). */
+  colour: (at: Vec3, up: number) => Vec3;
+  /** How far the sheet reaches: across, and from near to far. */
+  width?: number;
+  near?: number;
+  far?: number;
+  /** The size of a facet. */
+  step?: number;
+  /** What the ground is like to the light: bare earth, or snow. */
+  finish?: Finish;
+}
+
+export type FlickerKind = "burst" | "flame" | "flash" | "steady";
+
+export interface LightOptions {
+  strength?: number;
+  reach?: number;
+  period?: number;
+  kind?: FlickerKind;
+  piece?: Container3D | Piece | undefined;
+}
+
+export interface SpotLightOptions extends LightOptions {
+  /** Angle from the cone's axis to its edge, in degrees (under 90 to cast shadows). */
+  coneAngle?: number;
+  /** Softness of the cone's edge, from 0 to 1. */
+  penumbra?: number;
+  /** Bulb radius, in world units. */
+  radius?: number;
+  /** Whether the spot light casts shadows. */
+  castShadow?: boolean;
+  /** Depth bias and normal bias when casting shadows. */
+  shadow?: { bias?: number; normalBias?: number };
+}
+
+export interface DioramaHost {
+  readonly random: () => number;
+  readonly materials: Materials;
+  land: Land | undefined;
+  gazeTarget: Vec3 | undefined;
+  adopt: <T extends BaseMaterial3D>(material: T) => T;
+  roll: (below: number) => number;
+  between: (low: number, high: number) => number;
+  pick: <T>(options: readonly T[]) => T;
+  pointLight: (at: Vec3, colour: Vec3, options?: LightOptions) => PointLight;
+  spotLight: (at: Vec3, colour: Vec3, options?: SpotLightOptions) => SpotLight;
+  onPose: (motion: (seconds: number) => void) => void;
+}
 
 /*
  * What a diorama's pieces are made of: simple solids (solids.ts), each
@@ -29,9 +84,6 @@ export interface Place {
   /** What the surface of a lit solid is like; matte if not said. */
   finish?: Finish;
 }
-
-/** What a lit solid's surface is like: painted matte, polished metal, velvet's soft nap, or snow that glints. */
-export type Finish = "matte" | "metal" | "snow" | "velvet";
 
 /** Moves a solid into place. */
 export function placed(solid: Solid, { at, turn, size }: Place = {}) {
@@ -104,7 +156,7 @@ export type Paint = Vec3 | "own" | ((at: Vec3) => Vec3);
  * normals if it's `faceted`, smooth ones otherwise.
  */
 function ready(solid: Solid, colour: Paint, faceted: boolean): Solid {
-  if (colour === "own") return solid.unindexed();
+  if (colour === "own") return solid;
   // Weld shared corners so the normals are smooth across them.
   const shaped = faceted ? solid.unindexed().computeNormals() : solid.welded().computeNormals();
   return shaped.paint(typeof colour === "function" ? colour : () => colour);
@@ -119,11 +171,11 @@ export interface Materials extends Record<Finish, BaseMaterial3D> {
   /** Light that adds to what's behind it: shafts, sparks, haze. */
   additive: BaseMaterial3D;
 }
-type Batch = keyof Materials;
+export type Batch = keyof Materials;
 /** Batches that are solid enough to cast and catch shadows. */
-const SHADOWED: ReadonlySet<Batch> = new Set(["matte", "metal", "snow", "velvet"]);
+export const SHADOWED: ReadonlySet<Batch> = new Set(FINISHES);
 
-/** The geometry to draw `solids` as one mesh, each corner's colour opaque. */
+/** The geometry to draw `solids` as one indexed mesh, each corner's colour opaque. */
 export function geometryOf(solids: readonly Solid[]) {
   const whole = merged(solids);
   const rgb = whole.colours ?? new Float32Array(whole.count * 3).fill(1);
@@ -136,6 +188,7 @@ export function geometryOf(solids: readonly Solid[]) {
     positions: whole.positions,
     normals: whole.normals ?? new Float32Array(whole.count * 3),
     colors,
+    ...(whole.indices ? { indices: whole.indices } : {}),
   });
 }
 
@@ -150,19 +203,32 @@ export class Piece {
   readonly body = new Container3D();
   private readonly batches = new Map<Batch, Solid[]>();
   private readonly parts: Piece[] = [];
+  /** Whether this piece moves on its own during pose() and must keep its own meshes. */
+  animated = false;
+  private hasExtras = false;
 
   /** The diorama it stands in. */
-  readonly diorama: Diorama;
-  /** Whether it's part of the ground: it rises and sinks rather than folding. */
+  readonly diorama: DioramaHost;
+  /** Whether it's part of the ground. */
   readonly ground: boolean;
-  private readonly materials: Materials;
+  readonly materials: Materials;
 
-  constructor(diorama: Diorama, at: Vec3, { ground = false, materials = diorama.materials } = {}) {
+  constructor(
+    diorama: DioramaHost,
+    at: Vec3,
+    { ground = false, materials = diorama.materials } = {},
+  ) {
     this.diorama = diorama;
     this.ground = ground;
     this.materials = materials;
     this.hinge.position.set(...at);
     this.hinge.addChild(this.body);
+  }
+
+  /** Marks this piece as animated so its meshes stay attached to its own body. */
+  moving() {
+    this.animated = true;
+    return this;
   }
 
   /**
@@ -225,8 +291,49 @@ export class Piece {
 
   /** Adds something already made, such as a light. */
   add(object: Container3D) {
+    this.hasExtras = true;
     this.body.addChild(object);
     return this;
+  }
+
+  /**
+   * Collects this piece's static solids into `into` (in world space) if it doesn't
+   * animate and uses the diorama's shared materials; otherwise builds its own meshes.
+   * Returns true if the piece's own hinge container is now empty and can be pruned.
+   */
+  collectStatic(into: Map<Batch, Solid[]>): boolean {
+    if (!this.animated && this.materials === this.diorama.materials) {
+      const { x: px, y: py, z: pz } = this.hinge.position;
+      const { x: rx, y: ry, z: rz } = this.body.rotation;
+      const { x: sx, y: sy, z: sz } = this.body.scale;
+      const isIdentity =
+        px === 0 &&
+        py === 0 &&
+        pz === 0 &&
+        rx === 0 &&
+        ry === 0 &&
+        rz === 0 &&
+        sx === 1 &&
+        sy === 1 &&
+        sz === 1;
+      const matrix = isIdentity ? undefined : composed([px, py, pz], [rx, ry, rz], [sx, sy, sz]);
+      for (const [kind, solids] of this.batches) {
+        let target = into.get(kind);
+        if (!target) {
+          target = [];
+          into.set(kind, target);
+        }
+        for (const solid of solids) {
+          if (matrix) solid.transform(matrix);
+          target.push(solid);
+        }
+      }
+      this.batches.clear();
+      for (const part of this.parts) part.finish();
+      return this.parts.length === 0 && !this.hasExtras;
+    }
+    this.finish();
+    return false;
   }
 
   /** Merges the solids into meshes. */

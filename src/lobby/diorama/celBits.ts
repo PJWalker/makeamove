@@ -1,82 +1,16 @@
 import { BaseMaterial3D, createLightingBit } from "@pixi/3d";
 import type { ShaderBit } from "@pixi/3d";
-import type { Finish } from "./kit";
+import { SURFACES } from "./surfaces";
+import type { Finish } from "./surfaces";
+import surfaceTexture from "./textures";
 
 /*
- * How the backdrop's dioramas are lit, after the painted look of films like
- * Arcane: light and colour that run smoothly across a surface, but a hard
- * edge wherever a form turns from the light. There are no ink lines; a shape
- * stands out from what's behind it by its colour and value alone, so:
- *   - a surface turned to a light is lit, brightest where it faces it square
- *     on and easing off towards its edge, and then meets its shadow side in a
- *     crisp terminator, as a painter would cut it;
- *   - cast shadows are hard-edged too;
- *   - a torch's light falls off smoothly across the floor and walls;
- *   - the shadow side takes the colour of the sky above and the ground below
- *     rather than going grey;
- *   - an edge turned away from the viewer catches a hard rim of the light
- *     behind it, so a dark figure against a bright sky reads as a cut-out;
- *   - every surface is mottled a little, and its facets broken up a little,
- *     as if painted over rather than printed, so a wall isn't flat colour;
- *   - each surface takes the light as its stuff does (its finish): polished
- *     metal dark but for a hard highlight and the sky and ground reflected
- *     in it, velvet soft and darker face on but bright where it turns away,
- *     snow bright, glinting here and there, its shadows blue; crystal
- *     glowing from within, its facets each catching the light differently;
- *   - the air between the viewer and far things lays a haze over them.
- *
- * Each is a @pixi/3d shader bit, written twice: WGSL for WebGPU and GLSL for
- * WebGL.
+ * Painterly cel lighting (Arcane / MTG style): smooth form shading meeting a
+ * crisp terminator with warm chromatic boost, hard cast shadows, sky/ground
+ * bounce, omnidirectional Fresnel rim, domain-warped triplanar brushwork,
+ * per-finish specular/velvet/snow/crystal response, and height-aware haze.
+ * Written in both WGSL (WebGPU) and GLSL (WebGL).
  */
-
-/** How a finish takes the light (kit.ts's `Finish`). */
-interface Surface {
-  /** How much of the light it scatters, as against reflects. */
-  diffuse: number;
-  /** How bright its highlights are, and how tight, as a power of how square on they face. */
-  shine: number;
-  tightness: number;
-  /** How much its highlights and reflections take its own colour, as metal's do. */
-  metal: number;
-  /** How much it brightens where it turns away from the viewer, as velvet's nap does. */
-  sheen: number;
-  /** How much it glints, as snow does. */
-  sparkle: number;
-}
-const SURFACES: Record<Finish, Surface> = {
-  matte: {
-    diffuse: 1,
-    shine: 0.06,
-    tightness: 8,
-    metal: 0,
-    sheen: 0,
-    sparkle: 0,
-  },
-  metal: {
-    diffuse: 0.3,
-    shine: 2.4,
-    tightness: 48,
-    metal: 1,
-    sheen: 0,
-    sparkle: 0,
-  },
-  velvet: {
-    diffuse: 0.7,
-    shine: 0,
-    tightness: 1,
-    metal: 0,
-    sheen: 0.9,
-    sparkle: 0,
-  },
-  snow: {
-    diffuse: 1.05,
-    shine: 0.25,
-    tightness: 12,
-    metal: 0,
-    sheen: 0.15,
-    sparkle: 1,
-  },
-};
 
 /** Paint's mottle: a smooth noise in [-1, 1] over 3D space, and three of it. */
 const NOISE = {
@@ -96,14 +30,6 @@ fn paintNoise(p: vec3<f32>) -> f32 {
 }
 fn paintNoise3(p: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(paintNoise(p), paintNoise(p + vec3<f32>(31.4, 7.7, 19.1)), paintNoise(p + vec3<f32>(-11.3, 23.9, 5.3)));
-}
-fn brushSwirl(p: vec3<f32>) -> vec3<f32> {
-  return p + paintNoise3(p * 0.42) * 0.65;
-}
-fn brushDab(p: vec3<f32>) -> f32 {
-  let broad = paintNoise(p * vec3<f32>(1.45, 4.4, 1.45));
-  let bristle = paintNoise(p * vec3<f32>(4.2, 11.2, 4.2));
-  return broad * 0.72 + bristle * 0.28;
 }
 fn hazeShare(toEye: f32, start: f32, density: f32, most: f32) -> f32 {
   let thick = max(toEye - start, 0.0) * density;
@@ -127,14 +53,6 @@ float paintNoise(vec3 p) {
 vec3 paintNoise3(vec3 p) {
   return vec3(paintNoise(p), paintNoise(p + vec3(31.4, 7.7, 19.1)), paintNoise(p + vec3(-11.3, 23.9, 5.3)));
 }
-vec3 brushSwirl(vec3 p) {
-  return p + paintNoise3(p * 0.42) * 0.65;
-}
-float brushDab(vec3 p) {
-  float broad = paintNoise(p * vec3(1.45, 4.4, 1.45));
-  float bristle = paintNoise(p * vec3(4.2, 11.2, 4.2));
-  return broad * 0.72 + bristle * 0.28;
-}
 float hazeShare(float toEye, float start, float density, float most) {
   float thick = max(toEye - start, 0.0) * density;
   return (1.0 - exp(-(thick * thick + thick) * 0.5)) * most;
@@ -143,54 +61,82 @@ float hazeShare(float toEye, float start, float density, float most) {
 };
 
 /** The air of a diorama: its colour (linear RGB) and the most it covers, and where it starts and how fast it thickens. */
-const HAZE_BINDINGS = {
+export const HAZE_BINDINGS = {
   hazeColour: "vec4<f32>",
   hazeShape: "vec4<f32>",
 } as const;
 
 /** The shared header: noise and haze. */
-const paintBit: ShaderBit = {
+export const paintBit: ShaderBit = {
   name: "dioramaPaint",
   gpu: { header: NOISE.gpu },
   gl: { header: NOISE.gl },
 };
 
 /** Where on the solid a fragment is, in its own space, so the paint's mottle stays put as the piece moves. */
-const localBit: ShaderBit = {
+export const localBit: ShaderBit = {
   name: "dioramaLocal",
   interStage: { vLocal: "vec3<f32>" },
   gpu: { vertex: { end: "output.vLocal = position.xyz;" } },
   gl: { vertex: { end: "vLocal = position.xyz;" } },
 };
 
-/** A lit surface's inputs: its finish, the light all around, and the haze; the paint mottled over it and its facets broken up. */
+/** A lit surface's inputs: its finish, triplanar detail & bump texture, the light all around, and the haze. */
 const celSurfaceBit: ShaderBit = {
   name: "celSurface",
   requires: [paintBit, localBit],
+  interStage: { vLocalNormal: "vec3<f32>" },
+  textures: ["surfaceMap"],
   bindings: {
     material: {
       baseColor: "vec4<f32>",
       // diffuse, shine, tightness, metal
       finishA: "vec4<f32>",
-      // sheen, sparkle, rim
+      // sheen, sparkle, rim, tile
       finishB: "vec4<f32>",
+      // bump, contrast, warp, macro
+      finishC: "vec4<f32>",
       sky: "vec4<f32>",
       ground: "vec4<f32>",
       ...HAZE_BINDINGS,
     },
   },
   gpu: {
+    vertex: { end: "output.vLocalNormal = input.aNormal;" },
     fragment: {
       material: /* wgsl */ `
-  let celLocal = input.vLocal;
-  let celSwirl = brushSwirl(celLocal);
-  let celBrush = brushDab(celSwirl);
-  let celTemp = paintNoise(celSwirl * vec3<f32>(1.8, 3.6, 1.8) + vec3<f32>(9.2, 4.1, 13.7));
-  let celBroken = mix(vec3<f32>(0.88, 0.97, 1.13), vec3<f32>(1.13, 1.01, 0.87), celTemp * 0.5 + 0.5);
-  albedo *= material.baseColor.rgb * mix(vec3<f32>(1.0), celBroken, 0.55) * (1.0 + paintNoise(celLocal * 0.55) * 0.14 + celBrush * 0.2);
-  normal = normalize(normal + paintNoise3(celSwirl * vec3<f32>(2.4, 5.6, 2.4)) * 0.24 + paintNoise3(celSwirl * 8.5) * 0.08);
-  var viewDir = normalize(camera.uCameraPosition.xyz - input.vPosition);
   let celToEye = distance(camera.uCameraPosition.xyz, input.vPosition);
+  let celNearSoft = mix(0.56, 1.0, smoothstep(2.0, 9.5, celToEye));
+  let celTile = material.finishB.w;
+  let celBump = material.finishC.x * celNearSoft;
+  let celContrast = material.finishC.y * mix(0.68, 1.0, smoothstep(1.8, 8.5, celToEye));
+  let celWarp = material.finishC.z;
+  let celMacro = material.finishC.w;
+  var celLocal = input.vLocal;
+  if (celWarp > 0.0) {
+    celLocal = celLocal + paintNoise3(celLocal * 0.42) * celWarp;
+  }
+  let celAbsN = abs(input.vLocalNormal) + vec3<f32>(0.0001);
+  let celPow = celAbsN * celAbsN * celAbsN * celAbsN;
+  let celW = celPow / (celPow.x + celPow.y + celPow.z);
+  let celSX = sampleSurfaceMap(celLocal.zy * celTile);
+  let celSY = sampleSurfaceMap(celLocal.xz * celTile);
+  let celSZ = sampleSurfaceMap(celLocal.xy * celTile);
+  let celDetail = celSX * celW.x + celSY * celW.y + celSZ * celW.z;
+  let celBrush = (celDetail.r - 0.5) * 2.0;
+  let celBroken = mix(vec3<f32>(0.86, 0.96, 1.15), vec3<f32>(1.15, 1.01, 0.85), celDetail.g);
+  var celMacroTone = 1.0;
+  if (celMacro > 0.0) {
+    celMacroTone += paintNoise(input.vLocal * 0.24) * celMacro;
+  }
+  albedo *= material.baseColor.rgb * mix(vec3<f32>(1.0), celBroken, 0.58) * (1.0 + celBrush * celContrast) * celMacroTone;
+  let bx = celSX.ba * 2.0 - 1.0;
+  let by = celSY.ba * 2.0 - 1.0;
+  let bz = celSZ.ba * 2.0 - 1.0;
+  let celBumpVec = vec3<f32>(by.x * celW.y + bz.x * celW.z, bx.y * celW.x + bz.y * celW.z, bx.x * celW.x + by.y * celW.y);
+  let celTangentBump = celBumpVec - normal * dot(celBumpVec, normal);
+  normal = normalize(normal + celTangentBump * celBump);
+  var viewDir = normalize(camera.uCameraPosition.xyz - input.vPosition);
   let celDiffuse = material.finishA.x;
   let celShine = material.finishA.y;
   let celTightness = material.finishA.z;
@@ -198,22 +144,49 @@ const celSurfaceBit: ShaderBit = {
   let celSheen = material.finishB.x;
   let celSparkle = material.finishB.y;
   let celRim = material.finishB.z;
-  let celGrain = paintNoise(input.vPosition * 38.0 + viewDir * 3.0);
+  var celGrain = 0.0;
+  if (celSparkle > 0.0) {
+    celGrain = paintNoise(input.vPosition * 38.0 + viewDir * 3.0);
+  }
 `,
     },
   },
   gl: {
+    vertex: { end: "vLocalNormal = aNormal;" },
     fragment: {
       material: /* glsl */ `
-  vec3 celLocal = vLocal;
-  vec3 celSwirl = brushSwirl(celLocal);
-  float celBrush = brushDab(celSwirl);
-  float celTemp = paintNoise(celSwirl * vec3(1.8, 3.6, 1.8) + vec3(9.2, 4.1, 13.7));
-  vec3 celBroken = mix(vec3(0.88, 0.97, 1.13), vec3(1.13, 1.01, 0.87), celTemp * 0.5 + 0.5);
-  albedo *= material.baseColor.rgb * mix(vec3(1.0), celBroken, 0.55) * (1.0 + paintNoise(celLocal * 0.55) * 0.14 + celBrush * 0.2);
-  normal = normalize(normal + paintNoise3(celSwirl * vec3(2.4, 5.6, 2.4)) * 0.24 + paintNoise3(celSwirl * 8.5) * 0.08);
-  vec3 viewDir = normalize(uCameraPosition.xyz - vPosition);
   float celToEye = distance(uCameraPosition.xyz, vPosition);
+  float celNearSoft = mix(0.56, 1.0, smoothstep(2.0, 9.5, celToEye));
+  float celTile = material.finishB.w;
+  float celBump = material.finishC.x * celNearSoft;
+  float celContrast = material.finishC.y * mix(0.68, 1.0, smoothstep(1.8, 8.5, celToEye));
+  float celWarp = material.finishC.z;
+  float celMacro = material.finishC.w;
+  vec3 celLocal = vLocal;
+  if (celWarp > 0.0) {
+    celLocal = celLocal + paintNoise3(celLocal * 0.42) * celWarp;
+  }
+  vec3 celAbsN = abs(vLocalNormal) + vec3(0.0001);
+  vec3 celPow = celAbsN * celAbsN * celAbsN * celAbsN;
+  vec3 celW = celPow / (celPow.x + celPow.y + celPow.z);
+  vec4 celSX = sampleSurfaceMap(celLocal.zy * celTile);
+  vec4 celSY = sampleSurfaceMap(celLocal.xz * celTile);
+  vec4 celSZ = sampleSurfaceMap(celLocal.xy * celTile);
+  vec4 celDetail = celSX * celW.x + celSY * celW.y + celSZ * celW.z;
+  float celBrush = (celDetail.r - 0.5) * 2.0;
+  vec3 celBroken = mix(vec3(0.86, 0.96, 1.15), vec3(1.15, 1.01, 0.85), celDetail.g);
+  float celMacroTone = 1.0;
+  if (celMacro > 0.0) {
+    celMacroTone += paintNoise(vLocal * 0.24) * celMacro;
+  }
+  albedo *= material.baseColor.rgb * mix(vec3(1.0), celBroken, 0.58) * (1.0 + celBrush * celContrast) * celMacroTone;
+  vec2 bx = celSX.ba * 2.0 - 1.0;
+  vec2 by = celSY.ba * 2.0 - 1.0;
+  vec2 bz = celSZ.ba * 2.0 - 1.0;
+  vec3 celBumpVec = vec3(by.x * celW.y + bz.x * celW.z, bx.y * celW.x + bz.y * celW.z, bx.x * celW.x + by.y * celW.y);
+  vec3 celTangentBump = celBumpVec - normal * dot(celBumpVec, normal);
+  normal = normalize(normal + celTangentBump * celBump);
+  vec3 viewDir = normalize(uCameraPosition.xyz - vPosition);
   float celDiffuse = material.finishA.x;
   float celShine = material.finishA.y;
   float celTightness = material.finishA.z;
@@ -221,7 +194,10 @@ const celSurfaceBit: ShaderBit = {
   float celSheen = material.finishB.x;
   float celSparkle = material.finishB.y;
   float celRim = material.finishB.z;
-  float celGrain = paintNoise(vPosition * 38.0 + viewDir * 3.0);
+  float celGrain = 0.0;
+  if (celSparkle > 0.0) {
+    celGrain = paintNoise(vPosition * 38.0 + viewDir * 3.0);
+  }
 `,
     },
   },
@@ -253,61 +229,97 @@ const celLightingBit = backlit(
     perLight: {
       gpu: /* wgsl */ `
     let celLight = light.color * attenuation * shadow;
-    // A painterly brushstroke terminator: broken up along the dab ridges rather than a razor-flat CG line.
-    let celTurned = smoothstep(-0.02, 0.13, nDotL + celBrush * 0.13);
-    let celGradient = mix(0.42, 1.0, smoothstep(0.02, 0.95, nDotL + celBrush * 0.08));
-    celDirect += celLight * celTurned * celGradient * celDiffuse * albedo;
-    // A highlight with a painted, hard edge, over a broader soft one.
-    let celTint = mix(vec3<f32>(1.0), albedo, celMetal);
-    let celHalf = pow(max(dot(normal, normalize(lightDir + viewDir)), 0.0), celTightness);
-    celDirect += celLight * celTint * (smoothstep(0.42, 0.58, celHalf) + celHalf * 0.4) * celTurned * celShine;
-    // A nap that catches the light where it turns away from the viewer.
-    let celGrazing = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.0);
+    let celTurned = smoothstep(-0.02, 0.14, nDotL + celBrush * 0.13);
+    let celGradient = mix(0.38, 1.0, smoothstep(0.02, 0.92, nDotL + celBrush * 0.08));
+    let celTermBand = smoothstep(-0.08, 0.08, nDotL) * (1.0 - smoothstep(0.08, 0.34, nDotL));
+    let celTermWarm = mix(vec3<f32>(1.0), vec3<f32>(1.24, 0.93, 0.72), celTermBand * 0.62);
+    celDirect += celLight * celTurned * celGradient * celDiffuse * albedo * celTermWarm;
+    if (celShine > 0.0) {
+      let celTint = mix(vec3<f32>(1.0), albedo, celMetal);
+      let celHalf = pow(max(dot(normal, normalize(lightDir + viewDir)), 0.0), celTightness);
+      celDirect += celLight * celTint * (smoothstep(0.42, 0.58, celHalf) + celHalf * 0.48) * celTurned * celShine;
+    }
     let celFacing = dot(normal, lightDir);
-    celDirect += celLight * albedo * celGrazing * clamp(celFacing + 0.5, 0.0, 1.0) * celSheen;
-    // Glints, where a grain happens to face the light.
-    celDirect += celLight * smoothstep(0.55, 0.62, celGrain) * celTurned * celSparkle * 2.5;
-    // A rim where the surface turns away from the viewer and the light is behind it.
-    let celEdge = smoothstep(0.55, 0.65, 1.0 - dot(normal, viewDir));
-    let celBehind = clamp(-dot(lightDir, viewDir), 0.0, 1.0);
-    celDirect += celLight * celBehind * celEdge * smoothstep(-0.35, -0.25, celFacing) * celRim * mix(albedo, vec3<f32>(1.0), 0.4);
+    if (celSheen > 0.0) {
+      let celGrazing = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.0);
+      celDirect += celLight * albedo * celGrazing * clamp(celFacing + 0.5, 0.0, 1.0) * celSheen;
+      if (celMetal < 0.05) {
+        let celBack = pow(clamp(dot(viewDir, normalize(-lightDir + normal * 0.45)), 0.0, 1.0), 3.0);
+        let celSssTint = mix(vec3<f32>(1.18, 1.08, 0.68), vec3<f32>(0.76, 0.94, 1.22), step(0.1, celSparkle));
+        celDirect += celLight * albedo * celSssTint * celBack * (0.28 + celSheen * 0.65);
+      }
+    }
+    if (celSparkle > 0.0) {
+      celDirect += celLight * smoothstep(0.76, 0.86, celGrain) * smoothstep(0.25, 0.72, nDotL) * celSparkle * 0.65;
+    }
+    let celEdge = smoothstep(0.48, 0.72, 1.0 - max(dot(normal, viewDir), 0.0));
+    let celBehind = clamp(-dot(lightDir, viewDir) * 0.65 + 0.48, 0.0, 1.0);
+    celDirect += celLight * celBehind * celEdge * smoothstep(-0.42, -0.15, celFacing) * celRim * mix(albedo, vec3<f32>(1.0), 0.48);
 `,
       gl: /* glsl */ `
     vec3 celLight = light.color * attenuation * shadow;
-    float celTurned = smoothstep(-0.02, 0.13, nDotL + celBrush * 0.13);
-    float celGradient = mix(0.42, 1.0, smoothstep(0.02, 0.95, nDotL + celBrush * 0.08));
-    celDirect += celLight * celTurned * celGradient * celDiffuse * albedo;
-    vec3 celTint = mix(vec3(1.0), albedo, celMetal);
-    float celHalf = pow(max(dot(normal, normalize(lightDir + viewDir)), 0.0), celTightness);
-    celDirect += celLight * celTint * (smoothstep(0.42, 0.58, celHalf) + celHalf * 0.4) * celTurned * celShine;
-    float celGrazing = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.0);
+    float celTurned = smoothstep(-0.02, 0.14, nDotL + celBrush * 0.13);
+    float celGradient = mix(0.38, 1.0, smoothstep(0.02, 0.92, nDotL + celBrush * 0.08));
+    float celTermBand = smoothstep(-0.08, 0.08, nDotL) * (1.0 - smoothstep(0.08, 0.34, nDotL));
+    vec3 celTermWarm = mix(vec3(1.0), vec3(1.24, 0.93, 0.72), celTermBand * 0.62);
+    celDirect += celLight * celTurned * celGradient * celDiffuse * albedo * celTermWarm;
+    if (celShine > 0.0) {
+      vec3 celTint = mix(vec3(1.0), albedo, celMetal);
+      float celHalf = pow(max(dot(normal, normalize(lightDir + viewDir)), 0.0), celTightness);
+      celDirect += celLight * celTint * (smoothstep(0.42, 0.58, celHalf) + celHalf * 0.48) * celTurned * celShine;
+    }
     float celFacing = dot(normal, lightDir);
-    celDirect += celLight * albedo * celGrazing * clamp(celFacing + 0.5, 0.0, 1.0) * celSheen;
-    celDirect += celLight * smoothstep(0.55, 0.62, celGrain) * celTurned * celSparkle * 2.5;
-    float celEdge = smoothstep(0.55, 0.65, 1.0 - dot(normal, viewDir));
-    float celBehind = clamp(-dot(lightDir, viewDir), 0.0, 1.0);
-    celDirect += celLight * celBehind * celEdge * smoothstep(-0.35, -0.25, celFacing) * celRim * mix(albedo, vec3(1.0), 0.4);
+    if (celSheen > 0.0) {
+      float celGrazing = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.0);
+      celDirect += celLight * albedo * celGrazing * clamp(celFacing + 0.5, 0.0, 1.0) * celSheen;
+      if (celMetal < 0.05) {
+        float celBack = pow(clamp(dot(viewDir, normalize(-lightDir + normal * 0.45)), 0.0, 1.0), 3.0);
+        vec3 celSssTint = mix(vec3(1.18, 1.08, 0.68), vec3(0.76, 0.94, 1.22), step(0.1, celSparkle));
+        celDirect += celLight * albedo * celSssTint * celBack * (0.28 + celSheen * 0.65);
+      }
+    }
+    if (celSparkle > 0.0) {
+      celDirect += celLight * smoothstep(0.76, 0.86, celGrain) * smoothstep(0.25, 0.72, nDotL) * celSparkle * 0.65;
+    }
+    float celEdge = smoothstep(0.48, 0.72, 1.0 - max(dot(normal, viewDir), 0.0));
+    float celBehind = clamp(-dot(lightDir, viewDir) * 0.65 + 0.48, 0.0, 1.0);
+    celDirect += celLight * celBehind * celEdge * smoothstep(-0.42, -0.15, celFacing) * celRim * mix(albedo, vec3(1.0), 0.48);
 `,
     },
     postLighting: {
       gpu: /* wgsl */ `
-  // The shadow side takes the sky's colour, shading smoothly to the ground's where it faces down.
   let celAround = mix(material.ground.rgb, material.sky.rgb, smoothstep(-0.8, 0.9, normal.y));
-  // Snow's shadows are lit by the light bounced about inside it, and bluer.
-  let celScattered = celAround * (1.0 + celSparkle * 0.35) * vec3<f32>(1.0 - celSparkle * 0.08, 1.0, 1.0 + celSparkle * 0.12);
+  let celScattered = celAround * (1.0 + celSparkle * 0.14) * vec3<f32>(1.0 - celSparkle * 0.12, 1.0, 1.0 + celSparkle * 0.18);
   var celLit = celDirect + celScattered * albedo * celDiffuse;
-  // Metal shows the sky and the ground, banded at the horizon as a painter would show chrome.
-  let celAbove = smoothstep(-0.02, 0.06, reflect(-viewDir, normal).y);
-  celLit += mix(material.ground.rgb * 0.6, material.sky.rgb * 1.6, celAbove) * albedo * celMetal;
-  finalColor = mix(celLit, material.hazeColour.rgb, hazeShare(celToEye, material.hazeShape.x, material.hazeShape.y, material.hazeColour.a));
+  if (celMetal > 0.0) {
+    let celRefl = reflect(-viewDir, normal);
+    let celAbove = smoothstep(-0.04, 0.12, celRefl.y);
+    let celFresnel = 0.72 + 0.78 * pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0);
+    let celHorizon = exp(-abs(celRefl.y) * 9.0) * 0.38;
+    celLit += (mix(material.ground.rgb * 0.55, material.sky.rgb * 1.65, celAbove) + material.sky.rgb * celHorizon) * albedo * celMetal * celFresnel;
+  }
+  let celLowMist = 1.0 + smoothstep(6.0, -5.0, input.vPosition.y) * 0.35;
+  let celHazeAmt = hazeShare(celToEye, material.hazeShape.x, material.hazeShape.y * celLowMist, material.hazeColour.a);
+  let celHazeCol = mix(material.hazeColour.rgb, mix(material.hazeColour.rgb, material.sky.rgb, 0.32), smoothstep(-1.0, 16.0, input.vPosition.y));
+  let celAerial = mix(celLit, vec3<f32>(dot(celLit, vec3<f32>(0.2126, 0.7152, 0.0722))), celHazeAmt * 0.22);
+  finalColor = mix(celAerial, celHazeCol, celHazeAmt);
 `,
       gl: /* glsl */ `
   vec3 celAround = mix(material.ground.rgb, material.sky.rgb, smoothstep(-0.8, 0.9, normal.y));
-  vec3 celScattered = celAround * (1.0 + celSparkle * 0.35) * vec3(1.0 - celSparkle * 0.08, 1.0, 1.0 + celSparkle * 0.12);
+  vec3 celScattered = celAround * (1.0 + celSparkle * 0.14) * vec3(1.0 - celSparkle * 0.12, 1.0, 1.0 + celSparkle * 0.18);
   vec3 celLit = celDirect + celScattered * albedo * celDiffuse;
-  float celAbove = smoothstep(-0.02, 0.06, reflect(-viewDir, normal).y);
-  celLit += mix(material.ground.rgb * 0.6, material.sky.rgb * 1.6, celAbove) * albedo * celMetal;
-  finalColor = mix(celLit, material.hazeColour.rgb, hazeShare(celToEye, material.hazeShape.x, material.hazeShape.y, material.hazeColour.a));
+  if (celMetal > 0.0) {
+    vec3 celRefl = reflect(-viewDir, normal);
+    float celAbove = smoothstep(-0.04, 0.12, celRefl.y);
+    float celFresnel = 0.72 + 0.78 * pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0);
+    float celHorizon = exp(-abs(celRefl.y) * 9.0) * 0.38;
+    celLit += (mix(material.ground.rgb * 0.55, material.sky.rgb * 1.65, celAbove) + material.sky.rgb * celHorizon) * albedo * celMetal * celFresnel;
+  }
+  float celLowMist = 1.0 + smoothstep(6.0, -5.0, vPosition.y) * 0.35;
+  float celHazeAmt = hazeShare(celToEye, material.hazeShape.x, material.hazeShape.y * celLowMist, material.hazeColour.a);
+  vec3 celHazeCol = mix(material.hazeColour.rgb, mix(material.hazeColour.rgb, material.sky.rgb, 0.32), smoothstep(-1.0, 16.0, vPosition.y));
+  vec3 celAerial = mix(celLit, vec3(dot(celLit, vec3(0.2126, 0.7152, 0.0722))), celHazeAmt * 0.22);
+  finalColor = mix(celAerial, celHazeCol, celHazeAmt);
 `,
     },
   }),
@@ -411,7 +423,7 @@ export function setHaze(material: BaseMaterial3D, { colour, start, density, most
 /** What each lit material's surface is, to set its light all around later. */
 const finishes = new WeakMap<BaseMaterial3D, Finish>();
 
-/** A lit surface, coloured by its vertices, as every solid thing in a diorama is. */
+/** A lit surface, coloured by its vertices, textured and bump-mapped by its finish. */
 export function celMaterial(finish: Finish) {
   const material = new BaseMaterial3D({
     label: `cel ${finish}`,
@@ -421,10 +433,15 @@ export function celMaterial(finish: Finish) {
       bitsGpu: [celSurfaceBit, celLightingBit],
       bitsGl: [celSurfaceBit, celLightingBit],
     },
+    textures: {
+      surfaceMap: surfaceTexture(finish),
+    },
   });
-  const { diffuse, shine, tightness, metal, sheen, sparkle } = SURFACES[finish];
+  const { diffuse, shine, tightness, metal, sheen, sparkle, tile, bump, contrast, warp, macro } =
+    SURFACES[finish];
   material.data["finishA"] = [diffuse, shine, tightness, metal];
-  material.data["finishB"] = [sheen, sparkle, 1, 0];
+  material.data["finishB"] = [sheen, sparkle, 1, tile];
+  material.data["finishC"] = [bump, contrast, warp, macro];
   finishes.set(material, finish);
   return material;
 }
@@ -433,8 +450,8 @@ export function celMaterial(finish: Finish) {
 export function setAround(material: BaseMaterial3D, { sky, ground }: Around, rim: number) {
   material.data["sky"] = [...sky, 1];
   material.data["ground"] = [...ground, 1];
-  const { sheen, sparkle } = SURFACES[finishes.get(material) ?? "matte"];
-  material.data["finishB"] = [sheen, sparkle, rim, 0];
+  const { sheen, sparkle, tile } = SURFACES[finishes.get(material) ?? "matte"];
+  material.data["finishB"] = [sheen, sparkle, rim, tile];
 }
 
 /**
@@ -456,117 +473,6 @@ export function glowMaterial({ additive = false, sky = false } = {}) {
   return material;
 }
 
-/**
- * Turbulent, advected volumetric breath (fire, frost, acid) or the dark smoke
- * and vapour billowing around it. Uses `breathState` (time, intensity, head,
- * tail) and `breathStyle` (length, speed, smokeFlag, swirl). When `length` is
- * 0, renders as a 3D billowing puff rather than a directional jet.
- */
-const breathBit: ShaderBit = {
-  name: "dioramaBreath",
-  requires: [paintBit, localBit],
-  bindings: {
-    material: {
-      baseColor: "vec4<f32>",
-      ...HAZE_BINDINGS,
-      breathState: "vec4<f32>",
-      breathStyle: "vec4<f32>",
-    },
-  },
-  gpu: {
-    fragment: {
-      material: /* wgsl */ `
-  let bTime = material.breathState.x;
-  let bIntensity = material.breathState.y;
-  let bHead = material.breathState.z;
-  let bTail = material.breathState.w;
-  let bLen = material.breathStyle.x;
-  let bSpeed = material.breathStyle.y;
-  let bSmoke = material.breathStyle.z;
-  let bSwirl = material.breathStyle.w;
-  let bIsJet = step(0.001, bLen);
-  let bLocal = input.vLocal;
-  let bZ = mix(0.45, clamp(bLocal.z / max(bLen, 0.001), 0.0, 1.0), bIsJet);
-  let bAng = bZ * bSwirl * 6.28318 - bTime * 2.4;
-  let bCos = cos(bAng);
-  let bSin = sin(bAng);
-  let bSpin = vec3<f32>(
-    bLocal.x * bCos - bLocal.y * bSin,
-    bLocal.x * bSin + bLocal.y * bCos,
-    bLocal.z - bTime * bSpeed
-  );
-  let bN1 = paintNoise(bSpin * vec3<f32>(1.15, 1.15, 0.48));
-  let bN2 = paintNoise(bSpin * vec3<f32>(2.6, 2.6, 1.2) + vec3<f32>(11.3, 4.7, -bTime * bSpeed * 0.55));
-  let bN3 = paintNoise(bLocal * vec3<f32>(5.2, 5.2, 2.4) + vec3<f32>(-3.1, 8.9, -bTime * bSpeed * 1.45));
-  let bTurb = clamp((bN1 * 0.52 + bN2 * 0.33 + bN3 * 0.15) * 0.5 + 0.5, 0.0, 1.0);
-  let bView = normalize(camera.uCameraPosition.xyz - input.vPosition);
-  let bFacing = abs(dot(normalize(normal), bView));
-  let bSoft = pow(bFacing, mix(0.85, 1.85, bZ));
-  let bCore = mix(0.6, 0.08, bZ) * bIsJet;
-  let bDensity = smoothstep(0.14 + bZ * 0.28, 0.72 + bZ * 0.12, bTurb * 0.78 + bSoft * 0.52 + bCore * (1.0 - bZ));
-  let bRipple = (bTurb - 0.5) * 0.22;
-  let bFront = 1.0 - smoothstep(bHead - 0.22, bHead + 0.04, bZ - bRipple);
-  let bBack = smoothstep(bTail - 0.04, bTail + 0.22, bZ + bRipple);
-  let bWave = mix(1.0, bFront * bBack, bIsJet);
-  let bTipFade = mix(1.0, 1.0 - smoothstep(0.7, 1.0, bZ - bRipple * 0.5), bIsJet);
-  let bShape = bDensity * bSoft * bWave * bTipFade * bIntensity;
-  let bFilament = pow(clamp(bTurb * bSoft * 1.35, 0.0, 1.0), 2.1) * (1.0 - bZ * 0.5);
-  let bHaze = hazeShare(distance(camera.uCameraPosition.xyz, input.vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
-  let bFireCol = albedo * material.baseColor.rgb * (bShape * (1.15 + bFilament * 1.75)) * (1.0 - bHaze * 0.55);
-  let bSmokeCol = mix(albedo * material.baseColor.rgb * (0.6 + bTurb * 0.6), material.hazeColour.rgb, bHaze * 0.7);
-  albedo = mix(bFireCol, bSmokeCol, bSmoke);
-  alpha *= mix(1.0, clamp(bShape * 0.78, 0.0, 0.85), bSmoke) * material.baseColor.a;
-`,
-    },
-  },
-  gl: {
-    fragment: {
-      material: /* glsl */ `
-  float bTime = material.breathState.x;
-  float bIntensity = material.breathState.y;
-  float bHead = material.breathState.z;
-  float bTail = material.breathState.w;
-  float bLen = material.breathStyle.x;
-  float bSpeed = material.breathStyle.y;
-  float bSmoke = material.breathStyle.z;
-  float bSwirl = material.breathStyle.w;
-  float bIsJet = step(0.001, bLen);
-  vec3 bLocal = vLocal;
-  float bZ = mix(0.45, clamp(bLocal.z / max(bLen, 0.001), 0.0, 1.0), bIsJet);
-  float bAng = bZ * bSwirl * 6.28318 - bTime * 2.4;
-  float bCos = cos(bAng);
-  float bSin = sin(bAng);
-  vec3 bSpin = vec3(
-    bLocal.x * bCos - bLocal.y * bSin,
-    bLocal.x * bSin + bLocal.y * bCos,
-    bLocal.z - bTime * bSpeed
-  );
-  float bN1 = paintNoise(bSpin * vec3(1.15, 1.15, 0.48));
-  float bN2 = paintNoise(bSpin * vec3(2.6, 2.6, 1.2) + vec3(11.3, 4.7, -bTime * bSpeed * 0.55));
-  float bN3 = paintNoise(bLocal * vec3(5.2, 5.2, 2.4) + vec3(-3.1, 8.9, -bTime * bSpeed * 1.45));
-  float bTurb = clamp((bN1 * 0.52 + bN2 * 0.33 + bN3 * 0.15) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 bView = normalize(uCameraPosition.xyz - vPosition);
-  float bFacing = abs(dot(normalize(normal), bView));
-  float bSoft = pow(bFacing, mix(0.85, 1.85, bZ));
-  float bCore = mix(0.6, 0.08, bZ) * bIsJet;
-  float bDensity = smoothstep(0.14 + bZ * 0.28, 0.72 + bZ * 0.12, bTurb * 0.78 + bSoft * 0.52 + bCore * (1.0 - bZ));
-  float bRipple = (bTurb - 0.5) * 0.22;
-  float bFront = 1.0 - smoothstep(bHead - 0.22, bHead + 0.04, bZ - bRipple);
-  float bBack = smoothstep(bTail - 0.04, bTail + 0.22, bZ + bRipple);
-  float bWave = mix(1.0, bFront * bBack, bIsJet);
-  float bTipFade = mix(1.0, 1.0 - smoothstep(0.7, 1.0, bZ - bRipple * 0.5), bIsJet);
-  float bShape = bDensity * bSoft * bWave * bTipFade * bIntensity;
-  float bFilament = pow(clamp(bTurb * bSoft * 1.35, 0.0, 1.0), 2.1) * (1.0 - bZ * 0.5);
-  float bHaze = hazeShare(distance(uCameraPosition.xyz, vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
-  vec3 bFireCol = albedo * material.baseColor.rgb * (bShape * (1.15 + bFilament * 1.75)) * (1.0 - bHaze * 0.55);
-  vec3 bSmokeCol = mix(albedo * material.baseColor.rgb * (0.6 + bTurb * 0.6), material.hazeColour.rgb, bHaze * 0.7);
-  albedo = mix(bFireCol, bSmokeCol, bSmoke);
-  alpha *= mix(1.0, clamp(bShape * 0.78, 0.0, 0.85), bSmoke) * material.baseColor.a;
-`,
-    },
-  },
-};
-
 /** Clear, glowing crystal, its facets catching the light. */
 export function crystalMaterial() {
   return new UnlitMaterial({
@@ -578,40 +484,7 @@ export function crystalMaterial() {
   });
 }
 
-/** Turbulent, animated dragon breath: additive inferno (`smoke: false`) or billowing dark vapour (`smoke: true`). */
-export function breathMaterial({
-  length = 8,
-  speed = 13,
-  smoke = false,
-  swirl = 0.55,
-} = {}) {
-  const material = new UnlitMaterial({
-    label: smoke ? "breath smoke" : "breath jet",
-    vertexColors: true,
-    fog: false,
-    doubleSided: true,
-    alphaMode: "blend",
-    descriptor: { bitsGpu: [breathBit], bitsGl: [breathBit] },
-  });
-  material.data["breathState"] = [0, 0, 0, 0];
-  material.data["breathStyle"] = [length, speed, smoke ? 1 : 0, swirl];
-  material.state.blendMode = smoke ? "normal" : "add";
-  material.state.depthMask = false;
-  return material;
-}
-
-/** Updates a `breathMaterial`'s animation state: `time`, `intensity` (0..1), advancing `head` (0..1), and detaching `tail` (0..1). */
-export function setBreathState(
-  material: BaseMaterial3D,
-  time: number,
-  intensity: number,
-  head: number,
-  tail: number,
-) {
-  material.data["breathState"] = [time, intensity, head, tail];
-}
-
 /** A material that does no lighting of its own. */
-class UnlitMaterial extends BaseMaterial3D {
+export class UnlitMaterial extends BaseMaterial3D {
   override lit = false;
 }

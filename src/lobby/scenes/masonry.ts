@@ -62,6 +62,7 @@ export function banner(piece: Piece, [field, charge]: [Vec3, Vec3]) {
     linear("#5a3a24"),
     {
       turn: [0, 0, Math.PI / 2],
+      finish: "bark",
     },
   );
   const cloth = piece.part([0, -0.05, 0.02]);
@@ -72,7 +73,7 @@ export function banner(piece: Piece, [field, charge]: [Vec3, Vec3]) {
   shape.lineTo(0.55, -long);
   shape.lineTo(0, -long + d.between(0, 0.6));
   shape.lineTo(-0.55, -long);
-  cloth.solid(cutOut(shape), field);
+  cloth.solid(cutOut(shape), field, { finish: "velvet" });
   const kind = d.roll(3);
   if (kind === 0)
     cloth.solid(
@@ -126,6 +127,7 @@ export function window_(piece: Piece, side: -1 | 1, { width, height, pointed, ou
   piece.solid(cutOut(arch(width + 0.2, height + 0.2, pointed)), linear("#3a3440"), {
     at: [side * 0.08, -0.1, 0],
     turn: facing,
+    finish: "masonry",
   });
   piece.glow(cutOut(arch(width, height, pointed)), outside, { turn: facing });
   const bar = linear("#2a2630");
@@ -133,11 +135,13 @@ export function window_(piece: Piece, side: -1 | 1, { width, height, pointed, ou
     piece.solid(box({ width: 0.06, height, depth: 0.08 }), bar, {
       at: [-side * 0.1, height / 2, 0],
       turn: facing,
+      finish: "metal",
     });
     for (let y = height * 0.3; y < height * 0.75; y += height * 0.3)
       piece.solid(box({ width, height: 0.06, depth: 0.08 }), bar, {
         at: [-side * 0.1, y, 0],
         turn: facing,
+        finish: "metal",
       });
   }
   // The light slanting down onto the stair.

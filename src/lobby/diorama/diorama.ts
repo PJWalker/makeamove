@@ -6,16 +6,27 @@ import {
   linearRgbToSrgb,
   Mesh3D,
   PointLight,
+  SpotLight,
   Vector3,
 } from "@pixi/3d";
 import type { BaseMaterial3D, Light } from "@pixi/3d";
 import seededRandom from "../../lib/seededRandom";
 import { celMaterial, crystalMaterial, glowMaterial, setAround, setHaze } from "./celBits";
 import type { Around, Haze } from "./celBits";
-import type { Land } from "./ground";
-import { Piece } from "./kit";
-import type { Materials, Vec3 } from "./kit";
+import { flowMaterial, setFlowTime } from "./flow";
+import type { FlowOptions } from "./flow";
+import { geometryOf, Piece, SHADOWED as SHADOWED_BATCHES } from "./kit";
+import type {
+  Batch,
+  FlickerKind,
+  Land,
+  LightOptions,
+  Materials,
+  SpotLightOptions,
+  Vec3,
+} from "./kit";
 import { unit } from "./solid";
+import type { Solid } from "./solid";
 import { scale } from "./vec";
 
 /*
@@ -55,10 +66,10 @@ export interface Mood {
 
 /** A light that flickers like a flame or flashes like lightning. */
 export interface Flicker {
-  light: DirectionalLight | PointLight;
+  light: DirectionalLight | PointLight | SpotLight;
   strength: number;
   period: number;
-  kind?: "burst" | "flame" | "flash" | "steady" | undefined;
+  kind?: FlickerKind | undefined;
 }
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -82,7 +93,7 @@ export function burstAt(seconds: number) {
 }
 
 /** Distant lightning: a sharp double flash every thirteen seconds or so. */
-function flashAt(seconds: number) {
+export function flashAt(seconds: number) {
   const along = (seconds / 12.7) % 1;
   const first = Math.exp(-(((along - 0.08) / 0.006) ** 2));
   const second = 0.75 * Math.exp(-(((along - 0.105) / 0.008) ** 2));
@@ -104,15 +115,6 @@ function strengthAt(flicker: Flicker, seconds: number, index: number) {
       return flameAt(seconds, flicker.period, index);
     }
   }
-}
-
-/** How strong a point light is, how far it reaches, how it flickers, and what it moves with. */
-interface LightOptions {
-  strength?: number;
-  reach?: number;
-  period?: number;
-  kind?: Flicker["kind"];
-  piece?: Container3D | Piece | undefined;
 }
 
 /** Sets a light's colour from linear RGB, putting any brightness over 1 into how strong it is; how much that was. */
@@ -143,6 +145,14 @@ export class Diorama {
   /** How far to one side the viewer stands, and how far towards a third what lies ahead is set, for a scene framed off-centre. */
   aside: readonly [number, number] | undefined;
   third: number | undefined;
+  /** How far behind the party the eye stands, for wide landscape-focused shots. */
+  pullback: readonly [number, number] | undefined;
+  /** Keep the camera pointed at `feature` even while the eye drifts. */
+  lockTarget = false;
+  /** Optional camera move style hint for framing.ts; omitted to let framing choose. */
+  cameraStyle: "arc" | "crane" | "push" | "wide" | undefined;
+  /** Live world position drawing the party's attention (the scouting wisp). */
+  gazeTarget: Vec3 | undefined;
   /** The ground everything stands on, once it's laid. */
   land: Land | undefined;
   private readonly pieces: Piece[] = [];
@@ -157,9 +167,18 @@ export class Diorama {
   constructor(seed: string) {
     this.random = seededRandom(seed);
     this.materials = {
+      bark: this.keep(celMaterial("bark")),
+      basalt: this.keep(celMaterial("basalt")),
+      earth: this.keep(celMaterial("earth")),
+      foliage: this.keep(celMaterial("foliage")),
+      limestone: this.keep(celMaterial("limestone")),
+      masonry: this.keep(celMaterial("masonry")),
       matte: this.keep(celMaterial("matte")),
       metal: this.keep(celMaterial("metal")),
+      scales: this.keep(celMaterial("scales")),
+      shale: this.keep(celMaterial("shale")),
       snow: this.keep(celMaterial("snow")),
+      stone: this.keep(celMaterial("stone")),
       velvet: this.keep(celMaterial("velvet")),
       glow: this.keep(glowMaterial()),
       crystal: this.keep(crystalMaterial()),
@@ -227,8 +246,25 @@ export class Diorama {
   }
 
   /** A new piece standing at `at`. */
-  piece(at: Vec3, { ground = false } = {}) {
-    return this.stand(new Piece(this, at, { ground }));
+  piece(
+    at: Vec3,
+    { ground = false, materials }: { ground?: boolean; materials?: Partial<Materials> } = {},
+  ) {
+    return this.stand(
+      new Piece(this, at, {
+        ground,
+        ...(materials ? { materials: { ...this.materials, ...materials } } : {}),
+      }),
+    );
+  }
+
+  /** A piece whose `glow` batch draws an animated flowing water or lava surface. */
+  flowingPiece(at: Vec3, options: FlowOptions = {}, { ground = true } = {}) {
+    const flow = this.adopt(flowMaterial(options));
+    this.onPose((seconds) => {
+      setFlowTime(flow, seconds);
+    });
+    return this.piece(at, { ground, materials: { glow: flow } });
   }
 
   /** A new piece whose light (what it lays over things) can change colour as it plays: it, and a way to set that colour. */
@@ -247,13 +283,22 @@ export class Diorama {
     return piece;
   }
 
-  /** A piece of the sky, drawn behind everything, fading in rather than standing up. */
+  /** A piece of the sky, drawn behind everything. */
   skyPiece() {
     const piece = new Piece(this, [0, 0, 0], {
       materials: {
+        bark: this.skyMaterial,
+        basalt: this.skyMaterial,
+        earth: this.skyMaterial,
+        foliage: this.skyMaterial,
+        limestone: this.skyMaterial,
+        masonry: this.skyMaterial,
         matte: this.skyMaterial,
         metal: this.skyMaterial,
+        scales: this.skyMaterial,
+        shale: this.skyMaterial,
         snow: this.skyMaterial,
+        stone: this.skyMaterial,
         velvet: this.skyMaterial,
         glow: this.skyMaterial,
         crystal: this.skyMaterial,
@@ -271,6 +316,55 @@ export class Diorama {
     { strength = 6, reach = 9, period = 3.7, kind = "flame", piece }: LightOptions = {},
   ) {
     const light = new PointLight({ range: reach });
+    return this.placeLight(light, { at, colour, strength, period, kind, piece });
+  }
+
+  /** A spot light at `at` in `piece` (or the scene), shining along its local -z. */
+  spotLight(
+    at: Vec3,
+    colour: Vec3,
+    {
+      strength = 6,
+      reach = 9,
+      period = 3.7,
+      kind = "flame",
+      piece,
+      coneAngle = 60,
+      penumbra = 0.4,
+      radius = 0.1,
+      castShadow = false,
+      shadow,
+    }: SpotLightOptions = {},
+  ) {
+    const light = new SpotLight({
+      range: reach,
+      coneAngle,
+      penumbra,
+      radius,
+      castShadow,
+      ...(shadow ? { shadow } : {}),
+    });
+    return this.placeLight(light, { at, colour, strength, period, kind, piece });
+  }
+
+  private placeLight<T extends PointLight | SpotLight>(
+    light: T,
+    {
+      at,
+      colour,
+      strength,
+      period,
+      kind,
+      piece,
+    }: {
+      at: Vec3;
+      colour: Vec3;
+      strength: number;
+      period: number;
+      kind: Flicker["kind"];
+      piece: Container3D | Piece | undefined;
+    },
+  ) {
     const most = colourLight(light, colour);
     light.intensity = strength * most;
     light.position.set(...at);
@@ -297,9 +391,26 @@ export class Diorama {
     this.motions.push(motion);
   }
 
-  /** Merges every piece's solids, ready to draw. */
+  /** Merges every static piece's solids by material into shared meshes, and finishes animated pieces. */
   finish() {
-    for (const piece of this.pieces) piece.finish();
+    const worldBatches = new Map<Batch, Solid[]>();
+    for (const piece of this.pieces) {
+      if (piece.collectStatic(worldBatches)) {
+        piece.hinge.removeFromParent();
+      }
+    }
+    for (const [kind, solids] of worldBatches) {
+      if (solids.length === 0) continue;
+      const shadows = SHADOWED_BATCHES.has(kind);
+      this.root.addChild(
+        new Mesh3D({
+          geometry: geometryOf(solids),
+          material: this.materials[kind],
+          castShadow: shadows,
+          receiveShadow: shadows,
+        }),
+      );
+    }
   }
 
   /** Poses the diorama at a moment: flickering lights and swaying/breathing motion. */

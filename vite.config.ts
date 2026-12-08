@@ -88,6 +88,7 @@ export default defineConfig({
       ".claude",
       ".playwright*",
       ".vscode",
+      "src/lobby/diorama/meshes",
       "src/systems/dnd55e/srd",
       "src/systems/blades-in-the-dark/abilities.json",
       "src/systems/dungeon-world-2/rulebook.json",

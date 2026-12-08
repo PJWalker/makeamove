@@ -75,16 +75,6 @@ export function turnedAbout(axis: Vec3, angle: number): Matrix {
   ];
 }
 
-/** A point moved by `matrix`. */
-export function transformed(matrix: Matrix, [x, y, z]: Vec3): Vec3 {
-  const m = (index: number) => matrix[index] ?? 0;
-  return [
-    m(0) * x + m(4) * y + m(8) * z + m(12),
-    m(1) * x + m(5) * y + m(9) * z + m(13),
-    m(2) * x + m(6) * y + m(10) * z + m(14),
-  ];
-}
-
 /** `v` made unit length, or left alone if it has none. */
 export function unit([x, y, z]: Vec3): Vec3 {
   const length = Math.hypot(x, y, z);
@@ -97,9 +87,6 @@ export const cross = ([ax, ay, az]: Vec3, [bx, by, bz]: Vec3): Vec3 => [
   az * bx - ax * bz,
   ax * by - ay * bx,
 ];
-
-/** The difference of two points. */
-export const minus = ([ax, ay, az]: Vec3, [bx, by, bz]: Vec3): Vec3 => [ax - bx, ay - by, az - bz];
 
 export class Solid {
   positions: Float32Array;
@@ -324,22 +311,38 @@ export class Solid {
   }
 }
 
-/** Several solids as one, unindexed, keeping their normals and colours. */
+/** Several solids as one, keeping indices, normals and colours. */
 export function merged(solids: readonly Solid[]) {
-  const loose = solids.map((solid) => solid.unindexed());
-  let total = 0;
-  for (const solid of loose) total += solid.count;
-  const positions = new Float32Array(total * 3);
-  const normals = new Float32Array(total * 3);
-  const colours = new Float32Array(total * 3).fill(1);
-  let offset = 0;
-  for (const solid of loose) {
-    positions.set(solid.positions, offset * 3);
-    if (solid.normals) normals.set(solid.normals, offset * 3);
-    if (solid.colours) colours.set(solid.colours, offset * 3);
-    offset += solid.count;
+  let totalVerts = 0;
+  let totalIndices = 0;
+  for (const solid of solids) {
+    totalVerts += solid.count;
+    totalIndices += solid.indices ? solid.indices.length : solid.count;
   }
-  const whole = new Solid(positions, { normals });
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const colours = new Float32Array(totalVerts * 3).fill(1);
+  const indices = new Uint32Array(totalIndices);
+  let vertOffset = 0;
+  let indexOffset = 0;
+  for (const solid of solids) {
+    positions.set(solid.positions, vertOffset * 3);
+    if (solid.normals) normals.set(solid.normals, vertOffset * 3);
+    if (solid.colours) colours.set(solid.colours, vertOffset * 3);
+    if (solid.indices) {
+      for (let i = 0; i < solid.indices.length; i++) {
+        indices[indexOffset + i] = solid.indices[i]! + vertOffset;
+      }
+      indexOffset += solid.indices.length;
+    } else {
+      for (let i = 0; i < solid.count; i++) {
+        indices[indexOffset + i] = vertOffset + i;
+      }
+      indexOffset += solid.count;
+    }
+    vertOffset += solid.count;
+  }
+  const whole = new Solid(positions, { indices, normals });
   whole.colours = colours;
   return whole;
 }

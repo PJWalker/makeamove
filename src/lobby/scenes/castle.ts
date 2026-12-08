@@ -1,11 +1,16 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { cutOut } from "../diorama/outline";
 import { box } from "../diorama/solids";
+import { distantSilhouette, flushingFlock } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
 import { blend, hsl, linear, shade } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
+import { flame, TORCHLIGHT } from "../diorama/fire";
+import { placePart } from "../diorama/meshPack";
+import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { party } from "../diorama/party";
 import strays from "../diorama/strays";
+import { MASONRY_COURSE } from "../diorama/textures";
 import { arch, banner, sconce, window_ } from "./masonry";
 import type { Light } from "./masonry";
 import { along, BEND, beside, GAP, inTheWay, PARTY, ribs, stepAt, steps, walls } from "./stairway";
@@ -30,32 +35,28 @@ const OUTSIDE = ["#9ab8ff", "#fff0d8", "#ffb070"].map((hex) => linear(hex));
 function flight(d: Diorama): Flight {
   // From dead straight to a spiral turning about 2.5 m from its middle.
   const curving = d.random() < 0.35 ? 0 : (d.random() < 0.5 ? -1 : 1) * d.between(0.03, 0.4);
-  const tread = d.between(0.28, 0.55);
-  const steep = d.between(0.35, 0.75);
+  // Each step rises one brick course and runs one or two courses deep, so step edges fall on mortar lines.
+  const tread = MASONRY_COURSE * (1 + d.roll(2));
   const width = d.between(2, 5.5);
   const down = d.random() < 0.4;
   return {
     curve: curving,
     width,
     tread,
-    rise: tread * steep * (down ? -1 : 1),
+    rise: MASONRY_COURSE * (down ? -1 : 1),
     // Going down, the hindmost of the party stand at the head of the stair, so nothing behind them rises into the view.
-    from: down ? PARTY - 1.5 * GAP + 0.3 : 0,
+    from: down ? Math.ceil((PARTY - 1.5 * GAP + 0.1) / tread) * tread : 0,
     length: d.between(22, 34),
     headroom: d.between(3.6, 7),
     ribs: d.random() < 0.6 ? d.between(2.5, 6) : undefined,
   };
 }
 
-/** Draws what the walls are built of: big dressed blocks to small bricks, smooth to rough rubble. */
+/** Draws the walls' stonework colour and how much their weathering varies. */
 function masonry(d: Diorama): Masonry {
-  const course = d.between(0.22, 0.7);
   return {
     colour: hsl(d.random(), d.between(0, 0.35) ** 1.5, d.between(0.22, 0.5)),
     variety: d.between(0.04, 0.4),
-    long: course * d.between(1.6, 3.2),
-    course,
-    rough: d.random() < 0.4 ? d.between(0.01, 0.06) : 0,
   };
 }
 
@@ -74,6 +75,7 @@ function destination(d: Diorama, stair: Flight, glow: Vec3) {
     shade(glow, -2.5),
     {
       at: [0, (stair.headroom + 3) / 2 - 0.5, -0.45],
+      finish: "masonry",
     },
   );
   const kind = d.random();
@@ -88,6 +90,7 @@ function destination(d: Diorama, stair: Flight, glow: Vec3) {
     // A door, light showing round its edges.
     piece.solid(cutOut(arch(width * 0.9, height * 0.94, 0.5)), linear("#5a3a24"), {
       at: [0, 0, 0.02],
+      finish: "bark",
     });
     for (const y of [0.25, 0.6])
       piece.solid(box({ width: width * 0.9, height: 0.08, depth: 0.05 }), linear("#2a2026"), {
@@ -104,8 +107,8 @@ function destination(d: Diorama, stair: Flight, glow: Vec3) {
       });
   }
   d.pointLight([0, height * 0.6, 1.5], glow, {
-    strength: 8,
-    reach: 16,
+    strength: 4.2,
+    reach: 14,
     period: 6,
     piece,
   });
@@ -182,9 +185,10 @@ export default function castle(d: Diorama, seed: string) {
       ground: linear("#3a2a2a"),
       strength: d.between(0.45, 0.8),
     },
-    rim: 0.8,
+    rim: 0.95,
   });
   d.backdrop = air;
+  if (light && d.random() < 0.25) d.flashSun();
   const walling = masonry(d);
   const stones = [walling.colour, shade(walling.colour, 0.15)].map((colour) => shade(colour, 0.1));
   const spots = [0, 1, 2, 3].map((index): Vec3 => {
@@ -203,26 +207,67 @@ export default function castle(d: Diorama, seed: string) {
   steps(d, stair, { stones, sight });
   if (d.random() < 0.5)
     runner(d, stair, {
-      colour: hsl(d.random(), d.between(0.4, 0.8), d.between(0.15, 0.3)),
+      colour: d.pick([linear("#6a1e24"), linear("#4c1c36"), linear("#1e3454"), linear("#78381e")]),
       sight,
     });
   walls(d, stair, { masonry: walling, sight });
   ribs(d, stair, { colour: shade(walling.colour, 0.1), sight });
   furnish(d, stair, { light, sight });
-  const glow = hsl(d.random(), d.between(0.3, 0.9), 0.55);
-  const door = destination(d, stair, blend(glow, outside, d.between(0, 0.5)));
+  const glow = hsl(d.between(0.06, 0.11), d.between(0.58, 0.8), d.between(0.26, 0.36));
+  const door = destination(d, stair, blend(glow, outside, d.between(0, 0.35)));
   // The viewer looks along the stair: at where it leads if that's in line, or else as far up it as runs nearly straight.
   const ahead = BEND + Math.sqrt(3 / Math.max(Math.abs(stair.curve), 1e-3));
+  const rawFeature =
+    ahead >= stair.length ? door : beside(along(stair.curve, ahead), 0, stepAt(stair, ahead) + 1.6);
+  // On descending stairs, keep the aim point near corridor eye-level so the party stays in the lower frame below top UI.
   d.feature =
-    ahead >= stair.length ? door : beside(along(stair.curve, ahead), 0, stepAt(stair, ahead) + 1.2);
+    stair.rise < 0
+      ? [rawFeature[0], Math.max(rawFeature[1], sight.feet + 4.2), rawFeature[2]]
+      : rawFeature;
   // Going down, the viewer is over their heads looking down it; going up, low, looking level or up it.
   const drop = Math.abs(spots[3]![1] - spots[0]![1]);
-  // Looking straight along the stair, just off its middle.
-  d.aside = [0, 0.4];
-  d.above = stair.rise < 0 ? [drop / 2 + 4, drop / 2 + 5.5] : [1.2 - drop / 2, 2.2 - drop / 2];
+  // Ornate wrought-iron gothic brazier flanking the stairway ahead.
+  const brazierS = Math.min(stair.length - 4, 12.5);
+  const brazierSide = d.random() < 0.5 ? -1 : 1;
+  const brazierAt = beside(
+    along(stair.curve, brazierS),
+    brazierSide * (stair.width * 0.42),
+    stepAt(stair, brazierS),
+  );
+  const brazier = d.piece(brazierAt);
+  placePart(brazier, landmarks, "gothicBrazier");
+  flame(brazier, [0, 1.78, 0], 1.15);
+  d.pointLight([0, 2.1, 0], TORCHLIGHT, { strength: 5.4, reach: 11, period: 3.4, piece: brazier });
+
+  // Keep the camera inside the vaulted stairway corridor with the party clearly below top UI.
+  d.aside = [0, Math.min(0.42, stair.width * 0.14)];
+  d.above = stair.rise < 0 ? [drop / 2 + 1.4, drop / 2 + 1.9] : [0.8 - drop / 2, 1.5 - drop / 2];
+  d.third = stair.rise < 0 ? 0 : 0.16;
+  d.pullback = stair.rise < 0 ? [4.4, 5.4] : [4.6, 6.2];
   strays(d, () => beside(along(stair.curve, 9 + d.random() * 4), 0, stepAt(stair, 11)));
+  if (d.random() < 0.5) {
+    const s = Math.min(stair.length - 3, 16);
+    flushingFlock(d, {
+      at: beside(along(stair.curve, s), 0, stepAt(stair, s) + stair.headroom * 0.75),
+      kind: "bats",
+      count: 5,
+    });
+  } else {
+    const s = Math.min(stair.length - 2, 18);
+    const st = along(stair.curve, s);
+    const y = stepAt(stair, s);
+    distantSilhouette(d, {
+      from: beside(st, -stair.width * 0.42, y),
+      to: beside(st, stair.width * 0.42, y),
+      kind: "figure",
+    });
+  }
+  const halfFloor = Math.max(0.45, stair.width / 2 - 0.55);
   party(d, [spots[0]!, spots[1]!, spots[2]!, spots[3]!], {
     seed,
+    formations: ["column"],
+    owl: false,
+    clampX: (x) => Math.max(-halfFloor, Math.min(halfFloor, x)),
     scouts: Array.from({ length: 12 }, () => {
       const s = d.between(8, stair.length);
       return beside(along(stair.curve, s), d.between(-1, 1), stepAt(stair, s) + d.between(1.2, 3));
@@ -237,23 +282,43 @@ const scaleColour = (colour: Vec3, by: number): Vec3 => [
   colour[2] * by,
 ];
 
-/** A carpet runner up the middle of the stair, folding over each step. */
+/** A woven carpet runner with gold trim borders up the middle of the stair, folding over each step. */
 function runner(d: Diorama, stair: Flight, { colour, sight }: { colour: Vec3; sight: Sight }) {
+  const runnerW = stair.width * 0.36;
+  const trim = linear("#c89a3c");
+  const darkBand = shade(colour, -0.35);
   for (let s = 0; s < stair.length; s += stair.tread * 8) {
     const origin = along(stair.curve, s);
     const piece = d.piece([origin.x, 0, origin.z], { ground: s < PARTY * 2 });
-    for (let step = s; step < Math.min(s + stair.tread * 8, stair.length); step += stair.tread) {
+    let treadIndex = 0;
+    for (
+      let step = s;
+      step < Math.min(s + stair.tread * 8, stair.length);
+      step += stair.tread, treadIndex++
+    ) {
       const station = along(stair.curve, step + stair.tread / 2);
       const at = beside(station, 0, stepAt(stair, step + 0.001) + 0.015);
       if (at[1] > sight.feet + 0.1 && inTheWay(sight, step, at)) continue;
+      const localAt: Vec3 = [at[0] - origin.x, at[1], at[2] - origin.z];
+      const turn: Vec3 = [0, -station.heading, 0];
       piece.solid(
-        box({ width: stair.width * 0.34, height: 0.03, depth: stair.tread + 0.01 }),
-        colour,
-        {
-          at: [at[0] - origin.x, at[1], at[2] - origin.z],
-          turn: [0, -station.heading, 0],
-        },
+        box({ width: runnerW, height: 0.03, depth: stair.tread + 0.01 }),
+        treadIndex % 2 === 0 ? colour : blend(colour, darkBand, 0.35),
+        { at: localAt, turn, finish: "velvet" },
       );
+      // Woven gold trim strips along both edges of the runner.
+      for (const edge of [-1, 1] as const) {
+        const edgeAt = beside(
+          station,
+          edge * (runnerW * 0.43),
+          stepAt(stair, step + 0.001) + 0.022,
+        );
+        piece.solid(
+          box({ width: runnerW * 0.075, height: 0.024, depth: stair.tread + 0.012 }),
+          trim,
+          { at: [edgeAt[0] - origin.x, edgeAt[1], edgeAt[2] - origin.z], turn, finish: "velvet" },
+        );
+      }
     }
   }
 }

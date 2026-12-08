@@ -121,7 +121,7 @@ export function halo(radius: number, colour: Vec3, falloff = 2.2) {
 export function flame(piece: Piece, at: Vec3, size = 1) {
   const d = piece.diorama;
   const air = piece.part(at);
-  air.sheen(halo(0.9 * size, [0.5, 0.2, 0.06]), "own", { at: [0, 0.2 * size, -0.03] });
+  air.sheen(halo(0.9 * size, [0.38, 0.15, 0.04]), "own", { at: [0, 0.2 * size, -0.03] });
   const part = piece.part(at);
   const layers: [[number, number], number, number][] = [
     [[0.2, 0.62], 0.55, 0.9],
@@ -131,7 +131,7 @@ export function flame(piece: Piece, at: Vec3, size = 1) {
   for (const [index, [shape, hottest, curve]] of layers.entries()) {
     part.sheen(
       tongue([shape[0] * size, shape[1] * size], d.between(-0.6, 0.6), (inward) =>
-        heat(inward ** curve * hottest),
+        scale(heat(inward ** curve * hottest), 0.5),
       ),
       "own",
       { at: [0, -0.04 * size, index * 0.004] },
@@ -139,7 +139,7 @@ export function flame(piece: Piece, at: Vec3, size = 1) {
   }
   for (const side of [-1, 1]) {
     part.sheen(
-      tongue([0.08 * size, 0.34 * size], side * 0.9, (inward) => heat(inward * 0.5)),
+      tongue([0.08 * size, 0.34 * size], side * 0.9, (inward) => scale(heat(inward * 0.5), 0.5)),
       "own",
       { at: [side * 0.08 * size, -0.02 * size, -0.006] },
     );

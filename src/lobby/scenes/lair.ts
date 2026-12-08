@@ -1,17 +1,21 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { icosahedron, octahedron } from "../diorama/polyhedra";
 import { box, cone, cylinder, sphere } from "../diorama/solids";
+import { fallingDebris } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
 import dragon from "../diorama/dragon";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
-import type { Piece, Vec3 } from "../diorama/kit";
+import type { Finish, Piece, Vec3 } from "../diorama/kit";
+import { placePart } from "../diorama/meshPack";
+import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
 import { flame } from "../diorama/fire";
 import { lumpy, rock, shaft } from "../diorama/props";
 import strays from "../diorama/strays";
 import { scale } from "../diorama/vec";
+import { tunnel } from "./caveTunnel";
 import { arch, scouting, strata, wing } from "./common";
 
 /*
@@ -23,9 +27,9 @@ import { arch, scouting, strata, wing } from "./common";
 
 const FAR = -42;
 const LAIR = -24;
-const GOLD = ["#f0c040", "#d8a030", "#ffe070", "#b88020"];
-const GEMS = ["#e0304a", "#30a0e0", "#40d070", "#b050e0"];
-const ROCKS = ["#4a3a3a", "#3a2e30", "#5a4844", "#2e2426"];
+const GOLD = ["#e8b83c", "#c8922c", "#f6d468", "#9e6e1e"];
+const GEMS = ["#982032", "#285a8e", "#2a784c", "#6e348e"];
+const ROCKS = ["#2c2224", "#221a1c", "#362a2a", "#181214"];
 
 /** A heap of coins: a lumpy mound of gold, with coins, cups and gems scattered over it. */
 function hoard(piece: Piece, size: number) {
@@ -67,12 +71,22 @@ function hoard(piece: Piece, size: number) {
           turn: [d.between(-0.6, 0.6), 0, d.between(-0.6, 0.6)],
         },
       );
-    else if (roll < 0.9)
-      piece.glow(octahedron({ radius: d.between(0.07, 0.14), detail: 0 }), linear(d.pick(GEMS)), {
-        at,
-        size: [1, 1.4, 1],
+    else if (roll < 0.88)
+      piece.solid(octahedron({ radius: d.between(0.06, 0.11), detail: 0 }), linear(d.pick(GEMS)), {
+        finish: "metal",
+        faceted: true,
+        at: [at[0], at[1] + 0.04, at[2]],
+        turn: [d.between(-0.5, 0.5), d.between(0, 3), d.between(-0.5, 0.5)],
+        size: [1, 1.3, 0.85],
       });
-    else {
+    else if (roll < 0.95) {
+      piece.solid(box({ width: 0.22, height: 0.07, depth: 0.11 }), d.pick(golds), {
+        finish: "metal",
+        faceted: true,
+        at: [at[0], at[1] + 0.03, at[2]],
+        turn: [d.between(-0.3, 0.3), d.between(0, 3), d.between(-0.3, 0.3)],
+      });
+    } else {
       piece.solid(
         cylinder({ radiusTop: 0.12, radiusBottom: 0.06, height: 0.2, radialSegments: 8 }),
         golds[1]!,
@@ -115,7 +129,7 @@ function pillar(piece: Piece, stone: Vec3) {
       },
     ),
     shade(stone, -0.2),
-    { at: [0, 0.17, 0] },
+    { at: [0, 0.17, 0], finish: "masonry" },
   );
   for (let index = 0; index < drums; index++) {
     const last = index === drums - 1;
@@ -135,6 +149,7 @@ function pillar(piece: Piece, stone: Vec3) {
       {
         at: [d.between(-0.04, 0.04), 0.35 + index + (last ? 0 : 0.5), 0],
         turn: [last ? d.between(-0.2, 0.2) : 0, d.between(0, 1), last ? d.between(-0.2, 0.2) : 0],
+        finish: "masonry",
       },
     );
     // Fluting.
@@ -143,6 +158,7 @@ function pillar(piece: Piece, stone: Vec3) {
         const angle = (flute / 8) * Math.PI * 2;
         piece.solid(box({ width: 0.06, height: 0.96, depth: 0.06 }), shade(stone, -0.35), {
           at: [Math.cos(angle) * 0.48, 0.85 + index, Math.sin(angle) * 0.48],
+          finish: "masonry",
         });
       }
   }
@@ -155,6 +171,7 @@ function pillar(piece: Piece, stone: Vec3) {
       {
         at: [side * 1.2, 0.46, d.between(-0.4, 0.4)],
         turn: [0, d.between(0, 3), Math.PI / 2],
+        finish: "masonry",
       },
     );
   }
@@ -198,29 +215,47 @@ function brazier(piece: Piece) {
   );
   flame(piece, [0, 1.28, 0], 2);
   d.pointLight([0, 2, 0], linear("#ff9a4a"), {
-    strength: 6,
-    reach: 11,
+    strength: 4.2,
+    reach: 10,
     period: d.between(3, 5),
     piece,
   });
 }
 
+/** Twin shattered obsidian pillars & flaming gothic braziers flanking the dragon's hoard. */
+function lairColumns(d: Diorama, height: (x: number, z: number) => number) {
+  for (const side of [-1, 1] as const) {
+    const px = side * d.between(6.2, 8.2);
+    const pz = d.between(-16, -12);
+    const col = d.piece([px, height(px, pz) - 0.3, pz]);
+    col.body.rotation.y = d.between(0, Math.PI * 2);
+    placePart(col, landmarks, "obsidianPillar");
+    const bx = side * d.between(3.4, 4.4);
+    const bz = d.between(-11, -8);
+    const br = d.piece([bx, height(bx, bz), bz]);
+    placePart(br, landmarks, "gothicBrazier");
+    flame(br, [0, 1.78, 0], 1.3);
+  }
+}
+
 export default function lair(d: Diorama, seed: string) {
   d.light({
-    haze: { colour: linear("#1a0e10"), start: 5, density: 0.035, most: 0.9 },
-    sun: { from: [d.between(-0.3, 0.3), 1, 0.35], colour: linear("#ffe0b0"), strength: 1.6 },
-    ambience: { sky: linear("#4a3a5a"), ground: linear("#a0602a"), strength: 0.55 },
-    rim: 1,
+    haze: { colour: linear("#080508"), start: 4, density: 0.042, most: 0.94 },
+    sun: { from: [d.between(-0.3, 0.3), 1, 0.35], colour: linear("#c8b4a0"), strength: 0.28 },
+    ambience: { sky: linear("#1c1828"), ground: linear("#3a2216"), strength: 0.28 },
+    rim: 0.9,
   });
-  d.backdrop = linear("#120a0c");
+  d.backdrop = linear("#050306");
   const rocks = ROCKS.map((hex) => linear(hex));
   const lumps = d.roll(9999);
   const height = (x: number, z: number) =>
-    relief([x, z], lumps, 0.4) + Math.max(0, Math.abs(x) - 8) ** 1.2 * 0.4;
+    relief([x, z], lumps, 0.78) + Math.max(0, Math.abs(x) - 7.5) ** 1.2 * 0.45;
+  const wallFinish: Finish = d.pick(["basalt", "shale", "stone"]);
   ground(d, {
     height,
     width: 44,
     far: FAR - 4,
+    finish: wallFinish,
     colour: (at) => {
       // Flagstones near, giving way to gold-strewn floor towards the hoard.
       const gold =
@@ -232,25 +267,48 @@ export default function lair(d: Diorama, seed: string) {
       );
     },
   });
-  // The chamber's ribs, wide and tall, and walls closing in to either side.
-  const banded = strata(rocks, d.between(0.6, 1.1), d.between(-0.1, 0.1));
-  for (let z = -3; z > FAR; z -= d.between(7, 10)) {
+  // A continuous vaulted cavern chamber with a jagged skylight overhead for the daylight shaft.
+  const banded = strata(rocks, d.between(0.6, 1.1), {
+    tilt: d.between(-0.1, 0.1),
+    seed: d.roll(999),
+    sharp: wallFinish === "shale",
+  });
+  tunnel(d, banded, {
+    path: () => 0,
+    near: 16,
+    far: FAR - 4,
+    width: 12.5,
+    height: 13.5,
+    floor: -1.6,
+    rough: 1.35,
+    profile: d.pick(["dome", "grotto", "terraced"]),
+    sculpt: wallFinish === "basalt" ? "craggy" : "organic",
+    finish: wallFinish,
+    faceted: wallFinish === "basalt",
+    skylight: { x: 0, z: LAIR + 2, radius: 3.4 },
+  });
+  for (let z = -5; z > FAR; z -= d.between(9, 12)) {
     const piece = d.piece([0, 0, z]);
     arch(piece, banded, {
       opening: d.between(9, 11),
-      height: d.between(10, 13),
+      height: d.between(10, 12.5),
       reach: 16,
-      thick: 1.4,
+      thick: 2.6,
       rough: 0.6,
       hanging: 6,
+      shape: wallFinish === "shale" ? "lintel" : d.pick(["vault", "fissure"]),
+      skew: d.between(-0.8, 0.8),
+      finish: wallFinish,
     });
   }
-  for (let z = -2; z > FAR; z -= d.between(4, 6)) {
+  for (let z = -3; z > FAR; z -= d.between(6, 8.5)) {
     for (const side of [-1, 1] as const) {
       wing(d.piece([side * d.between(9, 11), 0, z]), banded, {
         side,
         height: d.between(5, 10),
-        thick: 1,
+        thick: 2,
+        overhang: d.random() < 0.4,
+        finish: wallFinish,
       });
     }
   }
@@ -261,14 +319,21 @@ export default function lair(d: Diorama, seed: string) {
   beast.body.rotation.y = d.between(-0.3, 0.3);
   beast.body.scale = 1.7;
   dragon(beast);
-  d.feature = [beast.hinge.position.x + 0.3, 7.7, LAIR + 5.3];
+  // Always point the camera directly toward the dragon on its hoard, keeping the head below top UI.
+  d.feature = [beast.hinge.position.x, 4.1, LAIR + 1.2];
+  d.pointLight([0, 2.2, LAIR + 3.2], linear("#ffbe58"), {
+    strength: 4.5,
+    reach: 12,
+    period: 5.5,
+    piece: hoardPiece,
+  });
   for (let index = 0; index < 9; index++) {
     const side = index % 2 === 0 ? -1 : 1;
     const z = d.between(-30, -8);
     hoard(d.piece([side * d.between(2.5, 7.5), height(side * 5, z) - 0.1, z]), d.between(0.8, 2));
   }
   // Pillars, some standing, some fallen, and braziers between them.
-  const stone = linear("#8a7e74");
+  const stone = linear("#5e5650");
   let lit = 0;
   for (let z = -8; z > -30; z -= d.between(4, 6)) {
     for (const side of [-1, 1] as const) {
@@ -287,6 +352,9 @@ export default function lair(d: Diorama, seed: string) {
       size: d.between(0.5, 1.2),
       colour: rocks[1]!,
       top: rocks[2],
+      finish: wallFinish,
+      faceted: wallFinish === "basalt",
+      slab: wallFinish === "shale",
     });
   }
   // Daylight falling through a crack in the roof onto the hoard, dust turning in it.
@@ -295,7 +363,7 @@ export default function lair(d: Diorama, seed: string) {
     at: [0, 8, -1],
     width: 3.4,
     long: 16,
-    colour: scale(linear("#ffe0b0"), 0.35),
+    colour: scale(linear("#ffd8a8"), 0.08),
     turn: [0.35, 0, 0],
   });
   for (let index = 0; index < 24; index++) {
@@ -310,6 +378,7 @@ export default function lair(d: Diorama, seed: string) {
       );
     });
   }
+  fallingDebris(d, { at: [d.between(-2, 2), 11, LAIR + 4], colour: rocks[1]!, drop: 11, count: 6 });
   // Old bones of those who came before, and a broken spear.
   for (let index = 0; index < 3; index++) {
     const z = d.between(-14, -5);
@@ -340,22 +409,30 @@ export default function lair(d: Diorama, seed: string) {
     {
       at: [0, 0.6, 0],
       turn: [0.9, d.between(0, 3), 0],
+      finish: "bark",
     },
   );
   spear.solid(cone({ radius: 0.06, height: 0.3, radialSegments: 4 }), linear("#8a8a90"), {
     at: [0, 1.3, 0.7],
     turn: [0.9, 0, 0],
+    finish: "metal",
   });
+  lairColumns(d, height);
+
   const spot = (z: number, across: number): Vec3 => {
     const at = z + d.between(-0.5, 0.5);
     return [across, height(across, at), at];
   };
   strays(d, () => spot(-9 - d.random() * 3, d.pick([-1, 1]) * d.between(1.6, 3)));
-  // Seen from off to one side, what lies ahead on the opposite third.
-  d.aside = [0.2, 1.5];
-  d.third = 0.33;
+  // Pulled-back dramatic framing locked onto the dragon, keeping the upper centre clear for UI.
+  d.aside = [0.3, 1.1];
+  d.above = [1.6, 2.5];
+  d.third = 0.14;
+  d.pullback = [6.2, 9.8];
+  d.lockTarget = true;
   party(d, [spot(-0.6, -0.9), spot(-2.4, 0.9), spot(-4.6, -0.5), spot(-6.8, 0.7)], {
     seed,
+    owl: false,
     scouts: scouting(d, () => 0, { near: -8, far: -18, wide: 3.5, low: 1.5, high: 5 }),
   });
 }
