@@ -38,9 +38,6 @@ import { scale } from "./vec";
  * people breathe, while the viewer's eye moves smoothly over them.
  */
 
-/** Seconds a crossfade from one diorama to the next takes. */
-export const CROSSFADE_SECONDS = 2.4;
-
 /** The light of the sun or moon, which casts hard shadows. */
 export interface Sun {
   /** Where the light comes from, as a direction towards it. */

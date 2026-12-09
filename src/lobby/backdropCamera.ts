@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, import/avoid-importing-barrel-files */
 import { Camera3D, View3D } from "@pixi/3d";
 import type { Matrix4 } from "@pixi/3d";
-import { AlphaFilter, Container } from "pixi.js";
+import { Container } from "pixi.js";
 import type { Application } from "pixi.js";
 import backdropGrade from "./backdropGrade";
 import type { BackdropGrade } from "./backdropGrade";
@@ -13,16 +13,15 @@ const ASPECT = 1.6;
 const CROP = 0.72;
 const CLIP = { near: 0.4, far: 180 };
 
-/** One of two compositing slots, each holding a View3D and its own camera kept in sync. */
+/** Holds the View3D, its camera, and its post-processing grade. */
 export interface Slot {
   layer: Container;
-  filter: AlphaFilter;
   camera: FramedCamera;
   view: View3D;
   grade: BackdropGrade;
 }
 
-/** Creates a compositing slot with a framed camera, post-processing grade, and View3D. */
+/** Creates the backdrop View3D slot with a framed camera and post-processing grade. */
 export function createSlot(app: Application, dark: string): Slot {
   const camera = new FramedCamera({ near: CLIP.near, far: CLIP.far });
   const grade = backdropGrade();
@@ -39,7 +38,7 @@ export function createSlot(app: Application, dark: string): Slot {
   layer.visible = false;
   layer.addChild(view);
   app.stage.addChild(layer);
-  return { layer, filter: new AlphaFilter({ alpha: 1 }), camera, view, grade };
+  return { layer, camera, view, grade };
 }
 
 /** Lets the browser paint before a scene is laid out, which takes a moment. */
@@ -82,11 +81,6 @@ export function softwareRendered(): boolean {
   gl.getExtension("WEBGL_lose_context")?.loseContext();
   return /swiftshader|llvmpipe|softpipe/i.test(name);
 }
-
-export const smootherstep = (t: number) => {
-  const c = Math.min(1, Math.max(0, t));
-  return c * c * c * (c * (c * 6 - 15) + 10);
-};
 
 /** Projects a 3D world landmark into screen UV [0..1] for the FramedCamera projection. */
 export function projectFeature(

@@ -17,7 +17,9 @@ interface SliderSpec {
 }
 
 const COPIED_MS = 1400;
+const THREE_DP = 3;
 const fmt2 = (v: number) => v.toFixed(2);
+const fmt3 = (v: number) => v.toFixed(THREE_DP);
 const fmt1 = (v: number) => v.toFixed(1);
 const fmtMult = (v: number) => `${v.toFixed(2)}×`;
 const fmtDeg = (v: number) => `${v > 0 ? "+" : ""}${String(Math.round(v))}°`;
@@ -62,6 +64,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
       { key: "brushStrength", label: "Paint blend", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "strokeMin", label: "Min stroke", min: 3, max: 18, step: 0.5, format: fmtPx },
       { key: "strokeMax", label: "Max stroke", min: 10, max: 44, step: 1, format: fmtPx },
+      { key: "baseRefresh", label: "Base repaint", min: 0, max: 0.25, step: 0.002, format: fmt3 },
       { key: "swirl", label: "Flow swirl", min: 0, max: 2, step: 0.05, format: fmt2 },
       { key: "impasto", label: "Impasto", min: 0, max: 2.5, step: 0.05, format: fmtMult },
       { key: "colorBreak", label: "Broken colour", min: 0, max: 1.5, step: 0.05, format: fmt2 },

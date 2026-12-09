@@ -66,6 +66,7 @@ export interface BackdropParams {
   brushStrength: number;
   strokeMin: number;
   strokeMax: number;
+  baseRefresh: number;
   swirl: number;
   impasto: number;
   colorBreak: number;
@@ -97,6 +98,7 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   brushStrength: 1,
   strokeMin: 6,
   strokeMax: 24,
+  baseRefresh: 0.008,
   swirl: 1.6,
   impasto: 0.7,
   colorBreak: 1.1,

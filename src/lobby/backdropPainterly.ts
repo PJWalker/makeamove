@@ -32,7 +32,7 @@ import type { Vec3 } from "./diorama/kit";
  * `uGrade` is (darkR, darkG, darkB, devicePixelRatio).
  * `uTone`  is (peakLuminance, focusDistance, vignette, swirl).
  * `uPaint` is (brushStrength, strokeMinPx, saturationBoost, impasto).
- * `uStyle` is (colorBreak, frameIndex, strokeMaxPx, 0).
+ * `uStyle` is (colorBreak, frameIndex, strokeMaxPx, paintInProgress).
  * `uFlowA` is (focusScreenX, focusScreenY, radialWeight, vortexWeight).
  * `uFlowB` is (driftX, driftY, waveFreq, curlMix).
  */
@@ -257,6 +257,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let colorBreak = fx.uStyle.x;
   let frameIndex = fx.uStyle.y;
   let strokeMax = max(strokeMin + 1.0, fx.uStyle.z);
+  let paintIn = fx.uStyle.w;
 
   let curr = sampleColor(uv).rgb;
   let currP = perceptual(curr);
@@ -371,20 +372,62 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
       paintRgb = mix(paintRgb, c2, w2);
       paintH = mix(paintH, s2.height, w2);
     }
+  } else if (paintIn < 0.999) {
+    // Scene transition: progressively paint the new scene on top of the old canvas over ~2.4s,
+    // starting with broad sweeping underpainting strokes and finishing with crisp strokeMin detail.
+    let stage = clamp(paintIn, 0.0, 1.0);
+    let sweepNoise = vnoise(uv * vec2<f32>(3.4, 2.4) + vec2<f32>(1.7, 4.3));
+    let waveMask = smoothstep(sweepNoise * 0.55 - 0.12, sweepNoise * 0.55 + 0.35, stage);
+    let stageCell = mix(strokeMax * 1.15, regionCellPx, smoothstep(0.08, 0.72, stage));
+    let coverage = clamp((0.14 + stage * 0.78) * waveMask + smoothstep(0.72, 0.98, stage) * 0.55, 0.0, 0.99);
+    let s = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, stageCell, strokeDir, lenScale, fSalt, coverage);
+    if (s.alpha > 0.02) {
+      let tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+      let valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
+      let dabCol = s.color * vec3<f32>(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
+      let paintAlpha = s.alpha * mix(0.62, 0.98, stage);
+      paintRgb = mix(paintRgb, dabCol, paintAlpha);
+      paintH = mix(paintH, s.height, paintAlpha);
+    }
+    // Second half of paint-in: refine characters and edges with strokeMin detail strokes.
+    if (stage > 0.42 && colorChange > 0.06) {
+      let detailCov = clamp(smoothstep(0.42, 0.95, stage) * 0.92, 0.0, 0.99);
+      let s2 = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, strokeMin * 1.05, strokeDir, mix(0.7, 1.1, alongOpen), fSalt + vec2<f32>(31.7, 59.3), detailCov);
+      if (s2.alpha > 0.02) {
+        let t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+        let c2 = s2.color * vec3<f32>(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
+        let w2 = s2.alpha * smoothstep(0.42, 0.92, stage) * mix(0.92, 0.48, openness);
+        paintRgb = mix(paintRgb, c2, w2);
+        paintH = mix(paintH, s2.height, w2);
+      }
+    }
   } else {
-    // Zero static popping: only overpaint where genuine movement or colour change exceeds threshold.
-    let demand = smoothstep(0.08, 0.28, colorChange);
-    if (demand > 0.01) {
-      let activeCell = mix(strokeMin, regionCellPx, openness * (1.0 - edgeStrength * 0.5));
-      let coverage = clamp(demand * 0.85, 0.0, 0.95);
+    // Steady state: baseline replacement rate plus strong overpainting wherever movement or colour divergence occurs.
+    let demand = smoothstep(0.08, 0.26, colorChange);
+    let strongDivergence = smoothstep(0.22, 0.44, colorChange);
+    let baseRate = fx.uRefresh.x;
+    if (demand > 0.01 || baseRate > 0.0005) {
+      let activeCell = mix(strokeMin, regionCellPx, openness * (1.0 - edgeStrength * 0.5) * (1.0 - strongDivergence * 0.45));
+      let coverage = clamp(baseRate + demand * 0.85 + strongDivergence * 0.14, 0.0, 0.99);
       let s = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, activeCell, strokeDir, lenScale, fSalt, coverage);
       if (s.alpha > 0.02) {
         let tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
         let valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
         let dabCol = s.color * vec3<f32>(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
-        let paintAlpha = s.alpha * mix(0.42, 0.94, demand);
+        let paintAlpha = s.alpha * mix(0.42, 0.96, max(demand, strongDivergence));
         paintRgb = mix(paintRgb, dabCol, paintAlpha);
         paintH = mix(paintH, s.height, paintAlpha);
+      }
+      // Where painted colour is far from underlying scene colour, layer a second fine stroke pass so stale patches clear promptly.
+      if (strongDivergence > 0.05) {
+        let s2 = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, strokeMin * 1.05, strokeDir, mix(0.7, 1.1, alongOpen), fSalt + vec2<f32>(43.1, 19.7), clamp(strongDivergence * 0.96, 0.0, 0.99));
+        if (s2.alpha > 0.02) {
+          let t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+          let c2 = s2.color * vec3<f32>(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
+          let w2 = s2.alpha * mix(0.55, 0.96, strongDivergence);
+          paintRgb = mix(paintRgb, c2, w2);
+          paintH = mix(paintH, s2.height, w2);
+        }
       }
     }
   }
@@ -609,6 +652,7 @@ vec4 effect(vec2 uv) {
   float colorBreak = uStyle.x;
   float frameIndex = uStyle.y;
   float strokeMax = max(strokeMin + 1.0, uStyle.z);
+  float paintIn = uStyle.w;
 
   vec3 curr = sampleColor(uv).rgb;
   vec3 currP = perceptual(curr);
@@ -717,19 +761,57 @@ vec4 effect(vec2 uv) {
       paintRgb = mix(paintRgb, c2, w2);
       paintH = mix(paintH, s2.height, w2);
     }
+  } else if (paintIn < 0.999) {
+    float stage = clamp(paintIn, 0.0, 1.0);
+    float sweepNoise = vnoise(uv * vec2(3.4, 2.4) + vec2(1.7, 4.3));
+    float waveMask = smoothstep(sweepNoise * 0.55 - 0.12, sweepNoise * 0.55 + 0.35, stage);
+    float stageCell = mix(strokeMax * 1.15, regionCellPx, smoothstep(0.08, 0.72, stage));
+    float coverage = clamp((0.14 + stage * 0.78) * waveMask + smoothstep(0.72, 0.98, stage) * 0.55, 0.0, 0.99);
+    StrokeHit s = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, stageCell, strokeDir, lenScale, fSalt, coverage);
+    if (s.alpha > 0.02) {
+      float tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+      float valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
+      vec3 dabCol = s.color * vec3(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
+      float paintAlpha = s.alpha * mix(0.62, 0.98, stage);
+      paintRgb = mix(paintRgb, dabCol, paintAlpha);
+      paintH = mix(paintH, s.height, paintAlpha);
+    }
+    if (stage > 0.42 && colorChange > 0.06) {
+      float detailCov = clamp(smoothstep(0.42, 0.95, stage) * 0.92, 0.0, 0.99);
+      StrokeHit s2 = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, strokeMin * 1.05, strokeDir, mix(0.7, 1.1, alongOpen), fSalt + vec2(31.7, 59.3), detailCov);
+      if (s2.alpha > 0.02) {
+        float t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+        vec3 c2 = s2.color * vec3(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
+        float w2 = s2.alpha * smoothstep(0.42, 0.92, stage) * mix(0.92, 0.48, openness);
+        paintRgb = mix(paintRgb, c2, w2);
+        paintH = mix(paintH, s2.height, w2);
+      }
+    }
   } else {
-    float demand = smoothstep(0.08, 0.28, colorChange);
-    if (demand > 0.01) {
-      float activeCell = mix(strokeMin, regionCellPx, openness * (1.0 - edgeStrength * 0.5));
-      float coverage = clamp(demand * 0.85, 0.0, 0.95);
+    float demand = smoothstep(0.08, 0.26, colorChange);
+    float strongDivergence = smoothstep(0.22, 0.44, colorChange);
+    float baseRate = uRefresh.x;
+    if (demand > 0.01 || baseRate > 0.0005) {
+      float activeCell = mix(strokeMin, regionCellPx, openness * (1.0 - edgeStrength * 0.5) * (1.0 - strongDivergence * 0.45));
+      float coverage = clamp(baseRate + demand * 0.85 + strongDivergence * 0.14, 0.0, 0.99);
       StrokeHit s = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, activeCell, strokeDir, lenScale, fSalt, coverage);
       if (s.alpha > 0.02) {
         float tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
         float valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
         vec3 dabCol = s.color * vec3(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
-        float paintAlpha = s.alpha * mix(0.42, 0.94, demand);
+        float paintAlpha = s.alpha * mix(0.42, 0.96, max(demand, strongDivergence));
         paintRgb = mix(paintRgb, dabCol, paintAlpha);
         paintH = mix(paintH, s.height, paintAlpha);
+      }
+      if (strongDivergence > 0.05) {
+        StrokeHit s2 = evalRegionStrokes(uv, cssPx, texel, pixelRatio, depth, currP, strokeMin * 1.05, strokeDir, mix(0.7, 1.1, alongOpen), fSalt + vec2(43.1, 19.7), clamp(strongDivergence * 0.96, 0.0, 0.99));
+        if (s2.alpha > 0.02) {
+          float t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+          vec3 c2 = s2.color * vec3(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
+          float w2 = s2.alpha * mix(0.55, 0.96, strongDivergence);
+          paintRgb = mix(paintRgb, c2, w2);
+          paintH = mix(paintH, s2.height, w2);
+        }
       }
     }
   }
@@ -774,6 +856,14 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let saturation = 1.0 + middling * satBoost - sdrDesat - hdrDesat;
   var painted = mix(vec3<f32>(dot(tinted, luma)), tinted, saturation);
 
+  let corner = length((uv - 0.5) * vec2<f32>(1.0, 0.8)) * 1.6;
+  let dark = fx.uGrade.rgb;
+  let topBand = smoothstep(0.0, 0.24, uv.y);
+  let titleEllipse = length(vec2<f32>((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
+  let titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
+  let framed = mix(dark, mix(painted, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
+
+  // Impasto relief lighting runs last so nothing sits flat on top of the painted brushstrokes.
   let stepUv = texel * pixelRatio;
   let hR = sampleColor2(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).a;
   let hL = sampleColor2(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).a;
@@ -781,7 +871,8 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let hD = sampleColor2(clamp(uv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).a;
   let cssPx = uv / texel / pixelRatio;
   let weaveGrad = vec2<f32>(cos(cssPx.x * 2.1) * sin(cssPx.y * 2.1), sin(cssPx.x * 2.1) * cos(cssPx.y * 2.1)) * 0.06;
-  let reliefMask = brushMix * impastoAmt * smoothstep(0.012, 0.10, rolledLevel) * (1.0 - smoothstep(1.1, 2.4, rolledLevel));
+  let framedLuma = dot(framed, luma);
+  let reliefMask = brushMix * impastoAmt * smoothstep(0.008, 0.09, framedLuma) * (1.0 - smoothstep(1.1, 2.4, framedLuma));
   let bump = (vec2<f32>(hR - hL, hU - hD) * 2.1 + weaveGrad) * reliefMask;
   let surfN = normalize(vec3<f32>(-bump.x, -bump.y, 1.0));
   let lightDir = normalize(vec3<f32>(-0.46, -0.60, 0.65));
@@ -789,15 +880,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let ndl = clamp(dot(surfN, lightDir), 0.0, 1.0);
   let diffuseRelief = mix(1.0, 0.80 + 0.34 * ndl, clamp(reliefMask * 0.78, 0.0, 0.96));
   let varnishSpec = pow(max(dot(surfN, halfDir), 0.0), 28.0) * 0.16 * clamp(reliefMask, 0.0, 1.6);
-  painted = painted * diffuseRelief + vec3<f32>(1.0, 0.96, 0.88) * varnishSpec;
-
-  let corner = length((uv - 0.5) * vec2<f32>(1.0, 0.8)) * 1.6;
-  let dark = fx.uGrade.rgb;
-  let vignetted = mix(painted, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt);
-  let topBand = smoothstep(0.0, 0.24, uv.y);
-  let titleEllipse = length(vec2<f32>((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
-  let titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
-  return vec4<f32>(mix(dark, vignetted, mix(0.24, 1.0, topBand) * titleScrim), 1.0);
+  return vec4<f32>(framed * diffuseRelief + vec3<f32>(1.0, 0.96, 0.88) * varnishSpec, 1.0);
 }
 `,
   gl: /* glsl */ `
@@ -834,6 +917,13 @@ vec4 effect(vec2 uv) {
   float saturation = 1.0 + middling * satBoost - sdrDesat - hdrDesat;
   vec3 painted = mix(vec3(dot(tinted, luma)), tinted, saturation);
 
+  float corner = length((uv - 0.5) * vec2(1.0, 0.8)) * 1.6;
+  vec3 dark = uGrade.rgb;
+  float topBand = smoothstep(0.0, 0.24, uv.y);
+  float titleEllipse = length(vec2((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
+  float titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
+  vec3 framed = mix(dark, mix(painted, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
+
   vec2 stepUv = texel * pixelRatio;
   float hR = sampleColor2(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).a;
   float hL = sampleColor2(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).a;
@@ -841,7 +931,8 @@ vec4 effect(vec2 uv) {
   float hD = sampleColor2(clamp(uv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).a;
   vec2 cssPx = uv / texel / pixelRatio;
   vec2 weaveGrad = vec2(cos(cssPx.x * 2.1) * sin(cssPx.y * 2.1), sin(cssPx.x * 2.1) * cos(cssPx.y * 2.1)) * 0.06;
-  float reliefMask = brushMix * impastoAmt * smoothstep(0.012, 0.10, rolledLevel) * (1.0 - smoothstep(1.1, 2.4, rolledLevel));
+  float framedLuma = dot(framed, luma);
+  float reliefMask = brushMix * impastoAmt * smoothstep(0.008, 0.09, framedLuma) * (1.0 - smoothstep(1.1, 2.4, framedLuma));
   vec2 bump = (vec2(hR - hL, hU - hD) * 2.1 + weaveGrad) * reliefMask;
   vec3 surfN = normalize(vec3(-bump.x, -bump.y, 1.0));
   vec3 lightDir = normalize(vec3(-0.46, -0.60, 0.65));
@@ -849,15 +940,7 @@ vec4 effect(vec2 uv) {
   float ndl = clamp(dot(surfN, lightDir), 0.0, 1.0);
   float diffuseRelief = mix(1.0, 0.80 + 0.34 * ndl, clamp(reliefMask * 0.78, 0.0, 0.96));
   float varnishSpec = pow(max(dot(surfN, halfDir), 0.0), 28.0) * 0.16 * clamp(reliefMask, 0.0, 1.6);
-  painted = painted * diffuseRelief + vec3(1.0, 0.96, 0.88) * varnishSpec;
-
-  float corner = length((uv - 0.5) * vec2(1.0, 0.8)) * 1.6;
-  vec3 dark = uGrade.rgb;
-  vec3 vignetted = mix(painted, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt);
-  float topBand = smoothstep(0.0, 0.24, uv.y);
-  float titleEllipse = length(vec2((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
-  float titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
-  return vec4(mix(dark, vignetted, mix(0.24, 1.0, topBand) * titleScrim), 1.0);
+  return vec4(framed * diffuseRelief + vec3(1.0, 0.96, 0.88) * varnishSpec, 1.0);
 }
 `,
 };
@@ -868,9 +951,10 @@ export default class PainterlyEffect extends PostEffect {
     uGrade: { value: new Float32Array([0, 0, 0, 1]), type: "vec4<f32>" },
     uTone: { value: new Float32Array([0.96, 8.5, 0.46, 1.6]), type: "vec4<f32>" },
     uPaint: { value: new Float32Array([1, 6, 0.44, 0.7]), type: "vec4<f32>" },
-    uStyle: { value: new Float32Array([1.1, 0, 24, 0]), type: "vec4<f32>" },
+    uStyle: { value: new Float32Array([1.1, 0, 24, 1]), type: "vec4<f32>" },
     uFlowA: { value: new Float32Array([0.5, 0.45, 0.3, 0.4]), type: "vec4<f32>" },
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
+    uRefresh: { value: new Float32Array([0.008, 0, 0, 0]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -903,6 +987,12 @@ export default class PainterlyEffect extends PostEffect {
   resetCanvas() {
     this._frame = 0;
     this.writeLane(this.uniforms, "uStyle", 1, 0);
+    this.writeLane(this.uniforms, "uStyle", 3, 1);
+  }
+
+  /** Sets the paint-in transition progress (0..1; 1 = steady-state normal overpainting). */
+  setPaintIn(progress: number) {
+    this.writeLane(this.uniforms, "uStyle", 3, Math.max(0, Math.min(1, progress)));
   }
 
   /** Advances the stochastic stroke seed after a frame renders. */
@@ -963,6 +1053,11 @@ export default class PainterlyEffect extends PostEffect {
     const hi = Math.max(lo + 1, maxPx);
     this.writeLane(this.uniforms, "uPaint", 1, lo);
     this.writeLane(this.uniforms, "uStyle", 2, hi);
+  }
+
+  /** Sets the baseline per-frame stroke replacement rate on static regions (0 = none; default 0.008). */
+  setBaseRefresh(rate: number) {
+    this.writeLane(this.uniforms, "uRefresh", 0, Math.max(0, Math.min(1, rate)));
   }
 
   /** Sets the midtone painterly saturation boost (default 0.44). */
