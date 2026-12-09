@@ -29,7 +29,6 @@ const fmt1 = (v: number) => v.toFixed(1);
 const fmtMult = (v: number) => `${v.toFixed(2)}×`;
 const fmtDeg = (v: number) => `${v > 0 ? "+" : ""}${String(Math.round(v))}°`;
 const fmtPx = (v: number) => `${v.toFixed(1)}px`;
-const fmtM = (v: number) => `${v.toFixed(1)}m`;
 const fmtSec = (v: number) => `${v.toFixed(1)}s`;
 const fmtInt = (v: number) => String(Math.round(v));
 
@@ -39,7 +38,6 @@ const VIEW_LABELS: Record<BackdropDebugView, string> = {
   flow: "Flow",
   highpass: "High-pass",
   delta: "Delta ΔE",
-  impasto: "Impasto",
 };
 
 const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
@@ -68,14 +66,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
     ],
   },
   {
-    title: "Depth of Field",
-    sliders: [
-      { key: "dofBlur", label: "Bokeh blur", min: 0, max: 14, step: 0.2, format: fmtPx },
-      { key: "dofRange", label: "Focus range", min: 1.5, max: 14, step: 0.2, format: fmtM },
-    ],
-  },
-  {
-    title: "Van Gogh Finish",
+    title: "Painterly Finish",
     sliders: [
       { key: "brushStrength", label: "Paint blend", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "strokeMin", label: "Min stroke", min: 2, max: 18, step: 0.5, format: fmtPx },
@@ -92,7 +83,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         key: "curveSegments",
         label: "Curve segments",
         min: 1,
-        max: 6,
+        max: 32,
         step: 1,
         format: fmtInt,
       },
@@ -106,11 +97,9 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         step: 0.01,
         format: fmt2,
       },
-      { key: "wetMix", label: "Wet pickup", min: 0, max: 0.75, step: 0.02, format: fmt2 },
       { key: "detailMix", label: "Detail density", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "edgeSoftness", label: "Edge softness", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "repaintDelta", label: "Repaint ΔE", min: 0.02, max: 0.3, step: 0.005, format: fmt3 },
-      { key: "baseRefresh", label: "Base repaint", min: 0, max: 0.25, step: 0.002, format: fmt3 },
       {
         key: "paintInSeconds",
         label: "Paint-in time",
@@ -119,9 +108,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         step: 0.1,
         format: fmtSec,
       },
-      { key: "swirl", label: "Flow swirl", min: 0, max: 10, step: 0.05, format: fmt2 },
       { key: "guideBlur", label: "Guide blur", min: 0, max: 6, step: 0.1, format: fmt1 },
-      { key: "impasto", label: "Impasto", min: 0, max: 2.5, step: 0.05, format: fmtMult },
       { key: "colorBreak", label: "Broken colour", min: 0, max: 5, step: 0.05, format: fmt2 },
       { key: "saturationBoost", label: "Vibrance", min: 0, max: 0.8, step: 0.02, format: fmt2 },
       { key: "vignette", label: "Vignette", min: 0, max: 1, step: 0.02, format: fmt2 },

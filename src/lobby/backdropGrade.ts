@@ -4,7 +4,6 @@ import type { EffectFragment, EffectIO, RenderGraph } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
 import { UniformGroup } from "pixi.js";
 import AmbientOcclusionEffect from "./backdropAo";
-import DepthOfFieldEffect from "./backdropDof";
 import type { BackdropParams } from "./backdropParams";
 import PainterlyEffect from "./backdropPainterly";
 
@@ -147,14 +146,12 @@ class ExposureEffect extends PostEffect {
 export default function backdropGrade() {
   const ao = new AmbientOcclusionEffect();
   const exposure = new ExposureEffect();
-  const dof = new DepthOfFieldEffect({ enabled: false });
-  const bloom = new BloomEffect({ threshold: 1.66, intensity: 1.5, radius: 1.2 });
+  const bloom = new BloomEffect({ threshold: 2.5, intensity: 0.96, radius: 0.96 });
   const painterly = new PainterlyEffect();
   return {
-    passes: [ao, exposure, dof, bloom, painterly],
+    passes: [ao, exposure, bloom, painterly],
     ao,
     exposure,
-    dof,
     bloom,
     painterly,
   };
@@ -171,9 +168,6 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams): 
   grade.ao.setRadius(params.aoRadius);
   grade.exposure.setBias(params.exposureBias);
   grade.exposure.setVignette(params.vignette);
-  grade.dof.enabled = params.dofBlur > ACTIVE_EPSILON;
-  grade.dof.setBlur(params.dofBlur);
-  grade.dof.setRange(params.dofRange);
   grade.bloom.enabled = params.bloomIntensity > ACTIVE_EPSILON;
   grade.bloom.intensity = params.bloomIntensity;
   grade.bloom.threshold = params.bloomThreshold;
@@ -187,17 +181,13 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams): 
     colourTolerance: params.colourTolerance,
   });
   grade.painterly.setPaintingControls({
-    baseRefresh: params.baseRefresh,
     repaintDelta: params.repaintDelta,
     detailMix: params.detailMix,
     edgeSoftness: params.edgeSoftness,
   });
-  grade.painterly.setWetMix(params.wetMix);
   grade.painterly.setGuideBlur(params.guideBlur);
   grade.painterly.setCurveSegments(params.curveSegments);
   const graphChanged = grade.painterly.setDebugView(params.debugView);
-  grade.painterly.setSwirl(params.swirl);
-  grade.painterly.setImpasto(params.impasto);
   grade.painterly.setColorBreak(params.colorBreak);
   grade.painterly.setSaturationBoost(params.saturationBoost);
   return graphChanged;

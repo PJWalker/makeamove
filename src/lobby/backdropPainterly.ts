@@ -7,30 +7,27 @@ import type { BackdropDebugView, SceneFlow } from "./backdropParams";
 import type { Vec3 } from "./diorama/kit";
 
 /*
- * Persistent oil-brushstroke overpainting renderer (last pass of backdropGrade.ts):
- *   1. `painterly:guide` (half-res) runs ONCE per frame before stroke evaluation,
+ * Persistent brushstroke overpainting renderer (last pass of backdropGrade.ts):
+ *   1. `painterly:guide` (quarter-res) runs ONCE per frame before stroke evaluation,
  *      packing:
- *        - RG: blended stroke tangent (conceptual scene flow + Oklab gradient + motion)
- *        - B:  Oklab high-pass detail (distance from each pixel's local 'home' colour)
- *        - A:  Oklab ΔE between the current scene and the persistent painted canvas
- *   2. `painterly:strokes` reads `guide` in 1 fetch per cell, enabling a 5×5 broad
- *      search grid (genuinely long sweeping strokes without 3×3 cell-boundary clipping)
- *      with two organic brush archetypes (curved ribbon and soft oval filbert).
- *   3. `painterly:composite` blends the new strokes onto the persistent canvas with
- *      wet-on-wet paint pickup and stacked impasto height, then `painterly:save`
- *      persists it across frames (and across resizes without resetting).
- *   4. `painterly:finish` applies filmic shoulder, colour harmony, vibrance, and
- *      light-tinted 3D impasto relief & varnish specular lighting.
+ *        - RG: blended stroke tangent (conceptual scene flow + perceptual gradient + motion)
+ *        - B:  perceptual high-pass detail (distance from each pixel's local 'home' colour)
+ *        - A:  perceptual ΔE between the current scene and the persistent painted canvas
+ *   2. `painterly:strokes` reads the Dual-Kawase-blurred `guide` in 1 fetch per cell,
+ *      marching a colour-hugging streamline polyline with adaptive width shrinking.
+ *   3. `painterly:composite` blends the new strokes onto the persistent canvas, then
+ *      `painterly:save` persists it across frames (and across resizes without resetting).
+ *   4. `painterly:finish` applies filmic shoulder, colour harmony, and vibrance.
  *
  * `uGrade`   is (darkR, darkG, darkB, devicePixelRatio).
- * `uTone`    is (peakLuminance, focusDistance, unused, swirl).
- * `uPaint`   is (brushStrength, strokeMinPx, saturationBoost, impasto).
+ * `uTone`    is (peakLuminance, focusDistance, unused, unused).
+ * `uPaint`   is (brushStrength, strokeMinPx, saturationBoost, unused).
  * `uStyle`   is (colorBreak, frameIndex, strokeMaxPx, paintInProgress).
  * `uFlowA`   is (focusScreenX, focusScreenY, radialWeight, vortexWeight).
  * `uFlowB`   is (driftX, driftY, waveFreq, curlMix).
- * `uRefresh` is (baseRefresh, repaintDelta, detailMix, edgeSoftness).
+ * `uRefresh` is (unused, repaintDelta, detailMix, edgeSoftness).
  * `uStroke`  is (strokeLength, regionBend, strokeLaziness, colourTolerance).
- * `uBlend`   is (wetMix, 0, 0, 0).
+ * `uBlend`   is (unused, guideBlur, debugView, curveSegments).
  */
 
 const KAWASE_DOWN: EffectFragment = {
@@ -109,20 +106,19 @@ fn blendTangent(tA: vec2<f32>, tB: vec2<f32>, w: f32) -> vec2<f32> {
   return vec2<f32>(cos(angle), sin(angle));
 }
 
-fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>, swirlAmt: f32) -> vec2<f32> {
+fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>) -> vec2<f32> {
   let toFocus = (uv - flowA.xy) * vec2<f32>(1.5, 1.0);
   let rLen = length(toFocus);
   let radial = toFocus / max(rLen, 0.02);
   let vortex = vec2<f32>(-radial.y, radial.x);
   let swirlFalloff = exp(-rLen * 1.15);
-  let swirlGain = 0.35 + swirlAmt * 0.32;
   let wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
   let drift = vec2<f32>(flowB.x, flowB.y + wave);
   let curl = curlSwirl(uv * vec2<f32>(4.6, 2.9));
   let combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
-    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
+    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * 0.35
     + drift * 0.85
-    + curl * flowB.w * 0.65 * swirlGain;
+    + curl * flowB.w * 0.2275;
   let len = length(combined);
   if (len < 1e-4) {
     return vec2<f32>(1.0, 0.0);
@@ -131,7 +127,6 @@ fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>, swirlAmt: f
 }
 
 fn effect(uv: vec2<f32>) -> vec4<f32> {
-  let swirlAmt = fx.uTone.w;
   let isInit = fx.uStyle.y < 0.5;
   let stepUv = inputTexel() * 1.5;
 
@@ -166,9 +161,8 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     colourTan = vec2<f32>(-gy, gx) / gradMag;
   }
 
-  let sceneDir = conceptualFlow(uv, fx.uFlowA, fx.uFlowB, swirlAmt);
-  let swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
-  let colourWeight = clamp(smoothstep(0.02, 0.16, gradMag) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
+  let sceneDir = conceptualFlow(uv, fx.uFlowA, fx.uFlowB);
+  let colourWeight = clamp(smoothstep(0.02, 0.16, gradMag), 0.0, 0.92);
   var dir = blendTangent(sceneDir, colourTan, colourWeight);
 
   var seedDiff = 1.0;
@@ -240,20 +234,19 @@ vec2 blendTangent(vec2 tA, vec2 tB, float w) {
   return vec2(cos(angle), sin(angle));
 }
 
-vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB, float swirlAmt) {
+vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB) {
   vec2 toFocus = (uv - flowA.xy) * vec2(1.5, 1.0);
   float rLen = length(toFocus);
   vec2 radial = toFocus / max(rLen, 0.02);
   vec2 vortex = vec2(-radial.y, radial.x);
   float swirlFalloff = exp(-rLen * 1.15);
-  float swirlGain = 0.35 + swirlAmt * 0.32;
   float wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
   vec2 drift = vec2(flowB.x, flowB.y + wave);
   vec2 curl = curlSwirl(uv * vec2(4.6, 2.9));
   vec2 combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
-    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
+    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * 0.35
     + drift * 0.85
-    + curl * flowB.w * 0.65 * swirlGain;
+    + curl * flowB.w * 0.2275;
   float len = length(combined);
   if (len < 1e-4) {
     return vec2(1.0, 0.0);
@@ -262,7 +255,6 @@ vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB, float swirlAmt) {
 }
 
 vec4 effect(vec2 uv) {
-  float swirlAmt = uTone.w;
   bool isInit = uStyle.y < 0.5;
   vec2 stepUv = inputTexel() * 1.5;
 
@@ -296,9 +288,8 @@ vec4 effect(vec2 uv) {
     colourTan = vec2(-gy, gx) / gradMag;
   }
 
-  vec2 sceneDir = conceptualFlow(uv, uFlowA, uFlowB, swirlAmt);
-  float swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
-  float colourWeight = clamp(smoothstep(0.02, 0.16, gradMag) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
+  vec2 sceneDir = conceptualFlow(uv, uFlowA, uFlowB);
+  float colourWeight = clamp(smoothstep(0.02, 0.16, gradMag), 0.0, 0.92);
   vec2 dir = blendTangent(sceneDir, colourTan, colourWeight);
 
   float seedDiff = 1.0;
@@ -464,10 +455,6 @@ fn colourDist(a: vec3<f32>, b: vec3<f32>) -> f32 {
   return length(d);
 }
 
-fn colourLuma(c: vec3<f32>) -> f32 {
-  return dot(c, vec3<f32>(0.299, 0.587, 0.114));
-}
-
 struct StrokeHit {
   color: vec3<f32>,
   alpha: f32,
@@ -490,7 +477,6 @@ fn evalStrokeGrid(
 ) -> StrokeHit {
   let isInit = mode < 0.5;
   let isPaintIn = mode > 0.5 && mode < 1.5;
-  let baseRate = fx.uRefresh.x;
   let deltaLo = fx.uRefresh.y;
   let detailMix = fx.uRefresh.z;
   let soft = fx.uRefresh.w;
@@ -544,7 +530,7 @@ fn evalStrokeGrid(
         } else {
           let demand = smoothstep(deltaLo, deltaLo * 2.6, seedDiff);
           let strong = smoothstep(deltaLo * 2.0, deltaLo * 4.2, seedDiff);
-          let cov = clamp(baseRate + demand * 0.65 + strong * 0.28, 0.0, 0.98);
+          let cov = clamp(demand * 0.65 + strong * 0.28, 0.0, 0.98);
           if (h2 > cov) {
             continue;
           }
@@ -599,7 +585,7 @@ fn evalStrokeGrid(
 
       let seedCol = sampleColor(seedUv).rgb;
       let seedP = perceptualRgb(seedCol);
-      let segCount = clamp(i32(round(fx.uBlend.w)), 1, 6);
+      let segCount = clamp(i32(round(fx.uBlend.w)), 1, 64);
       let stepLen = halfLen / f32(segCount);
       let lenNorm = clamp((halfLen * 2.0 - strokeMin) / max(strokeMax * 1.8 - strokeMin, 4.0), 0.0, 1.0);
       let steerAng = clamp(0.28 + regionBend * 0.042, 0.28, 0.78);
@@ -613,10 +599,7 @@ fn evalStrokeGrid(
       var bestArc = 0.0;
       var bestSignedSide = 1.0;
 
-      for (var k = 0; k < 6; k++) {
-        if (k >= segCount) {
-          break;
-        }
+      for (var k = 0; k < segCount; k++) {
         let curUv = clamp(curPos * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
         let gDirRaw = sampleColor2(curUv).rg;
         let gLen = length(gDirRaw);
@@ -822,10 +805,6 @@ float colourDist(vec3 a, vec3 b) {
   return length(d);
 }
 
-float colourLuma(vec3 c) {
-  return dot(c, vec3(0.299, 0.587, 0.114));
-}
-
 struct StrokeHit {
   vec3 color;
   float alpha;
@@ -848,7 +827,6 @@ StrokeHit evalStrokeGrid(
 ) {
   bool isInit = mode < 0.5;
   bool isPaintIn = mode > 0.5 && mode < 1.5;
-  float baseRate = uRefresh.x;
   float deltaLo = uRefresh.y;
   float detailMix = uRefresh.z;
   float soft = uRefresh.w;
@@ -903,7 +881,7 @@ StrokeHit evalStrokeGrid(
         } else {
           float demand = smoothstep(deltaLo, deltaLo * 2.6, seedDiff);
           float strong = smoothstep(deltaLo * 2.0, deltaLo * 4.2, seedDiff);
-          float cov = clamp(baseRate + demand * 0.65 + strong * 0.28, 0.0, 0.98);
+          float cov = clamp(demand * 0.65 + strong * 0.28, 0.0, 0.98);
           if (h2 > cov) {
             continue;
           }
@@ -957,7 +935,7 @@ StrokeHit evalStrokeGrid(
 
       vec3 seedCol = sampleColor(seedUv).rgb;
       vec3 seedP = perceptualRgb(seedCol);
-      int segCount = clamp(int(floor(uBlend.w + 0.5)), 1, 6);
+      int segCount = clamp(int(floor(uBlend.w + 0.5)), 1, 64);
       float stepLen = halfLen / float(segCount);
       float lenNorm = clamp((halfLen * 2.0 - strokeMin) / max(strokeMax * 1.8 - strokeMin, 4.0), 0.0, 1.0);
       float steerAng = clamp(0.28 + regionBend * 0.042, 0.28, 0.78);
@@ -971,7 +949,7 @@ StrokeHit evalStrokeGrid(
       float bestArc = 0.0;
       float bestSignedSide = 1.0;
 
-      for (int k = 0; k < 6; k++) {
+      for (int k = 0; k < 64; k++) {
         if (k >= segCount) {
           break;
         }
@@ -1158,28 +1136,13 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   if (isInit) {
     let ground = fx.uGrade.rgb * 0.75 + vec3<f32>(0.014, 0.012, 0.010);
     let blendW = smoothstep(0.0, 0.30, stroke.a);
-    let paintRgb = mix(ground, stroke.rgb, blendW);
-    let paintH = mix(0.15, 0.26 + stroke.a * 0.74, blendW);
-    return vec4<f32>(paintRgb, paintH);
+    return vec4<f32>(mix(ground, stroke.rgb, blendW), 1.0);
   }
   let prev = sampleColor2(uv);
   if (stroke.a <= 0.015) {
     return prev;
   }
-  var pigment = stroke.rgb;
-  let wetMix = fx.uBlend.x;
-  if (wetMix > 0.005) {
-    let stepUv = viewTexel() * fx.uGrade.w * 6.0;
-    let pR = sampleColor2(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-    let pL = sampleColor2(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-    let pU = sampleColor2(clamp(uv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-    let pD = sampleColor2(clamp(uv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-    let pickup = (pR + pL + pU + pD) * 0.25;
-    pigment = mix(pigment, pickup, wetMix * (1.0 - stroke.a * 0.45));
-  }
-  let paintRgb = mix(prev.rgb, pigment, stroke.a);
-  let paintH = mix(prev.a, 0.24 + stroke.a * 0.76, stroke.a);
-  return vec4<f32>(paintRgb, paintH);
+  return vec4<f32>(mix(prev.rgb, stroke.rgb, stroke.a), 1.0);
 }
 `,
   gl: /* glsl */ `
@@ -1189,28 +1152,13 @@ vec4 effect(vec2 uv) {
   if (isInit) {
     vec3 ground = uGrade.rgb * 0.75 + vec3(0.014, 0.012, 0.010);
     float blendW = smoothstep(0.0, 0.30, stroke.a);
-    vec3 paintRgb = mix(ground, stroke.rgb, blendW);
-    float paintH = mix(0.15, 0.26 + stroke.a * 0.74, blendW);
-    return vec4(paintRgb, paintH);
+    return vec4(mix(ground, stroke.rgb, blendW), 1.0);
   }
   vec4 prev = sampleColor2(uv);
   if (stroke.a <= 0.015) {
     return prev;
   }
-  vec3 pigment = stroke.rgb;
-  float wetMix = uBlend.x;
-  if (wetMix > 0.005) {
-    vec2 stepUv = viewTexel() * uGrade.w * 6.0;
-    vec3 pR = sampleColor2(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-    vec3 pL = sampleColor2(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-    vec3 pU = sampleColor2(clamp(uv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb;
-    vec3 pD = sampleColor2(clamp(uv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb;
-    vec3 pickup = (pR + pL + pU + pD) * 0.25;
-    pigment = mix(pigment, pickup, wetMix * (1.0 - stroke.a * 0.45));
-  }
-  vec3 paintRgb = mix(prev.rgb, pigment, stroke.a);
-  float paintH = mix(prev.a, 0.24 + stroke.a * 0.76, stroke.a);
-  return vec4(paintRgb, paintH);
+  return vec4(mix(prev.rgb, stroke.rgb, stroke.a), 1.0);
 }
 `,
 };
@@ -1226,12 +1174,9 @@ fn gradeShoulder(light: f32, peak: f32) -> f32 {
 
 fn effect(uv: vec2<f32>) -> vec4<f32> {
   let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
-  let texel = viewTexel();
-  let pixelRatio = fx.uGrade.w;
   let peak = fx.uTone.x;
   let brushMix = fx.uPaint.x;
   let satBoost = fx.uPaint.z;
-  let impastoAmt = fx.uPaint.w;
   let debugView = fx.uBlend.z;
 
   if (debugView > 0.5) {
@@ -1239,10 +1184,6 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
       let raw = sampleColor(uv).rgb;
       let lvl = max(dot(raw, luma), 0.0001);
       return vec4<f32>(raw * (gradeShoulder(lvl, peak) / lvl), 1.0);
-    }
-    if (debugView > 4.5) {
-      let h = sampleColor2(uv).a;
-      return vec4<f32>(vec3<f32>(clamp(h, 0.0, 1.0)), 1.0);
     }
     // For flow (2), high-pass (3), and delta-E (4), color is bound directly to the Dual-Kawase-blurred guide texture.
     let g = sampleColor(uv);
@@ -1275,35 +1216,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let hdrDesat = smoothstep(2.0, max(peak, 2.2), rolledLevel) * 0.22;
   let saturation = 1.0 + middling * satBoost - sdrDesat - hdrDesat;
   let painted = mix(vec3<f32>(dot(tinted, luma)), tinted, saturation);
-
-  if (impastoAmt <= 0.005 || brushMix <= 0.005) {
-    return vec4<f32>(painted, 1.0);
-  }
-  let stepUv = texel * pixelRatio * 1.5;
-  let hR = sampleColor2(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).a;
-  let hL = sampleColor2(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).a;
-  let hU = sampleColor2(clamp(uv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).a;
-  let hD = sampleColor2(clamp(uv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).a;
-
-  let nearUv = texel * pixelRatio * 18.0;
-  let cR = sampleColor2(clamp(uv + vec2<f32>(nearUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-  let cL = sampleColor2(clamp(uv - vec2<f32>(nearUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-  let cU = sampleColor2(clamp(uv + vec2<f32>(0.0, nearUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-  let cD = sampleColor2(clamp(uv - vec2<f32>(0.0, nearUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
-  var brightCol = max(max(canvas.rgb, cR), max(cL, max(cU, cD)));
-  let brightPeak = max(max(brightCol.r, brightCol.g), max(brightCol.b, 0.001));
-  let highlightCol = mix(vec3<f32>(1.0, 0.97, 0.92), brightCol / brightPeak, 0.72);
-
-  let paintedLuma = dot(painted, luma);
-  let reliefMask = brushMix * impastoAmt * smoothstep(0.01, 0.09, paintedLuma) * (1.0 - smoothstep(1.1, 2.4, paintedLuma));
-  let bump = vec2<f32>(hR - hL, hU - hD) * 1.9 * reliefMask;
-  let surfN = normalize(vec3<f32>(-bump.x, -bump.y, 1.0));
-  let lightDir = vec3<f32>(-0.4614, -0.6018, 0.6519);
-  let halfDir = vec3<f32>(-0.2535, -0.3306, 0.9091);
-  let ndl = clamp(dot(surfN, lightDir), 0.0, 1.0);
-  let diffuseRelief = mix(1.0, 0.84 + 0.28 * ndl, clamp(reliefMask * 0.72, 0.0, 0.92));
-  let varnishSpec = pow(max(dot(surfN, halfDir), 0.0), 22.0) * 0.16 * clamp(reliefMask, 0.0, 1.6);
-  return vec4<f32>(painted * diffuseRelief + highlightCol * varnishSpec, 1.0);
+  return vec4<f32>(painted, 1.0);
 }
 `,
   gl: /* glsl */ `
@@ -1316,12 +1229,9 @@ float gradeShoulder(float light, float peak) {
 
 vec4 effect(vec2 uv) {
   vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-  vec2 texel = viewTexel();
-  float pixelRatio = uGrade.w;
   float peak = uTone.x;
   float brushMix = uPaint.x;
   float satBoost = uPaint.z;
-  float impastoAmt = uPaint.w;
   float debugView = uBlend.z;
 
   if (debugView > 0.5) {
@@ -1329,10 +1239,6 @@ vec4 effect(vec2 uv) {
       vec3 raw = sampleColor(uv).rgb;
       float lvl = max(dot(raw, luma), 0.0001);
       return vec4(raw * (gradeShoulder(lvl, peak) / lvl), 1.0);
-    }
-    if (debugView > 4.5) {
-      float h = sampleColor2(uv).a;
-      return vec4(vec3(clamp(h, 0.0, 1.0)), 1.0);
     }
     vec4 g = sampleColor(uv);
     if (debugView > 3.5) {
@@ -1361,51 +1267,23 @@ vec4 effect(vec2 uv) {
   float hdrDesat = smoothstep(2.0, max(peak, 2.2), rolledLevel) * 0.22;
   float saturation = 1.0 + middling * satBoost - sdrDesat - hdrDesat;
   vec3 painted = mix(vec3(dot(tinted, luma)), tinted, saturation);
-
-  if (impastoAmt <= 0.005 || brushMix <= 0.005) {
-    return vec4(painted, 1.0);
-  }
-  vec2 stepUv = texel * pixelRatio * 1.5;
-  float hR = sampleColor2(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).a;
-  float hL = sampleColor2(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).a;
-  float hU = sampleColor2(clamp(uv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).a;
-  float hD = sampleColor2(clamp(uv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).a;
-
-  vec2 nearUv = texel * pixelRatio * 18.0;
-  vec3 cR = sampleColor2(clamp(uv + vec2(nearUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-  vec3 cL = sampleColor2(clamp(uv - vec2(nearUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-  vec3 cU = sampleColor2(clamp(uv + vec2(0.0, nearUv.y), vec2(0.0), vec2(1.0))).rgb;
-  vec3 cD = sampleColor2(clamp(uv - vec2(0.0, nearUv.y), vec2(0.0), vec2(1.0))).rgb;
-  vec3 brightCol = max(max(canvas.rgb, cR), max(cL, max(cU, cD)));
-  float brightPeak = max(max(brightCol.r, brightCol.g), max(brightCol.b, 0.001));
-  vec3 highlightCol = mix(vec3(1.0, 0.97, 0.92), brightCol / brightPeak, 0.72);
-
-  float paintedLuma = dot(painted, luma);
-  float reliefMask = brushMix * impastoAmt * smoothstep(0.01, 0.09, paintedLuma) * (1.0 - smoothstep(1.1, 2.4, paintedLuma));
-  vec2 bump = vec2(hR - hL, hU - hD) * 1.9 * reliefMask;
-  vec3 surfN = normalize(vec3(-bump.x, -bump.y, 1.0));
-  vec3 lightDir = vec3(-0.4614, -0.6018, 0.6519);
-  vec3 halfDir = vec3(-0.2535, -0.3306, 0.9091);
-  float ndl = clamp(dot(surfN, lightDir), 0.0, 1.0);
-  float diffuseRelief = mix(1.0, 0.84 + 0.28 * ndl, clamp(reliefMask * 0.72, 0.0, 0.92));
-  float varnishSpec = pow(max(dot(surfN, halfDir), 0.0), 22.0) * 0.16 * clamp(reliefMask, 0.0, 1.6);
-  return vec4(painted * diffuseRelief + highlightCol * varnishSpec, 1.0);
+  return vec4(painted, 1.0);
 }
 `,
 };
 
-/** Paints detail-adaptive, long-sweeping oil brushstrokes onto a persistent canvas via a half-res high-pass & flow guide. */
+/** Paints detail-adaptive, long-sweeping brushstrokes onto a persistent canvas via a quarter-res high-pass & flow guide. */
 export default class PainterlyEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
     uGrade: { value: new Float32Array([0, 0, 0, 1]), type: "vec4<f32>" },
-    uTone: { value: new Float32Array([0.96, 8.5, 1, 6]), type: "vec4<f32>" },
-    uPaint: { value: new Float32Array([1, 6.5, 0.46, 0.4]), type: "vec4<f32>" },
-    uStyle: { value: new Float32Array([3.5, 0, 56, 1]), type: "vec4<f32>" },
+    uTone: { value: new Float32Array([0.96, 8.5, 1, 0]), type: "vec4<f32>" },
+    uPaint: { value: new Float32Array([1, 2, 0.12, 0]), type: "vec4<f32>" },
+    uStyle: { value: new Float32Array([5, 0, 10, 1]), type: "vec4<f32>" },
     uFlowA: { value: new Float32Array([0.5, 0.45, 0.3, 0.4]), type: "vec4<f32>" },
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
-    uRefresh: { value: new Float32Array([0.002, 0.085, 0.22, 1]), type: "vec4<f32>" },
-    uStroke: { value: new Float32Array([3.5, 12, 0.15, 0.05]), type: "vec4<f32>" },
-    uBlend: { value: new Float32Array([0.08, 1.5, 0, 3]), type: "vec4<f32>" },
+    uRefresh: { value: new Float32Array([0, 0.045, 1, 1]), type: "vec4<f32>" },
+    uStroke: { value: new Float32Array([4.5, 18, 0.15, 0.11]), type: "vec4<f32>" },
+    uBlend: { value: new Float32Array([0, 0.7, 0, 6]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -1499,11 +1377,6 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uTone", 1, Math.max(2, distance));
   }
 
-  /** Sets conceptual flow / curl swirl strength. */
-  setSwirl(swirl: number) {
-    this.writeLane(this.uniforms, "uTone", 3, Math.max(0, swirl));
-  }
-
   /** Sets overall painterly brushstroke blend (0 = raw 3D, 1 = pure strokes). */
   setBrushStrength(strength: number) {
     this.writeLane(this.uniforms, "uPaint", 0, Math.max(0, Math.min(1, strength)));
@@ -1535,27 +1408,19 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uStroke", 3, Math.max(0.02, colourTolerance));
   }
 
-  /** Sets baseline repaint rate, Oklab ΔE repaint threshold, foreground detail density, and edge softness. */
+  /** Sets perceptual ΔE repaint threshold, foreground detail density, and edge softness. */
   setPaintingControls({
-    baseRefresh,
     repaintDelta,
     detailMix,
     edgeSoftness,
   }: {
-    baseRefresh: number;
     repaintDelta: number;
     detailMix: number;
     edgeSoftness: number;
   }) {
-    this.writeLane(this.uniforms, "uRefresh", 0, Math.max(0, Math.min(1, baseRefresh)));
     this.writeLane(this.uniforms, "uRefresh", 1, Math.max(0.01, repaintDelta));
     this.writeLane(this.uniforms, "uRefresh", 2, Math.max(0, Math.min(1, detailMix)));
     this.writeLane(this.uniforms, "uRefresh", 3, Math.max(0, Math.min(1, edgeSoftness)));
-  }
-
-  /** Sets how much wet paint each new stroke picks up from the canvas (0..0.85). */
-  setWetMix(wetMix: number) {
-    this.writeLane(this.uniforms, "uBlend", 0, Math.max(0, Math.min(0.85, wetMix)));
   }
 
   /** Sets the Kawase blur radius applied once to the quarter-res (flow, high-pass, delta-E) guide pass. */
@@ -1563,9 +1428,9 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uBlend", 1, Math.max(0, Math.min(8, radius)));
   }
 
-  /** Sets how many curved streamline segments each stroke marches (1..6). */
+  /** Sets how many curved streamline segments each stroke marches (1..64). */
   setCurveSegments(count: number) {
-    this.writeLane(this.uniforms, "uBlend", 3, Math.max(1, Math.min(6, Math.round(count))));
+    this.writeLane(this.uniforms, "uBlend", 3, Math.max(1, Math.min(64, Math.round(count))));
   }
 
   /** Selects which render pass / diagnostic buffer is shown on screen; returns true if the render graph binding changed. */
@@ -1576,7 +1441,6 @@ export default class PainterlyEffect extends PostEffect {
       flow: 2,
       highpass: 3,
       delta: 4,
-      impasto: 5,
     };
     this.writeLane(this.uniforms, "uBlend", 2, modes[view]);
     const needsGuide = view === "flow" || view === "highpass" || view === "delta";
@@ -1590,12 +1454,7 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uPaint", 2, Math.max(0, boost));
   }
 
-  /** Sets the 3D lit impasto relief and oil-varnish specular intensity. */
-  setImpasto(impasto: number) {
-    this.writeLane(this.uniforms, "uPaint", 3, Math.max(0, impasto));
-  }
-
-  /** Sets Van Gogh broken-colour per-stroke pigment/temperature variation. */
+  /** Sets broken-colour per-stroke pigment/temperature variation. */
   setColorBreak(colorBreak: number) {
     this.writeLane(this.uniforms, "uStyle", 0, Math.max(0, colorBreak));
   }

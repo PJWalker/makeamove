@@ -59,10 +59,11 @@ export function pickWeather(
   return "clear";
 }
 
-/** Falling rain streaks slanted on the wind, broadened so they read cleanly as painterly strokes. */
+/** Falling rain streaks slanted along their velocity vector, broadened so they read cleanly as strokes. */
 function rainStreaks(d: Diorama, { storm = false, wind = 1 }: { storm?: boolean; wind?: -1 | 1 }) {
   const count = storm ? 28 : 20;
-  const tilt = wind * (storm ? 0.22 : 0.11);
+  const fallSlope = wind * (storm ? 0.22 : 0.11) * 0.8;
+  const fallAngle = Math.atan(fallSlope);
   // Alternate cool cyan-silver and warm-caught rain streaks for multicolour light play.
   const coolDrop = storm ? linear("#7cc4f0") : linear("#90c8e8");
   const warmDrop = storm ? linear("#e09c68") : linear("#f0bc88");
@@ -74,14 +75,14 @@ function rainStreaks(d: Diorama, { storm = false, wind = 1 }: { storm?: boolean;
     const length = d.between(storm ? 1.1 : 0.75, storm ? 1.75 : 1.25);
     const dropColour = index % 3 === 0 ? warmDrop : coolDrop;
     streak.sheen(box({ width: 0.036, height: length, depth: 0.024 }), dropColour, {
-      turn: [0, 0, -tilt],
+      turn: [0, 0, fallAngle],
     });
     const speed = d.between(storm ? 11 : 8, storm ? 16 : 12);
     const phase = d.between(0, 14);
     const span = 14;
     d.onPose((seconds) => {
       const y = span - ((seconds * speed + phase) % span);
-      streak.hinge.position.set(wind * (span - y) * Math.abs(tilt) * 0.8, y - 1, 0);
+      streak.hinge.position.set(fallSlope * (span - y), y - 1, 0);
     });
   }
 }

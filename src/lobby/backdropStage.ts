@@ -141,7 +141,6 @@ export default function stageBackdrop(
     current.scene.diorama.pose(poseAt);
     current.scene.diorama.setTimeProgress(Math.min(1, shownFor / SCENE_SECONDS));
     const focus = partyFocus(eyeAt, current.scene.diorama.party);
-    slot.grade.dof.setFocus(focus);
     slot.grade.painterly.setFocus(focus);
     const [fx, fy] = projectFeature(
       { eye: eyeAt, target: looking, below, aspect },
@@ -161,7 +160,6 @@ export default function stageBackdrop(
     const ratio = effectiveRatio();
     app.renderer.resize(width, height, ratio);
     slot.grade.painterly.setPixelRatio(ratio);
-    slot.grade.dof.setPixelRatio(ratio);
   };
 
   /** Keeps frame pacing at or above 30fps by trimming internal resolution only when the GPU falls behind. */

@@ -14,7 +14,7 @@ export const SCENE_KINDS = [
 export type SceneKind = (typeof SCENE_KINDS)[number];
 
 /** Which render pass or diagnostic buffer the backdrop displays. */
-export const DEBUG_VIEWS = ["final", "scene", "flow", "highpass", "delta", "impasto"] as const;
+export const DEBUG_VIEWS = ["final", "scene", "flow", "highpass", "delta"] as const;
 
 export type BackdropDebugView = (typeof DEBUG_VIEWS)[number];
 
@@ -63,11 +63,7 @@ export interface BackdropParams {
   aoStrength: number;
   aoRadius: number;
 
-  // Depth of field
-  dofBlur: number;
-  dofRange: number;
-
-  // Van Gogh painterly finish
+  // Painterly sketch finish
   debugView: BackdropDebugView;
   brushStrength: number;
   strokeMin: number;
@@ -77,15 +73,11 @@ export interface BackdropParams {
   regionBend: number;
   strokeLaziness: number;
   colourTolerance: number;
-  wetMix: number;
   detailMix: number;
   edgeSoftness: number;
   repaintDelta: number;
-  baseRefresh: number;
   paintInSeconds: number;
-  swirl: number;
   guideBlur: number;
-  impasto: number;
   colorBreak: number;
   saturationBoost: number;
   vignette: number;
@@ -102,36 +94,29 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   swayScale: 0,
 
   exposureBias: 1,
-  bloomIntensity: 1.5,
-  bloomThreshold: 1.66,
-  bloomRadius: 1.2,
+  bloomIntensity: 0.96,
+  bloomThreshold: 2.5,
+  bloomRadius: 0.96,
 
-  aoStrength: 4,
-  aoRadius: 2,
-
-  dofBlur: 0,
-  dofRange: 4.8,
+  aoStrength: 2.4,
+  aoRadius: 1,
 
   debugView: "final",
   brushStrength: 1,
-  strokeMin: 6.5,
-  strokeMax: 56,
-  strokeLength: 3.5,
-  curveSegments: 3,
-  regionBend: 12,
+  strokeMin: 2,
+  strokeMax: 10,
+  strokeLength: 4.5,
+  curveSegments: 6,
+  regionBend: 18,
   strokeLaziness: 0.15,
-  colourTolerance: 0.05,
-  wetMix: 0.08,
-  detailMix: 0.22,
+  colourTolerance: 0.11,
+  detailMix: 1,
   edgeSoftness: 1,
-  repaintDelta: 0.085,
-  baseRefresh: 0.002,
-  paintInSeconds: 2.4,
-  swirl: 6,
-  guideBlur: 1.5,
-  impasto: 0.4,
-  colorBreak: 3.5,
-  saturationBoost: 0.46,
+  repaintDelta: 0.045,
+  paintInSeconds: 1,
+  guideBlur: 0.7,
+  colorBreak: 5,
+  saturationBoost: 0.12,
   vignette: 1,
 
   autoResolution: true,
