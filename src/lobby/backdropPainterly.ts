@@ -322,6 +322,55 @@ vec4 effect(vec2 uv) {
 `,
 };
 
+const GUIDE_BLUR: EffectFragment = {
+  gpu: /* wgsl */ `
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let center = sampleColor(uv);
+  let radius = fx.uBlend.y;
+  if (radius <= 0.01) {
+    return center;
+  }
+  let s = inputTexel() * radius;
+  let c = center * 4.0;
+  let n = sampleColor(clamp(uv + vec2<f32>(0.0, -s.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let so = sampleColor(clamp(uv + vec2<f32>(0.0, s.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let e = sampleColor(clamp(uv + vec2<f32>(s.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let w = sampleColor(clamp(uv + vec2<f32>(-s.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let nw = sampleColor(clamp(uv + vec2<f32>(-s.x, -s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let ne = sampleColor(clamp(uv + vec2<f32>(s.x, -s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let sw = sampleColor(clamp(uv + vec2<f32>(-s.x, s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let se = sampleColor(clamp(uv + vec2<f32>(s.x, s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let blurred = (c + n + so + e + w + nw + ne + sw + se) * 0.0625;
+  let dLen = length(blurred.rg);
+  let dir = select(center.rg, blurred.rg / max(dLen, 1e-4), dLen > 1e-3);
+  return vec4<f32>(dir.x, dir.y, blurred.b, blurred.a);
+}
+`,
+  gl: /* glsl */ `
+vec4 effect(vec2 uv) {
+  vec4 center = sampleColor(uv);
+  float radius = uBlend.y;
+  if (radius <= 0.01) {
+    return center;
+  }
+  vec2 s = inputTexel() * radius;
+  vec4 c = center * 4.0;
+  vec4 n = sampleColor(clamp(uv + vec2(0.0, -s.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 so = sampleColor(clamp(uv + vec2(0.0, s.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 e = sampleColor(clamp(uv + vec2(s.x, 0.0), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 w = sampleColor(clamp(uv + vec2(-s.x, 0.0), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 nw = sampleColor(clamp(uv + vec2(-s.x, -s.y), vec2(0.0), vec2(1.0)));
+  vec4 ne = sampleColor(clamp(uv + vec2(s.x, -s.y), vec2(0.0), vec2(1.0)));
+  vec4 sw = sampleColor(clamp(uv + vec2(-s.x, s.y), vec2(0.0), vec2(1.0)));
+  vec4 se = sampleColor(clamp(uv + vec2(s.x, s.y), vec2(0.0), vec2(1.0)));
+  vec4 blurred = (c + n + so + e + w + nw + ne + sw + se) * 0.0625;
+  float dLen = length(blurred.rg);
+  vec2 dir = dLen > 1e-3 ? blurred.rg / max(dLen, 1e-4) : center.rg;
+  return vec4(dir.x, dir.y, blurred.b, blurred.a);
+}
+`,
+};
+
 const STROKES: EffectFragment = {
   gpu: /* wgsl */ `
 fn hash21(p: vec2<f32>) -> f32 {
@@ -1083,7 +1132,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
       let h = sampleColor2(uv).a;
       return vec4<f32>(vec3<f32>(clamp(h, 0.0, 1.0)), 1.0);
     }
-    let stepUv = texel * pixelRatio * 3.5;
+    let stepUv = texel * pixelRatio * (3.5 + fx.uBlend.y * 3.0);
     let cLab = dbgLab(sampleColor(uv).rgb);
     if (debugView > 3.5) {
       let pLab = dbgLab(sampleColor2(uv).rgb);
@@ -1249,7 +1298,7 @@ vec4 effect(vec2 uv) {
       float h = sampleColor2(uv).a;
       return vec4(vec3(clamp(h, 0.0, 1.0)), 1.0);
     }
-    vec2 stepUv = texel * pixelRatio * 3.5;
+    vec2 stepUv = texel * pixelRatio * (3.5 + uBlend.y * 3.0);
     vec3 cLab = dbgLab(sampleColor(uv).rgb);
     if (debugView > 3.5) {
       vec3 pLab = dbgLab(sampleColor2(uv).rgb);
@@ -1343,7 +1392,7 @@ export default class PainterlyEffect extends PostEffect {
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
     uRefresh: { value: new Float32Array([0.002, 0.085, 0.22, 1]), type: "vec4<f32>" },
     uStroke: { value: new Float32Array([3.5, 12, 0.15, 0.05]), type: "vec4<f32>" },
-    uBlend: { value: new Float32Array([0.08, 0.62, 0, 0]), type: "vec4<f32>" },
+    uBlend: { value: new Float32Array([0.08, 1.5, 0, 0]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -1495,6 +1544,11 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uBlend", 0, Math.max(0, Math.min(0.85, wetMix)));
   }
 
+  /** Sets the Kawase blur radius applied once to the quarter-res (flow, high-pass, delta-E) guide pass. */
+  setGuideBlur(radius: number) {
+    this.writeLane(this.uniforms, "uBlend", 1, Math.max(0, Math.min(8, radius)));
+  }
+
   /** Selects which render pass / diagnostic buffer is shown on screen. */
   setDebugView(view: BackdropDebugView) {
     const modes: Record<BackdropDebugView, number> = {
@@ -1542,6 +1596,11 @@ export default class PainterlyEffect extends PostEffect {
       format: "rgba16float",
       label: "painterly:kawaseHalf",
     });
+    const guideRaw = graph.createColor({
+      resolution: 0.25,
+      format: "rgba16float",
+      label: "painterly:guideRaw",
+    });
     const guide = graph.createColor({
       resolution: 0.25,
       format: "rgba16float",
@@ -1572,6 +1631,16 @@ export default class PainterlyEffect extends PostEffect {
         fragment: GUIDE,
         uniforms: this.uniforms,
         reads: { color: kawaseHalf, color2: canvasPrev },
+        writes: guideRaw,
+      }),
+    );
+    graph.addPass(
+      new FullscreenPass({
+        renderer: io.renderer,
+        label: "painterly:guideBlur",
+        fragment: GUIDE_BLUR,
+        uniforms: this.uniforms,
+        reads: { color: guideRaw },
         writes: guide,
       }),
     );

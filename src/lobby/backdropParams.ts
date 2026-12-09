@@ -83,6 +83,7 @@ export interface BackdropParams {
   baseRefresh: number;
   paintInSeconds: number;
   swirl: number;
+  guideBlur: number;
   impasto: number;
   colorBreak: number;
   saturationBoost: number;
@@ -125,6 +126,7 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   baseRefresh: 0.002,
   paintInSeconds: 2.4,
   swirl: 6,
+  guideBlur: 1.5,
   impasto: 0.4,
   colorBreak: 3.5,
   saturationBoost: 0.46,
