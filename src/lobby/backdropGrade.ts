@@ -194,6 +194,7 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams): 
   });
   grade.painterly.setWetMix(params.wetMix);
   grade.painterly.setGuideBlur(params.guideBlur);
+  grade.painterly.setCurveSegments(params.curveSegments);
   const graphChanged = grade.painterly.setDebugView(params.debugView);
   grade.painterly.setSwirl(params.swirl);
   grade.painterly.setImpasto(params.impasto);

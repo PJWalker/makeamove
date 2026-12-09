@@ -31,6 +31,7 @@ const fmtDeg = (v: number) => `${v > 0 ? "+" : ""}${String(Math.round(v))}°`;
 const fmtPx = (v: number) => `${v.toFixed(1)}px`;
 const fmtM = (v: number) => `${v.toFixed(1)}m`;
 const fmtSec = (v: number) => `${v.toFixed(1)}s`;
+const fmtInt = (v: number) => String(Math.round(v));
 
 const VIEW_LABELS: Record<BackdropDebugView, string> = {
   final: "Final",
@@ -86,6 +87,14 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         max: 4.5,
         step: 0.05,
         format: fmtMult,
+      },
+      {
+        key: "curveSegments",
+        label: "Curve segments",
+        min: 1,
+        max: 6,
+        step: 1,
+        format: fmtInt,
       },
       { key: "regionBend", label: "Region bend", min: 0, max: 18, step: 0.1, format: fmt2 },
       { key: "strokeLaziness", label: "Laziness", min: 0, max: 4, step: 0.05, format: fmt2 },

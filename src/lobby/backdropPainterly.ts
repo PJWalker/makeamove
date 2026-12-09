@@ -576,105 +576,158 @@ fn evalStrokeGrid(
       let baseWidthPx = mix(strokeMin * 0.44, strokeMax * 0.54, lowDetail);
       let baseLenPx = mix(strokeMin * 1.45, strokeMax * 1.85, lowDetail) * lenScale;
 
-      // Unified organic curved tapered brushstroke with natural length, width, and curve variation.
+      // Unified organic curved tapered brushstroke marched as a colour-hugging streamline polyline.
       let h3 = hash21(id + salt * 2.19 + vec2<f32>(47.1, 7.9));
       let halfLen = baseLenPx * (0.64 + rnd.x * 0.44);
       let halfWid = baseWidthPx * (0.38 + rnd.y * 0.18);
-      var curveBias = (rnd.x - 0.5) * 0.52;
       var squareness = 1.42;
       let bristleFreq = 16.0;
       if (halfLen < halfWid * 1.35) {
         squareness = 1.55;
-        curveBias = 0.0;
+      }
+
+      let maxR = halfLen + halfWid * 1.4;
+      if (dot(delta, delta) > maxR * maxR) {
+        continue;
       }
 
       let jitter = (rnd.y - 0.5) * 0.22;
       let cj = cos(jitter);
       let sj = sin(jitter);
       let t = vec2<f32>(dir0.x * cj - dir0.y * sj, dir0.x * sj + dir0.y * cj);
-      let n = vec2<f32>(-t.y, t.x);
-      let along = dot(delta, t) / max(halfLen, 1.5);
-      let absA = abs(along);
-      let acrossRaw = dot(delta, n) / max(halfWid, 1.0);
-      if (absA > 1.18 || abs(acrossRaw) > 3.98) {
-        continue;
-      }
-
-      let aheadUv = clamp((seedPx + dir0 * halfLen * 0.65) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let aheadRaw = sampleColor2(aheadUv).rg;
-      let aheadLen = length(aheadRaw);
-      let dirAhead = select(dir0, aheadRaw / max(aheadLen, 1e-4), aheadLen > 1e-3);
-      let flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
+      let sideSign = select(-1.0, 1.0, dot(delta, t) >= 0.0);
 
       let seedCol = sampleColor(seedUv).rgb;
       let seedP = perceptualRgb(seedCol);
+      let segCount = clamp(i32(round(fx.uBlend.w)), 1, 6);
+      let stepLen = halfLen / f32(segCount);
+      let lenNorm = clamp((halfLen * 2.0 - strokeMin) / max(strokeMax * 1.8 - strokeMin, 4.0), 0.0, 1.0);
+      let steerAng = clamp(0.28 + regionBend * 0.042, 0.28, 0.78);
+      let cs = cos(steerAng);
+      let ss = sin(steerAng);
 
-      var midSteer = 0.0;
-      var endSteer = 0.0;
-      if (regionBend > 0.005) {
-        let n0 = vec2<f32>(-dir0.y, dir0.x);
-        let sideSign = select(-1.0, 1.0, along >= 0.0);
-        let flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
-        let flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
-        let midUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.38)) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-        let endUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.82)) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-        let err1 = colourDist(perceptualRgb(sampleColor(clamp(midUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedP)
-          - colourDist(perceptualRgb(sampleColor(clamp(midUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedP);
-        let err2 = colourDist(perceptualRgb(sampleColor(clamp(endUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedP)
-          - colourDist(perceptualRgb(sampleColor(clamp(endUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedP);
-        midSteer = clamp(err1 * 3.8, -1.4, 1.4) * regionBend;
-        endSteer = clamp(err2 * 4.2, -1.8, 1.8) * regionBend;
+      var curPos = seedPx;
+      var curDir = t * sideSign;
+      var reach = 0.0;
+      var bestDSq = 1e12;
+      var bestArc = 0.0;
+      var bestSignedSide = 1.0;
+
+      for (var k = 0; k < 6; k++) {
+        if (k >= segCount) {
+          break;
+        }
+        let curUv = clamp(curPos * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+        let gDirRaw = sampleColor2(curUv).rg;
+        let gLen = length(gDirRaw);
+        var localFlow = select(curDir, gDirRaw / max(gLen, 1e-4), gLen > 1e-3);
+        if (dot(localFlow, curDir) < 0.0) {
+          localFlow = -localFlow;
+        }
+        var nextDir = normalize(mix(curDir, localFlow, 0.55));
+        let frac = f32(k + 1) / f32(segCount);
+        let tolLo = colourTol * (1.0 + laziness * lenNorm * (0.55 + 1.45 * frac));
+        let tolHi = tolLo * 2.15;
+
+        let cand0 = curPos + nextDir * stepLen;
+        let uv0 = clamp(cand0 * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+        let d0 = linearDepth(sampleDepth(uv0));
+        let fg0 = max(0.0, seedDepth - d0 - (0.8 + d0 * 0.08));
+        var bestErr = colourDist(perceptualRgb(sampleColor(uv0).rgb), seedP) + fg0 * 0.35;
+        var chosenDir = nextDir;
+
+        if (regionBend > 0.01 && bestErr > tolLo) {
+          let dirL = vec2<f32>(nextDir.x * cs - nextDir.y * ss, nextDir.x * ss + nextDir.y * cs);
+          let uvL = clamp((curPos + dirL * stepLen) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+          let dL = linearDepth(sampleDepth(uvL));
+          let fgL = max(0.0, seedDepth - dL - (0.8 + dL * 0.08));
+          let errL = colourDist(perceptualRgb(sampleColor(uvL).rgb), seedP) + fgL * 0.35;
+          if (errL < bestErr) {
+            bestErr = errL;
+            chosenDir = dirL;
+          }
+
+          let dirR = vec2<f32>(nextDir.x * cs + nextDir.y * ss, -nextDir.x * ss + nextDir.y * cs);
+          let uvR = clamp((curPos + dirR * stepLen) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+          let dR = linearDepth(sampleDepth(uvR));
+          let fgR = max(0.0, seedDepth - dR - (0.8 + dR * 0.08));
+          let errR = colourDist(perceptualRgb(sampleColor(uvR).rgb), seedP) + fgR * 0.35;
+          if (errR < bestErr) {
+            bestErr = errR;
+            chosenDir = dirR;
+          }
+        }
+
+        var segLen = stepLen;
+        var stopHere = false;
+        if (bestErr > tolHi) {
+          if (bestErr < tolHi * 1.45) {
+            segLen = stepLen * 0.45;
+            stopHere = true;
+          } else {
+            break;
+          }
+        }
+
+        let nextPos = curPos + chosenDir * segLen;
+        let ab = nextPos - curPos;
+        let proj = clamp(dot(cssPx - curPos, ab) / max(segLen * segLen, 1.0), 0.0, 1.0);
+        let closest = curPos + ab * proj;
+        let diffV = cssPx - closest;
+        let dSq = dot(diffV, diffV);
+        if (dSq < bestDSq) {
+          bestDSq = dSq;
+          bestArc = reach + proj * segLen;
+          let segN = vec2<f32>(-ab.y, ab.x) / max(segLen, 1e-4);
+          bestSignedSide = select(-1.0, 1.0, dot(diffV, segN) >= 0.0);
+        }
+        reach += segLen;
+        curPos = nextPos;
+        curDir = chosenDir;
+        if (stopHere) {
+          break;
+        }
       }
 
-      let spineDeflect = clamp(
-        (flowBend + curveBias) * absA * absA + midSteer * absA * 0.65 + endSteer * absA * absA * 1.15,
-        -2.8,
-        2.8
-      );
-      let across = acrossRaw - spineDeflect;
-      let u = along * 0.5 + 0.5;
+      if (reach < strokeMin * 0.45) {
+        reach = strokeMin * 0.45;
+        bestDSq = dot(delta, delta);
+        bestArc = 0.0;
+      }
 
-      let taper = clamp(1.0 - 0.44 * along * along + sin(along * 5.2 + h3 * 19.0) * 0.08, 0.32, 1.12);
-      let ax = absA;
+      // Shrink stroke width proportionally when constrained so short strokes stay graceful instead of blocky.
+      let fitRatio = clamp(reach / max(halfLen, 1.0), 0.18, 1.0);
+      let actualHalfWid = max(strokeMin * 0.40, halfWid * mix(0.34, 1.0, sqrt(fitRatio)));
+      let ax = clamp(bestArc / max(reach, 1.5), 0.0, 1.25);
+      let across = (sqrt(bestDSq) / max(actualHalfWid, 1.0)) * bestSignedSide;
+      if (ax > 1.18 || abs(across) > 1.35) {
+        continue;
+      }
+
+      let u = 0.5 + 0.5 * sideSign * ax;
+      let taper = clamp(1.0 - 0.46 * ax * ax + sin(ax * 5.2 + h3 * 19.0) * 0.08, 0.28, 1.12);
       let ay = abs(across) / taper;
       let shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
 
       let paintLoad = 1.0 - smoothstep(0.48, 1.04, u) * 0.54;
-      let bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
+      let bPhase = across * bristleFreq + h2 * 37.0 + sin(ax * 4.2 + h3 * 9.0) * 0.7;
       let bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
-      let dryThresh = (0.62 - soft * 0.30) * paintLoad * (1.0 - 0.16 * absA * absA) + bristle * (0.14 + (1.0 - paintLoad) * 0.26 + soft * 0.08);
+      let dryThresh = (0.62 - soft * 0.30) * paintLoad * (1.0 - 0.16 * ax * ax) + bristle * (0.14 + (1.0 - paintLoad) * 0.26 + soft * 0.08);
       let dryEdge = 1.0 - smoothstep(dryThresh, 1.02 + soft * 0.22 + bristle * 0.12, shape);
       if (dryEdge <= 0.02) {
         continue;
       }
 
-      let lenNorm = clamp((halfLen * 2.0 - strokeMin) / max(strokeMax * 1.8 - strokeMin, 4.0), 0.0, 1.0);
-      let lazyFactor = 1.0 + laziness * lenNorm * (0.55 + 1.45 * absA);
-      let tolLo = colourTol * lazyFactor;
-      let tolHi = tolLo * 2.15;
-
-      let spinePx = seedPx + t * (along * halfLen) + n * (spineDeflect * halfWid);
-      let spineUv = clamp(spinePx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let spineMismatch = colourDist(perceptualRgb(sampleColor(spineUv).rgb), seedP);
-      let colourOK = 1.0 - smoothstep(tolLo, tolHi, spineMismatch);
-
-      let spineDepth = linearDepth(sampleDepth(spineUv));
-      let flankOffset = n * halfWid * 0.55 * pixelRatio * texel;
-      let minNearbyDepth = min(
-        spineDepth,
-        min(
-          linearDepth(sampleDepth(clamp(spineUv + flankOffset, vec2<f32>(0.0), vec2<f32>(1.0)))),
-          linearDepth(sampleDepth(clamp(spineUv - flankOffset, vec2<f32>(0.0), vec2<f32>(1.0))))
-        )
-      );
-      let fgGap = seedDepth - minNearbyDepth;
-      let fgGuard = 1.0 - smoothstep(0.8 + minNearbyDepth * 0.08, 2.2 + minNearbyDepth * 0.18, fgGap);
-      let pathOK = colourOK * fgGuard;
-      if (pathOK <= 0.03) {
+      // Flank foreground guard at pixel so broad strokes never bleed over closer characters.
+      let pxUv = clamp(cssPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let pxDepth = linearDepth(sampleDepth(pxUv));
+      let fgGap = seedDepth - pxDepth;
+      let fgGuard = 1.0 - smoothstep(0.8 + pxDepth * 0.08, 2.2 + pxDepth * 0.18, fgGap);
+      if (fgGuard <= 0.03) {
         continue;
       }
 
-      let alpha = dryEdge * pathOK * paintStrength * (0.48 + 0.52 * paintLoad);
+      let alpha = dryEdge * fgGuard * paintStrength * (0.48 + 0.52 * paintLoad);
       let order = depthPriority * 2.4 + h2 * 0.65 + alpha * 0.25;
       if (order > bestOrder) {
         bestOrder = order;
@@ -885,101 +938,152 @@ StrokeHit evalStrokeGrid(
       float h3 = hash21(id + salt * 2.19 + vec2(47.1, 7.9));
       float halfLen = baseLenPx * (0.64 + rnd.x * 0.44);
       float halfWid = baseWidthPx * (0.38 + rnd.y * 0.18);
-      float curveBias = (rnd.x - 0.5) * 0.52;
       float squareness = 1.42;
       float bristleFreq = 16.0;
       if (halfLen < halfWid * 1.35) {
         squareness = 1.55;
-        curveBias = 0.0;
+      }
+
+      float maxR = halfLen + halfWid * 1.4;
+      if (dot(delta, delta) > maxR * maxR) {
+        continue;
       }
 
       float jitter = (rnd.y - 0.5) * 0.22;
       float cj = cos(jitter);
       float sj = sin(jitter);
       vec2 t = vec2(dir0.x * cj - dir0.y * sj, dir0.x * sj + dir0.y * cj);
-      vec2 n = vec2(-t.y, t.x);
-      float along = dot(delta, t) / max(halfLen, 1.5);
-      float absA = abs(along);
-      float acrossRaw = dot(delta, n) / max(halfWid, 1.0);
-      if (absA > 1.18 || abs(acrossRaw) > 3.98) {
-        continue;
-      }
-
-      vec2 aheadUv = clamp((seedPx + dir0 * halfLen * 0.65) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      vec2 aheadRaw = sampleColor2(aheadUv).rg;
-      float aheadLen = length(aheadRaw);
-      vec2 dirAhead = aheadLen > 1e-3 ? aheadRaw / max(aheadLen, 1e-4) : dir0;
-      float flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
+      float sideSign = dot(delta, t) >= 0.0 ? 1.0 : -1.0;
 
       vec3 seedCol = sampleColor(seedUv).rgb;
       vec3 seedP = perceptualRgb(seedCol);
+      int segCount = clamp(int(floor(uBlend.w + 0.5)), 1, 6);
+      float stepLen = halfLen / float(segCount);
+      float lenNorm = clamp((halfLen * 2.0 - strokeMin) / max(strokeMax * 1.8 - strokeMin, 4.0), 0.0, 1.0);
+      float steerAng = clamp(0.28 + regionBend * 0.042, 0.28, 0.78);
+      float cs = cos(steerAng);
+      float ss = sin(steerAng);
 
-      float midSteer = 0.0;
-      float endSteer = 0.0;
-      if (regionBend > 0.005) {
-        vec2 n0 = vec2(-dir0.y, dir0.x);
-        float sideSign = along >= 0.0 ? 1.0 : -1.0;
-        vec2 flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
-        vec2 flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
-        vec2 midUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.38)) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-        vec2 endUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.82)) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-        float err1 = colourDist(perceptualRgb(sampleColor(clamp(midUv - flank1, vec2(0.0), vec2(1.0))).rgb), seedP)
-          - colourDist(perceptualRgb(sampleColor(clamp(midUv + flank1, vec2(0.0), vec2(1.0))).rgb), seedP);
-        float err2 = colourDist(perceptualRgb(sampleColor(clamp(endUv - flank2, vec2(0.0), vec2(1.0))).rgb), seedP)
-          - colourDist(perceptualRgb(sampleColor(clamp(endUv + flank2, vec2(0.0), vec2(1.0))).rgb), seedP);
-        midSteer = clamp(err1 * 3.8, -1.4, 1.4) * regionBend;
-        endSteer = clamp(err2 * 4.2, -1.8, 1.8) * regionBend;
+      vec2 curPos = seedPx;
+      vec2 curDir = t * sideSign;
+      float reach = 0.0;
+      float bestDSq = 1e12;
+      float bestArc = 0.0;
+      float bestSignedSide = 1.0;
+
+      for (int k = 0; k < 6; k++) {
+        if (k >= segCount) {
+          break;
+        }
+        vec2 curUv = clamp(curPos * pixelRatio * texel, vec2(0.0), vec2(1.0));
+        vec2 gDirRaw = sampleColor2(curUv).rg;
+        float gLen = length(gDirRaw);
+        vec2 localFlow = gLen > 1e-3 ? gDirRaw / max(gLen, 1e-4) : curDir;
+        if (dot(localFlow, curDir) < 0.0) {
+          localFlow = -localFlow;
+        }
+        vec2 nextDir = normalize(mix(curDir, localFlow, 0.55));
+        float frac = float(k + 1) / float(segCount);
+        float tolLo = colourTol * (1.0 + laziness * lenNorm * (0.55 + 1.45 * frac));
+        float tolHi = tolLo * 2.15;
+
+        vec2 cand0 = curPos + nextDir * stepLen;
+        vec2 uv0 = clamp(cand0 * pixelRatio * texel, vec2(0.0), vec2(1.0));
+        float d0 = linearDepth(sampleDepth(uv0));
+        float fg0 = max(0.0, seedDepth - d0 - (0.8 + d0 * 0.08));
+        float bestErr = colourDist(perceptualRgb(sampleColor(uv0).rgb), seedP) + fg0 * 0.35;
+        vec2 chosenDir = nextDir;
+
+        if (regionBend > 0.01 && bestErr > tolLo) {
+          vec2 dirL = vec2(nextDir.x * cs - nextDir.y * ss, nextDir.x * ss + nextDir.y * cs);
+          vec2 uvL = clamp((curPos + dirL * stepLen) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+          float dL = linearDepth(sampleDepth(uvL));
+          float fgL = max(0.0, seedDepth - dL - (0.8 + dL * 0.08));
+          float errL = colourDist(perceptualRgb(sampleColor(uvL).rgb), seedP) + fgL * 0.35;
+          if (errL < bestErr) {
+            bestErr = errL;
+            chosenDir = dirL;
+          }
+
+          vec2 dirR = vec2(nextDir.x * cs + nextDir.y * ss, -nextDir.x * ss + nextDir.y * cs);
+          vec2 uvR = clamp((curPos + dirR * stepLen) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+          float dR = linearDepth(sampleDepth(uvR));
+          float fgR = max(0.0, seedDepth - dR - (0.8 + dR * 0.08));
+          float errR = colourDist(perceptualRgb(sampleColor(uvR).rgb), seedP) + fgR * 0.35;
+          if (errR < bestErr) {
+            bestErr = errR;
+            chosenDir = dirR;
+          }
+        }
+
+        float segLen = stepLen;
+        bool stopHere = false;
+        if (bestErr > tolHi) {
+          if (bestErr < tolHi * 1.45) {
+            segLen = stepLen * 0.45;
+            stopHere = true;
+          } else {
+            break;
+          }
+        }
+
+        vec2 nextPos = curPos + chosenDir * segLen;
+        vec2 ab = nextPos - curPos;
+        float proj = clamp(dot(cssPx - curPos, ab) / max(segLen * segLen, 1.0), 0.0, 1.0);
+        vec2 closest = curPos + ab * proj;
+        vec2 diffV = cssPx - closest;
+        float dSq = dot(diffV, diffV);
+        if (dSq < bestDSq) {
+          bestDSq = dSq;
+          bestArc = reach + proj * segLen;
+          vec2 segN = vec2(-ab.y, ab.x) / max(segLen, 1e-4);
+          bestSignedSide = dot(diffV, segN) >= 0.0 ? 1.0 : -1.0;
+        }
+        reach += segLen;
+        curPos = nextPos;
+        curDir = chosenDir;
+        if (stopHere) {
+          break;
+        }
       }
 
-      float spineDeflect = clamp(
-        (flowBend + curveBias) * absA * absA + midSteer * absA * 0.65 + endSteer * absA * absA * 1.15,
-        -2.8,
-        2.8
-      );
-      float across = acrossRaw - spineDeflect;
-      float u = along * 0.5 + 0.5;
+      if (reach < strokeMin * 0.45) {
+        reach = strokeMin * 0.45;
+        bestDSq = dot(delta, delta);
+        bestArc = 0.0;
+      }
 
-      float taper = clamp(1.0 - 0.44 * along * along + sin(along * 5.2 + h3 * 19.0) * 0.08, 0.32, 1.12);
-      float ax = absA;
+      float fitRatio = clamp(reach / max(halfLen, 1.0), 0.18, 1.0);
+      float actualHalfWid = max(strokeMin * 0.40, halfWid * mix(0.34, 1.0, sqrt(fitRatio)));
+      float ax = clamp(bestArc / max(reach, 1.5), 0.0, 1.25);
+      float across = (sqrt(bestDSq) / max(actualHalfWid, 1.0)) * bestSignedSide;
+      if (ax > 1.18 || abs(across) > 1.35) {
+        continue;
+      }
+
+      float u = 0.5 + 0.5 * sideSign * ax;
+      float taper = clamp(1.0 - 0.46 * ax * ax + sin(ax * 5.2 + h3 * 19.0) * 0.08, 0.28, 1.12);
       float ay = abs(across) / taper;
       float shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
 
       float paintLoad = 1.0 - smoothstep(0.48, 1.04, u) * 0.54;
-      float bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
+      float bPhase = across * bristleFreq + h2 * 37.0 + sin(ax * 4.2 + h3 * 9.0) * 0.7;
       float bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
-      float dryThresh = (0.62 - soft * 0.30) * paintLoad * (1.0 - 0.16 * absA * absA) + bristle * (0.14 + (1.0 - paintLoad) * 0.26 + soft * 0.08);
+      float dryThresh = (0.62 - soft * 0.30) * paintLoad * (1.0 - 0.16 * ax * ax) + bristle * (0.14 + (1.0 - paintLoad) * 0.26 + soft * 0.08);
       float dryEdge = 1.0 - smoothstep(dryThresh, 1.02 + soft * 0.22 + bristle * 0.12, shape);
       if (dryEdge <= 0.02) {
         continue;
       }
 
-      float lenNorm = clamp((halfLen * 2.0 - strokeMin) / max(strokeMax * 1.8 - strokeMin, 4.0), 0.0, 1.0);
-      float lazyFactor = 1.0 + laziness * lenNorm * (0.55 + 1.45 * absA);
-      float tolLo = colourTol * lazyFactor;
-      float tolHi = tolLo * 2.15;
-
-      vec2 spinePx = seedPx + t * (along * halfLen) + n * (spineDeflect * halfWid);
-      vec2 spineUv = clamp(spinePx * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      float spineMismatch = colourDist(perceptualRgb(sampleColor(spineUv).rgb), seedP);
-      float colourOK = 1.0 - smoothstep(tolLo, tolHi, spineMismatch);
-
-      float spineDepth = linearDepth(sampleDepth(spineUv));
-      vec2 flankOffset = n * halfWid * 0.55 * pixelRatio * texel;
-      float minNearbyDepth = min(
-        spineDepth,
-        min(
-          linearDepth(sampleDepth(clamp(spineUv + flankOffset, vec2(0.0), vec2(1.0)))),
-          linearDepth(sampleDepth(clamp(spineUv - flankOffset, vec2(0.0), vec2(1.0))))
-        )
-      );
-      float fgGap = seedDepth - minNearbyDepth;
-      float fgGuard = 1.0 - smoothstep(0.8 + minNearbyDepth * 0.08, 2.2 + minNearbyDepth * 0.18, fgGap);
-      float pathOK = colourOK * fgGuard;
-      if (pathOK <= 0.03) {
+      vec2 pxUv = clamp(cssPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      float pxDepth = linearDepth(sampleDepth(pxUv));
+      float fgGap = seedDepth - pxDepth;
+      float fgGuard = 1.0 - smoothstep(0.8 + pxDepth * 0.08, 2.2 + pxDepth * 0.18, fgGap);
+      if (fgGuard <= 0.03) {
         continue;
       }
 
-      float alpha = dryEdge * pathOK * paintStrength * (0.48 + 0.52 * paintLoad);
+      float alpha = dryEdge * fgGuard * paintStrength * (0.48 + 0.52 * paintLoad);
       float order = depthPriority * 2.4 + h2 * 0.65 + alpha * 0.25;
       if (order > bestOrder) {
         bestOrder = order;
@@ -1301,7 +1405,7 @@ export default class PainterlyEffect extends PostEffect {
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
     uRefresh: { value: new Float32Array([0.002, 0.085, 0.22, 1]), type: "vec4<f32>" },
     uStroke: { value: new Float32Array([3.5, 12, 0.15, 0.05]), type: "vec4<f32>" },
-    uBlend: { value: new Float32Array([0.08, 1.5, 0, 0]), type: "vec4<f32>" },
+    uBlend: { value: new Float32Array([0.08, 1.5, 0, 3]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -1457,6 +1561,11 @@ export default class PainterlyEffect extends PostEffect {
   /** Sets the Kawase blur radius applied once to the quarter-res (flow, high-pass, delta-E) guide pass. */
   setGuideBlur(radius: number) {
     this.writeLane(this.uniforms, "uBlend", 1, Math.max(0, Math.min(8, radius)));
+  }
+
+  /** Sets how many curved streamline segments each stroke marches (1..6). */
+  setCurveSegments(count: number) {
+    this.writeLane(this.uniforms, "uBlend", 3, Math.max(1, Math.min(6, Math.round(count))));
   }
 
   /** Selects which render pass / diagnostic buffer is shown on screen; returns true if the render graph binding changed. */

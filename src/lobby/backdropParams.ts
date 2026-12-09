@@ -73,6 +73,7 @@ export interface BackdropParams {
   strokeMin: number;
   strokeMax: number;
   strokeLength: number;
+  curveSegments: number;
   regionBend: number;
   strokeLaziness: number;
   colourTolerance: number;
@@ -116,6 +117,7 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   strokeMin: 6.5,
   strokeMax: 56,
   strokeLength: 3.5,
+  curveSegments: 3,
   regionBend: 12,
   strokeLaziness: 0.15,
   colourTolerance: 0.05,
