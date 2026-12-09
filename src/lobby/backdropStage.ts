@@ -138,6 +138,7 @@ export default function stageBackdrop(
     camera.lookAt({ x: looking[0], y: looking[1], z: looking[2] });
     camera.below = below;
     current.scene.diorama.pose(poseAt);
+    current.scene.diorama.setTimeProgress(Math.min(1, shownFor / SCENE_SECONDS));
     const focus = partyFocus(eyeAt, current.scene.diorama.party);
     slot.grade.dof.setFocus(focus);
     slot.grade.painterly.setFocus(focus);

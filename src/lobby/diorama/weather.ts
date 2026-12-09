@@ -1,16 +1,18 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { box, plane } from "./solids";
+import { box, cylinder, plane } from "./solids";
 import { flashAt } from "./diorama";
 import type { Diorama } from "./diorama";
 import { halo } from "./fire";
-import { linear } from "./kit";
+import { linear, spanning } from "./kit";
 import type { Vec3 } from "./kit";
 import type { Weather } from "./sky";
+import { scale } from "./vec";
 
 /*
  * Weather across the outdoor dioramas: rain slanting through the air,
- * thunderstorms wired to `d.flashSun()` with a matching sky flash, low ground
- * mist drifting over the earth, and autumn leaves tumbling on the breeze.
+ * thunderstorms wired to `d.flashSun()` with forked lightning bolts and sky
+ * flash, low ground mist drifting over the earth, autumn leaves, and
+ * celestial weathers (two coloured suns, solar eclipse, aurora).
  */
 
 export interface WeatherOdds {
@@ -18,19 +20,40 @@ export interface WeatherOdds {
   mist?: number;
   rain?: number;
   storm?: number;
+  twoSuns?: number;
+  eclipse?: number;
+  aurora?: number;
 }
 
 /** Picks a weather kind for an outdoor scene from relative weights. */
 export function pickWeather(
   d: Diorama,
-  { clear = 0.45, mist = 0.22, rain = 0.2, storm = 0.13 }: WeatherOdds = {},
+  {
+    clear = 0.28,
+    mist = 0.16,
+    rain = 0.14,
+    storm = 0.14,
+    twoSuns = 0.1,
+    eclipse = 0.08,
+    aurora = 0.1,
+  }: WeatherOdds = {},
 ): Weather {
-  const total = clear + mist + rain + storm;
-  const roll = d.random() * total;
-  if (roll < clear) return "clear";
-  if (roll < clear + mist) return "mist";
-  if (roll < clear + mist + rain) return "rain";
-  return "storm";
+  const entries: readonly (readonly [Weather, number])[] = [
+    ["clear", clear],
+    ["mist", mist],
+    ["rain", rain],
+    ["storm", storm],
+    ["twoSuns", twoSuns],
+    ["eclipse", eclipse],
+    ["aurora", aurora],
+  ];
+  const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = d.random() * total;
+  for (const [kind, weight] of entries) {
+    roll -= weight;
+    if (roll < 0) return kind;
+  }
+  return "clear";
 }
 
 /** Falling rain streaks slanted on the wind, broadened so they read cleanly as painterly strokes. */
@@ -60,18 +83,98 @@ function rainStreaks(d: Diorama, { storm = false, wind = 1 }: { storm?: boolean;
   }
 }
 
-/** A broad sky flash synced with `d.flashSun()`'s double-strike lightning rhythm, with electric cyan-violet glow. */
+/** A jagged forked lightning bolt + broad sky flash synced with `d.flashSun()`. */
 function lightningSkyFlash(d: Diorama) {
   d.flashSun();
   const flash = d.skyPiece();
-  const sheet = flash.part([0, 26, -74.5]);
+  const boltX = d.between(-32, 32);
+  const sheet = flash.part([boltX * 0.4, 26, -74.5]);
   sheet.sheen(halo(68, linear("#78d4ff"), 1.5), "own");
   sheet.sheen(halo(44, linear("#c67cff"), 1.7), "own", { at: [-14, -4, 0.05] });
+
+  // Jagged branching lightning bolt tearing down from the storm deck.
+  const bolt = flash.part([boltX, 42, -73.8]);
+  const coreCol = scale(linear("#e8f8ff"), 4.2);
+  const glowCol = scale(linear("#68c4ff"), 2.2);
+  let cur: Vec3 = [0, 0, 0];
+  for (let seg = 0; seg < 7; seg++) {
+    const next: Vec3 = [cur[0] + d.between(-3.4, 3.4), cur[1] - d.between(4.2, 6.2), 0];
+    const radius = 0.34 - seg * 0.03;
+    bolt.glow(
+      spanning(
+        (length) =>
+          cylinder({
+            radiusTop: radius,
+            radiusBottom: radius * 0.85,
+            height: length,
+            radialSegments: 5,
+          }),
+        cur,
+        next,
+      ),
+      coreCol,
+    );
+    bolt.sheen(
+      spanning(
+        (length) =>
+          cylinder({
+            radiusTop: radius * 3.2,
+            radiusBottom: radius * 2.8,
+            height: length,
+            radialSegments: 5,
+          }),
+        cur,
+        next,
+      ),
+      glowCol,
+    );
+    if (seg === 2 || seg === 4) {
+      const forkDir = seg === 2 ? -1 : 1;
+      const forkMid: Vec3 = [next[0] + forkDir * d.between(3.2, 5.5), next[1] - d.between(3, 5), 0];
+      const forkEnd: Vec3 = [
+        forkMid[0] + forkDir * d.between(2.5, 4.5),
+        forkMid[1] - d.between(3.5, 5.5),
+        0,
+      ];
+      for (const [from, to, w] of [
+        [next, forkMid, 0.2],
+        [forkMid, forkEnd, 0.13],
+      ] as const) {
+        bolt.glow(
+          spanning(
+            (length) =>
+              cylinder({ radiusTop: w, radiusBottom: w * 0.75, height: length, radialSegments: 4 }),
+            from,
+            to,
+          ),
+          coreCol,
+        );
+        bolt.sheen(
+          spanning(
+            (length) =>
+              cylinder({
+                radiusTop: w * 3,
+                radiusBottom: w * 2.4,
+                height: length,
+                radialSegments: 4,
+              }),
+            from,
+            to,
+          ),
+          glowCol,
+        );
+      }
+    }
+    cur = next;
+  }
+
   flash.finish();
   d.onPose((seconds) => {
     const level = Math.max(0, flashAt(seconds) - 0.05);
-    sheet.body.visible = level > 0.04;
-    if (sheet.body.visible) {
+    const active = level > 0.04;
+    sheet.body.visible = active;
+    bolt.body.visible = level > 0.18;
+    if (active) {
       const s = 0.6 + level * 0.45;
       sheet.body.scale.set(s, s, 1);
     }

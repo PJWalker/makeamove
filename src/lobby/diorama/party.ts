@@ -51,6 +51,7 @@ function wisp(d: Diorama, home: Vec3, { scouts, seed }: { scouts: readonly Vec3[
   const flight = flightPlan(`${seed}:scouting`, (random) =>
     sub(scouts[Math.floor(random() * scouts.length)] ?? home, home),
   );
+  const flareSalt = d.between(0, 100);
   d.onPose((seconds) => {
     const offset = flight(seconds);
     const [x, y, z] = add(offset, [
@@ -68,7 +69,27 @@ function wisp(d: Diorama, home: Vec3, { scouts, seed }: { scouts: readonly Vec3[
     const mix = (1 - Math.cos((along - step) * Math.PI)) / 2;
     const from = HUES[step % HUES.length] ?? [1, 1, 1];
     const to = HUES[(step + 1) % HUES.length] ?? [1, 1, 1];
-    const colour = blend(from, to, mix);
+    let colour = blend(from, to, mix);
+
+    // Random chance for the wisp to "spot something" and flare super bright for ~2s.
+    const slot = Math.floor(seconds / 9.5);
+    const inSlot = seconds / 9.5 - slot;
+    const h = Math.sin(slot * 127.1 + flareSalt * 311.7) * 43_758.5453;
+    const chance = h - Math.floor(h);
+    let flare = 0;
+    if (chance < 0.45 && inSlot > 0.35 && inSlot < 0.58) {
+      const u = (inSlot - 0.35) / 0.23;
+      flare = Math.sin(u * Math.PI) ** 1.4;
+    }
+    if (flare > 0.01) {
+      colour = [
+        colour[0] * (1 + flare * 3.8) + flare * 1.2,
+        colour[1] * (1 + flare * 3.8) + flare * 1.2,
+        colour[2] * (1 + flare * 3.8) + flare * 1.2,
+      ];
+      light.intensity *= 1 + flare * 4.8;
+    }
+    orb.body.scale = 1 + flare * 1.65;
     colourLight(light, colour);
     tint(colour);
   });

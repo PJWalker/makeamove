@@ -73,7 +73,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         step: 0.05,
         format: fmtMult,
       },
-      { key: "regionBend", label: "Region bend", min: 0, max: 12, step: 0.1, format: fmt2 },
+      { key: "regionBend", label: "Region bend", min: 0, max: 18, step: 0.1, format: fmt2 },
       { key: "strokeLaziness", label: "Laziness", min: 0, max: 4, step: 0.05, format: fmt2 },
       {
         key: "colourTolerance",
@@ -96,7 +96,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         step: 0.1,
         format: fmtSec,
       },
-      { key: "swirl", label: "Flow swirl", min: 0, max: 6, step: 0.05, format: fmt2 },
+      { key: "swirl", label: "Flow swirl", min: 0, max: 10, step: 0.05, format: fmt2 },
       { key: "impasto", label: "Impasto", min: 0, max: 2.5, step: 0.05, format: fmtMult },
       { key: "colorBreak", label: "Broken colour", min: 0, max: 5, step: 0.05, format: fmt2 },
       { key: "saturationBoost", label: "Vibrance", min: 0, max: 0.8, step: 0.02, format: fmt2 },

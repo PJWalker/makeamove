@@ -110,7 +110,7 @@ const breathBit: ShaderBit = {
   let bShape = bDensity * bSoft * bWave * bTipFade * bIntensity;
   let bFilament = pow(clamp(bTurb * bSoft * 1.35, 0.0, 1.0), 2.1) * (1.0 - bZ * 0.5);
   let bHaze = hazeShare(distance(camera.uCameraPosition.xyz, input.vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
-  let bFireCol = min(albedo * material.baseColor.rgb * (bShape * (0.72 + bFilament * 1.35)) * (1.0 - bHaze * 0.55), vec3<f32>(2.4));
+  let bFireCol = min(albedo * material.baseColor.rgb * (bShape * (2.2 + bFilament * 4.2)) * (1.0 - bHaze * 0.4), vec3<f32>(16.0));
   let bSmokeCol = mix(albedo * material.baseColor.rgb * (0.6 + bTurb * 0.6), material.hazeColour.rgb, bHaze * 0.7);
   albedo = mix(bFireCol, bSmokeCol, bSmoke);
   alpha *= mix(1.0, clamp(bShape * 0.78, 0.0, 0.85), bSmoke) * material.baseColor.a;
@@ -156,7 +156,7 @@ const breathBit: ShaderBit = {
   float bShape = bDensity * bSoft * bWave * bTipFade * bIntensity;
   float bFilament = pow(clamp(bTurb * bSoft * 1.35, 0.0, 1.0), 2.1) * (1.0 - bZ * 0.5);
   float bHaze = hazeShare(distance(uCameraPosition.xyz, vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
-  vec3 bFireCol = min(albedo * material.baseColor.rgb * (bShape * (0.72 + bFilament * 1.35)) * (1.0 - bHaze * 0.55), vec3(2.4));
+  vec3 bFireCol = min(albedo * material.baseColor.rgb * (bShape * (2.2 + bFilament * 4.2)) * (1.0 - bHaze * 0.4), vec3(16.0));
   vec3 bSmokeCol = mix(albedo * material.baseColor.rgb * (0.6 + bTurb * 0.6), material.hazeColour.rgb, bHaze * 0.7);
   albedo = mix(bFireCol, bSmokeCol, bSmoke);
   alpha *= mix(1.0, clamp(bShape * 0.78, 0.0, 0.85), bSmoke) * material.baseColor.a;
@@ -444,17 +444,18 @@ export default function buildBreath(head: Piece, spec: BreathSpec) {
 
   const lightColour = linear(spec.light);
   const mawLight = d.pointLight([0, -0.05, 0.85], lightColour, {
-    strength: 7.2,
-    reach: 10,
+    strength: 22,
+    reach: 14,
     kind: "steady",
     piece: head,
   });
   // A SpotLight (pointed along fire's +z jet via rotation.y = π) so the party
-  // and pillars blocking the dragon's breath cast crisp shadows across the lair.
+  // and pillars blocking the dragon's breath cast crisp shadows across the lair,
+  // blindingly bright so auto-exposure pulls the rest of the lair into deep shadow.
   const plumeLight = d.spotLight([0, 0.25, 2.2], lightColour, {
-    strength: 22,
-    reach: 28,
-    coneAngle: 52,
+    strength: 68,
+    reach: 32,
+    coneAngle: 54,
     penumbra: 0.55,
     radius: 0.3,
     kind: "steady",

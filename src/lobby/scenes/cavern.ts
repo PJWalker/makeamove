@@ -80,25 +80,6 @@ function columns(piece: Piece, colour: Vec3) {
   }
 }
 
-/** Glowing embers or mist spray rising off the cavern's river. */
-function risingMotes(
-  d: Diorama,
-  { edge, side, colour }: { edge: (z: number) => number; side: -1 | 1; colour: Vec3 },
-) {
-  for (let index = 0; index < 40; index++) {
-    const z = d.between(-26, 2);
-    const speck = d.piece([edge(z) + side * d.between(0.5, 8), -1, z]);
-    const mote = speck.part();
-    mote.glow(icosahedron({ radius: d.between(0.02, 0.05), detail: 0 }), colour);
-    const [speed, drift, phase] = [d.between(0.4, 1), d.between(-0.4, 0.4), d.between(0, 20)];
-    d.onPose((seconds) => {
-      const t = ((seconds * speed + phase) % 6) / 6;
-      mote.hinge.position.set(drift * t * 4 + Math.sin(seconds + phase) * 0.2, t * 7, 0);
-      mote.hinge.scale = 1 - t;
-    });
-  }
-}
-
 interface RiverSpec {
   edge: (z: number) => number;
   side: -1 | 1;
@@ -463,7 +444,6 @@ export default function cavern(d: Diorama, seed: string) {
         faceted: lava,
       });
   }
-  risingMotes(d, { edge, side, colour: linear(fluid.rising) });
   if (d.random() < 0.55) {
     const z = d.between(-22, -12);
     fallingDebris(d, {

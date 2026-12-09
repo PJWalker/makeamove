@@ -16,6 +16,8 @@ import type { Around, Haze } from "./celBits";
 import { flowMaterial, setFlowTime } from "./flow";
 import type { FlowOptions } from "./flow";
 import { geometryOf, Piece, SHADOWED as SHADOWED_BATCHES } from "./kit";
+import { shiftMood } from "./skyMoods";
+import type { Mood } from "./skyMoods";
 import type {
   Batch,
   FlickerKind,
@@ -29,6 +31,8 @@ import { unit } from "./solid";
 import type { Solid } from "./solid";
 import { scale } from "./vec";
 
+export type { Ambience, Mood, Sun } from "./skyMoods";
+
 /*
  * One diorama: a scene of the lobby's backdrop, laid out from a seed as
  * pieces standing on a ground (kit.ts), lit as a painter would (celBits.ts),
@@ -37,29 +41,6 @@ import { scale } from "./vec";
  * closes again the other way. Its torches flicker, its trees sway, and its
  * people breathe, while the viewer's eye moves smoothly over them.
  */
-
-/** The light of the sun or moon, which casts hard shadows. */
-export interface Sun {
-  /** Where the light comes from, as a direction towards it. */
-  from: Vec3;
-  colour: Vec3;
-  strength: number;
-}
-
-/** The light everywhere: from the sky above, and bounced off the ground below. */
-export interface Ambience {
-  sky: Vec3;
-  ground: Vec3;
-  strength: number;
-}
-
-export interface Mood {
-  haze: Haze;
-  sun?: Sun | undefined;
-  ambience: Ambience;
-  /** How strong rim lights are, from 0 to 1. */
-  rim: number;
-}
 
 /** A light that flickers like a flame or flashes like lightning. */
 export interface Flicker {
@@ -160,6 +141,10 @@ export class Diorama {
   private readonly made: BaseMaterial3D[] = [];
   /** The air and the light all around, once they're set, for materials made after. */
   private air: { haze: Haze; around: Around; rim: number } | undefined;
+  private baseMood: Mood | undefined;
+  private nextMood: Mood | undefined;
+  private readonly timeShifts: ((t: number) => void)[] = [];
+  private lastTimeShift = -1;
 
   constructor(seed: string) {
     this.random = seededRandom(seed);
@@ -209,6 +194,7 @@ export class Diorama {
       sky: scale(sky, strength),
       ground: scale(ground, strength),
     };
+    this.baseMood = mood;
     this.air = { haze: mood.haze, around, rim: mood.rim };
     for (const material of this.made) this.dress(material);
     if (!mood.sun) return;
@@ -223,6 +209,35 @@ export class Diorama {
     this.root.addChild(sun);
     this.lights.push(sun);
     this.sun = sun;
+  }
+
+  /** Registers the mood the scene smoothly transitions toward halfway through its stay. */
+  setNextMood(mood: Mood) {
+    this.nextMood = mood;
+  }
+
+  /** Registers a listener invoked with the smooth [0..1] halfway time-of-day transition factor. */
+  onTimeShift(listener: (t: number) => void) {
+    this.timeShifts.push(listener);
+  }
+
+  /** Advances the scene's time-of-day mood smoothly halfway through the stay (fraction in [0..1]). */
+  setTimeProgress(fraction: number) {
+    const raw = Math.min(1, Math.max(0, (fraction - 0.42) / 0.22));
+    const t = raw * raw * (3 - 2 * raw);
+    if (Math.abs(t - this.lastTimeShift) < 0.002) return;
+    this.lastTimeShift = t;
+    for (const listener of this.timeShifts) listener(t);
+    if (!this.baseMood) return;
+    const shifted = shiftMood(this.baseMood, this.nextMood, t);
+    this.air = { haze: shifted.haze, around: shifted.around, rim: shifted.rim };
+    for (const material of this.made) this.dress(material);
+    if (this.sun && shifted.sun) {
+      this.sun.intensity = shifted.sun.strength * colourLight(this.sun, shifted.sun.colour);
+      const [x, y, z] = unit(shifted.sun.from);
+      this.sun.position.set(x * 40, y * 40, z * 40);
+      this.sun.lookAt({ x: 0, y: 0, z: -14 });
+    }
   }
 
   /** A whole number in [0, below). */

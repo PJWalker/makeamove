@@ -14,6 +14,7 @@ import { party } from "../diorama/party";
 import { lumpy, rock, shaft } from "../diorama/props";
 import strays from "../diorama/strays";
 import { HOURS, outdoors, sky } from "../diorama/sky";
+import { applyWeather, pickWeather } from "../diorama/weather";
 import { strata } from "./common";
 
 /*
@@ -147,21 +148,31 @@ function oasisPool(
 
 export default function canyon(d: Diorama, seed: string) {
   const hour = d.pick(HOURS);
-  const { spec, mood } = outdoors(d, hour, { clouds: hour !== "night" });
+  const weather = pickWeather(d, {
+    clear: 0.35,
+    mist: 0.08,
+    rain: 0.07,
+    storm: 0.14,
+    twoSuns: 0.18,
+    eclipse: 0.1,
+    aurora: 0.08,
+  });
+  const { spec, mood } = outdoors(d, hour, { clouds: hour !== "night", weather });
   const hazeByHour = {
     dawn: linear("#e4a68c"),
     day: linear("#e4be96"),
     dusk: linear("#d87852"),
     night: mood.haze.colour,
   };
-  const desertHaze = hazeByHour[hour];
+  const desertHaze = weather === "clear" ? hazeByHour[hour] : mood.haze.colour;
+  const clearGround = hour === "night" ? linear("#38241c") : linear("#b87248");
   d.light({
     ...mood,
     rim: Math.min(1, mood.rim + 0.28),
     haze: { ...mood.haze, colour: desertHaze, density: mood.haze.density * 0.72 },
     ambience: {
       ...mood.ambience,
-      ground: hour === "night" ? linear("#38241c") : linear("#b87248"),
+      ground: weather === "clear" ? clearGround : mood.ambience.ground,
     },
   });
   sky(d, spec);
@@ -265,8 +276,8 @@ export default function canyon(d: Diorama, seed: string) {
     }
   }
 
-  // Warm sun shafts and drifting golden dust motes.
-  if (hour !== "night") {
+  // Warm sun shafts and weather effects.
+  if (hour !== "night" && weather !== "storm" && weather !== "aurora") {
     const ray = hour === "dusk" ? linear("#8a4620") : linear("#7a623c");
     for (let index = 0; index < 3; index++) {
       const z = d.between(-28, -8);
@@ -279,17 +290,7 @@ export default function canyon(d: Diorama, seed: string) {
       });
     }
   }
-  const dustColour = hour === "night" ? linear("#8890b0") : linear("#f4cfa0");
-  for (let index = 0; index < 36; index++) {
-    const z = d.between(-24, 2);
-    const mote = d.piece([0, 0, z]).part();
-    mote.glow(icosahedron({ radius: d.between(0.014, 0.03), detail: 0 }), dustColour);
-    const [speed, y, offset] = [d.between(0.8, 2.2), d.between(0.4, 4.5), d.between(0, 30)];
-    d.onPose((seconds) => {
-      const x = ((seconds * speed + offset) % 28) - 14;
-      mote.hinge.position.set(x, height(0, z) + y + Math.sin(seconds * 1.4 + offset) * 0.25, 0);
-    });
-  }
+  applyWeather(d, weather, { height, mistColour: linear("#d4a482") });
 
   // Sparse canyon beats: soaring hawk, falling sandstone pebbles, or night shooting star.
   if (hour === "night") shootingStar(d);

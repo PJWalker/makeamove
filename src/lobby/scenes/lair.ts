@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { icosahedron, octahedron } from "../diorama/polyhedra";
+import { octahedron } from "../diorama/polyhedra";
 import { box, cone, cylinder, sphere } from "../diorama/solids";
 import { fallingDebris } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
@@ -28,7 +28,7 @@ import { arch, scouting, strata, wing } from "./common";
 const FAR = -42;
 const LAIR = -24;
 const GOLD = ["#e8b83c", "#c8922c", "#f6d468", "#9e6e1e"];
-const GEMS = ["#982032", "#285a8e", "#2a784c", "#6e348e"];
+const GEMS = ["#ff2c54", "#32a4ff", "#2eff8c", "#c85cff"];
 const ROCKS = ["#2c2224", "#221a1c", "#362a2a", "#181214"];
 
 /** A heap of coins: a lumpy mound of gold, with coins, cups and gems scattered over it. */
@@ -72,13 +72,16 @@ function hoard(piece: Piece, size: number) {
         },
       );
     else if (roll < 0.88)
-      piece.solid(octahedron({ radius: d.between(0.06, 0.11), detail: 0 }), linear(d.pick(GEMS)), {
-        finish: "metal",
-        faceted: true,
-        at: [at[0], at[1] + 0.04, at[2]],
-        turn: [d.between(-0.5, 0.5), d.between(0, 3), d.between(-0.5, 0.5)],
-        size: [1, 1.3, 0.85],
-      });
+      piece.glow(
+        octahedron({ radius: d.between(0.09, 0.16), detail: 0 }),
+        scale(linear(d.pick(GEMS)), 2.2),
+        {
+          faceted: true,
+          at: [at[0], at[1] + 0.05, at[2]],
+          turn: [d.between(-0.5, 0.5), d.between(0, 3), d.between(-0.5, 0.5)],
+          size: [1, 1.35, 0.85],
+        },
+      );
     else if (roll < 0.95) {
       piece.solid(box({ width: 0.22, height: 0.07, depth: 0.11 }), d.pick(golds), {
         finish: "metal",
@@ -177,8 +180,8 @@ function pillar(piece: Piece, stone: Vec3) {
   }
 }
 
-/** A brazier on three legs, burning, lighting the gold around it. */
-function brazier(piece: Piece) {
+/** A brazier on three legs, burning, lighting the gold around it — with a chance to be blown out by the dragon's roar. */
+function brazier(piece: Piece, canBlowOut: boolean) {
   const d = piece.diorama;
   const iron = linear("#2e2828");
   for (let leg = 0; leg < 3; leg++) {
@@ -213,13 +216,22 @@ function brazier(piece: Piece) {
     linear("#ff6a2a"),
     { at: [0, 1.26, 0] },
   );
-  flame(piece, [0, 1.28, 0], 2);
-  d.pointLight([0, 2, 0], linear("#ff9a4a"), {
+  const firePart = flame(piece, [0, 1.28, 0], 2);
+  const light = d.pointLight([0, 2, 0], linear("#ff9a4a"), {
     strength: 4.2,
     reach: 10,
     period: d.between(3, 5),
     piece,
   });
+  if (canBlowOut) {
+    // Extinguish on the first dragon roar (~1.6s into an 8s cycle) and smoulder dimly afterward.
+    const blowAt = d.between(1.4, 2.2);
+    d.onPose((seconds) => {
+      const out = seconds > blowAt;
+      firePart.body.visible = !out;
+      if (out) light.intensity *= 0.14;
+    });
+  }
 }
 
 /** Twin shattered obsidian pillars & flaming gothic braziers flanking the dragon's hoard. */
@@ -341,7 +353,7 @@ export default function lair(d: Diorama, seed: string) {
       const piece = d.piece([x, height(x, z), z]);
       if (d.random() < 0.3 && lit < 4) {
         lit++;
-        brazier(piece);
+        brazier(piece, d.random() < 0.55);
       } else pillar(piece, stone);
     }
   }
@@ -357,7 +369,7 @@ export default function lair(d: Diorama, seed: string) {
       slab: wallFinish === "shale",
     });
   }
-  // Daylight falling through a crack in the roof onto the hoard, dust turning in it.
+  // Daylight falling through a crack in the roof onto the hoard.
   const beam = d.piece([0, 0, LAIR + 3]);
   shaft(beam, {
     at: [0, 8, -1],
@@ -366,18 +378,6 @@ export default function lair(d: Diorama, seed: string) {
     colour: scale(linear("#ffd8a8"), 0.08),
     turn: [0.35, 0, 0],
   });
-  for (let index = 0; index < 24; index++) {
-    const mote = beam.part([d.between(-1.4, 1.4), d.between(1, 12), d.between(-1, 1)]);
-    mote.glow(icosahedron({ radius: 0.025, detail: 0 }), linear("#fff0c0"));
-    const [phase, speed] = [d.between(0, 10), d.between(0.1, 0.3)];
-    d.onPose((seconds) => {
-      mote.body.position.set(
-        Math.sin(seconds * speed + phase) * 0.4,
-        Math.sin(seconds * speed * 0.7 + phase * 2) * 0.6,
-        0,
-      );
-    });
-  }
   fallingDebris(d, { at: [d.between(-2, 2), 11, LAIR + 4], colour: rocks[1]!, drop: 11, count: 6 });
   // Old bones of those who came before, and a broken spear.
   for (let index = 0; index < 3; index++) {

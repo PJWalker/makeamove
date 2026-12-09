@@ -5,6 +5,10 @@ import { scale } from "./vec";
 import type { Diorama, Mood } from "./diorama";
 import { blend, linear, shade } from "./kit";
 import type { Vec3 } from "./kit";
+import weatherMood from "./skyMoods";
+import type { Hour, SkyOrb, SkySpec, Weather } from "./skyMoods";
+
+export type { Hour, SkyOrb, SkySpec, Weather } from "./skyMoods";
 
 /*
  * The sky behind a diorama, painted on the back of the page: colour shading
@@ -15,30 +19,6 @@ import type { Vec3 } from "./kit";
 /** How far back the sky is painted. */
 const BACK = -76;
 const SPAN = { left: -240, right: 240, low: -40, high: 160 };
-
-export type Hour = "dawn" | "day" | "dusk" | "night";
-export type Weather = "clear" | "mist" | "rain" | "storm";
-
-export interface SkySpec {
-  /** Colours from the top of the sky down to the horizon, as CSS hex. */
-  bands: readonly string[];
-  /** Where the horizon is, in metres up the back of the page. */
-  horizon?: number | undefined;
-  /** A sun or moon: where it is across and up, how big, its colour, and the steps of glow about it. */
-  orb?:
-    | {
-        x: number;
-        y: number;
-        radius: number;
-        colour: string;
-        glow: readonly string[];
-        moon?: boolean;
-      }
-    | undefined;
-  stars?: number | undefined;
-  clouds?: { lit: string; shade: string; count: number; low: number; high: number } | undefined;
-  aurora?: readonly string[] | undefined;
-}
 
 /**
  * A soft cloud, painted on a sheet the sky's colour at its edges: billows of
@@ -89,6 +69,72 @@ function cloud(
       Math.max(0, rise * 0.8 + 0.45 + (fbm(x * 0.2, y * 0.5, seed + 1) - 0.5) * 0.4),
     );
     return blend(skyAt(y + lift), blend(shadow, lit, light), cover);
+  });
+}
+
+function paintOrb(
+  d: Diorama,
+  piece: ReturnType<Diorama["skyPiece"]>,
+  { orb, zOffset = 0 }: { orb: SkyOrb; zOffset?: number },
+) {
+  const { x, y, radius, colour, glow, moon, eclipse } = orb;
+  const glows = glow.map((hex) => linear(hex));
+  const reach = radius * (eclipse ? 6.5 : 4 + glows.length * 1.5);
+  const orbPart = piece.part([x, y, BACK + 0.8 + zOffset]);
+  orbPart.sheen(
+    ring({
+      innerRadius: radius * (eclipse ? 0.88 : 0.02),
+      outerRadius: reach,
+      thetaSegments: 32,
+      phiSegments: 12,
+    }),
+    (at) => {
+      const dist = Math.hypot(at[0], at[1]);
+      const out = Math.max(0, dist - radius) / Math.max(0.1, reach - radius);
+      const along = Math.min(0.999, out) * glows.length;
+      const tone = glows[Math.floor(along)] ?? [0, 0, 0];
+      const fade = Math.min(1, out * 1.15) ** (eclipse ? 0.45 : 0.6);
+      const boost = eclipse ? 2.4 : 1.1;
+      return scale(
+        blend(blend(tone, glows[Math.floor(along) + 1] ?? tone, along % 1), [0, 0, 0], fade),
+        boost,
+      );
+    },
+  );
+  if (eclipse) {
+    // Blazing solar corona ring + diamond-ring flare around the dark eclipsing moon disc.
+    orbPart.sheen(
+      ring({
+        innerRadius: radius * 0.94,
+        outerRadius: radius * 1.32,
+        thetaSegments: 32,
+        phiSegments: 4,
+      }),
+      scale(linear("#ffe8a0"), 3.2),
+      { at: [0, 0, 0.03] },
+    );
+    orbPart.sheen(circle({ radius: radius * 0.42, segments: 12 }), scale(linear("#fff6d4"), 3.8), {
+      at: [radius * 0.82, radius * 0.56, 0.06],
+    });
+    orbPart.solid(circle({ radius: radius * 0.96, segments: 24 }), linear("#06050c"), {
+      at: [0, 0, 0.05],
+    });
+  } else {
+    orbPart.solid(circle({ radius, segments: 24 }), linear(colour), { at: [0, 0, 0.05] });
+  }
+  if (moon && !eclipse) {
+    for (let crater = 0; crater < 5; crater++) {
+      const angle = d.between(0, Math.PI * 2);
+      const out = d.between(0.1, 0.65) * radius;
+      orbPart.solid(
+        circle({ radius: radius * d.between(0.1, 0.22), segments: 12 }),
+        shade(linear(colour), -0.35),
+        { at: [Math.cos(angle) * out, Math.sin(angle) * out, 0.06] },
+      );
+    }
+  }
+  d.onTimeShift((t) => {
+    orbPart.hinge.position.y = y + (moon ? 4.5 : -6.5) * t;
   });
 }
 
@@ -183,39 +229,13 @@ export function sky(d: Diorama, spec: SkySpec) {
       });
     }
   }
-  if (spec.orb) {
-    const { x, y, radius, colour, glow, moon } = spec.orb;
-    const glows = glow.map((hex) => linear(hex));
-    const reach = radius * (4 + glows.length * 1.5);
-    // A glow about it, shed over the sky and any cloud passing it, fading smoothly through its colours.
-    piece.sheen(
-      ring({ innerRadius: radius * 0.02, outerRadius: reach, thetaSegments: 32, phiSegments: 12 }),
-      (at) => {
-        const out = Math.max(0, Math.hypot(at[0] - x, at[1] - y) - radius) / (reach - radius);
-        const along = Math.min(0.999, out) * glows.length;
-        const tone = glows[Math.floor(along)] ?? [0, 0, 0];
-        const fade = Math.min(1, out * 1.15) ** 0.6;
-        return scale(
-          blend(blend(tone, glows[Math.floor(along) + 1] ?? tone, along % 1), [0, 0, 0], fade),
-          1.1,
-        );
-      },
-      { at: [x, y, BACK + 0.8] },
-    );
-    piece.solid(circle({ radius, segments: 24 }), linear(colour), { at: [x, y, BACK + 0.85] });
-    if (moon) {
-      for (let crater = 0; crater < 5; crater++) {
-        const angle = d.between(0, Math.PI * 2);
-        const out = d.between(0.1, 0.65) * radius;
-        piece.solid(
-          circle({ radius: radius * d.between(0.1, 0.22), segments: 20 }),
-          shade(linear(colour), -0.35),
-          {
-            at: [x + Math.cos(angle) * out, y + Math.sin(angle) * out, BACK + 0.86],
-          },
-        );
-      }
-    }
+  if (spec.orb) paintOrb(d, piece, { orb: spec.orb });
+  if (spec.secondOrb) paintOrb(d, piece, { orb: spec.secondOrb, zOffset: 0.14 });
+  if (spec.shiftTint) {
+    const [tr, tg, tb] = spec.shiftTint;
+    d.onTimeShift((t) => {
+      d.skyMaterial.baseColor = [1 + (tr - 1) * t, 1 + (tg - 1) * t, 1 + (tb - 1) * t, 1];
+    });
   }
   if (spec.clouds) {
     const lit = linear(spec.clouds.lit);
@@ -242,110 +262,19 @@ export function sky(d: Diorama, spec: SkySpec) {
   return piece;
 }
 
-const OVERCAST_PALETTES = {
-  storm: {
-    overcast: linear("#1c2444"),
-    bands: ["#120c28", "#1d2a58", "#23526e", "#8e4e3a", "#e4964c"],
-    cloudLit: "#e0844a",
-    cloudShade: "#1a1438",
-    rimBoost: 0.35,
-    hazeMix: 0.65,
-    densityScale: 1.25,
-    skyFill: linear("#346894"),
-    groundFill: linear("#8c4424"),
-    ambienceScale: 0.86,
-  },
-  rain: {
-    overcast: linear("#2e3e62"),
-    bands: ["#16284c", "#344272", "#585686", "#c47c6e", "#f0b476"],
-    cloudLit: "#eb9a78",
-    cloudShade: "#282e52",
-    rimBoost: 0.25,
-    hazeMix: 0.48,
-    densityScale: 1.18,
-    skyFill: linear("#3e7498"),
-    groundFill: linear("#6a384e"),
-    ambienceScale: 0.92,
-  },
-} as const;
+const HOUR_SHIFT_TINTS: Record<Hour, readonly [number, number, number]> = {
+  dawn: [1.12, 1.06, 1.02],
+  day: [1.22, 0.78, 0.58],
+  dusk: [0.46, 0.52, 0.78],
+  night: [1.45, 1.18, 0.95],
+};
 
-/** Adjusts an outdoor sky and mood for mist, rain, or a storm with rich multicolour lighting contrasts. */
-function weatherMood(spec: SkySpec, mood: Mood, weather: Weather) {
-  if (weather === "clear") return { spec, mood };
-  if (weather === "mist") {
-    return {
-      spec,
-      mood: {
-        ...mood,
-        rim: Math.min(1, mood.rim + 0.22),
-        haze: {
-          colour: blend(mood.haze.colour, linear("#9e7aa8"), 0.28),
-          start: Math.max(1.5, mood.haze.start * 0.58),
-          density: mood.haze.density * 1.4,
-          most: Math.min(0.92, mood.haze.most + 0.06),
-        },
-        sun: mood.sun
-          ? {
-              ...mood.sun,
-              colour: blend(mood.sun.colour, linear("#ffbe76"), 0.35),
-              strength: mood.sun.strength * 0.82,
-            }
-          : undefined,
-        ambience: {
-          sky: blend(mood.ambience.sky, linear("#5690c2"), 0.35),
-          ground: blend(mood.ambience.ground, linear("#8c4a5e"), 0.32),
-          strength: mood.ambience.strength * 1.05,
-        },
-      },
-    };
-  }
-  const palette = OVERCAST_PALETTES[weather];
-  const sun =
-    weather === "storm"
-      ? {
-          from: mood.sun?.from ?? ([0.65, 0.75, -0.25] as Vec3),
-          colour: linear("#8cd8ff"),
-          strength: 2.3,
-        }
-      : {
-          from: mood.sun?.from ?? ([-0.55, 0.55, -0.45] as Vec3),
-          colour: linear("#ffae5c"),
-          strength: (mood.sun?.strength ?? 1.4) * 0.85,
-        };
-  return {
-    spec: {
-      ...spec,
-      bands: palette.bands,
-      orb: undefined,
-      stars: undefined,
-      aurora: undefined,
-      clouds: spec.clouds
-        ? {
-            ...spec.clouds,
-            lit: palette.cloudLit,
-            shade: palette.cloudShade,
-            count: Math.max(9, spec.clouds.count + 1),
-          }
-        : undefined,
-    },
-    mood: {
-      ...mood,
-      rim: Math.min(1, mood.rim + palette.rimBoost),
-      haze: {
-        colour: blend(mood.haze.colour, palette.overcast, palette.hazeMix),
-        start: Math.max(2, mood.haze.start * 0.72),
-        density: mood.haze.density * palette.densityScale,
-        most: 0.9,
-      },
-      sun,
-      ambience: {
-        sky: blend(mood.ambience.sky, palette.skyFill, 0.58),
-        ground: blend(mood.ambience.ground, palette.groundFill, 0.55),
-        strength: mood.ambience.strength * palette.ambienceScale,
-      },
-    },
-  };
-}
+const NEXT_HOUR: Record<Hour, Hour> = {
+  dawn: "day",
+  day: "dusk",
+  dusk: "night",
+  night: "dawn",
+};
 
 function nightOutdoors(
   d: Diorama,
@@ -408,18 +337,24 @@ function nightOutdoors(
   return weatherMood(spec, mood, weather);
 }
 
-/** A sky's colours, a sun or moon, and the mood of the light, for an hour out of doors. */
-export function outdoors(
+function hourBase(
   d: Diorama,
-  hour: Hour,
   {
-    clouds = true,
-    stars = 160,
-    aurora = false,
-    weather = "clear",
-  }: { clouds?: boolean; stars?: number; aurora?: boolean; weather?: Weather } = {},
+    hour,
+    side,
+    clouds,
+    stars,
+    aurora,
+    weather,
+  }: {
+    hour: Hour;
+    side: number;
+    clouds: boolean;
+    stars: number;
+    aurora: boolean;
+    weather: Weather;
+  },
 ) {
-  const side = d.random() < 0.5 ? -1 : 1;
   if (hour === "dawn") {
     const spec: SkySpec = {
       bands: ["#384a82", "#58689e", "#8a7ca8", "#c896a4", "#f0b89c", "#fbe0b4"],
@@ -487,6 +422,28 @@ export function outdoors(
     return weatherMood(spec, mood, weather);
   }
   return nightOutdoors(d, side, { clouds, stars, aurora, weather });
+}
+
+/** A sky's colours, a sun or moon, and the mood of the light, for an hour out of doors. */
+export function outdoors(
+  d: Diorama,
+  hour: Hour,
+  {
+    clouds = true,
+    stars = 160,
+    aurora = false,
+    weather = "clear",
+  }: { clouds?: boolean; stars?: number; aurora?: boolean; weather?: Weather } = {},
+) {
+  const side = d.random() < 0.5 ? -1 : 1;
+  const opts = { side, clouds, stars, aurora, weather };
+  const current = hourBase(d, { hour, ...opts });
+  const next = hourBase(d, { hour: NEXT_HOUR[hour], ...opts });
+  d.setNextMood(next.mood);
+  return {
+    spec: { ...current.spec, shiftTint: HOUR_SHIFT_TINTS[hour] },
+    mood: current.mood,
+  };
 }
 
 export const HOURS: readonly Hour[] = ["dawn", "day", "dusk", "night"];

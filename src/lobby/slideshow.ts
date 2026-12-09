@@ -6,7 +6,7 @@
  */
 
 /** Seconds of animation each scene is shown for before the next. */
-export const SCENE_SECONDS = 30;
+export const SCENE_SECONDS = 50;
 
 /**
  * The index of the kind of scene to show after `current`, of `count` kinds,

@@ -30,12 +30,12 @@ fn effect(_uv: vec2<f32>) -> vec4<f32> {
   for (var across = 0; across < 6; across++) {
     for (var down = 0; down < 6; down++) {
       let at = vec2<f32>((f32(across) + 0.5) / 6.0, 0.28 + (f32(down) + 0.5) / 6.0 * 0.66);
-      let seen = min(sampleColor(at).rgb, vec3<f32>(12.0));
+      let seen = min(sampleColor(at).rgb, vec3<f32>(28.0));
       total += log2(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)) + 0.001);
     }
   }
   let average = exp2(total / 36.0);
-  let exposure = clamp(pow(0.18 / average, 0.65), 0.42, 1.38);
+  let exposure = clamp(pow(0.18 / average, 0.65), 0.18, 1.38);
   return vec4<f32>(exposure, 0.0, 0.0, 1.0);
 }
 `,
@@ -45,12 +45,12 @@ vec4 effect(vec2 _uv) {
   for (int across = 0; across < 6; across++) {
     for (int down = 0; down < 6; down++) {
       vec2 at = vec2((float(across) + 0.5) / 6.0, 0.28 + (float(down) + 0.5) / 6.0 * 0.66);
-      vec3 seen = min(sampleColor(at).rgb, vec3(12.0));
+      vec3 seen = min(sampleColor(at).rgb, vec3(28.0));
       total += log2(dot(seen, vec3(0.2126, 0.7152, 0.0722)) + 0.001);
     }
   }
   float average = exp2(total / 36.0);
-  float exposure = clamp(pow(0.18 / average, 0.65), 0.42, 1.38);
+  float exposure = clamp(pow(0.18 / average, 0.65), 0.18, 1.38);
   return vec4(exposure, 0.0, 0.0, 1.0);
 }
 `,

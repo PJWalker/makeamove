@@ -238,13 +238,12 @@ export function meadow(
   return piece;
 }
 
-/** A mushroom, perhaps one that glows. */
+/** A glowing mushroom. */
 export function mushroom(
   piece: Piece,
   at: Vec3,
-  { cap, size = 1, glows = false }: { cap: Vec3; size?: number; glows?: boolean },
+  { cap, size = 1, glows = true }: { cap: Vec3; size?: number; glows?: boolean },
 ) {
-  const d = piece.diorama;
   const tall = 0.22 * size;
   piece.solid(
     cylinder({
@@ -260,30 +259,18 @@ export function mushroom(
   );
   const capAt: Vec3 = [at[0], at[1] + tall, at[2]];
   const capShape = sphere({
-    radius: 0.11 * size,
-    widthSegments: 10,
+    radius: 0.12 * size,
+    widthSegments: 8,
     heightSegments: 5,
     phiStart: 0,
     phiLength: Math.PI * 2,
     thetaStart: 0,
     thetaLength: Math.PI / 2,
   });
-  if (glows) piece.glow(capShape, cap, { at: capAt, size: [1, 0.7, 1] });
-  else piece.solid(capShape, cap, { at: capAt, size: [1, 0.7, 1] });
-  if (!glows && d.random() < 0.6) {
-    for (let spot = 0; spot < 3; spot++) {
-      const angle = d.between(0, Math.PI * 2);
-      piece.solid(
-        sphere({ radius: 0.018 * size, widthSegments: 5, heightSegments: 4 }),
-        linear("#f4eee0"),
-        {
-          at: [
-            capAt[0] + Math.cos(angle) * 0.06 * size,
-            capAt[1] + 0.05 * size,
-            capAt[2] + Math.sin(angle) * 0.06 * size,
-          ],
-        },
-      );
-    }
+  if (glows) {
+    const glowCap: Vec3 = [cap[0] * 2.1 + 0.08, cap[1] * 2.1 + 0.08, cap[2] * 2.1 + 0.08];
+    piece.glow(capShape, glowCap, { at: capAt, size: [1, 0.72, 1] });
+  } else {
+    piece.solid(capShape, cap, { at: capAt, size: [1, 0.72, 1] });
   }
 }
