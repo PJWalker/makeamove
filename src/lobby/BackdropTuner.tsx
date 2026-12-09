@@ -73,7 +73,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         step: 0.05,
         format: fmtMult,
       },
-      { key: "regionBend", label: "Region bend", min: 0, max: 2.5, step: 0.05, format: fmt2 },
+      { key: "regionBend", label: "Region bend", min: 0, max: 5, step: 0.1, format: fmt2 },
       { key: "strokeLaziness", label: "Laziness", min: 0, max: 4, step: 0.05, format: fmt2 },
       {
         key: "colourTolerance",

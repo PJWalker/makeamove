@@ -107,7 +107,7 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   strokeMin: 3,
   strokeMax: 44,
   strokeLength: 2.5,
-  regionBend: 0.85,
+  regionBend: 1.8,
   strokeLaziness: 3,
   colourTolerance: 0.06,
   detailMix: 1,

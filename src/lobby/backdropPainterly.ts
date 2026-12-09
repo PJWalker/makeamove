@@ -307,18 +307,33 @@ fn evalStrokeGrid(
         curveBias = 0.0;
       }
 
+      let n0 = vec2<f32>(-dir0.y, dir0.x);
       let aheadPx = seedPx + dir0 * halfLen * 0.65;
       let aheadUv = clamp(aheadPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
       let dirAhead = conceptualFlow(aheadUv, fx.uFlowA, fx.uFlowB);
-      let flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.55, 0.55) * 0.85;
+      let flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
 
-      // Colour-region steering: probe flanks ahead of seedPx and bend toward the matching colour side.
-      let n0 = vec2<f32>(-dir0.y, dir0.x);
-      let flankStep = n0 * max(halfWid * 1.45, 3.0) * pixelRatio * texel;
-      let errL = oklabDist(linearToOklab(sampleColor(clamp(aheadUv + flankStep, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
-      let errR = oklabDist(linearToOklab(sampleColor(clamp(aheadUv - flankStep, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
-      let colourSteer = clamp((errR - errL) * 3.2, -1.1, 1.1) * regionBend;
-      let bend = clamp(flowBend + colourSteer + curveBias, -1.35, 1.35);
+      // Two-stage forward & backward colour-region steering (supports deep C-curves and mid-stroke S-curves).
+      let flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
+      let flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
+
+      let fMidUv = clamp((seedPx + dir0 * halfLen * 0.38) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let fEndUv = clamp((seedPx + dir0 * halfLen * 0.82) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let fErr1 = oklabDist(linearToOklab(sampleColor(clamp(fMidUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(fMidUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+      let fErr2 = oklabDist(linearToOklab(sampleColor(clamp(fEndUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(fEndUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+      let steerF1 = clamp(fErr1 * 3.8, -1.4, 1.4) * regionBend;
+      let steerF2 = clamp(fErr2 * 4.2, -1.8, 1.8) * regionBend;
+
+      let bMidUv = clamp((seedPx - dir0 * halfLen * 0.38) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let bEndUv = clamp((seedPx - dir0 * halfLen * 0.82) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let bErr1 = oklabDist(linearToOklab(sampleColor(clamp(bMidUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(bMidUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+      let bErr2 = oklabDist(linearToOklab(sampleColor(clamp(bEndUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(bEndUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+      let steerB1 = clamp(bErr1 * 3.8, -1.4, 1.4) * regionBend;
+      let steerB2 = clamp(bErr2 * 4.2, -1.8, 1.8) * regionBend;
 
       let jitter = (rnd.y - 0.5) * 0.22;
       let cj = cos(jitter);
@@ -326,8 +341,16 @@ fn evalStrokeGrid(
       let t = vec2<f32>(dir0.x * cj - dir0.y * sj, dir0.x * sj + dir0.y * cj);
       let n = vec2<f32>(-t.y, t.x);
       let along = dot(delta, t) / max(halfLen, 1.5);
+      let absA = abs(along);
+      let midSteer = select(steerB1, steerF1, along >= 0.0);
+      let endSteer = select(steerB2, steerF2, along >= 0.0);
+      let spineDeflect = clamp(
+        (flowBend + curveBias) * absA * absA + midSteer * absA * 0.65 + endSteer * absA * absA * 1.15,
+        -2.8,
+        2.8
+      );
       let acrossRaw = dot(delta, n) / max(halfWid, 1.0);
-      let across = acrossRaw - bend * along * along;
+      let across = acrossRaw - spineDeflect;
       let u = along * 0.5 + 0.5;
 
       let taper = 1.0 - 0.24 * along * along;
@@ -350,7 +373,7 @@ fn evalStrokeGrid(
       let tolLo = colourTol * lazyFactor;
       let tolHi = tolLo * 2.15;
 
-      let spinePx = seedPx + t * (along * halfLen) + n * (bend * along * along * halfWid);
+      let spinePx = seedPx + t * (along * halfLen) + n * (spineDeflect * halfWid);
       let spineUv = clamp(spinePx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
       let spineMismatch = oklabDist(linearToOklab(sampleColor(spineUv).rgb), seedLab);
       let colourOK = 1.0 - smoothstep(tolLo, tolHi, spineMismatch);
@@ -729,17 +752,32 @@ StrokeHit evalStrokeGrid(
         curveBias = 0.0;
       }
 
+      vec2 n0 = vec2(-dir0.y, dir0.x);
       vec2 aheadPx = seedPx + dir0 * halfLen * 0.65;
       vec2 aheadUv = clamp(aheadPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
       vec2 dirAhead = conceptualFlow(aheadUv, uFlowA, uFlowB);
-      float flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.55, 0.55) * 0.85;
+      float flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
 
-      vec2 n0 = vec2(-dir0.y, dir0.x);
-      vec2 flankStep = n0 * max(halfWid * 1.45, 3.0) * pixelRatio * texel;
-      float errL = oklabDist(linearToOklab(sampleColor(clamp(aheadUv + flankStep, vec2(0.0), vec2(1.0))).rgb), seedLab);
-      float errR = oklabDist(linearToOklab(sampleColor(clamp(aheadUv - flankStep, vec2(0.0), vec2(1.0))).rgb), seedLab);
-      float colourSteer = clamp((errR - errL) * 3.2, -1.1, 1.1) * regionBend;
-      float bend = clamp(flowBend + colourSteer + curveBias, -1.35, 1.35);
+      vec2 flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
+      vec2 flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
+
+      vec2 fMidUv = clamp((seedPx + dir0 * halfLen * 0.38) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      vec2 fEndUv = clamp((seedPx + dir0 * halfLen * 0.82) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      float fErr1 = oklabDist(linearToOklab(sampleColor(clamp(fMidUv - flank1, vec2(0.0), vec2(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(fMidUv + flank1, vec2(0.0), vec2(1.0))).rgb), seedLab);
+      float fErr2 = oklabDist(linearToOklab(sampleColor(clamp(fEndUv - flank2, vec2(0.0), vec2(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(fEndUv + flank2, vec2(0.0), vec2(1.0))).rgb), seedLab);
+      float steerF1 = clamp(fErr1 * 3.8, -1.4, 1.4) * regionBend;
+      float steerF2 = clamp(fErr2 * 4.2, -1.8, 1.8) * regionBend;
+
+      vec2 bMidUv = clamp((seedPx - dir0 * halfLen * 0.38) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      vec2 bEndUv = clamp((seedPx - dir0 * halfLen * 0.82) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      float bErr1 = oklabDist(linearToOklab(sampleColor(clamp(bMidUv - flank1, vec2(0.0), vec2(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(bMidUv + flank1, vec2(0.0), vec2(1.0))).rgb), seedLab);
+      float bErr2 = oklabDist(linearToOklab(sampleColor(clamp(bEndUv - flank2, vec2(0.0), vec2(1.0))).rgb), seedLab)
+        - oklabDist(linearToOklab(sampleColor(clamp(bEndUv + flank2, vec2(0.0), vec2(1.0))).rgb), seedLab);
+      float steerB1 = clamp(bErr1 * 3.8, -1.4, 1.4) * regionBend;
+      float steerB2 = clamp(bErr2 * 4.2, -1.8, 1.8) * regionBend;
 
       float jitter = (rnd.y - 0.5) * 0.22;
       float cj = cos(jitter);
@@ -747,8 +785,16 @@ StrokeHit evalStrokeGrid(
       vec2 t = vec2(dir0.x * cj - dir0.y * sj, dir0.x * sj + dir0.y * cj);
       vec2 n = vec2(-t.y, t.x);
       float along = dot(delta, t) / max(halfLen, 1.5);
+      float absA = abs(along);
+      float midSteer = along >= 0.0 ? steerF1 : steerB1;
+      float endSteer = along >= 0.0 ? steerF2 : steerB2;
+      float spineDeflect = clamp(
+        (flowBend + curveBias) * absA * absA + midSteer * absA * 0.65 + endSteer * absA * absA * 1.15,
+        -2.8,
+        2.8
+      );
       float acrossRaw = dot(delta, n) / max(halfWid, 1.0);
-      float across = acrossRaw - bend * along * along;
+      float across = acrossRaw - spineDeflect;
       float u = along * 0.5 + 0.5;
 
       float taper = 1.0 - 0.24 * along * along;
@@ -770,7 +816,7 @@ StrokeHit evalStrokeGrid(
       float tolLo = colourTol * lazyFactor;
       float tolHi = tolLo * 2.15;
 
-      vec2 spinePx = seedPx + t * (along * halfLen) + n * (bend * along * along * halfWid);
+      vec2 spinePx = seedPx + t * (along * halfLen) + n * (spineDeflect * halfWid);
       vec2 spineUv = clamp(spinePx * pixelRatio * texel, vec2(0.0), vec2(1.0));
       float spineMismatch = oklabDist(linearToOklab(sampleColor(spineUv).rgb), seedLab);
       float colourOK = 1.0 - smoothstep(tolLo, tolHi, spineMismatch);
@@ -1016,7 +1062,7 @@ export default class PainterlyEffect extends PostEffect {
     uFlowA: { value: new Float32Array([0.5, 0.45, 0.3, 0.4]), type: "vec4<f32>" },
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
     uRefresh: { value: new Float32Array([0.044, 0.065, 1, 0]), type: "vec4<f32>" },
-    uStroke: { value: new Float32Array([2.5, 0.85, 3, 0.06]), type: "vec4<f32>" },
+    uStroke: { value: new Float32Array([2.5, 1.8, 3, 0.06]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
