@@ -26,11 +26,11 @@ export function pine(piece: Piece, { height = 6, leaves = linear("#24503a"), sno
   placePart(piece, naturePack, "alpinePineTrunk");
   placeTinted(piece, { model: naturePack, part: "alpinePineBoughs", tint: shade(leaves, 0.18) });
   // Clustered asymmetric needle-bough tufts breaking up the conical pine silhouette.
-  for (let tuftIdx = 0; tuftIdx < 5; tuftIdx++) {
-    const angle = (tuftIdx / 5) * Math.PI * 2 + d.between(-0.3, 0.3);
+  for (let tuftIdx = 0; tuftIdx < 4; tuftIdx++) {
+    const angle = (tuftIdx / 4) * Math.PI * 2 + d.between(-0.3, 0.3);
     const y = d.between(2.6, 6.2);
     const out = (1 - (y - 2) / 6.2) * d.between(0.75, 1.35);
-    const r = d.between(0.42, 0.72);
+    const r = d.between(0.48, 0.8);
     piece.solid(
       lumpy(icosahedron({ radius: r, detail: 1 }), 0.35, { seed: d.roll(999), scale: 3 / r }),
       shade(leaves, d.between(-0.22, 0.12)),
@@ -56,11 +56,11 @@ export function oak(piece: Piece, { height = 6, leaves = linear("#3f7a3a") } = {
   placePart(piece, naturePack, "gnarledOakTrunk");
   placeTinted(piece, { model: naturePack, part: "gnarledOakCanopy", tint: shade(leaves, 0.14) });
   // Layered irregular painterly crown clusters with shaded undersides and sunlit tips.
-  for (let clump = 0; clump < 6; clump++) {
-    const angle = (clump / 6) * Math.PI * 2 + d.between(-0.25, 0.25);
+  for (let clump = 0; clump < 5; clump++) {
+    const angle = (clump / 5) * Math.PI * 2 + d.between(-0.25, 0.25);
     const out = d.between(0.9, 1.9);
     const y = d.between(4.4, 6.4);
-    const r = d.between(0.68, 1.15);
+    const r = d.between(0.76, 1.24);
     const tone = shade(leaves, y > 5.4 ? d.between(0.05, 0.24) : d.between(-0.26, -0.05));
     piece.solid(
       lumpy(icosahedron({ radius: r, detail: 1 }), 0.32, { seed: d.roll(999), scale: 2.6 / r }),
@@ -96,21 +96,21 @@ export function birch(piece: Piece, { height = 7, leaves = linear("#8fae4a") } =
       finish: "bark",
     },
   );
-  for (let mark = 0; mark < 12; mark++) {
-    const y = d.between(0.3, height * 0.8);
-    const angle = d.between(-1.2, 1.2);
+  for (let mark = 0; mark < 4; mark++) {
+    const y = d.between(0.5, height * 0.78);
+    const angle = d.between(-1.1, 1.1);
     piece.solid(
-      box({ width: d.between(0.06, 0.16), height: 0.035, depth: 0.03 }),
+      box({ width: d.between(0.12, 0.2), height: 0.08, depth: 0.05 }),
       linear("#2a2622"),
       {
         at: [Math.sin(angle) * 0.11, y, Math.cos(angle) * 0.11],
-        turn: [0, angle, d.between(-0.3, 0.3)],
+        turn: [0, angle, d.between(-0.25, 0.25)],
         finish: "bark",
       },
     );
   }
-  for (let clump = 0; clump < 11; clump++) {
-    const radius = height * d.between(0.06, 0.115);
+  for (let clump = 0; clump < 7; clump++) {
+    const radius = height * d.between(0.08, 0.135);
     const yFrac = d.between(0.58, 0.98);
     const tone = shade(leaves, (yFrac - 0.78) * 0.8 + d.between(-0.18, 0.16));
     piece.solid(

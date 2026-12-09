@@ -55,7 +55,7 @@ function card(
   centre: [number, number],
   fill: (inward: number) => Vec3,
 ) {
-  const [rings, around] = [7, 28];
+  const [rings, around] = [4, 16];
   const positions = [centre[0], centre[1], 0];
   const colours = [...fill(1)];
   for (let ring = 1; ring <= rings; ring++) {

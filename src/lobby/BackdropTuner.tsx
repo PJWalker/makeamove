@@ -48,7 +48,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
   {
     title: "Ambient Occlusion",
     sliders: [
-      { key: "aoStrength", label: "Strength", min: 0, max: 4, step: 0.05, format: fmt2 },
+      { key: "aoStrength", label: "Strength", min: 0, max: 6, step: 0.05, format: fmt2 },
       { key: "aoRadius", label: "Radius", min: 0.4, max: 3, step: 0.05, format: fmtMult },
     ],
   },
@@ -64,7 +64,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
     sliders: [
       { key: "brushStrength", label: "Paint blend", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "strokeMin", label: "Min stroke", min: 2, max: 18, step: 0.5, format: fmtPx },
-      { key: "strokeMax", label: "Max stroke", min: 10, max: 56, step: 1, format: fmtPx },
+      { key: "strokeMax", label: "Max stroke", min: 10, max: 72, step: 1, format: fmtPx },
       {
         key: "strokeLength",
         label: "Stroke length",
@@ -73,7 +73,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         step: 0.05,
         format: fmtMult,
       },
-      { key: "regionBend", label: "Region bend", min: 0, max: 8, step: 0.1, format: fmt2 },
+      { key: "regionBend", label: "Region bend", min: 0, max: 12, step: 0.1, format: fmt2 },
       { key: "strokeLaziness", label: "Laziness", min: 0, max: 4, step: 0.05, format: fmt2 },
       {
         key: "colourTolerance",
@@ -96,9 +96,9 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         step: 0.1,
         format: fmtSec,
       },
-      { key: "swirl", label: "Flow swirl", min: 0, max: 4, step: 0.05, format: fmt2 },
+      { key: "swirl", label: "Flow swirl", min: 0, max: 6, step: 0.05, format: fmt2 },
       { key: "impasto", label: "Impasto", min: 0, max: 2.5, step: 0.05, format: fmtMult },
-      { key: "colorBreak", label: "Broken colour", min: 0, max: 3.5, step: 0.05, format: fmt2 },
+      { key: "colorBreak", label: "Broken colour", min: 0, max: 5, step: 0.05, format: fmt2 },
       { key: "saturationBoost", label: "Vibrance", min: 0, max: 0.8, step: 0.02, format: fmt2 },
       { key: "vignette", label: "Vignette", min: 0, max: 1, step: 0.02, format: fmt2 },
     ],

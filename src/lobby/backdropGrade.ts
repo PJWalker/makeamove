@@ -119,8 +119,8 @@ class ExposureEffect extends PostEffect {
 export default function backdropGrade() {
   const ao = new AmbientOcclusionEffect();
   const exposure = new ExposureEffect();
-  const dof = new DepthOfFieldEffect();
-  const bloom = new BloomEffect({ threshold: 1.18, intensity: 0.5, radius: 0.62 });
+  const dof = new DepthOfFieldEffect({ enabled: false });
+  const bloom = new BloomEffect({ threshold: 1.66, intensity: 1.5, radius: 1.2 });
   const painterly = new PainterlyEffect();
   return {
     passes: [ao, exposure, dof, bloom, painterly],
@@ -134,13 +134,18 @@ export default function backdropGrade() {
 
 export type BackdropGrade = ReturnType<typeof backdropGrade>;
 
+const ACTIVE_EPSILON = 0.001;
+
 /** Pushes live tuning parameters into every post-processing pass on a slot. */
 export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
+  grade.ao.enabled = params.aoStrength > ACTIVE_EPSILON;
   grade.ao.setStrength(params.aoStrength);
   grade.ao.setRadius(params.aoRadius);
   grade.exposure.setBias(params.exposureBias);
+  grade.dof.enabled = params.dofBlur > ACTIVE_EPSILON;
   grade.dof.setBlur(params.dofBlur);
   grade.dof.setRange(params.dofRange);
+  grade.bloom.enabled = params.bloomIntensity > ACTIVE_EPSILON;
   grade.bloom.intensity = params.bloomIntensity;
   grade.bloom.threshold = params.bloomThreshold;
   grade.bloom.radius = params.bloomRadius;

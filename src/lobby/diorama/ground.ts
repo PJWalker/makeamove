@@ -14,7 +14,7 @@ export type { Land } from "./kit";
 /** Lays the ground down as the diorama's page, to rise and sink as it opens and closes. */
 export function ground(
   d: Diorama,
-  { height, colour, width = 90, near = 7, far = -62, step = 0.8, finish = "earth" }: Land,
+  { height, colour, width = 90, near = 7, far = -62, step = 1.25, finish = "earth" }: Land,
 ) {
   const depth = near - far;
   const sheet = plane({

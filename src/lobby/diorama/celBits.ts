@@ -28,9 +28,6 @@ fn paintNoise(p: vec3<f32>) -> f32 {
               mix(paintHash(i + vec3<f32>(0.0, 1.0, 1.0)), paintHash(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y);
   return mix(a, b, u.z) * 2.0 - 1.0;
 }
-fn paintNoise3(p: vec3<f32>) -> vec3<f32> {
-  return vec3<f32>(paintNoise(p), paintNoise(p + vec3<f32>(31.4, 7.7, 19.1)), paintNoise(p + vec3<f32>(-11.3, 23.9, 5.3)));
-}
 fn hazeShare(toEye: f32, start: f32, density: f32, most: f32) -> f32 {
   let thick = max(toEye - start, 0.0) * density;
   return (1.0 - exp(-(thick * thick + thick) * 0.5)) * most;
@@ -49,9 +46,6 @@ float paintNoise(vec3 p) {
   float b = mix(mix(paintHash(i + vec3(0.0, 0.0, 1.0)), paintHash(i + vec3(1.0, 0.0, 1.0)), u.x),
                 mix(paintHash(i + vec3(0.0, 1.0, 1.0)), paintHash(i + vec3(1.0, 1.0, 1.0)), u.x), u.y);
   return mix(a, b, u.z) * 2.0 - 1.0;
-}
-vec3 paintNoise3(vec3 p) {
-  return vec3(paintNoise(p), paintNoise(p + vec3(31.4, 7.7, 19.1)), paintNoise(p + vec3(-11.3, 23.9, 5.3)));
 }
 float hazeShare(float toEye, float start, float density, float most) {
   float thick = max(toEye - start, 0.0) * density;
@@ -110,12 +104,8 @@ const celSurfaceBit: ShaderBit = {
   let celTile = material.finishB.w;
   let celBump = material.finishC.x * celNearSoft;
   let celContrast = material.finishC.y * mix(0.68, 1.0, smoothstep(1.8, 8.5, celToEye));
-  let celWarp = material.finishC.z;
   let celMacro = material.finishC.w;
-  var celLocal = input.vLocal;
-  if (celWarp > 0.0) {
-    celLocal = celLocal + paintNoise3(celLocal * 0.42) * celWarp;
-  }
+  let celLocal = input.vLocal;
   let celAbsN = abs(input.vLocalNormal) + vec3<f32>(0.0001);
   let celPow = celAbsN * celAbsN * celAbsN * celAbsN;
   let celW = celPow / (celPow.x + celPow.y + celPow.z);
@@ -124,12 +114,12 @@ const celSurfaceBit: ShaderBit = {
   let celSZ = sampleSurfaceMap(celLocal.xy * celTile);
   let celDetail = celSX * celW.x + celSY * celW.y + celSZ * celW.z;
   let celBrush = (celDetail.r - 0.5) * 2.0;
-  let celBroken = mix(vec3<f32>(0.86, 0.96, 1.15), vec3<f32>(1.15, 1.01, 0.85), celDetail.g);
+  let celBroken = mix(vec3<f32>(0.90, 0.96, 1.10), vec3<f32>(1.10, 1.01, 0.90), celDetail.g);
   var celMacroTone = 1.0;
   if (celMacro > 0.0) {
     celMacroTone += paintNoise(input.vLocal * 0.24) * celMacro;
   }
-  albedo *= material.baseColor.rgb * mix(vec3<f32>(1.0), celBroken, 0.58) * (1.0 + celBrush * celContrast) * celMacroTone;
+  albedo *= material.baseColor.rgb * mix(vec3<f32>(1.0), celBroken, 0.42) * (1.0 + celBrush * celContrast) * celMacroTone;
   let bx = celSX.ba * 2.0 - 1.0;
   let by = celSY.ba * 2.0 - 1.0;
   let bz = celSZ.ba * 2.0 - 1.0;
@@ -144,10 +134,6 @@ const celSurfaceBit: ShaderBit = {
   let celSheen = material.finishB.x;
   let celSparkle = material.finishB.y;
   let celRim = material.finishB.z;
-  var celGrain = 0.0;
-  if (celSparkle > 0.0) {
-    celGrain = paintNoise(input.vPosition * 38.0 + viewDir * 3.0);
-  }
 `,
     },
   },
@@ -160,12 +146,8 @@ const celSurfaceBit: ShaderBit = {
   float celTile = material.finishB.w;
   float celBump = material.finishC.x * celNearSoft;
   float celContrast = material.finishC.y * mix(0.68, 1.0, smoothstep(1.8, 8.5, celToEye));
-  float celWarp = material.finishC.z;
   float celMacro = material.finishC.w;
   vec3 celLocal = vLocal;
-  if (celWarp > 0.0) {
-    celLocal = celLocal + paintNoise3(celLocal * 0.42) * celWarp;
-  }
   vec3 celAbsN = abs(vLocalNormal) + vec3(0.0001);
   vec3 celPow = celAbsN * celAbsN * celAbsN * celAbsN;
   vec3 celW = celPow / (celPow.x + celPow.y + celPow.z);
@@ -174,12 +156,12 @@ const celSurfaceBit: ShaderBit = {
   vec4 celSZ = sampleSurfaceMap(celLocal.xy * celTile);
   vec4 celDetail = celSX * celW.x + celSY * celW.y + celSZ * celW.z;
   float celBrush = (celDetail.r - 0.5) * 2.0;
-  vec3 celBroken = mix(vec3(0.86, 0.96, 1.15), vec3(1.15, 1.01, 0.85), celDetail.g);
+  vec3 celBroken = mix(vec3(0.90, 0.96, 1.10), vec3(1.10, 1.01, 0.90), celDetail.g);
   float celMacroTone = 1.0;
   if (celMacro > 0.0) {
     celMacroTone += paintNoise(vLocal * 0.24) * celMacro;
   }
-  albedo *= material.baseColor.rgb * mix(vec3(1.0), celBroken, 0.58) * (1.0 + celBrush * celContrast) * celMacroTone;
+  albedo *= material.baseColor.rgb * mix(vec3(1.0), celBroken, 0.42) * (1.0 + celBrush * celContrast) * celMacroTone;
   vec2 bx = celSX.ba * 2.0 - 1.0;
   vec2 by = celSY.ba * 2.0 - 1.0;
   vec2 bz = celSZ.ba * 2.0 - 1.0;
@@ -194,10 +176,6 @@ const celSurfaceBit: ShaderBit = {
   float celSheen = material.finishB.x;
   float celSparkle = material.finishB.y;
   float celRim = material.finishB.z;
-  float celGrain = 0.0;
-  if (celSparkle > 0.0) {
-    celGrain = paintNoise(vPosition * 38.0 + viewDir * 3.0);
-  }
 `,
     },
   },
@@ -249,12 +227,9 @@ const celLightingBit = backlit(
         celDirect += celLight * albedo * celSssTint * celBack * (0.28 + celSheen * 0.65);
       }
     }
-    if (celSparkle > 0.0) {
-      celDirect += celLight * smoothstep(0.76, 0.86, celGrain) * smoothstep(0.25, 0.72, nDotL) * celSparkle * 0.65;
-    }
-    let celEdge = smoothstep(0.48, 0.72, 1.0 - max(dot(normal, viewDir), 0.0));
-    let celBehind = clamp(-dot(lightDir, viewDir) * 0.65 + 0.48, 0.0, 1.0);
-    celDirect += celLight * celBehind * celEdge * smoothstep(-0.42, -0.15, celFacing) * celRim * mix(albedo, vec3<f32>(1.0), 0.48);
+    let celEdge = smoothstep(0.42, 0.68, 1.0 - max(dot(normal, viewDir), 0.0));
+    let celBehind = clamp(-dot(lightDir, viewDir) * 0.65 + 0.52, 0.0, 1.0);
+    celDirect += celLight * celBehind * celEdge * smoothstep(-0.45, -0.14, celFacing) * celRim * 1.18 * mix(albedo, vec3<f32>(1.0), 0.52);
 `,
       gl: /* glsl */ `
     vec3 celLight = light.color * attenuation * shadow;
@@ -278,12 +253,9 @@ const celLightingBit = backlit(
         celDirect += celLight * albedo * celSssTint * celBack * (0.28 + celSheen * 0.65);
       }
     }
-    if (celSparkle > 0.0) {
-      celDirect += celLight * smoothstep(0.76, 0.86, celGrain) * smoothstep(0.25, 0.72, nDotL) * celSparkle * 0.65;
-    }
-    float celEdge = smoothstep(0.48, 0.72, 1.0 - max(dot(normal, viewDir), 0.0));
-    float celBehind = clamp(-dot(lightDir, viewDir) * 0.65 + 0.48, 0.0, 1.0);
-    celDirect += celLight * celBehind * celEdge * smoothstep(-0.42, -0.15, celFacing) * celRim * mix(albedo, vec3(1.0), 0.48);
+    float celEdge = smoothstep(0.42, 0.68, 1.0 - max(dot(normal, viewDir), 0.0));
+    float celBehind = clamp(-dot(lightDir, viewDir) * 0.65 + 0.52, 0.0, 1.0);
+    celDirect += celLight * celBehind * celEdge * smoothstep(-0.45, -0.14, celFacing) * celRim * 1.18 * mix(albedo, vec3(1.0), 0.52);
 `,
     },
     postLighting: {

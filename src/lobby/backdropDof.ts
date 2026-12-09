@@ -40,13 +40,16 @@ fn dofCoc(depth: f32, focus: f32, span: f32) -> f32 {
 }
 
 fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let maxBlur = fx.uDof.z * fx.uDof.w;
+  let center = sampleColor(uv);
+  if (maxBlur < 0.35) {
+    return center;
+  }
   let focus = fx.uDof.x;
   let span = fx.uDof.y;
-  let maxBlur = fx.uDof.z * fx.uDof.w;
   let centerDepth = linearDepth(sampleDepth(uv));
   let coc = dofCoc(centerDepth, focus, span);
   let radius = coc * maxBlur;
-  let center = sampleColor(uv);
   if (radius < 0.35) {
     return center;
   }
@@ -98,13 +101,16 @@ float dofCoc(float depth, float focus, float span) {
 }
 
 vec4 effect(vec2 uv) {
+  float maxBlur = uDof.z * uDof.w;
+  vec4 center = sampleColor(uv);
+  if (maxBlur < 0.35) {
+    return center;
+  }
   float focus = uDof.x;
   float span = uDof.y;
-  float maxBlur = uDof.z * uDof.w;
   float centerDepth = linearDepth(sampleDepth(uv));
   float coc = dofCoc(centerDepth, focus, span);
   float radius = coc * maxBlur;
-  vec4 center = sampleColor(uv);
   if (radius < 0.35) {
     return center;
   }
@@ -139,7 +145,7 @@ vec4 effect(vec2 uv) {
 export default class DepthOfFieldEffect extends PostEffect {
   protected override readonly fragment = DOF;
   protected override readonly uniforms = new UniformGroup({
-    uDof: { value: new Float32Array([8.5, 4.8, 4.5, 1]), type: "vec4<f32>" },
+    uDof: { value: new Float32Array([8.5, 4.8, 0, 1]), type: "vec4<f32>" },
   });
 
   /** Sets the focal distance in metres (typically the camera's distance to the party). */

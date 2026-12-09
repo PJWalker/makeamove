@@ -94,7 +94,8 @@ export default function stageBackdrop(
     });
   };
 
-  const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
+  const settling = () =>
+    params.swayScale > 0 && Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
 
   /** Draws the active scene at a moment; `moving` lets the eye move towards the mouse. */
   const draw = (seconds: number, moving: boolean): number => {
@@ -361,7 +362,7 @@ export default function stageBackdrop(
       await app.init({
         canvas,
         preference: "webgpu",
-        antialias: true,
+        antialias: false,
         autoStart: false,
         sharedTicker: false,
         resolution: effectiveRatio(),

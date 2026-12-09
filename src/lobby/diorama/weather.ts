@@ -33,21 +33,24 @@ export function pickWeather(
   return "storm";
 }
 
-/** Falling rain streaks slanted on the wind across foreground and midground. */
+/** Falling rain streaks slanted on the wind, broadened so they read cleanly as painterly strokes. */
 function rainStreaks(d: Diorama, { storm = false, wind = 1 }: { storm?: boolean; wind?: -1 | 1 }) {
-  const count = storm ? 80 : 54;
+  const count = storm ? 28 : 20;
   const tilt = wind * (storm ? 0.22 : 0.11);
-  const dropColour = storm ? linear("#8aa8d4") : linear("#a8c0d8");
+  // Alternate cool cyan-silver and warm-caught rain streaks for multicolour light play.
+  const coolDrop = storm ? linear("#7cc4f0") : linear("#90c8e8");
+  const warmDrop = storm ? linear("#e09c68") : linear("#f0bc88");
   for (let index = 0; index < count; index++) {
-    const z = d.between(-24, 3);
+    const z = d.between(-22, 3);
     const xBase = d.between(-13, 13);
     const piece = d.piece([xBase, 0, z]);
     const streak = piece.part();
-    const length = d.between(storm ? 0.85 : 0.55, storm ? 1.45 : 0.95);
-    streak.sheen(box({ width: 0.014, height: length, depth: 0.014 }), dropColour, {
+    const length = d.between(storm ? 1.1 : 0.75, storm ? 1.75 : 1.25);
+    const dropColour = index % 3 === 0 ? warmDrop : coolDrop;
+    streak.sheen(box({ width: 0.036, height: length, depth: 0.024 }), dropColour, {
       turn: [0, 0, -tilt],
     });
-    const speed = d.between(storm ? 14 : 10, storm ? 20 : 14);
+    const speed = d.between(storm ? 11 : 8, storm ? 16 : 12);
     const phase = d.between(0, 14);
     const span = 14;
     d.onPose((seconds) => {
@@ -57,12 +60,13 @@ function rainStreaks(d: Diorama, { storm = false, wind = 1 }: { storm?: boolean;
   }
 }
 
-/** A broad sky flash synced with `d.flashSun()`'s double-strike lightning rhythm. */
+/** A broad sky flash synced with `d.flashSun()`'s double-strike lightning rhythm, with electric cyan-violet glow. */
 function lightningSkyFlash(d: Diorama) {
   d.flashSun();
   const flash = d.skyPiece();
   const sheet = flash.part([0, 26, -74.5]);
-  sheet.sheen(halo(68, linear("#9ec0ff"), 1.5), "own");
+  sheet.sheen(halo(68, linear("#78d4ff"), 1.5), "own");
+  sheet.sheen(halo(44, linear("#c67cff"), 1.7), "own", { at: [-14, -4, 0.05] });
   flash.finish();
   d.onPose((seconds) => {
     const level = Math.max(0, flashAt(seconds) - 0.05);
@@ -74,19 +78,21 @@ function lightningSkyFlash(d: Diorama) {
   });
 }
 
-/** Soft ribbons of ground mist drifting lazily across the scene. */
+/** Soft ribbons of ground mist drifting lazily across the scene, with warm/cool chromatic split. */
 export function groundMist(
   d: Diorama,
   {
     height = () => 0,
     colour = linear("#9cb4c8"),
-    count = 10,
+    accentColour = linear("#d88a64"),
+    count = 8,
     near = -2,
     far = -26,
     wind = 1,
   }: {
     height?: (x: number, z: number) => number;
     colour?: Vec3;
+    accentColour?: Vec3;
     count?: number;
     near?: number;
     far?: number;
@@ -99,8 +105,9 @@ export function groundMist(
     const y = height(startX, z) + d.between(0.4, 1.8);
     const piece = d.piece([0, y, z]);
     const wisp = piece.part();
-    const radius = d.between(2.6, 5.4);
-    wisp.sheen(halo(radius, [colour[0] * 0.14, colour[1] * 0.14, colour[2] * 0.14], 1.7), "own", {
+    const radius = d.between(2.8, 5.6);
+    const tint = index % 3 === 0 ? accentColour : colour;
+    wisp.sheen(halo(radius, [tint[0] * 0.16, tint[1] * 0.16, tint[2] * 0.16], 1.7), "own", {
       size: [1.9, 0.38, 1],
     });
     const speed = d.between(0.25, 0.65);
@@ -113,13 +120,13 @@ export function groundMist(
   }
 }
 
-/** Autumn leaves fluttering and spiralling down across the clearing. */
+/** Autumn leaves fluttering and spiralling down across the clearing as bold painterly dabs. */
 export function fallingLeaves(
   d: Diorama,
   {
     colours,
     height = () => 0,
-    count = 26,
+    count = 14,
     wind = 1,
   }: {
     colours: readonly Vec3[];
@@ -134,7 +141,7 @@ export function fallingLeaves(
     const floor = height(xBase, z);
     const piece = d.piece([xBase, floor, z]);
     const leaf = piece.part();
-    const size = d.between(0.06, 0.13);
+    const size = d.between(0.11, 0.19);
     leaf.solid(plane({ width: size, height: size * 1.4 }), d.pick(colours), { finish: "foliage" });
     const speed = d.between(0.45, 0.9);
     const phase = d.between(0, 12);

@@ -36,6 +36,10 @@ fn aoIgn(px: vec2<f32>) -> f32 {
 }
 
 fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let raw = fx.uAo.x;
+  if (raw <= 0.001) {
+    return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+  }
   let dTex = depthTexel();
   let dUv = clamp((floor(uv / dTex) + vec2<f32>(0.5)) * dTex, vec2<f32>(0.0), vec2<f32>(1.0));
   let p = viewPos(dUv);
@@ -103,6 +107,9 @@ float aoIgn(vec2 px) {
 }
 
 vec4 effect(vec2 uv) {
+  if (uAo.x <= 0.001) {
+    return vec4(1.0, 0.0, 0.0, 1.0);
+  }
   vec2 dTex = depthTexel();
   vec2 dUv = clamp((floor(uv / dTex) + vec2(0.5)) * dTex, vec2(0.0), vec2(1.0));
   vec3 p = viewPos(dUv);
@@ -243,13 +250,14 @@ vec4 effect(vec2 uv) {
 `,
 };
 
-const DEFAULT_STRENGTH = 1.45;
+const DEFAULT_STRENGTH = 4;
+const DEFAULT_RADIUS = 2;
 const MIN_RADIUS_SCALE = 0.2;
 
 /** Half-resolution bilateral screen-space ambient occlusion pass for smooth contact shadows. */
 export default class AmbientOcclusionEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
-    uAo: { value: new Float32Array([DEFAULT_STRENGTH, 1, 0, 0]), type: "vec4<f32>" },
+    uAo: { value: new Float32Array([DEFAULT_STRENGTH, DEFAULT_RADIUS, 0, 0]), type: "vec4<f32>" },
   });
 
   /** Sets the occlusion strength (0 disables darkening; default 1.45). */

@@ -14,9 +14,9 @@ function bow(target: Piece, { at, turn, nocked }: { at: Vec3; turn: Vec3; nocked
   bowPart.solid(
     torus({
       radius: 0.62,
-      tube: 0.022,
-      radialSegments: 8,
-      tubularSegments: 32,
+      tube: 0.032,
+      radialSegments: 6,
+      tubularSegments: 16,
       arc: Math.PI * 0.72,
     }),
     linear("#6a4226"),
@@ -24,39 +24,30 @@ function bow(target: Piece, { at, turn, nocked }: { at: Vec3; turn: Vec3; nocked
   bowPart.solid(
     torus({
       radius: 0.62,
-      tube: 0.028,
-      radialSegments: 8,
-      tubularSegments: 6,
+      tube: 0.038,
+      radialSegments: 6,
+      tubularSegments: 4,
       arc: Math.PI * 0.09,
     }),
     DARK_LEATHER,
     { turn: [0, 0, Math.PI * 0.315] },
   );
-  const tipA: Vec3 = [0.62, 0, 0];
-  const tipB: Vec3 = [Math.cos(Math.PI * 0.72) * 0.62, Math.sin(Math.PI * 0.72) * 0.62, 0];
-  bowPart.solid(
-    spanning(
-      (length) =>
-        cylinder({ radiusTop: 0.004, radiusBottom: 0.004, height: length, radialSegments: 4 }),
-      tipA,
-      tipB,
-    ),
-    linear("#e2d8c4"),
-  );
   if (nocked) {
+    const tipA: Vec3 = [0.62, 0, 0];
+    const tipB: Vec3 = [Math.cos(Math.PI * 0.72) * 0.62, Math.sin(Math.PI * 0.72) * 0.62, 0];
     const midString: Vec3 = [(tipA[0] + tipB[0]) / 2, (tipA[1] + tipB[1]) / 2, 0];
     const gripAngle = Math.PI * 0.36;
     const tipArrow: Vec3 = [Math.cos(gripAngle) * 0.84, Math.sin(gripAngle) * 0.84, 0];
     bowPart.solid(
       spanning(
         (length) =>
-          cylinder({ radiusTop: 0.007, radiusBottom: 0.007, height: length, radialSegments: 5 }),
+          cylinder({ radiusTop: 0.014, radiusBottom: 0.014, height: length, radialSegments: 5 }),
         midString,
         tipArrow,
       ),
       linear("#c8a878"),
     );
-    bowPart.solid(cone({ radius: 0.022, height: 0.08, radialSegments: 4 }), STEEL, {
+    bowPart.solid(cone({ radius: 0.032, height: 0.1, radialSegments: 4 }), STEEL, {
       finish: "metal",
       at: tipArrow,
       turn: [0, 0, gripAngle - Math.PI / 2],

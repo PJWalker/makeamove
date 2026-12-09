@@ -37,11 +37,11 @@ function axe(target: Piece, at: Vec3, turn: Vec3) {
   const dx = Math.sin(-turn[2]);
   const dy = Math.cos(turn[2]);
   target.solid(
-    cylinder({ radiusTop: 0.026, radiusBottom: 0.03, height: 0.94, radialSegments: 10 }),
+    cylinder({ radiusTop: 0.032, radiusBottom: 0.036, height: 0.94, radialSegments: 7 }),
     linear("#6a4a30"),
     { at, turn },
   );
-  target.solid(cone({ radius: 0.03, height: 0.08, radialSegments: 8 }), BRASS, {
+  target.solid(cone({ radius: 0.036, height: 0.08, radialSegments: 6 }), BRASS, {
     finish: "metal",
     at: [at[0] - dx * 0.48, at[1] - dy * 0.48, at[2]],
     turn: [turn[0], turn[1], turn[2] + Math.PI],
@@ -50,10 +50,10 @@ function axe(target: Piece, at: Vec3, turn: Vec3) {
   for (const flip of [-1, 1]) {
     target.solid(
       cylinder({
-        radiusTop: 0.23,
-        radiusBottom: 0.23,
-        height: 0.036,
-        radialSegments: 24,
+        radiusTop: 0.25,
+        radiusBottom: 0.25,
+        height: 0.048,
+        radialSegments: 14,
         heightSegments: 1,
         openEnded: false,
         thetaStart: 0,

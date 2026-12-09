@@ -19,15 +19,16 @@ fn waveHeight(p: vec2<f32>, t: f32, spd: f32) -> f32 {
   return w1 + w2 + w3 + w4;
 }
 fn waveNormal(p: vec2<f32>, t: f32, spd: f32, amp: f32, chop: f32) -> vec3<f32> {
-  let e = 0.14;
-  let h0 = waveHeight(p, t, spd);
-  let hx = waveHeight(p + vec2<f32>(e, 0.0), t, spd);
-  let hz = waveHeight(p + vec2<f32>(0.0, e), t, spd);
+  let c1 = cos(dot(p, vec2<f32>(0.42, 0.78)) - t * (1.25 + spd)) * 0.48;
+  let c2 = cos(dot(p, vec2<f32>(-0.65, 0.52)) - t * (1.55 + spd * 1.1) + 1.3) * 0.30;
+  let c3 = cos(dot(p, vec2<f32>(0.95, -0.38)) - t * (2.15 + spd * 1.4) + 2.7) * 0.14;
+  let c4 = cos(dot(p, vec2<f32>(-0.25, 1.45)) - t * (2.75 + spd * 1.7) + 4.1) * 0.08;
+  let gx = c1 * 0.42 - c2 * 0.65 + c3 * 0.95 - c4 * 0.25;
+  let gz = c1 * 0.78 + c2 * 0.52 - c3 * 0.38 + c4 * 1.45;
   let n1 = paintNoise(vec3<f32>(p.x * 0.85, t * 0.38, p.y * 0.85 - t * spd * 1.05));
-  let n2 = paintNoise(vec3<f32>(p.x * 1.85 + 7.3, -t * 0.28, p.y * 1.75 - t * spd * 1.65));
-  let n3 = paintNoise(vec3<f32>(p.x * 3.6 - 3.1, t * 0.52, p.y * 3.4 - t * spd * 2.0));
-  let dx = (hx - h0) / e * amp + (n1 * 0.11 + n2 * 0.06 + n3 * 0.025) * chop;
-  let dz = (hz - h0) / e * amp + (n2 * 0.11 - n1 * 0.07 + n3 * 0.025) * chop;
+  let n2 = paintNoise(vec3<f32>(p.x * 1.65 + 7.3, -t * 0.28, p.y * 1.55 - t * spd * 1.55));
+  let dx = gx * amp + (n1 * 0.10 + n2 * 0.05) * chop;
+  let dz = gz * amp + (n2 * 0.10 - n1 * 0.06) * chop;
   return normalize(vec3<f32>(-dx, 1.0, -dz));
 }
 `,
@@ -40,15 +41,16 @@ float waveHeight(vec2 p, float t, float spd) {
   return w1 + w2 + w3 + w4;
 }
 vec3 waveNormal(vec2 p, float t, float spd, float amp, float chop) {
-  float e = 0.14;
-  float h0 = waveHeight(p, t, spd);
-  float hx = waveHeight(p + vec2(e, 0.0), t, spd);
-  float hz = waveHeight(p + vec2(0.0, e), t, spd);
+  float c1 = cos(dot(p, vec2(0.42, 0.78)) - t * (1.25 + spd)) * 0.48;
+  float c2 = cos(dot(p, vec2(-0.65, 0.52)) - t * (1.55 + spd * 1.1) + 1.3) * 0.30;
+  float c3 = cos(dot(p, vec2(0.95, -0.38)) - t * (2.15 + spd * 1.4) + 2.7) * 0.14;
+  float c4 = cos(dot(p, vec2(-0.25, 1.45)) - t * (2.75 + spd * 1.7) + 4.1) * 0.08;
+  float gx = c1 * 0.42 - c2 * 0.65 + c3 * 0.95 - c4 * 0.25;
+  float gz = c1 * 0.78 + c2 * 0.52 - c3 * 0.38 + c4 * 1.45;
   float n1 = paintNoise(vec3(p.x * 0.85, t * 0.38, p.y * 0.85 - t * spd * 1.05));
-  float n2 = paintNoise(vec3(p.x * 1.85 + 7.3, -t * 0.28, p.y * 1.75 - t * spd * 1.65));
-  float n3 = paintNoise(vec3(p.x * 3.6 - 3.1, t * 0.52, p.y * 3.4 - t * spd * 2.0));
-  float dx = (hx - h0) / e * amp + (n1 * 0.11 + n2 * 0.06 + n3 * 0.025) * chop;
-  float dz = (hz - h0) / e * amp + (n2 * 0.11 - n1 * 0.07 + n3 * 0.025) * chop;
+  float n2 = paintNoise(vec3(p.x * 1.65 + 7.3, -t * 0.28, p.y * 1.55 - t * spd * 1.55));
+  float dx = gx * amp + (n1 * 0.10 + n2 * 0.05) * chop;
+  float dz = gz * amp + (n2 * 0.10 - n1 * 0.06) * chop;
   return normalize(vec3(-dx, 1.0, -dz));
 }
 `,
@@ -100,7 +102,7 @@ const flowBit: ShaderBit = {
   let fFresnel = pow(1.0 - max(dot(fNorm, fView), 0.0), 3.6);
   let fSunDir = normalize(vec3<f32>(0.22, 0.34, -0.91));
   let fHalf = normalize(fSunDir + fView);
-  let fSpec = pow(max(dot(fNorm, fHalf), 0.0), 64.0) * 1.85 + pow(max(dot(fNorm, fHalf), 0.0), 14.0) * 0.24;
+  let fSpec = pow(max(dot(fNorm, fHalf), 0.0), 22.0) * 1.35 + pow(max(dot(fNorm, fHalf), 0.0), 8.0) * 0.28;
   let fSwell = waveHeight(input.vPosition.xz, fTime, fSpeed);
   let fTrough = mix(0.38, 1.12, clamp(fSwell * 0.65 + 0.5, 0.0, 1.0));
   let fFoam = smoothstep(0.56, 0.94, fSwell + fN2 * 0.36) * fFoamAmt;
@@ -146,7 +148,7 @@ const flowBit: ShaderBit = {
   float fFresnel = pow(1.0 - max(dot(fNorm, fView), 0.0), 3.6);
   vec3 fSunDir = normalize(vec3(0.22, 0.34, -0.91));
   vec3 fHalf = normalize(fSunDir + fView);
-  float fSpec = pow(max(dot(fNorm, fHalf), 0.0), 64.0) * 1.85 + pow(max(dot(fNorm, fHalf), 0.0), 14.0) * 0.24;
+  float fSpec = pow(max(dot(fNorm, fHalf), 0.0), 22.0) * 1.35 + pow(max(dot(fNorm, fHalf), 0.0), 8.0) * 0.28;
   float fSwell = waveHeight(vPosition.xz, fTime, fSpeed);
   float fTrough = mix(0.38, 1.12, clamp(fSwell * 0.65 + 0.5, 0.0, 1.0));
   float fFoam = smoothstep(0.56, 0.94, fSwell + fN2 * 0.36) * fFoamAmt;

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { box, cone, cylinder, sphere } from "./solids";
-import { linear, shade } from "./kit";
+import { linear } from "./kit";
 import type { Piece, Vec3 } from "./kit";
 import { torch } from "./fire";
 import { arm, billowCape, BRASS, DARK_LEATHER, lookAround, shield, STEEL } from "./gear";
@@ -11,33 +11,28 @@ import warriorModel from "./meshes/warrior.json";
 function sword(target: Piece, at: Vec3, turn: Vec3) {
   const dx = Math.sin(-turn[2]);
   const dy = Math.cos(turn[2]);
-  target.solid(box({ width: 0.068, height: 0.92, depth: 0.016 }), linear("#dde4ee"), {
+  target.solid(box({ width: 0.095, height: 0.94, depth: 0.028 }), linear("#dde4ee"), {
     finish: "metal",
     at: [at[0] + dx * 0.54, at[1] + dy * 0.54, at[2]],
     turn,
   });
-  target.solid(box({ width: 0.018, height: 0.68, depth: 0.02 }), shade(STEEL, -0.35), {
+  target.solid(cone({ radius: 0.052, height: 0.16, radialSegments: 4 }), linear("#eef4ff"), {
     finish: "metal",
-    at: [at[0] + dx * 0.46, at[1] + dy * 0.46, at[2]],
+    at: [at[0] + dx * 1.07, at[1] + dy * 1.07, at[2]],
     turn,
+    size: [1, 1, 0.38],
   });
-  target.solid(cone({ radius: 0.036, height: 0.14, radialSegments: 4 }), linear("#eef4ff"), {
-    finish: "metal",
-    at: [at[0] + dx * 1.05, at[1] + dy * 1.05, at[2]],
-    turn,
-    size: [1, 1, 0.3],
-  });
-  target.solid(box({ width: 0.32, height: 0.042, depth: 0.05 }), BRASS, {
+  target.solid(box({ width: 0.34, height: 0.052, depth: 0.06 }), BRASS, {
     finish: "metal",
     at: [at[0] + dx * 0.07, at[1] + dy * 0.07, at[2]],
     turn,
   });
   target.solid(
-    cylinder({ radiusTop: 0.024, radiusBottom: 0.022, height: 0.18, radialSegments: 8 }),
+    cylinder({ radiusTop: 0.028, radiusBottom: 0.026, height: 0.18, radialSegments: 6 }),
     DARK_LEATHER,
     { at, turn },
   );
-  target.solid(sphere({ radius: 0.038, widthSegments: 10, heightSegments: 8 }), BRASS, {
+  target.solid(sphere({ radius: 0.044, widthSegments: 8, heightSegments: 6 }), BRASS, {
     finish: "metal",
     at: [at[0] - dx * 0.11, at[1] - dy * 0.11, at[2]],
   });

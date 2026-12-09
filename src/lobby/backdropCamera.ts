@@ -29,7 +29,7 @@ export function createSlot(app: Application, dark: string): Slot {
   const view = new View3D({
     camera,
     autoResize: true,
-    shadowQuality: "high",
+    shadowQuality: "medium",
     toneMapping: "none",
     background: dark,
     passes: grade.passes,

@@ -40,7 +40,7 @@ function limb(
           radiusTop: end,
           radiusBottom: radius,
           height: Math.max(0.01, length),
-          radialSegments: 12,
+          radialSegments: 8,
         }),
       from,
       to,
@@ -48,7 +48,7 @@ function limb(
     colour,
     place,
   );
-  piece.solid(sphere({ radius: end, widthSegments: 12, heightSegments: 8 }), colour, {
+  piece.solid(sphere({ radius: end, widthSegments: 8, heightSegments: 6 }), colour, {
     at: to,
     ...place,
   });
@@ -102,11 +102,11 @@ export function arm(
     relElbow[2] + (relHand[2] - relElbow[2]) * 0.72,
   ];
   part.solid(
-    sphere({ radius: radius * 0.88, widthSegments: 10, heightSegments: 8 }),
+    sphere({ radius: radius * 0.88, widthSegments: 8, heightSegments: 6 }),
     cuff ?? shade(colour, -0.2),
     { at: cuffAt, ...(cuffFinish ? { finish: cuffFinish } : {}) },
   );
-  part.solid(sphere({ radius: radius * 0.82, widthSegments: 10, heightSegments: 8 }), glove, {
+  part.solid(sphere({ radius: radius * 0.82, widthSegments: 8, heightSegments: 6 }), glove, {
     at: relHand,
   });
   const phase = d.between(0, 6);

@@ -69,17 +69,18 @@ fn curlSwirl(p: vec2<f32>) -> vec2<f32> {
 }
 
 fn linearToOklab(raw: vec3<f32>) -> vec3<f32> {
-  let c = max(raw, vec3<f32>(0.0)) / (vec3<f32>(1.0) + max(raw, vec3<f32>(0.0)) * 0.45);
-  let l = 0.41222147 * c.r + 0.53633254 * c.g + 0.05144599 * c.b;
-  let m = 0.21190350 * c.r + 0.68069955 * c.g + 0.10739696 * c.b;
-  let s = 0.08830246 * c.r + 0.28171884 * c.g + 0.62997870 * c.b;
-  let l_ = pow(max(l, 0.0), 1.0 / 3.0);
-  let m_ = pow(max(m, 0.0), 1.0 / 3.0);
-  let s_ = pow(max(s, 0.0), 1.0 / 3.0);
+  let pos = max(raw, vec3<f32>(0.0));
+  let c = pos / (vec3<f32>(1.0) + pos * 0.45);
+  let lms = vec3<f32>(
+    0.41222147 * c.r + 0.53633254 * c.g + 0.05144599 * c.b,
+    0.21190350 * c.r + 0.68069955 * c.g + 0.10739696 * c.b,
+    0.08830246 * c.r + 0.28171884 * c.g + 0.62997870 * c.b
+  );
+  let r = pow(max(lms, vec3<f32>(0.0)), vec3<f32>(1.0 / 3.0));
   return vec3<f32>(
-    0.21045426 * l_ + 0.79361779 * m_ - 0.00407205 * s_,
-    1.97799850 * l_ - 2.42859220 * m_ + 0.45059371 * s_,
-    0.02590404 * l_ + 0.78277177 * m_ - 0.80867577 * s_
+    0.21045426 * r.x + 0.79361779 * r.y - 0.00407205 * r.z,
+    1.97799850 * r.x - 2.42859220 * r.y + 0.45059371 * r.z,
+    0.02590404 * r.x + 0.78277177 * r.y - 0.80867577 * r.z
   );
 }
 
@@ -219,12 +220,45 @@ fn evalStrokeGrid(
       }
 
       let h2 = hash21(id + salt * 1.73 + vec2<f32>(13.7, 29.3));
-      let h3 = hash21(id + salt * 2.19 + vec2<f32>(47.1, 7.9));
+      if (detailOnly && h2 > detailMix) {
+        continue;
+      }
+
       let seedUv = clamp(seedPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
       let seedCol = sampleColor(seedUv).rgb;
       let seedLab = linearToOklab(seedCol);
-      let seedDepth = linearDepth(sampleDepth(seedUv));
 
+      var prevLab = seedLab;
+      var paintStrength = 1.0;
+      if (!isInit) {
+        prevLab = linearToOklab(sampleColor2(seedUv).rgb);
+        let seedDiff = oklabDist(seedLab, prevLab);
+        if (isPaintIn) {
+          let needsPaint = smoothstep(deltaLo * 0.55, deltaLo * 1.65, seedDiff);
+          if (needsPaint <= 0.01) {
+            continue;
+          }
+          let stage = clamp(paintIn, 0.0, 1.0);
+          let sweep = vnoise(seedUv * vec2<f32>(3.0, 2.0) + vec2<f32>(1.7, 4.3));
+          let waveMask = smoothstep(sweep * 0.55 - 0.12, sweep * 0.55 + 0.30, stage);
+          let finishBoost = smoothstep(0.76, 0.98, stage) * 0.55;
+          let cov = clamp(((0.08 + stage * 0.24) * waveMask + finishBoost) * needsPaint, 0.0, 0.96);
+          if (h2 > cov) {
+            continue;
+          }
+          paintStrength = mix(0.75, 0.96, stage);
+        } else {
+          let demand = smoothstep(deltaLo, deltaLo * 2.6, seedDiff);
+          let strong = smoothstep(deltaLo * 2.0, deltaLo * 4.2, seedDiff);
+          let cov = clamp(baseRate + demand * 0.65 + strong * 0.28, 0.0, 0.98);
+          if (h2 > cov) {
+            continue;
+          }
+          paintStrength = mix(0.48, 0.95, max(demand, strong));
+        }
+      }
+
+      let seedDepth = linearDepth(sampleDepth(seedUv));
       if (detailOnly) {
         let nearFocus = 1.0 - smoothstep(3.5, 15.0, abs(seedDepth - focus));
         let fgKeep = clamp((nearFocus * 0.90 + 0.10) * detailMix, 0.0, 1.0);
@@ -233,34 +267,12 @@ fn evalStrokeGrid(
         }
       }
 
-      let prevLab = linearToOklab(sampleColor2(seedUv).rgb);
-      let seedDiff = oklabDist(seedLab, prevLab);
-
-      var paintStrength = 1.0;
-      if (isPaintIn) {
-        let needsPaint = smoothstep(deltaLo * 0.55, deltaLo * 1.65, seedDiff);
-        if (needsPaint <= 0.01) {
-          continue;
-        }
-        let stage = clamp(paintIn, 0.0, 1.0);
-        let sweep = vnoise(seedUv * vec2<f32>(3.0, 2.0) + vec2<f32>(1.7, 4.3));
-        let waveMask = smoothstep(sweep * 0.55 - 0.12, sweep * 0.55 + 0.30, stage);
-        let finishBoost = smoothstep(0.76, 0.98, stage) * 0.55;
-        let cov = clamp(((0.08 + stage * 0.24) * waveMask + finishBoost) * needsPaint, 0.0, 0.96);
-        if (h2 > cov) {
-          continue;
-        }
-        paintStrength = mix(0.75, 0.96, stage);
-      } else if (!isInit) {
-        let demand = smoothstep(deltaLo, deltaLo * 2.6, seedDiff);
-        let strong = smoothstep(deltaLo * 2.0, deltaLo * 4.2, seedDiff);
-        let cov = clamp(baseRate + demand * 0.65 + strong * 0.28, 0.0, 0.98);
-        if (h2 > cov) {
-          continue;
-        }
-        paintStrength = mix(0.48, 0.95, max(demand, strong));
+      let depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
+      if (depthPriority * 2.4 + h2 * 0.65 + 0.25 <= bestOrder) {
+        continue;
       }
 
+      let h3 = hash21(id + salt * 2.19 + vec2<f32>(47.1, 7.9));
       let flowInfo = seedFlowAndDetail(seedUv, texel, pixelRatio, seedLab, prevLab, swirlAmt, isInit);
       let dir0 = flowInfo.xy;
       let detail = flowInfo.z;
@@ -307,34 +319,6 @@ fn evalStrokeGrid(
         curveBias = 0.0;
       }
 
-      let n0 = vec2<f32>(-dir0.y, dir0.x);
-      let aheadPx = seedPx + dir0 * halfLen * 0.65;
-      let aheadUv = clamp(aheadPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let dirAhead = conceptualFlow(aheadUv, fx.uFlowA, fx.uFlowB);
-      let flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
-
-      // Two-stage forward & backward colour-region steering (supports deep C-curves and mid-stroke S-curves).
-      let flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
-      let flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
-
-      let fMidUv = clamp((seedPx + dir0 * halfLen * 0.38) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let fEndUv = clamp((seedPx + dir0 * halfLen * 0.82) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let fErr1 = oklabDist(linearToOklab(sampleColor(clamp(fMidUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(fMidUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
-      let fErr2 = oklabDist(linearToOklab(sampleColor(clamp(fEndUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(fEndUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
-      let steerF1 = clamp(fErr1 * 3.8, -1.4, 1.4) * regionBend;
-      let steerF2 = clamp(fErr2 * 4.2, -1.8, 1.8) * regionBend;
-
-      let bMidUv = clamp((seedPx - dir0 * halfLen * 0.38) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let bEndUv = clamp((seedPx - dir0 * halfLen * 0.82) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let bErr1 = oklabDist(linearToOklab(sampleColor(clamp(bMidUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(bMidUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
-      let bErr2 = oklabDist(linearToOklab(sampleColor(clamp(bEndUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(bEndUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
-      let steerB1 = clamp(bErr1 * 3.8, -1.4, 1.4) * regionBend;
-      let steerB2 = clamp(bErr2 * 4.2, -1.8, 1.8) * regionBend;
-
       let jitter = (rnd.y - 0.5) * 0.22;
       let cj = cos(jitter);
       let sj = sin(jitter);
@@ -342,14 +326,39 @@ fn evalStrokeGrid(
       let n = vec2<f32>(-t.y, t.x);
       let along = dot(delta, t) / max(halfLen, 1.5);
       let absA = abs(along);
-      let midSteer = select(steerB1, steerF1, along >= 0.0);
-      let endSteer = select(steerB2, steerF2, along >= 0.0);
+      let acrossRaw = dot(delta, n) / max(halfWid, 1.0);
+      if (absA > 1.18 || abs(acrossRaw) > 3.98) {
+        continue;
+      }
+
+      let n0 = vec2<f32>(-dir0.y, dir0.x);
+      let aheadPx = seedPx + dir0 * halfLen * 0.65;
+      let aheadUv = clamp(aheadPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let dirAhead = conceptualFlow(aheadUv, fx.uFlowA, fx.uFlowB);
+      let flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
+
+      // One-sided two-stage colour-region steering (only sample the half of the stroke this pixel falls in).
+      var midSteer = 0.0;
+      var endSteer = 0.0;
+      if (regionBend > 0.005) {
+        let sideSign = select(-1.0, 1.0, along >= 0.0);
+        let flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
+        let flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
+        let midUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.38)) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+        let endUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.82)) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+        let err1 = oklabDist(linearToOklab(sampleColor(clamp(midUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(midUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+        let err2 = oklabDist(linearToOklab(sampleColor(clamp(endUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(endUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+        midSteer = clamp(err1 * 3.8, -1.4, 1.4) * regionBend;
+        endSteer = clamp(err2 * 4.2, -1.8, 1.8) * regionBend;
+      }
+
       let spineDeflect = clamp(
         (flowBend + curveBias) * absA * absA + midSteer * absA * 0.65 + endSteer * absA * absA * 1.15,
         -2.8,
         2.8
       );
-      let acrossRaw = dot(delta, n) / max(halfWid, 1.0);
       let across = acrossRaw - spineDeflect;
       let u = along * 0.5 + 0.5;
 
@@ -396,7 +405,6 @@ fn evalStrokeGrid(
       }
 
       let alpha = dryEdge * pathOK * paintStrength * (0.48 + 0.52 * paintLoad);
-      let depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
       let order = depthPriority * 2.4 + h2 * 0.65 + alpha * 0.25;
       if (order > bestOrder) {
         bestOrder = order;
@@ -456,6 +464,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   var paintRgb = prevCanvas.rgb;
   var paintH = prevCanvas.a;
   let broadGrid = mix(strokeMin, strokeMax, 0.65);
+  let detailMix = fx.uRefresh.z;
 
   if (isInit) {
     let ground = fx.uGrade.rgb * 0.75 + vec3<f32>(0.014, 0.012, 0.010);
@@ -467,11 +476,13 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
       paintRgb = mix(paintRgb, c1, smoothstep(0.0, 0.30, broad.alpha));
       paintH = broad.height;
     }
-    let detail = evalStrokeGrid(cssPx, texel, pixelRatio, strokeMin * 1.15, vec2<f32>(73.1, 41.7), 0.0, 1.0, swirlAmt, focus, strokeMin, strokeMax, true);
-    if (detail.alpha > 0.01) {
-      let c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
-      paintRgb = mix(paintRgb, c2, detail.alpha * 0.92);
-      paintH = mix(paintH, detail.height, detail.alpha * 0.92);
+    if (detailMix > 0.005) {
+      let detail = evalStrokeGrid(cssPx, texel, pixelRatio, strokeMin * 1.15, vec2<f32>(73.1, 41.7), 0.0, 1.0, swirlAmt, focus, strokeMin, strokeMax, true);
+      if (detail.alpha > 0.01) {
+        let c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
+        paintRgb = mix(paintRgb, c2, detail.alpha * 0.92);
+        paintH = mix(paintH, detail.height, detail.alpha * 0.92);
+      }
     }
   } else {
     let broad = evalStrokeGrid(cssPx, texel, pixelRatio, broadGrid, fSalt + vec2<f32>(11.3, 27.9), mode, paintIn, swirlAmt, focus, strokeMin, strokeMax, false);
@@ -480,7 +491,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
       paintRgb = mix(paintRgb, c1, broad.alpha);
       paintH = mix(paintH, broad.height, broad.alpha);
     }
-    if (!isPaintIn || paintIn > 0.35) {
+    if (detailMix > 0.005 && (!isPaintIn || paintIn > 0.35)) {
       let detail = evalStrokeGrid(cssPx, texel, pixelRatio, strokeMin * 1.15, fSalt + vec2<f32>(73.1, 41.7), mode, paintIn, swirlAmt, focus, strokeMin, strokeMax, true);
       if (detail.alpha > 0.02) {
         let c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
@@ -526,17 +537,18 @@ vec2 curlSwirl(vec2 p) {
 }
 
 vec3 linearToOklab(vec3 raw) {
-  vec3 c = max(raw, vec3(0.0)) / (vec3(1.0) + max(raw, vec3(0.0)) * 0.45);
-  float l = 0.41222147 * c.r + 0.53633254 * c.g + 0.05144599 * c.b;
-  float m = 0.21190350 * c.r + 0.68069955 * c.g + 0.10739696 * c.b;
-  float s = 0.08830246 * c.r + 0.28171884 * c.g + 0.62997870 * c.b;
-  float l_ = pow(max(l, 0.0), 1.0 / 3.0);
-  float m_ = pow(max(m, 0.0), 1.0 / 3.0);
-  float s_ = pow(max(s, 0.0), 1.0 / 3.0);
+  vec3 pos = max(raw, vec3(0.0));
+  vec3 c = pos / (vec3(1.0) + pos * 0.45);
+  vec3 lms = vec3(
+    0.41222147 * c.r + 0.53633254 * c.g + 0.05144599 * c.b,
+    0.21190350 * c.r + 0.68069955 * c.g + 0.10739696 * c.b,
+    0.08830246 * c.r + 0.28171884 * c.g + 0.62997870 * c.b
+  );
+  vec3 r = pow(max(lms, vec3(0.0)), vec3(1.0 / 3.0));
   return vec3(
-    0.21045426 * l_ + 0.79361779 * m_ - 0.00407205 * s_,
-    1.97799850 * l_ - 2.42859220 * m_ + 0.45059371 * s_,
-    0.02590404 * l_ + 0.78277177 * m_ - 0.80867577 * s_
+    0.21045426 * r.x + 0.79361779 * r.y - 0.00407205 * r.z,
+    1.97799850 * r.x - 2.42859220 * r.y + 0.45059371 * r.z,
+    0.02590404 * r.x + 0.78277177 * r.y - 0.80867577 * r.z
   );
 }
 
@@ -676,12 +688,45 @@ StrokeHit evalStrokeGrid(
       }
 
       float h2 = hash21(id + salt * 1.73 + vec2(13.7, 29.3));
-      float h3 = hash21(id + salt * 2.19 + vec2(47.1, 7.9));
+      if (detailOnly && h2 > detailMix) {
+        continue;
+      }
+
       vec2 seedUv = clamp(seedPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
       vec3 seedCol = sampleColor(seedUv).rgb;
       vec3 seedLab = linearToOklab(seedCol);
-      float seedDepth = linearDepth(sampleDepth(seedUv));
 
+      vec3 prevLab = seedLab;
+      float paintStrength = 1.0;
+      if (!isInit) {
+        prevLab = linearToOklab(sampleColor2(seedUv).rgb);
+        float seedDiff = oklabDist(seedLab, prevLab);
+        if (isPaintIn) {
+          float needsPaint = smoothstep(deltaLo * 0.55, deltaLo * 1.65, seedDiff);
+          if (needsPaint <= 0.01) {
+            continue;
+          }
+          float stage = clamp(paintIn, 0.0, 1.0);
+          float sweep = vnoise(seedUv * vec2(3.0, 2.0) + vec2(1.7, 4.3));
+          float waveMask = smoothstep(sweep * 0.55 - 0.12, sweep * 0.55 + 0.30, stage);
+          float finishBoost = smoothstep(0.76, 0.98, stage) * 0.55;
+          float cov = clamp(((0.08 + stage * 0.24) * waveMask + finishBoost) * needsPaint, 0.0, 0.96);
+          if (h2 > cov) {
+            continue;
+          }
+          paintStrength = mix(0.75, 0.96, stage);
+        } else {
+          float demand = smoothstep(deltaLo, deltaLo * 2.6, seedDiff);
+          float strong = smoothstep(deltaLo * 2.0, deltaLo * 4.2, seedDiff);
+          float cov = clamp(baseRate + demand * 0.65 + strong * 0.28, 0.0, 0.98);
+          if (h2 > cov) {
+            continue;
+          }
+          paintStrength = mix(0.48, 0.95, max(demand, strong));
+        }
+      }
+
+      float seedDepth = linearDepth(sampleDepth(seedUv));
       if (detailOnly) {
         float nearFocus = 1.0 - smoothstep(3.5, 15.0, abs(seedDepth - focus));
         float fgKeep = clamp((nearFocus * 0.90 + 0.10) * detailMix, 0.0, 1.0);
@@ -690,34 +735,12 @@ StrokeHit evalStrokeGrid(
         }
       }
 
-      vec3 prevLab = linearToOklab(sampleColor2(seedUv).rgb);
-      float seedDiff = oklabDist(seedLab, prevLab);
-
-      float paintStrength = 1.0;
-      if (isPaintIn) {
-        float needsPaint = smoothstep(deltaLo * 0.55, deltaLo * 1.65, seedDiff);
-        if (needsPaint <= 0.01) {
-          continue;
-        }
-        float stage = clamp(paintIn, 0.0, 1.0);
-        float sweep = vnoise(seedUv * vec2(3.0, 2.0) + vec2(1.7, 4.3));
-        float waveMask = smoothstep(sweep * 0.55 - 0.12, sweep * 0.55 + 0.30, stage);
-        float finishBoost = smoothstep(0.76, 0.98, stage) * 0.55;
-        float cov = clamp(((0.08 + stage * 0.24) * waveMask + finishBoost) * needsPaint, 0.0, 0.96);
-        if (h2 > cov) {
-          continue;
-        }
-        paintStrength = mix(0.75, 0.96, stage);
-      } else if (!isInit) {
-        float demand = smoothstep(deltaLo, deltaLo * 2.6, seedDiff);
-        float strong = smoothstep(deltaLo * 2.0, deltaLo * 4.2, seedDiff);
-        float cov = clamp(baseRate + demand * 0.65 + strong * 0.28, 0.0, 0.98);
-        if (h2 > cov) {
-          continue;
-        }
-        paintStrength = mix(0.48, 0.95, max(demand, strong));
+      float depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
+      if (depthPriority * 2.4 + h2 * 0.65 + 0.25 <= bestOrder) {
+        continue;
       }
 
+      float h3 = hash21(id + salt * 2.19 + vec2(47.1, 7.9));
       vec3 flowInfo = seedFlowAndDetail(seedUv, texel, pixelRatio, seedLab, prevLab, swirlAmt, isInit);
       vec2 dir0 = flowInfo.xy;
       float detail = flowInfo.z;
@@ -760,33 +783,6 @@ StrokeHit evalStrokeGrid(
         curveBias = 0.0;
       }
 
-      vec2 n0 = vec2(-dir0.y, dir0.x);
-      vec2 aheadPx = seedPx + dir0 * halfLen * 0.65;
-      vec2 aheadUv = clamp(aheadPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      vec2 dirAhead = conceptualFlow(aheadUv, uFlowA, uFlowB);
-      float flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
-
-      vec2 flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
-      vec2 flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
-
-      vec2 fMidUv = clamp((seedPx + dir0 * halfLen * 0.38) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      vec2 fEndUv = clamp((seedPx + dir0 * halfLen * 0.82) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      float fErr1 = oklabDist(linearToOklab(sampleColor(clamp(fMidUv - flank1, vec2(0.0), vec2(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(fMidUv + flank1, vec2(0.0), vec2(1.0))).rgb), seedLab);
-      float fErr2 = oklabDist(linearToOklab(sampleColor(clamp(fEndUv - flank2, vec2(0.0), vec2(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(fEndUv + flank2, vec2(0.0), vec2(1.0))).rgb), seedLab);
-      float steerF1 = clamp(fErr1 * 3.8, -1.4, 1.4) * regionBend;
-      float steerF2 = clamp(fErr2 * 4.2, -1.8, 1.8) * regionBend;
-
-      vec2 bMidUv = clamp((seedPx - dir0 * halfLen * 0.38) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      vec2 bEndUv = clamp((seedPx - dir0 * halfLen * 0.82) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      float bErr1 = oklabDist(linearToOklab(sampleColor(clamp(bMidUv - flank1, vec2(0.0), vec2(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(bMidUv + flank1, vec2(0.0), vec2(1.0))).rgb), seedLab);
-      float bErr2 = oklabDist(linearToOklab(sampleColor(clamp(bEndUv - flank2, vec2(0.0), vec2(1.0))).rgb), seedLab)
-        - oklabDist(linearToOklab(sampleColor(clamp(bEndUv + flank2, vec2(0.0), vec2(1.0))).rgb), seedLab);
-      float steerB1 = clamp(bErr1 * 3.8, -1.4, 1.4) * regionBend;
-      float steerB2 = clamp(bErr2 * 4.2, -1.8, 1.8) * regionBend;
-
       float jitter = (rnd.y - 0.5) * 0.22;
       float cj = cos(jitter);
       float sj = sin(jitter);
@@ -794,14 +790,38 @@ StrokeHit evalStrokeGrid(
       vec2 n = vec2(-t.y, t.x);
       float along = dot(delta, t) / max(halfLen, 1.5);
       float absA = abs(along);
-      float midSteer = along >= 0.0 ? steerF1 : steerB1;
-      float endSteer = along >= 0.0 ? steerF2 : steerB2;
+      float acrossRaw = dot(delta, n) / max(halfWid, 1.0);
+      if (absA > 1.18 || abs(acrossRaw) > 3.98) {
+        continue;
+      }
+
+      vec2 n0 = vec2(-dir0.y, dir0.x);
+      vec2 aheadPx = seedPx + dir0 * halfLen * 0.65;
+      vec2 aheadUv = clamp(aheadPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      vec2 dirAhead = conceptualFlow(aheadUv, uFlowA, uFlowB);
+      float flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.65, 0.65) * 0.9;
+
+      float midSteer = 0.0;
+      float endSteer = 0.0;
+      if (regionBend > 0.005) {
+        float sideSign = along >= 0.0 ? 1.0 : -1.0;
+        vec2 flank1 = n0 * max(halfWid * 1.35, 3.0) * pixelRatio * texel;
+        vec2 flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
+        vec2 midUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.38)) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+        vec2 endUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.82)) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+        float err1 = oklabDist(linearToOklab(sampleColor(clamp(midUv - flank1, vec2(0.0), vec2(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(midUv + flank1, vec2(0.0), vec2(1.0))).rgb), seedLab);
+        float err2 = oklabDist(linearToOklab(sampleColor(clamp(endUv - flank2, vec2(0.0), vec2(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(endUv + flank2, vec2(0.0), vec2(1.0))).rgb), seedLab);
+        midSteer = clamp(err1 * 3.8, -1.4, 1.4) * regionBend;
+        endSteer = clamp(err2 * 4.2, -1.8, 1.8) * regionBend;
+      }
+
       float spineDeflect = clamp(
         (flowBend + curveBias) * absA * absA + midSteer * absA * 0.65 + endSteer * absA * absA * 1.15,
         -2.8,
         2.8
       );
-      float acrossRaw = dot(delta, n) / max(halfWid, 1.0);
       float across = acrossRaw - spineDeflect;
       float u = along * 0.5 + 0.5;
 
@@ -846,7 +866,6 @@ StrokeHit evalStrokeGrid(
       }
 
       float alpha = dryEdge * pathOK * paintStrength * (0.48 + 0.52 * paintLoad);
-      float depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
       float order = depthPriority * 2.4 + h2 * 0.65 + alpha * 0.25;
       if (order > bestOrder) {
         bestOrder = order;
@@ -906,6 +925,7 @@ vec4 effect(vec2 uv) {
   vec3 paintRgb = prevCanvas.rgb;
   float paintH = prevCanvas.a;
   float broadGrid = mix(strokeMin, strokeMax, 0.65);
+  float detailMix = uRefresh.z;
 
   if (isInit) {
     vec3 ground = uGrade.rgb * 0.75 + vec3(0.014, 0.012, 0.010);
@@ -917,11 +937,13 @@ vec4 effect(vec2 uv) {
       paintRgb = mix(paintRgb, c1, smoothstep(0.0, 0.30, broad.alpha));
       paintH = broad.height;
     }
-    StrokeHit detail = evalStrokeGrid(cssPx, texel, pixelRatio, strokeMin * 1.15, vec2(73.1, 41.7), 0.0, 1.0, swirlAmt, focus, strokeMin, strokeMax, true);
-    if (detail.alpha > 0.01) {
-      vec3 c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
-      paintRgb = mix(paintRgb, c2, detail.alpha * 0.92);
-      paintH = mix(paintH, detail.height, detail.alpha * 0.92);
+    if (detailMix > 0.005) {
+      StrokeHit detail = evalStrokeGrid(cssPx, texel, pixelRatio, strokeMin * 1.15, vec2(73.1, 41.7), 0.0, 1.0, swirlAmt, focus, strokeMin, strokeMax, true);
+      if (detail.alpha > 0.01) {
+        vec3 c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
+        paintRgb = mix(paintRgb, c2, detail.alpha * 0.92);
+        paintH = mix(paintH, detail.height, detail.alpha * 0.92);
+      }
     }
   } else {
     StrokeHit broad = evalStrokeGrid(cssPx, texel, pixelRatio, broadGrid, fSalt + vec2(11.3, 27.9), mode, paintIn, swirlAmt, focus, strokeMin, strokeMax, false);
@@ -930,7 +952,7 @@ vec4 effect(vec2 uv) {
       paintRgb = mix(paintRgb, c1, broad.alpha);
       paintH = mix(paintH, broad.height, broad.alpha);
     }
-    if (!isPaintIn || paintIn > 0.35) {
+    if (detailMix > 0.005 && (!isPaintIn || paintIn > 0.35)) {
       StrokeHit detail = evalStrokeGrid(cssPx, texel, pixelRatio, strokeMin * 1.15, fSalt + vec2(73.1, 41.7), mode, paintIn, swirlAmt, focus, strokeMin, strokeMax, true);
       if (detail.alpha > 0.02) {
         vec3 c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
@@ -964,9 +986,11 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let satBoost = fx.uPaint.z;
   let impastoAmt = fx.uPaint.w;
 
-  let raw = sampleColor(uv).rgb;
   let canvas = sampleColor2(uv);
-  let light = mix(raw, canvas.rgb, brushMix);
+  var light = canvas.rgb;
+  if (brushMix < 0.999) {
+    light = mix(sampleColor(uv).rgb, canvas.rgb, brushMix);
+  }
 
   let level = max(dot(light, luma), 0.0001);
   let rolled = light * (gradeShoulder(level, peak) / level);
@@ -987,6 +1011,9 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
   let framed = mix(dark, mix(painted, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
 
+  if (impastoAmt <= 0.005 || brushMix <= 0.005) {
+    return vec4<f32>(framed, 1.0);
+  }
   let stepUv = texel * pixelRatio;
   let hR = sampleColor2(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).a;
   let hL = sampleColor2(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).a;
@@ -998,8 +1025,8 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let reliefMask = brushMix * impastoAmt * smoothstep(0.008, 0.09, framedLuma) * (1.0 - smoothstep(1.1, 2.4, framedLuma));
   let bump = (vec2<f32>(hR - hL, hU - hD) * 2.1 + weaveGrad) * reliefMask;
   let surfN = normalize(vec3<f32>(-bump.x, -bump.y, 1.0));
-  let lightDir = normalize(vec3<f32>(-0.46, -0.60, 0.65));
-  let halfDir = normalize(lightDir + vec3<f32>(0.0, 0.0, 1.0));
+  let lightDir = vec3<f32>(-0.4614, -0.6018, 0.6519);
+  let halfDir = vec3<f32>(-0.2535, -0.3306, 0.9091);
   let ndl = clamp(dot(surfN, lightDir), 0.0, 1.0);
   let diffuseRelief = mix(1.0, 0.80 + 0.34 * ndl, clamp(reliefMask * 0.78, 0.0, 0.96));
   let varnishSpec = pow(max(dot(surfN, halfDir), 0.0), 28.0) * 0.16 * clamp(reliefMask, 0.0, 1.6);
@@ -1024,9 +1051,8 @@ vec4 effect(vec2 uv) {
   float satBoost = uPaint.z;
   float impastoAmt = uPaint.w;
 
-  vec3 raw = sampleColor(uv).rgb;
   vec4 canvas = sampleColor2(uv);
-  vec3 light = mix(raw, canvas.rgb, brushMix);
+  vec3 light = brushMix < 0.999 ? mix(sampleColor(uv).rgb, canvas.rgb, brushMix) : canvas.rgb;
 
   float level = max(dot(light, luma), 0.0001);
   vec3 rolled = light * (gradeShoulder(level, peak) / level);
@@ -1047,6 +1073,9 @@ vec4 effect(vec2 uv) {
   float titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
   vec3 framed = mix(dark, mix(painted, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
 
+  if (impastoAmt <= 0.005 || brushMix <= 0.005) {
+    return vec4(framed, 1.0);
+  }
   vec2 stepUv = texel * pixelRatio;
   float hR = sampleColor2(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).a;
   float hL = sampleColor2(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).a;
@@ -1058,8 +1087,8 @@ vec4 effect(vec2 uv) {
   float reliefMask = brushMix * impastoAmt * smoothstep(0.008, 0.09, framedLuma) * (1.0 - smoothstep(1.1, 2.4, framedLuma));
   vec2 bump = (vec2(hR - hL, hU - hD) * 2.1 + weaveGrad) * reliefMask;
   vec3 surfN = normalize(vec3(-bump.x, -bump.y, 1.0));
-  vec3 lightDir = normalize(vec3(-0.46, -0.60, 0.65));
-  vec3 halfDir = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+  vec3 lightDir = vec3(-0.4614, -0.6018, 0.6519);
+  vec3 halfDir = vec3(-0.2535, -0.3306, 0.9091);
   float ndl = clamp(dot(surfN, lightDir), 0.0, 1.0);
   float diffuseRelief = mix(1.0, 0.80 + 0.34 * ndl, clamp(reliefMask * 0.78, 0.0, 0.96));
   float varnishSpec = pow(max(dot(surfN, halfDir), 0.0), 28.0) * 0.16 * clamp(reliefMask, 0.0, 1.6);
@@ -1072,14 +1101,14 @@ vec4 effect(vec2 uv) {
 export default class PainterlyEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
     uGrade: { value: new Float32Array([0, 0, 0, 1]), type: "vec4<f32>" },
-    uTone: { value: new Float32Array([0.96, 8.5, 1, 3]), type: "vec4<f32>" },
-    uPaint: { value: new Float32Array([1, 2, 0.52, 0.7]), type: "vec4<f32>" },
-    uStyle: { value: new Float32Array([2.5, 0, 44, 1]), type: "vec4<f32>" },
+    uTone: { value: new Float32Array([0.96, 8.5, 1, 4]), type: "vec4<f32>" },
+    uPaint: { value: new Float32Array([1, 6.5, 0.52, 0.35]), type: "vec4<f32>" },
+    uStyle: { value: new Float32Array([3.5, 0, 56, 1]), type: "vec4<f32>" },
     uFlowA: { value: new Float32Array([0.5, 0.45, 0.3, 0.4]), type: "vec4<f32>" },
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
-    uRefresh: { value: new Float32Array([0.004, 0.065, 0, 0.38]), type: "vec4<f32>" },
-    uStroke: { value: new Float32Array([3.5, 5, 0, 0.03]), type: "vec4<f32>" },
-    uBlend: { value: new Float32Array([0.28, 0, 0, 0]), type: "vec4<f32>" },
+    uRefresh: { value: new Float32Array([0, 0.05, 0.1, 1]), type: "vec4<f32>" },
+    uStroke: { value: new Float32Array([3.5, 8, 0.1, 0.02]), type: "vec4<f32>" },
+    uBlend: { value: new Float32Array([0.12, 0, 0, 0]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
