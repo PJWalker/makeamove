@@ -329,19 +329,7 @@ export default function stageBackdrop(
       applySize();
       emitTelemetry(true);
     }
-    if (playbackMode(state) === "still") {
-      if (
-        patch.strokeMin !== undefined ||
-        patch.strokeMax !== undefined ||
-        patch.detailMix !== undefined ||
-        patch.edgeSoftness !== undefined ||
-        patch.swirl !== undefined ||
-        patch.colorBreak !== undefined
-      ) {
-        slot.grade.painterly.resetCanvas();
-      }
-      draw(lastSeconds, false);
-    }
+    if (playbackMode(state) === "still") draw(lastSeconds, false);
   }
   /** Moves on to the next scene as soon as it's ready. */
   function next() {

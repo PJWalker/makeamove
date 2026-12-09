@@ -66,6 +66,10 @@ export interface BackdropParams {
   brushStrength: number;
   strokeMin: number;
   strokeMax: number;
+  strokeLength: number;
+  dotShare: number;
+  strokeLaziness: number;
+  colourTolerance: number;
   detailMix: number;
   edgeSoftness: number;
   repaintDelta: number;
@@ -102,6 +106,10 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   brushStrength: 1,
   strokeMin: 6,
   strokeMax: 24,
+  strokeLength: 1.15,
+  dotShare: 0.28,
+  strokeLaziness: 1.2,
+  colourTolerance: 0.18,
   detailMix: 0.7,
   edgeSoftness: 0.65,
   repaintDelta: 0.08,
