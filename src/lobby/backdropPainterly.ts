@@ -32,7 +32,7 @@ import type { Vec3 } from "./diorama/kit";
  * `uFlowA`   is (focusScreenX, focusScreenY, radialWeight, vortexWeight).
  * `uFlowB`   is (driftX, driftY, waveFreq, curlMix).
  * `uRefresh` is (baseRefresh, repaintDelta, detailMix, edgeSoftness).
- * `uStroke`  is (strokeLength, dotShare, strokeLaziness, colourTolerance).
+ * `uStroke`  is (strokeLength, regionBend, strokeLaziness, colourTolerance).
  */
 
 const OVERPAINT: EffectFragment = {
@@ -193,7 +193,7 @@ fn evalStrokeGrid(
   let detailMix = fx.uRefresh.z;
   let soft = fx.uRefresh.w;
   let lenScale = fx.uStroke.x;
-  let dotShare = fx.uStroke.y;
+  let regionBend = fx.uStroke.y;
   let laziness = fx.uStroke.z;
   let colourTol = fx.uStroke.w;
 
@@ -270,56 +270,55 @@ fn evalStrokeGrid(
       let baseWidthPx = mix(strokeMin * 0.44, strokeMax * 0.54, lowDetail);
       let baseLenPx = mix(strokeMin * 1.45, strokeMax * 1.85, lowDetail) * lenScale;
 
-      // Rounded organic brush shapes only (no boxy squares); short strokes become dots!
+      // Soft, tapered organic brush shapes (low superellipse exponents 1.45..1.85, zero boxy squares).
       var halfLen = baseLenPx * 0.5;
       var halfWid = baseWidthPx * 0.5;
       var curveBias = 0.0;
-      var squareness = 2.0;
+      var squareness = 1.65;
       var bristleFreq = 16.0;
       var rimBoost = 0.36;
-      let isDot = h3 < dotShare;
-      if (isDot) {
-        // Painterly rounded dot / impasto dab.
-        let dotR = mix(strokeMin * 0.36, baseWidthPx * 0.62, rnd.x);
-        halfLen = dotR * (0.95 + rnd.y * 0.25);
-        halfWid = dotR * (0.85 + rnd.x * 0.22);
-        squareness = 2.0;
-        bristleFreq = 10.0;
-        rimBoost = 0.55;
-      } else if (h3 < dotShare + (1.0 - dotShare) * 0.52) {
-        // Long curved Van Gogh ribbon.
+      if (h3 < 0.48) {
+        // Long curved tapered Van Gogh ribbon.
         halfLen = baseLenPx * (0.68 + rnd.x * 0.38);
         halfWid = baseWidthPx * (0.36 + rnd.y * 0.16);
         curveBias = (rnd.x - 0.5) * 0.58;
-        squareness = 1.95;
+        squareness = 1.65;
         bristleFreq = 18.0;
         rimBoost = 0.38;
-      } else if (h3 < dotShare + (1.0 - dotShare) * 0.80) {
-        // Broad rounded filbert oval.
-        halfLen = baseLenPx * (0.50 + rnd.x * 0.24);
-        halfWid = baseWidthPx * (0.52 + rnd.y * 0.18);
-        squareness = 2.1;
+      } else if (h3 < 0.78) {
+        // Broad soft oval filbert.
+        halfLen = baseLenPx * (0.48 + rnd.x * 0.24);
+        halfWid = baseWidthPx * (0.50 + rnd.y * 0.18);
+        squareness = 1.82;
         bristleFreq = 20.0;
         rimBoost = 0.42;
       } else {
-        // Slender tapered detail stroke.
-        halfLen = baseLenPx * (0.48 + rnd.x * 0.24);
+        // Slender pointed detail stroke.
+        halfLen = baseLenPx * (0.46 + rnd.x * 0.24);
         halfWid = baseWidthPx * (0.28 + rnd.y * 0.10);
         curveBias = (rnd.y - 0.5) * 0.30;
-        squareness = 1.75;
+        squareness = 1.45;
         bristleFreq = 24.0;
         rimBoost = 0.28;
       }
 
-      // Any stroke that ended up short becomes a rounded dot rather than a stubby square.
       if (halfLen < halfWid * 1.35) {
-        squareness = 2.0;
+        squareness = 1.85;
         curveBias = 0.0;
       }
 
-      let aheadUv = clamp((seedPx + dir0 * halfLen * 0.7) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let aheadPx = seedPx + dir0 * halfLen * 0.65;
+      let aheadUv = clamp(aheadPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
       let dirAhead = conceptualFlow(aheadUv, fx.uFlowA, fx.uFlowB);
-      let bend = select(clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.55, 0.55) * 0.85 + curveBias, 0.0, isDot);
+      let flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.55, 0.55) * 0.85;
+
+      // Colour-region steering: probe flanks ahead of seedPx and bend toward the matching colour side.
+      let n0 = vec2<f32>(-dir0.y, dir0.x);
+      let flankStep = n0 * max(halfWid * 1.45, 3.0) * pixelRatio * texel;
+      let errL = oklabDist(linearToOklab(sampleColor(clamp(aheadUv + flankStep, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+      let errR = oklabDist(linearToOklab(sampleColor(clamp(aheadUv - flankStep, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+      let colourSteer = clamp((errR - errL) * 3.2, -1.1, 1.1) * regionBend;
+      let bend = clamp(flowBend + colourSteer + curveBias, -1.35, 1.35);
 
       let jitter = (rnd.y - 0.5) * 0.22;
       let cj = cos(jitter);
@@ -331,12 +330,12 @@ fn evalStrokeGrid(
       let across = acrossRaw - bend * along * along;
       let u = along * 0.5 + 0.5;
 
-      let taper = 1.0 - 0.22 * along * along;
+      let taper = 1.0 - 0.24 * along * along;
       let ax = abs(along);
-      let ay = abs(across) / max(taper, 0.55);
+      let ay = abs(across) / max(taper, 0.52);
       let shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
 
-      let paintLoad = select(1.0 - smoothstep(0.52, 1.04, u) * 0.52, 1.0, isDot);
+      let paintLoad = 1.0 - smoothstep(0.52, 1.04, u) * 0.52;
       let bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
       let bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
       let dryThresh = (0.64 - soft * 0.30) * paintLoad + bristle * (0.14 + (1.0 - paintLoad) * 0.26 + soft * 0.08);
@@ -620,7 +619,7 @@ StrokeHit evalStrokeGrid(
   float detailMix = uRefresh.z;
   float soft = uRefresh.w;
   float lenScale = uStroke.x;
-  float dotShare = uStroke.y;
+  float regionBend = uStroke.y;
   float laziness = uStroke.z;
   float colourTol = uStroke.w;
 
@@ -700,47 +699,47 @@ StrokeHit evalStrokeGrid(
       float halfLen = baseLenPx * 0.5;
       float halfWid = baseWidthPx * 0.5;
       float curveBias = 0.0;
-      float squareness = 2.0;
+      float squareness = 1.65;
       float bristleFreq = 16.0;
       float rimBoost = 0.36;
-      bool isDot = h3 < dotShare;
-      if (isDot) {
-        float dotR = mix(strokeMin * 0.36, baseWidthPx * 0.62, rnd.x);
-        halfLen = dotR * (0.95 + rnd.y * 0.25);
-        halfWid = dotR * (0.85 + rnd.x * 0.22);
-        squareness = 2.0;
-        bristleFreq = 10.0;
-        rimBoost = 0.55;
-      } else if (h3 < dotShare + (1.0 - dotShare) * 0.52) {
+      if (h3 < 0.48) {
         halfLen = baseLenPx * (0.68 + rnd.x * 0.38);
         halfWid = baseWidthPx * (0.36 + rnd.y * 0.16);
         curveBias = (rnd.x - 0.5) * 0.58;
-        squareness = 1.95;
+        squareness = 1.65;
         bristleFreq = 18.0;
         rimBoost = 0.38;
-      } else if (h3 < dotShare + (1.0 - dotShare) * 0.80) {
-        halfLen = baseLenPx * (0.50 + rnd.x * 0.24);
-        halfWid = baseWidthPx * (0.52 + rnd.y * 0.18);
-        squareness = 2.1;
+      } else if (h3 < 0.78) {
+        halfLen = baseLenPx * (0.48 + rnd.x * 0.24);
+        halfWid = baseWidthPx * (0.50 + rnd.y * 0.18);
+        squareness = 1.82;
         bristleFreq = 20.0;
         rimBoost = 0.42;
       } else {
-        halfLen = baseLenPx * (0.48 + rnd.x * 0.24);
+        halfLen = baseLenPx * (0.46 + rnd.x * 0.24);
         halfWid = baseWidthPx * (0.28 + rnd.y * 0.10);
         curveBias = (rnd.y - 0.5) * 0.30;
-        squareness = 1.75;
+        squareness = 1.45;
         bristleFreq = 24.0;
         rimBoost = 0.28;
       }
 
       if (halfLen < halfWid * 1.35) {
-        squareness = 2.0;
+        squareness = 1.85;
         curveBias = 0.0;
       }
 
-      vec2 aheadUv = clamp((seedPx + dir0 * halfLen * 0.7) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      vec2 aheadPx = seedPx + dir0 * halfLen * 0.65;
+      vec2 aheadUv = clamp(aheadPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
       vec2 dirAhead = conceptualFlow(aheadUv, uFlowA, uFlowB);
-      float bend = isDot ? 0.0 : (clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.55, 0.55) * 0.85 + curveBias);
+      float flowBend = clamp(dir0.x * dirAhead.y - dir0.y * dirAhead.x, -0.55, 0.55) * 0.85;
+
+      vec2 n0 = vec2(-dir0.y, dir0.x);
+      vec2 flankStep = n0 * max(halfWid * 1.45, 3.0) * pixelRatio * texel;
+      float errL = oklabDist(linearToOklab(sampleColor(clamp(aheadUv + flankStep, vec2(0.0), vec2(1.0))).rgb), seedLab);
+      float errR = oklabDist(linearToOklab(sampleColor(clamp(aheadUv - flankStep, vec2(0.0), vec2(1.0))).rgb), seedLab);
+      float colourSteer = clamp((errR - errL) * 3.2, -1.1, 1.1) * regionBend;
+      float bend = clamp(flowBend + colourSteer + curveBias, -1.35, 1.35);
 
       float jitter = (rnd.y - 0.5) * 0.22;
       float cj = cos(jitter);
@@ -752,12 +751,12 @@ StrokeHit evalStrokeGrid(
       float across = acrossRaw - bend * along * along;
       float u = along * 0.5 + 0.5;
 
-      float taper = 1.0 - 0.22 * along * along;
+      float taper = 1.0 - 0.24 * along * along;
       float ax = abs(along);
-      float ay = abs(across) / max(taper, 0.55);
+      float ay = abs(across) / max(taper, 0.52);
       float shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
 
-      float paintLoad = isDot ? 1.0 : (1.0 - smoothstep(0.52, 1.04, u) * 0.52);
+      float paintLoad = 1.0 - smoothstep(0.52, 1.04, u) * 0.52;
       float bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
       float bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
       float dryThresh = (0.64 - soft * 0.30) * paintLoad + bristle * (0.14 + (1.0 - paintLoad) * 0.26 + soft * 0.08);
@@ -1011,13 +1010,13 @@ vec4 effect(vec2 uv) {
 export default class PainterlyEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
     uGrade: { value: new Float32Array([0, 0, 0, 1]), type: "vec4<f32>" },
-    uTone: { value: new Float32Array([0.96, 8.5, 0.46, 1.6]), type: "vec4<f32>" },
-    uPaint: { value: new Float32Array([1, 6, 0.44, 0.7]), type: "vec4<f32>" },
-    uStyle: { value: new Float32Array([1.1, 0, 24, 1]), type: "vec4<f32>" },
+    uTone: { value: new Float32Array([0.96, 8.5, 1, 2]), type: "vec4<f32>" },
+    uPaint: { value: new Float32Array([1, 3, 0.52, 0.7]), type: "vec4<f32>" },
+    uStyle: { value: new Float32Array([2, 0, 44, 1]), type: "vec4<f32>" },
     uFlowA: { value: new Float32Array([0.5, 0.45, 0.3, 0.4]), type: "vec4<f32>" },
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
-    uRefresh: { value: new Float32Array([0.008, 0.08, 0.7, 0.65]), type: "vec4<f32>" },
-    uStroke: { value: new Float32Array([1.15, 0.28, 1.2, 0.18]), type: "vec4<f32>" },
+    uRefresh: { value: new Float32Array([0.044, 0.065, 1, 0]), type: "vec4<f32>" },
+    uStroke: { value: new Float32Array([2.5, 0.85, 3, 0.06]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -1134,20 +1133,20 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uStyle", 2, hi);
   }
 
-  /** Sets stroke length multiplier, dot-stroke share, length-driven laziness, and base Oklab colour tolerance. */
+  /** Sets stroke length multiplier, colour-region bend steering, length-driven laziness, and base Oklab colour tolerance. */
   setStrokeShape({
     strokeLength,
-    dotShare,
+    regionBend,
     strokeLaziness,
     colourTolerance,
   }: {
     strokeLength: number;
-    dotShare: number;
+    regionBend: number;
     strokeLaziness: number;
     colourTolerance: number;
   }) {
     this.writeLane(this.uniforms, "uStroke", 0, Math.max(0.3, strokeLength));
-    this.writeLane(this.uniforms, "uStroke", 1, Math.max(0, Math.min(0.95, dotShare)));
+    this.writeLane(this.uniforms, "uStroke", 1, Math.max(0, regionBend));
     this.writeLane(this.uniforms, "uStroke", 2, Math.max(0, strokeLaziness));
     this.writeLane(this.uniforms, "uStroke", 3, Math.max(0.02, colourTolerance));
   }

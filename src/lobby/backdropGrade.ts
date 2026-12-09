@@ -148,7 +148,7 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
   grade.painterly.setStrokeRange(params.strokeMin, params.strokeMax);
   grade.painterly.setStrokeShape({
     strokeLength: params.strokeLength,
-    dotShare: params.dotShare,
+    regionBend: params.regionBend,
     strokeLaziness: params.strokeLaziness,
     colourTolerance: params.colourTolerance,
   });

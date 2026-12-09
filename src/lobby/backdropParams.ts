@@ -67,7 +67,7 @@ export interface BackdropParams {
   strokeMin: number;
   strokeMax: number;
   strokeLength: number;
-  dotShare: number;
+  regionBend: number;
   strokeLaziness: number;
   colourTolerance: number;
   detailMix: number;
@@ -97,29 +97,29 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   bloomThreshold: 1.18,
   bloomRadius: 0.62,
 
-  aoStrength: 1.45,
+  aoStrength: 2.5,
   aoRadius: 1,
 
-  dofBlur: 4.5,
+  dofBlur: 10,
   dofRange: 4.8,
 
   brushStrength: 1,
-  strokeMin: 6,
-  strokeMax: 24,
-  strokeLength: 1.15,
-  dotShare: 0.28,
-  strokeLaziness: 1.2,
-  colourTolerance: 0.18,
-  detailMix: 0.7,
-  edgeSoftness: 0.65,
-  repaintDelta: 0.08,
-  baseRefresh: 0.008,
+  strokeMin: 3,
+  strokeMax: 44,
+  strokeLength: 2.5,
+  regionBend: 0.85,
+  strokeLaziness: 3,
+  colourTolerance: 0.06,
+  detailMix: 1,
+  edgeSoftness: 0,
+  repaintDelta: 0.065,
+  baseRefresh: 0.044,
   paintInSeconds: 2.4,
-  swirl: 1.6,
+  swirl: 2,
   impasto: 0.7,
-  colorBreak: 1.1,
-  saturationBoost: 0.44,
-  vignette: 0.46,
+  colorBreak: 2,
+  saturationBoost: 0.52,
+  vignette: 1,
 
   autoResolution: true,
   resolutionScale: 1,
