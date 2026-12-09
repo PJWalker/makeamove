@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { box, cylinder, plane } from "./solids";
+import { box, circle, cylinder, plane } from "./solids";
 import { flashAt } from "./diorama";
 import type { Diorama } from "./diorama";
 import { halo } from "./fire";
@@ -59,25 +59,25 @@ export function pickWeather(
   return "clear";
 }
 
-/** Falling rain streaks slanted along their velocity vector, broadened so they read cleanly as strokes. */
+/** Falling rain streaks slanted along their velocity vector. */
 function rainStreaks(d: Diorama, { storm = false, wind = 1 }: { storm?: boolean; wind?: -1 | 1 }) {
-  const count = storm ? 28 : 20;
+  const count = storm ? 70 : 48;
   const fallSlope = wind * (storm ? 0.22 : 0.11) * 0.8;
   const fallAngle = Math.atan(fallSlope);
   // Alternate cool cyan-silver and warm-caught rain streaks for multicolour light play.
   const coolDrop = storm ? linear("#7cc4f0") : linear("#90c8e8");
   const warmDrop = storm ? linear("#e09c68") : linear("#f0bc88");
   for (let index = 0; index < count; index++) {
-    const z = d.between(-22, 3);
+    const z = d.between(-24, 3);
     const xBase = d.between(-13, 13);
     const piece = d.piece([xBase, 0, z]);
     const streak = piece.part();
-    const length = d.between(storm ? 1.1 : 0.75, storm ? 1.75 : 1.25);
+    const length = d.between(storm ? 0.85 : 0.55, storm ? 1.45 : 0.95);
     const dropColour = index % 3 === 0 ? warmDrop : coolDrop;
-    streak.sheen(box({ width: 0.036, height: length, depth: 0.024 }), dropColour, {
+    streak.sheen(box({ width: 0.018, height: length, depth: 0.016 }), dropColour, {
       turn: [0, 0, fallAngle],
     });
-    const speed = d.between(storm ? 11 : 8, storm ? 16 : 12);
+    const speed = d.between(storm ? 13 : 9, storm ? 19 : 14);
     const phase = d.between(0, 14);
     const span = 14;
     d.onPose((seconds) => {
@@ -227,13 +227,13 @@ export function groundMist(
   }
 }
 
-/** Autumn leaves fluttering and spiralling down across the clearing as bold painterly dabs. */
+/** Autumn leaves fluttering and spiralling down across the clearing. */
 export function fallingLeaves(
   d: Diorama,
   {
     colours,
     height = () => 0,
-    count = 14,
+    count = 24,
     wind = 1,
   }: {
     colours: readonly Vec3[];
@@ -248,7 +248,7 @@ export function fallingLeaves(
     const floor = height(xBase, z);
     const piece = d.piece([xBase, floor, z]);
     const leaf = piece.part();
-    const size = d.between(0.11, 0.19);
+    const size = d.between(0.065, 0.13);
     leaf.solid(plane({ width: size, height: size * 1.4 }), d.pick(colours), { finish: "foliage" });
     const speed = d.between(0.45, 0.9);
     const phase = d.between(0, 12);
@@ -271,64 +271,81 @@ export function fallingLeaves(
   }
 }
 
-const FIREWORK_COLOURS = ["#ff3868", "#36ffa8", "#4ab8ff", "#ffd23c", "#d264ff"];
+const FIREWORK_COLOURS = ["#ff3868", "#36ffa8", "#4ab8ff", "#ffd23c", "#d264ff", "#ff7838"];
 
-/** Staggered multicolour firework bursts exploding across a dark sky and flashing the scene below. */
+/** Staggered multicolour firework bursts exploding across the visible upper sky and flashing the scene below. */
 function fireworksShow(d: Diorama) {
   const skyShow = d.skyPiece();
+  // Spread bursts across the central open sky window so they stay visible above horizons, trees, and canyon walls.
+  const slots: readonly (readonly [number, number])[] = [
+    [-14, 15],
+    [-6, 19],
+    [2, 13],
+    [10, 18],
+    [16, 14],
+    [-1, 21],
+  ];
   const bursts = FIREWORK_COLOURS.map((hex, index) => {
     const col = linear(hex);
-    const bx = (index - 2) * 18 + d.between(-6, 6);
-    const by = d.between(18, 38);
-    const ring = skyShow.part([bx, by, -73.6 + index * 0.04]);
-    const coreCol = scale(col, 4.4);
-    const haloCol = scale(col, 1.8);
-    ring.sheen(halo(16, haloCol, 1.7), "own");
-    const rays = 10;
+    const [slotX, slotY] = slots[index] ?? [0, 16];
+    const bx = slotX + d.between(-2.4, 2.4);
+    const by = slotY + d.between(-1.8, 1.8);
+    const ring = skyShow.part([bx, by, -73.4 + index * 0.04]);
+    const coreCol = scale(col, 6.5);
+    const sparkCol = scale(linear("#fff6e0"), 7.5);
+    const haloCol = scale(col, 2.2);
+    ring.sheen(halo(14, haloCol, 1.6), "own");
+    ring.sheen(circle({ radius: 1.5, segments: 12 }), sparkCol, { at: [0, 0, 0.02] });
+    const rays = 14;
     for (let r = 0; r < rays; r++) {
-      const ang = (r / rays) * Math.PI * 2 + d.between(-0.12, 0.12);
-      const len = d.between(5.5, 9.2);
-      const inner: Vec3 = [Math.cos(ang) * 1.4, Math.sin(ang) * 1.4, 0];
+      const ang = (r / rays) * Math.PI * 2 + d.between(-0.1, 0.1);
+      const len = d.between(6.5, 10.5);
+      const inner: Vec3 = [Math.cos(ang) * 1.2, Math.sin(ang) * 1.2, 0];
       const outer: Vec3 = [Math.cos(ang) * len, Math.sin(ang) * len, 0];
-      ring.glow(
+      ring.sheen(
         spanning(
           (length) =>
-            cylinder({ radiusTop: 0.34, radiusBottom: 0.14, height: length, radialSegments: 4 }),
+            cylinder({ radiusTop: 0.28, radiusBottom: 0.1, height: length, radialSegments: 4 }),
           inner,
           outer,
         ),
         coreCol,
       );
+      ring.sheen(circle({ radius: 0.55, segments: 8 }), sparkCol, {
+        at: [outer[0], outer[1], 0.03],
+      });
     }
-    const light = d.pointLight([bx * 0.45, 16, -24], col, {
-      strength: 18,
-      reach: 54,
+    const baseStrength = 22;
+    const light = d.pointLight([bx * 0.45, 14, -22], col, {
+      strength: baseStrength,
+      reach: 56,
       kind: "steady",
     });
     return {
       ring,
       light,
+      baseStrength,
       baseY: by,
-      period: d.between(4.8, 7.2),
-      offset: index * 1.35 + d.between(0, 1.2),
+      period: d.between(3.4, 5.2),
+      offset: index * 0.85,
     };
   });
   skyShow.finish();
   d.onPose((seconds) => {
     for (const burst of bursts) {
       const cycle = ((seconds + burst.offset) % burst.period) / burst.period;
-      const active = cycle < 0.44;
+      const active = cycle < 0.62;
       burst.ring.body.visible = active;
       if (!active) {
         burst.light.intensity = 0;
         continue;
       }
-      const t = cycle / 0.44;
-      const expand = 0.12 + (1 - (1 - t) ** 2.4) * 1.25;
-      const fade = Math.sin(Math.min(1, t / 0.14) * (Math.PI / 2)) * (1 - t) ** 1.35;
-      burst.ring.body.scale = expand;
-      burst.ring.hinge.position.y = burst.baseY - t * t * 3.8;
-      burst.light.intensity *= fade;
+      const t = cycle / 0.62;
+      const expand = 0.14 + (1 - (1 - t) ** 2.4) * 1.15;
+      const fade = Math.sin(Math.min(1, t / 0.14) * (Math.PI / 2)) * (1 - t) ** 1.3;
+      burst.ring.body.scale.set(expand, expand, 1);
+      burst.ring.hinge.position.y = burst.baseY - t * t * 3.2;
+      burst.light.intensity = burst.baseStrength * fade;
     }
   });
 }

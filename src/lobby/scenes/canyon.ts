@@ -146,6 +146,24 @@ function oasisPool(
   }
 }
 
+/** Drifting golden or moonlit dust motes carried down the canyon wash. */
+function dustMotes(
+  d: Diorama,
+  { height, night }: { height: (x: number, z: number) => number; night: boolean },
+) {
+  const colour = night ? linear("#8890b0") : linear("#f4cfa0");
+  for (let index = 0; index < 36; index++) {
+    const z = d.between(-24, 2);
+    const mote = d.piece([0, 0, z]).part();
+    mote.glow(icosahedron({ radius: d.between(0.014, 0.03), detail: 0 }), colour);
+    const [speed, y, offset] = [d.between(0.8, 2.2), d.between(0.4, 4.5), d.between(0, 30)];
+    d.onPose((seconds) => {
+      const x = ((seconds * speed + offset) % 28) - 14;
+      mote.hinge.position.set(x, height(0, z) + y + Math.sin(seconds * 1.4 + offset) * 0.25, 0);
+    });
+  }
+}
+
 export default function canyon(d: Diorama, seed: string) {
   const hour = d.pick(HOURS);
   const weather = pickWeather(d, {
@@ -291,6 +309,7 @@ export default function canyon(d: Diorama, seed: string) {
     }
   }
   applyWeather(d, weather, { height, mistColour: linear("#d4a482") });
+  dustMotes(d, { height, night: hour === "night" });
 
   // Sparse canyon beats: soaring hawk, falling sandstone pebbles, or night shooting star.
   if (hour === "night") shootingStar(d);

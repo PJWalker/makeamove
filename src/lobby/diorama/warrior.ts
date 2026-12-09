@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { box, cone, cylinder, sphere } from "./solids";
-import { linear } from "./kit";
+import { linear, shade } from "./kit";
 import type { Piece, Vec3 } from "./kit";
 import { torch } from "./fire";
 import { arm, billowCape, BRASS, DARK_LEATHER, lookAround, shield, STEEL } from "./gear";
@@ -11,16 +11,21 @@ import warriorModel from "./meshes/warrior.json";
 function sword(target: Piece, at: Vec3, turn: Vec3) {
   const dx = Math.sin(-turn[2]);
   const dy = Math.cos(turn[2]);
-  target.solid(box({ width: 0.095, height: 0.94, depth: 0.028 }), linear("#dde4ee"), {
+  target.solid(box({ width: 0.074, height: 0.92, depth: 0.018 }), linear("#dde4ee"), {
     finish: "metal",
     at: [at[0] + dx * 0.54, at[1] + dy * 0.54, at[2]],
     turn,
   });
-  target.solid(cone({ radius: 0.052, height: 0.16, radialSegments: 4 }), linear("#eef4ff"), {
+  target.solid(box({ width: 0.018, height: 0.68, depth: 0.022 }), shade(STEEL, -0.35), {
     finish: "metal",
-    at: [at[0] + dx * 1.07, at[1] + dy * 1.07, at[2]],
+    at: [at[0] + dx * 0.46, at[1] + dy * 0.46, at[2]],
     turn,
-    size: [1, 1, 0.38],
+  });
+  target.solid(cone({ radius: 0.04, height: 0.14, radialSegments: 4 }), linear("#eef4ff"), {
+    finish: "metal",
+    at: [at[0] + dx * 1.05, at[1] + dy * 1.05, at[2]],
+    turn,
+    size: [1, 1, 0.32],
   });
   target.solid(box({ width: 0.34, height: 0.052, depth: 0.06 }), BRASS, {
     finish: "metal",

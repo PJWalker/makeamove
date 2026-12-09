@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { octahedron } from "../diorama/polyhedra";
+import { icosahedron, octahedron } from "../diorama/polyhedra";
 import { box, cone, cylinder, sphere } from "../diorama/solids";
 import { fallingDebris } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
@@ -369,7 +369,7 @@ export default function lair(d: Diorama, seed: string) {
       slab: wallFinish === "shale",
     });
   }
-  // Daylight falling through a crack in the roof onto the hoard.
+  // Daylight falling through a crack in the roof onto the hoard, dust turning in it.
   const beam = d.piece([0, 0, LAIR + 3]);
   shaft(beam, {
     at: [0, 8, -1],
@@ -378,6 +378,18 @@ export default function lair(d: Diorama, seed: string) {
     colour: scale(linear("#ffd8a8"), 0.08),
     turn: [0.35, 0, 0],
   });
+  for (let index = 0; index < 24; index++) {
+    const mote = beam.part([d.between(-1.4, 1.4), d.between(1, 12), d.between(-1, 1)]);
+    mote.glow(icosahedron({ radius: 0.025, detail: 0 }), linear("#fff0c0"));
+    const [phase, speed] = [d.between(0, 10), d.between(0.1, 0.3)];
+    d.onPose((seconds) => {
+      mote.body.position.set(
+        Math.sin(seconds * speed + phase) * 0.4,
+        Math.sin(seconds * speed * 0.7 + phase * 2) * 0.6,
+        0,
+      );
+    });
+  }
   fallingDebris(d, { at: [d.between(-2, 2), 11, LAIR + 4], colour: rocks[1]!, drop: 11, count: 6 });
   // Old bones of those who came before, and a broken spear.
   for (let index = 0; index < 3; index++) {

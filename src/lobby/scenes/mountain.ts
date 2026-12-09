@@ -327,8 +327,8 @@ export default function mountain(d: Diorama, seed: string) {
   // Snow blowing across the ridge on the wind (heavier in a storm).
   const wind: -1 | 1 = d.random() < 0.5 ? -1 : 1;
   if (weather === "storm") d.flashSun();
-  else if (weather === "mist")
-    applyWeather(d, "mist", { height, mistColour: mood.haze.colour, wind });
+  else if (weather === "mist" || weather === "fireworks")
+    applyWeather(d, weather, { height, mistColour: mood.haze.colour, wind });
   if (hour === "night" && weather === "clear") shootingStar(d, { horizon: -6 });
   if (d.random() < 0.55) {
     distantSilhouette(d, {
@@ -340,6 +340,19 @@ export default function mountain(d: Diorama, seed: string) {
     const z = d.between(-16, -9);
     const sx = ridge(z) + wind * 3.5;
     fallingDebris(d, { at: [sx, height(sx, z) + 3.2, z], colour: SNOW, drop: 3.4 });
+  }
+  const flakes = weather === "storm" ? 115 : 70;
+  for (let index = 0; index < flakes; index++) {
+    const z = d.between(-24, 2);
+    const flake = d.piece([0, 0, z]).part();
+    flake.glow(icosahedron({ radius: d.between(0.015, 0.035), detail: 0 }), SNOW);
+    const [speed, y, offset] = [d.between(2.5, 5), d.between(0, 5), d.between(0, 40)];
+    d.onPose((seconds) => {
+      const across = ((seconds * speed + offset) % 40) - 20;
+      flake.hinge.position.x = across * wind;
+      flake.hinge.position.y =
+        height(0, z) + y + Math.sin(seconds * 3 + offset) * 0.3 - across * 0.04;
+    });
   }
   const spot = (z: number, across: number): Vec3 => {
     const at = z + d.between(-0.5, 0.5);

@@ -32,9 +32,18 @@ function bow(target: Piece, { at, turn, nocked }: { at: Vec3; turn: Vec3; nocked
     DARK_LEATHER,
     { turn: [0, 0, Math.PI * 0.315] },
   );
+  const tipA: Vec3 = [0.62, 0, 0];
+  const tipB: Vec3 = [Math.cos(Math.PI * 0.72) * 0.62, Math.sin(Math.PI * 0.72) * 0.62, 0];
+  bowPart.solid(
+    spanning(
+      (length) =>
+        cylinder({ radiusTop: 0.005, radiusBottom: 0.005, height: length, radialSegments: 4 }),
+      tipA,
+      tipB,
+    ),
+    linear("#e2d8c4"),
+  );
   if (nocked) {
-    const tipA: Vec3 = [0.62, 0, 0];
-    const tipB: Vec3 = [Math.cos(Math.PI * 0.72) * 0.62, Math.sin(Math.PI * 0.72) * 0.62, 0];
     const midString: Vec3 = [(tipA[0] + tipB[0]) / 2, (tipA[1] + tipB[1]) / 2, 0];
     const gripAngle = Math.PI * 0.36;
     const tipArrow: Vec3 = [Math.cos(gripAngle) * 0.84, Math.sin(gripAngle) * 0.84, 0];
