@@ -25,6 +25,7 @@ const fmtMult = (v: number) => `${v.toFixed(2)}×`;
 const fmtDeg = (v: number) => `${v > 0 ? "+" : ""}${String(Math.round(v))}°`;
 const fmtPx = (v: number) => `${v.toFixed(1)}px`;
 const fmtM = (v: number) => `${v.toFixed(1)}m`;
+const fmtSec = (v: number) => `${v.toFixed(1)}s`;
 
 const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
   {
@@ -64,7 +65,18 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
       { key: "brushStrength", label: "Paint blend", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "strokeMin", label: "Min stroke", min: 3, max: 18, step: 0.5, format: fmtPx },
       { key: "strokeMax", label: "Max stroke", min: 10, max: 44, step: 1, format: fmtPx },
+      { key: "detailMix", label: "Detail density", min: 0, max: 1, step: 0.02, format: fmt2 },
+      { key: "edgeSoftness", label: "Edge softness", min: 0, max: 1, step: 0.02, format: fmt2 },
+      { key: "repaintDelta", label: "Repaint ΔE", min: 0.02, max: 0.3, step: 0.005, format: fmt2 },
       { key: "baseRefresh", label: "Base repaint", min: 0, max: 0.25, step: 0.002, format: fmt3 },
+      {
+        key: "paintInSeconds",
+        label: "Paint-in time",
+        min: 0.5,
+        max: 6,
+        step: 0.1,
+        format: fmtSec,
+      },
       { key: "swirl", label: "Flow swirl", min: 0, max: 2, step: 0.05, format: fmt2 },
       { key: "impasto", label: "Impasto", min: 0, max: 2.5, step: 0.05, format: fmtMult },
       { key: "colorBreak", label: "Broken colour", min: 0, max: 1.5, step: 0.05, format: fmt2 },

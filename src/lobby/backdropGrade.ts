@@ -146,7 +146,12 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
   grade.bloom.radius = params.bloomRadius;
   grade.painterly.setBrushStrength(params.brushStrength);
   grade.painterly.setStrokeRange(params.strokeMin, params.strokeMax);
-  grade.painterly.setBaseRefresh(params.baseRefresh);
+  grade.painterly.setPaintingControls({
+    baseRefresh: params.baseRefresh,
+    repaintDelta: params.repaintDelta,
+    detailMix: params.detailMix,
+    edgeSoftness: params.edgeSoftness,
+  });
   grade.painterly.setSwirl(params.swirl);
   grade.painterly.setImpasto(params.impasto);
   grade.painterly.setColorBreak(params.colorBreak);

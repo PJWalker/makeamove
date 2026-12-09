@@ -24,8 +24,6 @@ const SETTLED = 0.002;
 /** Milliseconds between frames while nothing but the scene itself moves, and how early a frame may come. */
 const FRAME = 1000 / 30;
 const SLACK = 2;
-/** Duration in seconds for a new scene to progressively paint in over the previous canvas. */
-const PAINT_IN_SECONDS = 2.4;
 /** Adaptive resolution governor thresholds to hold >= 30fps on high-DPI displays and during crossfades. */
 const GOVERNOR = { renderMs: 22, frameMs: 40, recoverMs: 12, step: 0.12, down: 10, up: 45 };
 const minRatio = () => (devicePixelRatio > 1 ? 1 : 0.75);
@@ -124,7 +122,7 @@ export default function stageBackdrop(
     const below = Math.tan((effectiveFov / 2) * (Math.PI / 180));
 
     if (current.paintInFrom !== null) {
-      const progress = (seconds - current.paintInFrom) / PAINT_IN_SECONDS;
+      const progress = (seconds - current.paintInFrom) / Math.max(0.2, params.paintInSeconds);
       if (progress >= 1) {
         current.paintInFrom = null;
         slot.grade.painterly.setPaintIn(1);
@@ -298,7 +296,7 @@ export default function stageBackdrop(
     // Building a scene holds up the page, so the next waits until this paint-in finishes.
     upcoming = undefined;
     clearTimeout(preparing);
-    preparing = setTimeout(prepareNext, animate ? PAINT_IN_SECONDS * 1000 : 0);
+    preparing = setTimeout(prepareNext, animate ? Math.max(0.2, params.paintInSeconds) * 1000 : 0);
   }
 
   /** Switches directly to a chosen scene kind and optional seed. */
@@ -335,6 +333,8 @@ export default function stageBackdrop(
       if (
         patch.strokeMin !== undefined ||
         patch.strokeMax !== undefined ||
+        patch.detailMix !== undefined ||
+        patch.edgeSoftness !== undefined ||
         patch.swirl !== undefined ||
         patch.colorBreak !== undefined
       ) {

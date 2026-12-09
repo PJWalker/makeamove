@@ -10,20 +10,18 @@ import type { Vec3 } from "./diorama/kit";
  * Temporal overpainting Van Gogh renderer (last pass of backdropGrade.ts):
  *   1. `painterly:overpaint` maintains a persistent canvas (RGB = linear oil
  *      paint, A = stacked impasto height) via HistoryLoadPass + passthrough save.
- *        - Uses true Oklab perceptual colour difference (ΔE) so dark shadows
- *          trigger overpainting just as accurately as midtones and highlights,
- *          eliminating dark-area ghosting.
- *        - Painter's-algorithm depth-ordered strokes: each candidate stroke
- *          samples pigment purely at its seed and paints with its own dry-brush
- *          bristle silhouette (zero pixel-exact 3D silhouette cookie-cuttering
- *          and zero raw-pixel `curr` fallback), with closer foreground strokes
- *          layering naturally over background strokes so characters look
- *          genuinely painted like the rest of the scene.
- *        - Adaptive stroke size in [strokeMin, strokeMax] based on region
- *          openness, 4 brush archetypes, and stroke orientation driven by
- *          optical-flow motion, 3D surface normal tangents, and conceptual flow.
- *        - Calm 2.4s paint-in scene transition gated by Oklab ΔE so once a
- *          stroke paints in the new scene it stays put without flickering.
+ *        - 100% seed-invariant brushstrokes on fixed uniform grids (`strokeMax`
+ *          broad grid + `strokeMin` detail grid): every stroke's pigment,
+ *          direction, depth priority, detail gate, and Oklab repaint trigger
+ *          are evaluated strictly at `seedUv` (never `uv`), so strokes paint
+ *          their entire unbroken bristle silhouette across edges with zero 1px
+ *          3D polygon slicing.
+ *        - True Oklab perceptual ΔE eliminates dark-area ghosting.
+ *        - 4 brush archetypes (flat filbert, curved Van Gogh ribbon, chunky
+ *          impasto dab, fine tapered detail), oriented along optical-flow motion
+ *          at `seedUv`, 3D surface normal tangents, and each scene's conceptual
+ *          flow.
+ *        - Calm 2.4s paint-in transition gated by Oklab ΔE at `seedUv`.
  *   2. `painterly:finish` applies filmic shoulder, colour harmony, vignette,
  *      and title scrim BEFORE the final 3D impasto relief & varnish specular
  *      lighting so nothing sits flat on top of the painted brushstrokes.
@@ -70,7 +68,6 @@ fn curlSwirl(p: vec2<f32>) -> vec2<f32> {
   return c / len;
 }
 
-// Perceptual Oklab colour space on tone-compressed linear RGB so shadow differences match human vision.
 fn linearToOklab(raw: vec3<f32>) -> vec3<f32> {
   let c = max(raw, vec3<f32>(0.0)) / (vec3<f32>(1.0) + max(raw, vec3<f32>(0.0)) * 0.45);
   let l = 0.41222147 * c.r + 0.53633254 * c.g + 0.05144599 * c.b;
@@ -84,6 +81,11 @@ fn linearToOklab(raw: vec3<f32>) -> vec3<f32> {
     1.97799850 * l_ - 2.42859220 * m_ + 0.45059371 * s_,
     0.02590404 * l_ + 0.78277177 * m_ - 0.80867577 * s_
   );
+}
+
+fn oklabDist(a: vec3<f32>, b: vec3<f32>) -> f32 {
+  let d = a - b;
+  return length(vec3<f32>(d.x, d.y * 1.35, d.z * 1.35));
 }
 
 fn blendTangent(tA: vec2<f32>, tB: vec2<f32>, w: f32) -> vec2<f32> {
@@ -114,173 +116,24 @@ fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>) -> vec2<f32
   return combined / len;
 }
 
-fn regionSimilarity(depth: f32, currLab: vec3<f32>, probeUv: vec2<f32>) -> f32 {
-  let pDepth = linearDepth(sampleDepth(probeUv));
-  let dTol = 0.70 + depth * 0.11;
-  let dMatch = 1.0 - smoothstep(dTol, dTol * 3.0, abs(pDepth - depth));
-  let pLab = linearToOklab(sampleColor(probeUv).rgb);
-  let cMatch = 1.0 - smoothstep(0.10, 0.28, length(pLab - currLab));
-  return dMatch * cMatch;
-}
-
-struct StrokeHit {
-  color: vec3<f32>,
-  alpha: f32,
-  height: f32,
-  hash: f32,
-  depth: f32,
-}
-
-// Evaluates varied brushstrokes using painter's-algorithm depth layering (closer strokes naturally
-// paint over farther ones using their own bristle silhouette, with zero pixel-exact 3D cutout).
-fn evalPainterStrokes(
-  cssPx: vec2<f32>,
+// Computes the stroke's orientation strictly at its seed (conceptual flow + 3D normal + contour + motion).
+fn seedOrientation(
+  seedUv: vec2<f32>,
   texel: vec2<f32>,
   pixelRatio: f32,
-  cellPx: f32,
-  dir: vec2<f32>,
-  lenScale: f32,
-  salt: vec2<f32>,
-  coverage: f32
-) -> StrokeHit {
-  let shift = (hash22(salt * 0.37) - vec2<f32>(0.5)) * cellPx;
-  let shifted = cssPx + shift;
-  let baseCell = floor(shifted / cellPx);
-
-  var bestCol = vec3<f32>(0.0);
-  var bestAlpha = 0.0;
-  var bestHeight = 0.0;
-  var bestHash = 0.5;
-  var bestDepth = 1e6;
-  var bestOrder = -1e6;
-
-  for (var oy = -1; oy <= 1; oy++) {
-    for (var ox = -1; ox <= 1; ox++) {
-      let id = baseCell + vec2<f32>(f32(ox), f32(oy));
-      let rnd = hash22(id + salt);
-      let h2 = hash21(id + salt * 1.73 + vec2<f32>(13.7, 29.3));
-      let h3 = hash21(id + salt * 2.19 + vec2<f32>(47.1, 7.9));
-      if (h2 > coverage) {
-        continue;
-      }
-      let seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
-      let delta = cssPx - seedPx;
-
-      // 4 brush archetypes scaled by local region length (lenScale).
-      var lenMul = 1.35;
-      var widMul = 0.54;
-      var curve = 0.0;
-      var squareness = 2.0;
-      var bristleFreq = 16.0;
-      var rimBoost = 0.35;
-      if (h3 < 0.28) {
-        lenMul = 1.45 + rnd.x * 0.50;
-        widMul = 0.72 + rnd.y * 0.26;
-        squareness = 3.2;
-        bristleFreq = 20.0;
-        rimBoost = 0.42;
-      } else if (h3 < 0.60) {
-        lenMul = 1.95 + rnd.x * 0.75;
-        widMul = 0.46 + rnd.y * 0.18;
-        curve = (rnd.x - 0.5) * 0.68;
-        squareness = 2.2;
-        bristleFreq = 17.0;
-        rimBoost = 0.38;
-      } else if (h3 < 0.82) {
-        lenMul = 0.92 + rnd.x * 0.40;
-        widMul = 0.58 + rnd.y * 0.24;
-        squareness = 2.8;
-        bristleFreq = 11.0;
-        rimBoost = 0.60;
-      } else {
-        lenMul = 1.25 + rnd.x * 0.45;
-        widMul = 0.34 + rnd.y * 0.14;
-        curve = (rnd.y - 0.5) * 0.32;
-        squareness = 1.8;
-        bristleFreq = 24.0;
-        rimBoost = 0.26;
-      }
-      lenMul *= lenScale;
-
-      let jitter = (rnd.y - 0.5) * 0.24;
-      let cj = cos(jitter);
-      let sj = sin(jitter);
-      let t = vec2<f32>(dir.x * cj - dir.y * sj, dir.x * sj + dir.y * cj);
-      let n = vec2<f32>(-t.y, t.x);
-      let along = dot(delta, t) / (cellPx * lenMul);
-      let acrossRaw = dot(delta, n) / (cellPx * widMul);
-      let across = acrossRaw - curve * along * along;
-      let taper = 1.0 - 0.18 * along * along;
-      let ax = abs(along);
-      let ay = abs(across) / max(taper, 0.55);
-      let shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
-
-      let bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
-      let bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
-      let dryEdge = 1.0 - smoothstep(0.58 + bristle * 0.14, 1.06 + bristle * 0.10, shape);
-      if (dryEdge <= 0.02) {
-        continue;
-      }
-
-      // Sample stroke pigment purely at its seed and layer closer strokes over farther ones.
-      let seedUv = clamp(seedPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let seedDepth = linearDepth(sampleDepth(seedUv));
-      let depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
-      let order = depthPriority * 2.4 + h2 * 0.65 + dryEdge * 0.25;
-      if (order > bestOrder) {
-        bestOrder = order;
-        bestCol = sampleColor(seedUv).rgb;
-        bestAlpha = dryEdge;
-        bestDepth = seedDepth;
-        let r = sqrt(max(shape, 1e-4));
-        let dome = max(0.0, 1.0 - shape);
-        let rim = exp(-pow(r - 0.78, 2.0) * 18.0) * rimBoost;
-        bestHeight = clamp(0.18 + dome * 0.44 + rim + bristle * 0.16 * (0.45 + 0.55 * dome), 0.0, 1.25);
-        bestHash = h3;
-      }
-    }
-  }
-
-  var out: StrokeHit;
-  out.color = bestCol;
-  out.alpha = bestAlpha;
-  out.height = bestHeight;
-  out.hash = bestHash;
-  out.depth = bestDepth;
-  return out;
-}
-
-fn effect(uv: vec2<f32>) -> vec4<f32> {
-  let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
-  let texel = viewTexel();
-  let pixelRatio = fx.uGrade.w;
-  let focus = fx.uTone.y;
-  let swirlAmt = fx.uTone.w;
-  let strokeMin = fx.uPaint.y;
-  let colorBreak = fx.uStyle.x;
-  let frameIndex = fx.uStyle.y;
-  let strokeMax = max(strokeMin + 1.0, fx.uStyle.z);
-  let paintIn = fx.uStyle.w;
-  let baseRate = fx.uRefresh.x;
-
-  let curr = sampleColor(uv).rgb;
-  let currLab = linearToOklab(curr);
-  let prevCanvas = sampleColor2(uv);
-  let prevLab = linearToOklab(prevCanvas.rgb);
+  seedLab: vec3<f32>,
+  prevLab: vec3<f32>,
+  swirlAmt: f32,
+  isInit: bool
+) -> vec2<f32> {
   let dTex = depthTexel();
-  let dUv = clamp((floor(uv / dTex) + vec2<f32>(0.5)) * dTex, vec2<f32>(0.0), vec2<f32>(1.0));
+  let dUv = clamp((floor(seedUv / dTex) + vec2<f32>(0.5)) * dTex, vec2<f32>(0.0), vec2<f32>(1.0));
   let p = viewPos(dUv);
   let depth = max(0.2, -p.z);
-
-  // 1. Reconstruct 3D surface normal tangent from depth.
   let dt = max(texel * 1.5, dTex);
   let pR = viewPos(clamp(dUv + vec2<f32>(dt.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)));
-  let pL = viewPos(clamp(dUv - vec2<f32>(dt.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)));
   let pU = viewPos(clamp(dUv + vec2<f32>(0.0, dt.y), vec2<f32>(0.0), vec2<f32>(1.0)));
-  let pD = viewPos(clamp(dUv - vec2<f32>(0.0, dt.y), vec2<f32>(0.0), vec2<f32>(1.0)));
-  let dx = select(p - pL, pR - p, abs(pR.z - p.z) < abs(p.z - pL.z));
-  let dy = select(p - pD, pU - p, abs(pU.z - p.z) < abs(p.z - pD.z));
-  let rawN = cross(dx, dy);
+  let rawN = cross(pR - p, pU - p);
   let nLen = length(rawN);
   var normalTan = vec2<f32>(1.0, 0.0);
   var hasNormal = 0.0;
@@ -297,130 +150,277 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     }
   }
 
-  // 2. Perceptual Oklab spatial gradient (contour) & temporal optical flow (motion + perceptual delta).
-  let stepUv = texel * pixelRatio * 1.5;
-  let lR = linearToOklab(sampleColor(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb).x;
-  let lL = linearToOklab(sampleColor(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb).x;
-  let lU = linearToOklab(sampleColor(clamp(uv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb).x;
-  let lD = linearToOklab(sampleColor(clamp(uv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb).x;
-  let gx = lR - lL;
-  let gy = lU - lD;
+  let stepUv = texel * pixelRatio * 2.0;
+  let lR = linearToOklab(sampleColor(clamp(seedUv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb).x;
+  let lU = linearToOklab(sampleColor(clamp(seedUv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb).x;
+  let gx = lR - seedLab.x;
+  let gy = lU - seedLab.x;
   let gradMag = length(vec2<f32>(gx, gy));
   var contourTan = vec2<f32>(1.0, 0.0);
   if (gradMag > 1e-4) {
     contourTan = vec2<f32>(-gy, gx) / gradMag;
   }
 
-  // True Oklab perceptual colour difference (weights lightness + chroma evenly across shadows and lights).
-  let diffLab = currLab - prevLab;
-  let colorChange = length(vec3<f32>(diffLab.x, diffLab.y * 1.35, diffLab.z * 1.35));
-  let temporalIt = diffLab.x;
-  var motionDir = contourTan;
-  var motionWeight = 0.0;
-  if (frameIndex > 0.5 && gradMag > 0.02 && abs(temporalIt) > 0.025) {
-    let flowVec = -vec2<f32>(gx, gy) * (temporalIt / (gradMag * gradMag + 0.003));
-    let fLen = length(flowVec);
-    if (fLen > 0.05) {
-      motionDir = flowVec / fLen;
-      motionWeight = smoothstep(0.06, 0.20, colorChange) * smoothstep(0.05, 0.45, fLen);
+  let sceneDir = conceptualFlow(seedUv, fx.uFlowA, fx.uFlowB);
+  let surfDir = blendTangent(sceneDir, normalTan, hasNormal * clamp(1.0 - swirlAmt * 0.30, 0.25, 0.85));
+  let edgeStr = smoothstep(0.025, 0.16, gradMag);
+  var dir = blendTangent(surfDir, contourTan, edgeStr * 0.65);
+
+  if (!isInit && gradMag > 0.015) {
+    let diff = oklabDist(seedLab, prevLab);
+    let it = seedLab.x - prevLab.x;
+    if (abs(it) > 0.02) {
+      let flowVec = -vec2<f32>(gx, gy) * (it / (gradMag * gradMag + 0.002));
+      let fLen = length(flowVec);
+      if (fLen > 0.05) {
+        let motionW = smoothstep(0.06, 0.20, diff) * smoothstep(0.05, 0.45, fLen);
+        dir = blendTangent(dir, flowVec / fLen, motionW * 0.82);
+      }
+    }
+  }
+  return dir;
+}
+
+struct StrokeHit {
+  color: vec3<f32>,
+  alpha: f32,
+  height: f32,
+  hash: f32,
+}
+
+// Evaluates a fixed uniform stroke grid where EVERY property (fire gate, pigment, direction,
+// archetype, and depth layering) is computed at seedUv — zero pixel-space edge slicing.
+fn evalSeedGrid(
+  cssPx: vec2<f32>,
+  texel: vec2<f32>,
+  pixelRatio: f32,
+  cellPx: f32,
+  salt: vec2<f32>,
+  mode: f32,
+  paintIn: f32,
+  baseRate: f32,
+  swirlAmt: f32,
+  focus: f32,
+  detailOnly: bool
+) -> StrokeHit {
+  let shift = (hash22(salt * 0.37) - vec2<f32>(0.5)) * cellPx;
+  let shifted = cssPx + shift;
+  let baseCell = floor(shifted / cellPx);
+  let isInit = mode < 0.5;
+  let isPaintIn = mode > 0.5 && mode < 1.5;
+
+  var bestCol = vec3<f32>(0.0);
+  var bestAlpha = 0.0;
+  var bestHeight = 0.0;
+  var bestHash = 0.5;
+  var bestOrder = -1e6;
+
+  for (var oy = -1; oy <= 1; oy++) {
+    for (var ox = -1; ox <= 1; ox++) {
+      let id = baseCell + vec2<f32>(f32(ox), f32(oy));
+      let rnd = hash22(id + salt);
+      let seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
+      let delta = cssPx - seedPx;
+      // Fast bounding-radius reject before any texture reads.
+      let maxReach = cellPx * 2.55;
+      if (dot(delta, delta) > maxReach * maxReach) {
+        continue;
+      }
+
+      let h2 = hash21(id + salt * 1.73 + vec2<f32>(13.7, 29.3));
+      let h3 = hash21(id + salt * 2.19 + vec2<f32>(47.1, 7.9));
+      let seedUv = clamp(seedPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+      let seedCol = sampleColor(seedUv).rgb;
+      let seedLab = linearToOklab(seedCol);
+      let seedDepth = linearDepth(sampleDepth(seedUv));
+
+      if (detailOnly) {
+        let nearFocus = 1.0 - smoothstep(3.5, 15.0, abs(seedDepth - focus));
+        let fgKeep = clamp((nearFocus * 0.92 + 0.08) * fx.uRefresh.z, 0.0, 1.0);
+        if (h2 > fgKeep) {
+          continue;
+        }
+      }
+
+      // Evaluate Oklab repaint demand strictly at seedUv so strokes never get sliced by uv.
+      let prevLab = linearToOklab(sampleColor2(seedUv).rgb);
+      let seedDiff = oklabDist(seedLab, prevLab);
+      let deltaLo = fx.uRefresh.y;
+      var paintStrength = 1.0;
+      if (isPaintIn) {
+        let needsPaint = smoothstep(deltaLo * 0.55, deltaLo * 1.75, seedDiff);
+        if (needsPaint <= 0.01) {
+          continue;
+        }
+        let stage = clamp(paintIn, 0.0, 1.0);
+        let sweep = vnoise(seedUv * vec2<f32>(3.2, 2.2) + vec2<f32>(1.7, 4.3));
+        let waveMask = smoothstep(sweep * 0.55 - 0.10, sweep * 0.55 + 0.32, stage);
+        let finishBoost = smoothstep(0.75, 0.98, stage) * 0.55;
+        let cov = clamp(((0.06 + stage * 0.22) * waveMask + finishBoost) * needsPaint, 0.0, 0.96);
+        if (h2 > cov) {
+          continue;
+        }
+        paintStrength = mix(0.78, 0.98, stage);
+      } else if (!isInit) {
+        let demand = smoothstep(deltaLo, deltaLo * 2.8, seedDiff);
+        let strong = smoothstep(deltaLo * 2.2, deltaLo * 4.5, seedDiff);
+        let cov = clamp(baseRate + demand * 0.74 + strong * 0.24, 0.0, 0.98);
+        if (h2 > cov) {
+          continue;
+        }
+        paintStrength = mix(0.50, 0.96, max(demand, strong));
+      }
+
+      // 4 brush archetypes, all purely seed-determined.
+      var lenMul = 1.35;
+      var widMul = 0.56;
+      var curve = 0.0;
+      var squareness = 2.0;
+      var bristleFreq = 16.0;
+      var rimBoost = 0.35;
+      if (h3 < 0.28) {
+        lenMul = 1.45 + rnd.x * 0.50;
+        widMul = 0.74 + rnd.y * 0.26;
+        squareness = 3.2;
+        bristleFreq = 20.0;
+        rimBoost = 0.42;
+      } else if (h3 < 0.60) {
+        lenMul = 1.95 + rnd.x * 0.70;
+        widMul = 0.48 + rnd.y * 0.18;
+        curve = (rnd.x - 0.5) * 0.68;
+        squareness = 2.2;
+        bristleFreq = 17.0;
+        rimBoost = 0.38;
+      } else if (h3 < 0.82) {
+        lenMul = 0.95 + rnd.x * 0.40;
+        widMul = 0.60 + rnd.y * 0.24;
+        squareness = 2.8;
+        bristleFreq = 11.0;
+        rimBoost = 0.60;
+      } else {
+        lenMul = 1.28 + rnd.x * 0.45;
+        widMul = 0.38 + rnd.y * 0.14;
+        curve = (rnd.y - 0.5) * 0.32;
+        squareness = 1.8;
+        bristleFreq = 24.0;
+        rimBoost = 0.26;
+      }
+
+      let dir = seedOrientation(seedUv, texel, pixelRatio, seedLab, prevLab, swirlAmt, isInit);
+      let jitter = (rnd.y - 0.5) * 0.26;
+      let cj = cos(jitter);
+      let sj = sin(jitter);
+      let t = vec2<f32>(dir.x * cj - dir.y * sj, dir.x * sj + dir.y * cj);
+      let n = vec2<f32>(-t.y, t.x);
+      let along = dot(delta, t) / (cellPx * lenMul);
+      let acrossRaw = dot(delta, n) / (cellPx * widMul);
+      let across = acrossRaw - curve * along * along;
+      let taper = 1.0 - 0.18 * along * along;
+      let ax = abs(along);
+      let ay = abs(across) / max(taper, 0.55);
+      let shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
+
+      let soft = fx.uRefresh.w;
+      let bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
+      let bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
+      let dryEdge = 1.0 - smoothstep(0.68 - soft * 0.34 + bristle * (0.12 + soft * 0.10), 1.02 + soft * 0.24 + bristle * 0.12, shape);
+      if (dryEdge <= 0.02) {
+        continue;
+      }
+
+      // Painter's-algorithm depth layering: foreground strokes naturally paint over background strokes.
+      let depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
+      let order = depthPriority * 2.4 + h2 * 0.65 + dryEdge * 0.25;
+      if (order > bestOrder) {
+        bestOrder = order;
+        bestCol = seedCol;
+        bestAlpha = dryEdge * paintStrength;
+        let r = sqrt(max(shape, 1e-4));
+        let dome = max(0.0, 1.0 - shape);
+        let rim = exp(-pow(r - 0.78, 2.0) * 18.0) * rimBoost;
+        bestHeight = clamp(0.18 + dome * 0.44 + rim + bristle * 0.16 * (0.45 + 0.55 * dome), 0.0, 1.25);
+        bestHash = h3;
+      }
     }
   }
 
-  // 3. Compose stroke direction from conceptual flow, 3D surface normals, contours, and motion.
-  let sceneDir = conceptualFlow(uv, fx.uFlowA, fx.uFlowB);
-  let surfDir = blendTangent(sceneDir, normalTan, hasNormal * clamp(1.0 - swirlAmt * 0.30, 0.28, 0.85));
-  let edgeStrength = smoothstep(0.03, 0.20, gradMag);
-  let staticDir = blendTangent(surfDir, contourTan, edgeStrength * 0.65);
-  let strokeDir = blendTangent(staticDir, motionDir, motionWeight * 0.82);
-  let strokeNorm = vec2<f32>(-strokeDir.y, strokeDir.x);
+  var out: StrokeHit;
+  out.color = bestCol;
+  out.alpha = bestAlpha;
+  out.height = bestHeight;
+  out.hash = bestHash;
+  return out;
+}
 
-  // 4. Measure local region openness (shared depth + Oklab colour) to pick stroke size in [strokeMin, strokeMax].
-  let probeDist = strokeMax * 0.65 * pixelRatio;
-  let pT1 = regionSimilarity(depth, currLab, clamp(uv + strokeDir * probeDist * texel, vec2<f32>(0.0), vec2<f32>(1.0)));
-  let pT2 = regionSimilarity(depth, currLab, clamp(uv - strokeDir * probeDist * texel, vec2<f32>(0.0), vec2<f32>(1.0)));
-  let pN1 = regionSimilarity(depth, currLab, clamp(uv + strokeNorm * probeDist * 0.55 * texel, vec2<f32>(0.0), vec2<f32>(1.0)));
-  let pN2 = regionSimilarity(depth, currLab, clamp(uv - strokeNorm * probeDist * 0.55 * texel, vec2<f32>(0.0), vec2<f32>(1.0)));
-  let alongOpen = 0.5 * (pT1 + pT2);
-  let acrossOpen = 0.5 * (pN1 + pN2);
-  let distFactor = smoothstep(2.0, 22.0, abs(depth - focus));
-  let openness = clamp(alongOpen * 0.45 + acrossOpen * 0.55, 0.0, 1.0) * mix(0.55, 1.0, distFactor);
-  let regionCellPx = mix(strokeMin, strokeMax, openness);
-  let lenScale = mix(0.62, 1.22, alongOpen);
+fn applyBrokenColor(col: vec3<f32>, h: f32, colorBreak: f32) -> vec3<f32> {
+  let luma = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
+  let hdrKeep = smoothstep(3.5, 9.0, luma);
+  let tempShift = (h - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+  let valShift = (fract(h * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
+  return col * vec3<f32>(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
+}
 
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let texel = viewTexel();
+  let pixelRatio = fx.uGrade.w;
+  let focus = fx.uTone.y;
+  let swirlAmt = fx.uTone.w;
+  let strokeMin = fx.uPaint.y;
+  let colorBreak = fx.uStyle.x;
+  let frameIndex = fx.uStyle.y;
+  let strokeMax = max(strokeMin + 1.0, fx.uStyle.z);
+  let paintIn = fx.uStyle.w;
+  let baseRate = fx.uRefresh.x;
+
+  let prevCanvas = sampleColor2(uv);
   let cssPx = uv / texel / pixelRatio;
   let isInit = frameIndex < 0.5;
+  let isPaintIn = !isInit && paintIn < 0.999;
+  let mode = select(select(2.0, 1.0, isPaintIn), 0.0, isInit);
   let fSalt = vec2<f32>(fract(frameIndex * 0.1731) * 97.3, fract(frameIndex * 0.3197) * 83.1);
 
   var paintRgb = prevCanvas.rgb;
   var paintH = prevCanvas.a;
-  let hdrKeep = smoothstep(3.5, 9.0, dot(curr, luma));
 
   if (isInit) {
-    // Frame 0: pure stacked painterly strokes (broad underpainting + strokeMin detail) — zero raw 3D fallback.
-    let s1 = evalPainterStrokes(cssPx, texel, pixelRatio, regionCellPx, strokeDir, lenScale, vec2<f32>(11.3, 27.9), 1.0);
-    let s2 = evalPainterStrokes(cssPx, texel, pixelRatio, strokeMin * 1.1, strokeDir, mix(0.7, 1.1, alongOpen), vec2<f32>(73.1, 41.7), 0.94);
+    // Frame 0: fixed broad coat (strokeMax) + fixed detail coat (strokeMin) for focal foreground.
     let ground = fx.uGrade.rgb * 0.75 + vec3<f32>(0.014, 0.012, 0.010);
     paintRgb = ground;
     paintH = 0.15;
-    if (s1.alpha > 0.01) {
-      let t1 = (s1.hash - 0.5) * 0.22 * colorBreak * (1.0 - hdrKeep);
-      let c1 = s1.color * vec3<f32>(1.0 + t1, 1.0 + t1 * 0.2, 1.0 - t1 * 1.1);
-      paintRgb = mix(paintRgb, c1, smoothstep(0.0, 0.35, s1.alpha));
-      paintH = s1.height;
+    let broad = evalSeedGrid(cssPx, texel, pixelRatio, strokeMax, vec2<f32>(11.3, 27.9), 0.0, 1.0, 1.0, swirlAmt, focus, false);
+    if (broad.alpha > 0.01) {
+      let c1 = applyBrokenColor(broad.color, broad.hash, colorBreak);
+      paintRgb = mix(paintRgb, c1, smoothstep(0.0, 0.32, broad.alpha));
+      paintH = broad.height;
     }
-    if (s2.alpha > 0.01) {
-      let t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-      let c2 = s2.color * vec3<f32>(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
-      let w2 = s2.alpha * mix(0.92, 0.38, openness);
-      paintRgb = mix(paintRgb, c2, w2);
-      paintH = mix(paintH, s2.height, w2);
+    let midCell = mix(strokeMin, strokeMax, 0.45);
+    let mid = evalSeedGrid(cssPx, texel, pixelRatio, midCell, vec2<f32>(43.7, 61.1), 0.0, 1.0, 1.0, swirlAmt, focus, false);
+    if (mid.alpha > 0.01) {
+      let cM = applyBrokenColor(mid.color, mid.hash, colorBreak);
+      paintRgb = mix(paintRgb, cM, mid.alpha * 0.85);
+      paintH = mix(paintH, mid.height, mid.alpha * 0.85);
     }
-  } else if (paintIn < 0.999) {
-    // Calm 2.4s paint-in: gated by Oklab ΔE so once a stroke paints the new scene it stops flickering.
-    let needsPaint = smoothstep(0.045, 0.14, colorChange);
-    if (needsPaint > 0.01) {
-      let stage = clamp(paintIn, 0.0, 1.0);
-      let sweepNoise = vnoise(uv * vec2<f32>(3.2, 2.2) + vec2<f32>(1.7, 4.3));
-      let waveMask = smoothstep(sweepNoise * 0.55 - 0.10, sweepNoise * 0.55 + 0.32, stage);
-      let stageCell = mix(strokeMax, regionCellPx, smoothstep(0.15, 0.78, stage));
-      // Gentle per-frame stroke budget: fills the canvas smoothly over 2.4s instead of repainting everything every frame.
-      let finishBoost = smoothstep(0.75, 0.98, stage) * 0.55;
-      let coverage = clamp(((0.06 + stage * 0.22) * waveMask + finishBoost) * needsPaint, 0.0, 0.95);
-      let s = evalPainterStrokes(cssPx, texel, pixelRatio, stageCell, strokeDir, lenScale, fSalt, coverage);
-      if (s.alpha > 0.02) {
-        let tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-        let valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
-        let dabCol = s.color * vec3<f32>(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
-        let paintAlpha = s.alpha * mix(0.78, 0.98, stage);
-        paintRgb = mix(paintRgb, dabCol, paintAlpha);
-        paintH = mix(paintH, s.height, paintAlpha);
-      }
+    let detail = evalSeedGrid(cssPx, texel, pixelRatio, strokeMin, vec2<f32>(73.1, 41.7), 0.0, 1.0, 1.0, swirlAmt, focus, true);
+    if (detail.alpha > 0.01) {
+      let c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
+      paintRgb = mix(paintRgb, c2, detail.alpha * 0.94);
+      paintH = mix(paintH, detail.height, detail.alpha * 0.94);
     }
   } else {
-    // Steady state: baseline replacement rate plus Oklab-driven overpainting where motion or colour diverges.
-    let demand = smoothstep(0.075, 0.22, colorChange);
-    let strongDivergence = smoothstep(0.18, 0.36, colorChange);
-    if (demand > 0.01 || baseRate > 0.0005) {
-      let activeCell = mix(strokeMin, regionCellPx, openness * (1.0 - edgeStrength * 0.45) * (1.0 - strongDivergence * 0.45));
-      let coverage = clamp(baseRate + demand * 0.72 + strongDivergence * 0.24, 0.0, 0.98);
-      let s = evalPainterStrokes(cssPx, texel, pixelRatio, activeCell, strokeDir, lenScale, fSalt, coverage);
-      if (s.alpha > 0.02) {
-        let tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-        let valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
-        let dabCol = s.color * vec3<f32>(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
-        let paintAlpha = s.alpha * mix(0.45, 0.96, max(demand, strongDivergence));
-        paintRgb = mix(paintRgb, dabCol, paintAlpha);
-        paintH = mix(paintH, s.height, paintAlpha);
-      }
-      if (strongDivergence > 0.08) {
-        let s2 = evalPainterStrokes(cssPx, texel, pixelRatio, strokeMin * 1.1, strokeDir, mix(0.7, 1.1, alongOpen), fSalt + vec2<f32>(43.1, 19.7), clamp(strongDivergence * 0.92, 0.0, 0.98));
-        if (s2.alpha > 0.02) {
-          let t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-          let c2 = s2.color * vec3<f32>(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
-          let w2 = s2.alpha * mix(0.60, 0.96, strongDivergence);
-          paintRgb = mix(paintRgb, c2, w2);
-          paintH = mix(paintH, s2.height, w2);
-        }
+    // Alternate/layer broad strokes and foreground detail strokes on fixed grids.
+    let broadCell = select(mix(strokeMin, strokeMax, 0.75), mix(strokeMax, mix(strokeMin, strokeMax, 0.55), paintIn), isPaintIn);
+    let broad = evalSeedGrid(cssPx, texel, pixelRatio, broadCell, fSalt, mode, paintIn, baseRate, swirlAmt, focus, false);
+    if (broad.alpha > 0.02) {
+      let c1 = applyBrokenColor(broad.color, broad.hash, colorBreak);
+      paintRgb = mix(paintRgb, c1, broad.alpha);
+      paintH = mix(paintH, broad.height, broad.alpha);
+    }
+    if (!isPaintIn || paintIn > 0.38) {
+      let detail = evalSeedGrid(cssPx, texel, pixelRatio, strokeMin, fSalt + vec2<f32>(31.7, 59.3), mode, paintIn, baseRate * 0.6, swirlAmt, focus, true);
+      if (detail.alpha > 0.02) {
+        let c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
+        paintRgb = mix(paintRgb, c2, detail.alpha);
+        paintH = mix(paintH, detail.height, detail.alpha);
       }
     }
   }
@@ -475,6 +475,11 @@ vec3 linearToOklab(vec3 raw) {
   );
 }
 
+float oklabDist(vec3 a, vec3 b) {
+  vec3 d = a - b;
+  return length(vec3(d.x, d.y * 1.35, d.z * 1.35));
+}
+
 vec2 blendTangent(vec2 tA, vec2 tB, float w) {
   vec2 a2 = vec2(tA.x * tA.x - tA.y * tA.y, 2.0 * tA.x * tA.y);
   vec2 b2 = vec2(tB.x * tB.x - tB.y * tB.y, 2.0 * tB.x * tB.y);
@@ -503,168 +508,23 @@ vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB) {
   return combined / len;
 }
 
-float regionSimilarity(float depth, vec3 currLab, vec2 probeUv) {
-  float pDepth = linearDepth(sampleDepth(probeUv));
-  float dTol = 0.70 + depth * 0.11;
-  float dMatch = 1.0 - smoothstep(dTol, dTol * 3.0, abs(pDepth - depth));
-  vec3 pLab = linearToOklab(sampleColor(probeUv).rgb);
-  float cMatch = 1.0 - smoothstep(0.10, 0.28, length(pLab - currLab));
-  return dMatch * cMatch;
-}
-
-struct StrokeHit {
-  vec3 color;
-  float alpha;
-  float height;
-  float hash;
-  float depth;
-};
-
-StrokeHit evalPainterStrokes(
-  vec2 cssPx,
+vec2 seedOrientation(
+  vec2 seedUv,
   vec2 texel,
   float pixelRatio,
-  float cellPx,
-  vec2 dir,
-  float lenScale,
-  vec2 salt,
-  float coverage
+  vec3 seedLab,
+  vec3 prevLab,
+  float swirlAmt,
+  bool isInit
 ) {
-  vec2 shift = (hash22(salt * 0.37) - vec2(0.5)) * cellPx;
-  vec2 shifted = cssPx + shift;
-  vec2 baseCell = floor(shifted / cellPx);
-
-  vec3 bestCol = vec3(0.0);
-  float bestAlpha = 0.0;
-  float bestHeight = 0.0;
-  float bestHash = 0.5;
-  float bestDepth = 1e6;
-  float bestOrder = -1e6;
-
-  for (int oy = -1; oy <= 1; oy++) {
-    for (int ox = -1; ox <= 1; ox++) {
-      vec2 id = baseCell + vec2(float(ox), float(oy));
-      vec2 rnd = hash22(id + salt);
-      float h2 = hash21(id + salt * 1.73 + vec2(13.7, 29.3));
-      float h3 = hash21(id + salt * 2.19 + vec2(47.1, 7.9));
-      if (h2 > coverage) {
-        continue;
-      }
-      vec2 seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
-      vec2 delta = cssPx - seedPx;
-
-      float lenMul = 1.35;
-      float widMul = 0.54;
-      float curve = 0.0;
-      float squareness = 2.0;
-      float bristleFreq = 16.0;
-      float rimBoost = 0.35;
-      if (h3 < 0.28) {
-        lenMul = 1.45 + rnd.x * 0.50;
-        widMul = 0.72 + rnd.y * 0.26;
-        squareness = 3.2;
-        bristleFreq = 20.0;
-        rimBoost = 0.42;
-      } else if (h3 < 0.60) {
-        lenMul = 1.95 + rnd.x * 0.75;
-        widMul = 0.46 + rnd.y * 0.18;
-        curve = (rnd.x - 0.5) * 0.68;
-        squareness = 2.2;
-        bristleFreq = 17.0;
-        rimBoost = 0.38;
-      } else if (h3 < 0.82) {
-        lenMul = 0.92 + rnd.x * 0.40;
-        widMul = 0.58 + rnd.y * 0.24;
-        squareness = 2.8;
-        bristleFreq = 11.0;
-        rimBoost = 0.60;
-      } else {
-        lenMul = 1.25 + rnd.x * 0.45;
-        widMul = 0.34 + rnd.y * 0.14;
-        curve = (rnd.y - 0.5) * 0.32;
-        squareness = 1.8;
-        bristleFreq = 24.0;
-        rimBoost = 0.26;
-      }
-      lenMul *= lenScale;
-
-      float jitter = (rnd.y - 0.5) * 0.24;
-      float cj = cos(jitter);
-      float sj = sin(jitter);
-      vec2 t = vec2(dir.x * cj - dir.y * sj, dir.x * sj + dir.y * cj);
-      vec2 n = vec2(-t.y, t.x);
-      float along = dot(delta, t) / (cellPx * lenMul);
-      float acrossRaw = dot(delta, n) / (cellPx * widMul);
-      float across = acrossRaw - curve * along * along;
-      float taper = 1.0 - 0.18 * along * along;
-      float ax = abs(along);
-      float ay = abs(across) / max(taper, 0.55);
-      float shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
-
-      float bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
-      float bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
-      float dryEdge = 1.0 - smoothstep(0.58 + bristle * 0.14, 1.06 + bristle * 0.10, shape);
-      if (dryEdge <= 0.02) {
-        continue;
-      }
-
-      vec2 seedUv = clamp(seedPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      float seedDepth = linearDepth(sampleDepth(seedUv));
-      float depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
-      float order = depthPriority * 2.4 + h2 * 0.65 + dryEdge * 0.25;
-      if (order > bestOrder) {
-        bestOrder = order;
-        bestCol = sampleColor(seedUv).rgb;
-        bestAlpha = dryEdge;
-        bestDepth = seedDepth;
-        float r = sqrt(max(shape, 1e-4));
-        float dome = max(0.0, 1.0 - shape);
-        float rim = exp(-pow(r - 0.78, 2.0) * 18.0) * rimBoost;
-        bestHeight = clamp(0.18 + dome * 0.44 + rim + bristle * 0.16 * (0.45 + 0.55 * dome), 0.0, 1.25);
-        bestHash = h3;
-      }
-    }
-  }
-
-  StrokeHit res;
-  res.color = bestCol;
-  res.alpha = bestAlpha;
-  res.height = bestHeight;
-  res.hash = bestHash;
-  res.depth = bestDepth;
-  return res;
-}
-
-vec4 effect(vec2 uv) {
-  vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-  vec2 texel = viewTexel();
-  float pixelRatio = uGrade.w;
-  float focus = uTone.y;
-  float swirlAmt = uTone.w;
-  float strokeMin = uPaint.y;
-  float colorBreak = uStyle.x;
-  float frameIndex = uStyle.y;
-  float strokeMax = max(strokeMin + 1.0, uStyle.z);
-  float paintIn = uStyle.w;
-  float baseRate = uRefresh.x;
-
-  vec3 curr = sampleColor(uv).rgb;
-  vec3 currLab = linearToOklab(curr);
-  vec4 prevCanvas = sampleColor2(uv);
-  vec3 prevLab = linearToOklab(prevCanvas.rgb);
   vec2 dTex = depthTexel();
-  vec2 dUv = clamp((floor(uv / dTex) + vec2(0.5)) * dTex, vec2(0.0), vec2(1.0));
+  vec2 dUv = clamp((floor(seedUv / dTex) + vec2(0.5)) * dTex, vec2(0.0), vec2(1.0));
   vec3 p = viewPos(dUv);
   float depth = max(0.2, -p.z);
-
   vec2 dt = max(texel * 1.5, dTex);
   vec3 pR = viewPos(clamp(dUv + vec2(dt.x, 0.0), vec2(0.0), vec2(1.0)));
-  vec3 pL = viewPos(clamp(dUv - vec2(dt.x, 0.0), vec2(0.0), vec2(1.0)));
   vec3 pU = viewPos(clamp(dUv + vec2(0.0, dt.y), vec2(0.0), vec2(1.0)));
-  vec3 pD = viewPos(clamp(dUv - vec2(0.0, dt.y), vec2(0.0), vec2(1.0)));
-  vec3 dx = abs(pR.z - p.z) < abs(p.z - pL.z) ? (pR - p) : (p - pL);
-  vec3 dy = abs(pU.z - p.z) < abs(p.z - pD.z) ? (pU - p) : (p - pD);
-  vec3 rawN = cross(dx, dy);
+  vec3 rawN = cross(pR - p, pU - p);
   float nLen = length(rawN);
   vec2 normalTan = vec2(1.0, 0.0);
   float hasNormal = 0.0;
@@ -681,122 +541,269 @@ vec4 effect(vec2 uv) {
     }
   }
 
-  vec2 stepUv = texel * pixelRatio * 1.5;
-  float lR = linearToOklab(sampleColor(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb).x;
-  float lL = linearToOklab(sampleColor(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb).x;
-  float lU = linearToOklab(sampleColor(clamp(uv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb).x;
-  float lD = linearToOklab(sampleColor(clamp(uv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb).x;
-  float gx = lR - lL;
-  float gy = lU - lD;
+  vec2 stepUv = texel * pixelRatio * 2.0;
+  float lR = linearToOklab(sampleColor(clamp(seedUv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb).x;
+  float lU = linearToOklab(sampleColor(clamp(seedUv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb).x;
+  float gx = lR - seedLab.x;
+  float gy = lU - seedLab.x;
   float gradMag = length(vec2(gx, gy));
   vec2 contourTan = vec2(1.0, 0.0);
   if (gradMag > 1e-4) {
     contourTan = vec2(-gy, gx) / gradMag;
   }
 
-  vec3 diffLab = currLab - prevLab;
-  float colorChange = length(vec3(diffLab.x, diffLab.y * 1.35, diffLab.z * 1.35));
-  float temporalIt = diffLab.x;
-  vec2 motionDir = contourTan;
-  float motionWeight = 0.0;
-  if (frameIndex > 0.5 && gradMag > 0.02 && abs(temporalIt) > 0.025) {
-    vec2 flowVec = -vec2(gx, gy) * (temporalIt / (gradMag * gradMag + 0.003));
-    float fLen = length(flowVec);
-    if (fLen > 0.05) {
-      motionDir = flowVec / fLen;
-      motionWeight = smoothstep(0.06, 0.20, colorChange) * smoothstep(0.05, 0.45, fLen);
+  vec2 sceneDir = conceptualFlow(seedUv, uFlowA, uFlowB);
+  vec2 surfDir = blendTangent(sceneDir, normalTan, hasNormal * clamp(1.0 - swirlAmt * 0.30, 0.25, 0.85));
+  float edgeStr = smoothstep(0.025, 0.16, gradMag);
+  vec2 dir = blendTangent(surfDir, contourTan, edgeStr * 0.65);
+
+  if (!isInit && gradMag > 0.015) {
+    float diff = oklabDist(seedLab, prevLab);
+    float it = seedLab.x - prevLab.x;
+    if (abs(it) > 0.02) {
+      vec2 flowVec = -vec2(gx, gy) * (it / (gradMag * gradMag + 0.002));
+      float fLen = length(flowVec);
+      if (fLen > 0.05) {
+        float motionW = smoothstep(0.06, 0.20, diff) * smoothstep(0.05, 0.45, fLen);
+        dir = blendTangent(dir, flowVec / fLen, motionW * 0.82);
+      }
+    }
+  }
+  return dir;
+}
+
+struct StrokeHit {
+  vec3 color;
+  float alpha;
+  float height;
+  float hash;
+};
+
+StrokeHit evalSeedGrid(
+  vec2 cssPx,
+  vec2 texel,
+  float pixelRatio,
+  float cellPx,
+  vec2 salt,
+  float mode,
+  float paintIn,
+  float baseRate,
+  float swirlAmt,
+  float focus,
+  bool detailOnly
+) {
+  vec2 shift = (hash22(salt * 0.37) - vec2(0.5)) * cellPx;
+  vec2 shifted = cssPx + shift;
+  vec2 baseCell = floor(shifted / cellPx);
+  bool isInit = mode < 0.5;
+  bool isPaintIn = mode > 0.5 && mode < 1.5;
+
+  vec3 bestCol = vec3(0.0);
+  float bestAlpha = 0.0;
+  float bestHeight = 0.0;
+  float bestHash = 0.5;
+  float bestOrder = -1e6;
+
+  for (int oy = -1; oy <= 1; oy++) {
+    for (int ox = -1; ox <= 1; ox++) {
+      vec2 id = baseCell + vec2(float(ox), float(oy));
+      vec2 rnd = hash22(id + salt);
+      vec2 seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
+      vec2 delta = cssPx - seedPx;
+      float maxReach = cellPx * 2.55;
+      if (dot(delta, delta) > maxReach * maxReach) {
+        continue;
+      }
+
+      float h2 = hash21(id + salt * 1.73 + vec2(13.7, 29.3));
+      float h3 = hash21(id + salt * 2.19 + vec2(47.1, 7.9));
+      vec2 seedUv = clamp(seedPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
+      vec3 seedCol = sampleColor(seedUv).rgb;
+      vec3 seedLab = linearToOklab(seedCol);
+      float seedDepth = linearDepth(sampleDepth(seedUv));
+
+      if (detailOnly) {
+        float nearFocus = 1.0 - smoothstep(3.5, 15.0, abs(seedDepth - focus));
+        float fgKeep = clamp((nearFocus * 0.92 + 0.08) * uRefresh.z, 0.0, 1.0);
+        if (h2 > fgKeep) {
+          continue;
+        }
+      }
+
+      vec3 prevLab = linearToOklab(sampleColor2(seedUv).rgb);
+      float seedDiff = oklabDist(seedLab, prevLab);
+      float deltaLo = uRefresh.y;
+      float paintStrength = 1.0;
+      if (isPaintIn) {
+        float needsPaint = smoothstep(deltaLo * 0.55, deltaLo * 1.75, seedDiff);
+        if (needsPaint <= 0.01) {
+          continue;
+        }
+        float stage = clamp(paintIn, 0.0, 1.0);
+        float sweep = vnoise(seedUv * vec2(3.2, 2.2) + vec2(1.7, 4.3));
+        float waveMask = smoothstep(sweep * 0.55 - 0.10, sweep * 0.55 + 0.32, stage);
+        float finishBoost = smoothstep(0.75, 0.98, stage) * 0.55;
+        float cov = clamp(((0.06 + stage * 0.22) * waveMask + finishBoost) * needsPaint, 0.0, 0.96);
+        if (h2 > cov) {
+          continue;
+        }
+        paintStrength = mix(0.78, 0.98, stage);
+      } else if (!isInit) {
+        float demand = smoothstep(deltaLo, deltaLo * 2.8, seedDiff);
+        float strong = smoothstep(deltaLo * 2.2, deltaLo * 4.5, seedDiff);
+        float cov = clamp(baseRate + demand * 0.74 + strong * 0.24, 0.0, 0.98);
+        if (h2 > cov) {
+          continue;
+        }
+        paintStrength = mix(0.50, 0.96, max(demand, strong));
+      }
+
+      float lenMul = 1.35;
+      float widMul = 0.56;
+      float curve = 0.0;
+      float squareness = 2.0;
+      float bristleFreq = 16.0;
+      float rimBoost = 0.35;
+      if (h3 < 0.28) {
+        lenMul = 1.45 + rnd.x * 0.50;
+        widMul = 0.74 + rnd.y * 0.26;
+        squareness = 3.2;
+        bristleFreq = 20.0;
+        rimBoost = 0.42;
+      } else if (h3 < 0.60) {
+        lenMul = 1.95 + rnd.x * 0.70;
+        widMul = 0.48 + rnd.y * 0.18;
+        curve = (rnd.x - 0.5) * 0.68;
+        squareness = 2.2;
+        bristleFreq = 17.0;
+        rimBoost = 0.38;
+      } else if (h3 < 0.82) {
+        lenMul = 0.95 + rnd.x * 0.40;
+        widMul = 0.60 + rnd.y * 0.24;
+        squareness = 2.8;
+        bristleFreq = 11.0;
+        rimBoost = 0.60;
+      } else {
+        lenMul = 1.28 + rnd.x * 0.45;
+        widMul = 0.38 + rnd.y * 0.14;
+        curve = (rnd.y - 0.5) * 0.32;
+        squareness = 1.8;
+        bristleFreq = 24.0;
+        rimBoost = 0.26;
+      }
+
+      vec2 dir = seedOrientation(seedUv, texel, pixelRatio, seedLab, prevLab, swirlAmt, isInit);
+      float jitter = (rnd.y - 0.5) * 0.26;
+      float cj = cos(jitter);
+      float sj = sin(jitter);
+      vec2 t = vec2(dir.x * cj - dir.y * sj, dir.x * sj + dir.y * cj);
+      vec2 n = vec2(-t.y, t.x);
+      float along = dot(delta, t) / (cellPx * lenMul);
+      float acrossRaw = dot(delta, n) / (cellPx * widMul);
+      float across = acrossRaw - curve * along * along;
+      float taper = 1.0 - 0.18 * along * along;
+      float ax = abs(along);
+      float ay = abs(across) / max(taper, 0.55);
+      float shape = pow(pow(ax, squareness) + pow(ay, squareness), 2.0 / squareness);
+
+      float soft = uRefresh.w;
+      float bPhase = across * bristleFreq + h2 * 37.0 + sin(along * 4.2 + h3 * 9.0) * 0.7;
+      float bristle = sin(bPhase) * 0.5 + sin(bPhase * 2.17 + 1.4) * 0.28;
+      float dryEdge = 1.0 - smoothstep(0.68 - soft * 0.34 + bristle * (0.12 + soft * 0.10), 1.02 + soft * 0.24 + bristle * 0.12, shape);
+      if (dryEdge <= 0.02) {
+        continue;
+      }
+
+      float depthPriority = 1.0 / (1.0 + seedDepth * 0.14);
+      float order = depthPriority * 2.4 + h2 * 0.65 + dryEdge * 0.25;
+      if (order > bestOrder) {
+        bestOrder = order;
+        bestCol = seedCol;
+        bestAlpha = dryEdge * paintStrength;
+        float r = sqrt(max(shape, 1e-4));
+        float dome = max(0.0, 1.0 - shape);
+        float rim = exp(-pow(r - 0.78, 2.0) * 18.0) * rimBoost;
+        bestHeight = clamp(0.18 + dome * 0.44 + rim + bristle * 0.16 * (0.45 + 0.55 * dome), 0.0, 1.25);
+        bestHash = h3;
+      }
     }
   }
 
-  vec2 sceneDir = conceptualFlow(uv, uFlowA, uFlowB);
-  vec2 surfDir = blendTangent(sceneDir, normalTan, hasNormal * clamp(1.0 - swirlAmt * 0.30, 0.28, 0.85));
-  float edgeStrength = smoothstep(0.03, 0.20, gradMag);
-  vec2 staticDir = blendTangent(surfDir, contourTan, edgeStrength * 0.65);
-  vec2 strokeDir = blendTangent(staticDir, motionDir, motionWeight * 0.82);
-  vec2 strokeNorm = vec2(-strokeDir.y, strokeDir.x);
+  StrokeHit res;
+  res.color = bestCol;
+  res.alpha = bestAlpha;
+  res.height = bestHeight;
+  res.hash = bestHash;
+  return res;
+}
 
-  float probeDist = strokeMax * 0.65 * pixelRatio;
-  float pT1 = regionSimilarity(depth, currLab, clamp(uv + strokeDir * probeDist * texel, vec2(0.0), vec2(1.0)));
-  float pT2 = regionSimilarity(depth, currLab, clamp(uv - strokeDir * probeDist * texel, vec2(0.0), vec2(1.0)));
-  float pN1 = regionSimilarity(depth, currLab, clamp(uv + strokeNorm * probeDist * 0.55 * texel, vec2(0.0), vec2(1.0)));
-  float pN2 = regionSimilarity(depth, currLab, clamp(uv - strokeNorm * probeDist * 0.55 * texel, vec2(0.0), vec2(1.0)));
-  float alongOpen = 0.5 * (pT1 + pT2);
-  float acrossOpen = 0.5 * (pN1 + pN2);
-  float distFactor = smoothstep(2.0, 22.0, abs(depth - focus));
-  float openness = clamp(alongOpen * 0.45 + acrossOpen * 0.55, 0.0, 1.0) * mix(0.55, 1.0, distFactor);
-  float regionCellPx = mix(strokeMin, strokeMax, openness);
-  float lenScale = mix(0.62, 1.22, alongOpen);
+vec3 applyBrokenColor(vec3 col, float h, float colorBreak) {
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float hdrKeep = smoothstep(3.5, 9.0, luma);
+  float tempShift = (h - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
+  float valShift = (fract(h * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
+  return col * vec3(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
+}
 
+vec4 effect(vec2 uv) {
+  vec2 texel = viewTexel();
+  float pixelRatio = uGrade.w;
+  float focus = uTone.y;
+  float swirlAmt = uTone.w;
+  float strokeMin = uPaint.y;
+  float colorBreak = uStyle.x;
+  float frameIndex = uStyle.y;
+  float strokeMax = max(strokeMin + 1.0, uStyle.z);
+  float paintIn = uStyle.w;
+  float baseRate = uRefresh.x;
+
+  vec4 prevCanvas = sampleColor2(uv);
   vec2 cssPx = uv / texel / pixelRatio;
   bool isInit = frameIndex < 0.5;
+  bool isPaintIn = !isInit && paintIn < 0.999;
+  float mode = isInit ? 0.0 : (isPaintIn ? 1.0 : 2.0);
   vec2 fSalt = vec2(fract(frameIndex * 0.1731) * 97.3, fract(frameIndex * 0.3197) * 83.1);
 
   vec3 paintRgb = prevCanvas.rgb;
   float paintH = prevCanvas.a;
-  float hdrKeep = smoothstep(3.5, 9.0, dot(curr, luma));
 
   if (isInit) {
-    StrokeHit s1 = evalPainterStrokes(cssPx, texel, pixelRatio, regionCellPx, strokeDir, lenScale, vec2(11.3, 27.9), 1.0);
-    StrokeHit s2 = evalPainterStrokes(cssPx, texel, pixelRatio, strokeMin * 1.1, strokeDir, mix(0.7, 1.1, alongOpen), vec2(73.1, 41.7), 0.94);
     vec3 ground = uGrade.rgb * 0.75 + vec3(0.014, 0.012, 0.010);
     paintRgb = ground;
     paintH = 0.15;
-    if (s1.alpha > 0.01) {
-      float t1 = (s1.hash - 0.5) * 0.22 * colorBreak * (1.0 - hdrKeep);
-      vec3 c1 = s1.color * vec3(1.0 + t1, 1.0 + t1 * 0.2, 1.0 - t1 * 1.1);
-      paintRgb = mix(paintRgb, c1, smoothstep(0.0, 0.35, s1.alpha));
-      paintH = s1.height;
+    StrokeHit broad = evalSeedGrid(cssPx, texel, pixelRatio, strokeMax, vec2(11.3, 27.9), 0.0, 1.0, 1.0, swirlAmt, focus, false);
+    if (broad.alpha > 0.01) {
+      vec3 c1 = applyBrokenColor(broad.color, broad.hash, colorBreak);
+      paintRgb = mix(paintRgb, c1, smoothstep(0.0, 0.32, broad.alpha));
+      paintH = broad.height;
     }
-    if (s2.alpha > 0.01) {
-      float t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-      vec3 c2 = s2.color * vec3(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
-      float w2 = s2.alpha * mix(0.92, 0.38, openness);
-      paintRgb = mix(paintRgb, c2, w2);
-      paintH = mix(paintH, s2.height, w2);
+    float midCell = mix(strokeMin, strokeMax, 0.45);
+    StrokeHit mid = evalSeedGrid(cssPx, texel, pixelRatio, midCell, vec2(43.7, 61.1), 0.0, 1.0, 1.0, swirlAmt, focus, false);
+    if (mid.alpha > 0.01) {
+      vec3 cM = applyBrokenColor(mid.color, mid.hash, colorBreak);
+      paintRgb = mix(paintRgb, cM, mid.alpha * 0.85);
+      paintH = mix(paintH, mid.height, mid.alpha * 0.85);
     }
-  } else if (paintIn < 0.999) {
-    float needsPaint = smoothstep(0.045, 0.14, colorChange);
-    if (needsPaint > 0.01) {
-      float stage = clamp(paintIn, 0.0, 1.0);
-      float sweepNoise = vnoise(uv * vec2(3.2, 2.2) + vec2(1.7, 4.3));
-      float waveMask = smoothstep(sweepNoise * 0.55 - 0.10, sweepNoise * 0.55 + 0.32, stage);
-      float stageCell = mix(strokeMax, regionCellPx, smoothstep(0.15, 0.78, stage));
-      float finishBoost = smoothstep(0.75, 0.98, stage) * 0.55;
-      float coverage = clamp(((0.06 + stage * 0.22) * waveMask + finishBoost) * needsPaint, 0.0, 0.95);
-      StrokeHit s = evalPainterStrokes(cssPx, texel, pixelRatio, stageCell, strokeDir, lenScale, fSalt, coverage);
-      if (s.alpha > 0.02) {
-        float tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-        float valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
-        vec3 dabCol = s.color * vec3(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
-        float paintAlpha = s.alpha * mix(0.78, 0.98, stage);
-        paintRgb = mix(paintRgb, dabCol, paintAlpha);
-        paintH = mix(paintH, s.height, paintAlpha);
-      }
+    StrokeHit detail = evalSeedGrid(cssPx, texel, pixelRatio, strokeMin, vec2(73.1, 41.7), 0.0, 1.0, 1.0, swirlAmt, focus, true);
+    if (detail.alpha > 0.01) {
+      vec3 c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
+      paintRgb = mix(paintRgb, c2, detail.alpha * 0.94);
+      paintH = mix(paintH, detail.height, detail.alpha * 0.94);
     }
   } else {
-    float demand = smoothstep(0.075, 0.22, colorChange);
-    float strongDivergence = smoothstep(0.18, 0.36, colorChange);
-    if (demand > 0.01 || baseRate > 0.0005) {
-      float activeCell = mix(strokeMin, regionCellPx, openness * (1.0 - edgeStrength * 0.45) * (1.0 - strongDivergence * 0.45));
-      float coverage = clamp(baseRate + demand * 0.72 + strongDivergence * 0.24, 0.0, 0.98);
-      StrokeHit s = evalPainterStrokes(cssPx, texel, pixelRatio, activeCell, strokeDir, lenScale, fSalt, coverage);
-      if (s.alpha > 0.02) {
-        float tempShift = (s.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-        float valShift = (fract(s.hash * 13.7) - 0.5) * 0.14 * colorBreak * (1.0 - hdrKeep);
-        vec3 dabCol = s.color * vec3(1.0 + tempShift + valShift, 1.0 + tempShift * 0.22 + valShift, 1.0 - tempShift * 1.15 + valShift);
-        float paintAlpha = s.alpha * mix(0.45, 0.96, max(demand, strongDivergence));
-        paintRgb = mix(paintRgb, dabCol, paintAlpha);
-        paintH = mix(paintH, s.height, paintAlpha);
-      }
-      if (strongDivergence > 0.08) {
-        StrokeHit s2 = evalPainterStrokes(cssPx, texel, pixelRatio, strokeMin * 1.1, strokeDir, mix(0.7, 1.1, alongOpen), fSalt + vec2(43.1, 19.7), clamp(strongDivergence * 0.92, 0.0, 0.98));
-        if (s2.alpha > 0.02) {
-          float t2 = (s2.hash - 0.5) * 0.24 * colorBreak * (1.0 - hdrKeep);
-          vec3 c2 = s2.color * vec3(1.0 + t2, 1.0 + t2 * 0.2, 1.0 - t2 * 1.1);
-          float w2 = s2.alpha * mix(0.60, 0.96, strongDivergence);
-          paintRgb = mix(paintRgb, c2, w2);
-          paintH = mix(paintH, s2.height, w2);
-        }
+    float broadCell = isPaintIn ? mix(strokeMax, mix(strokeMin, strokeMax, 0.55), paintIn) : mix(strokeMin, strokeMax, 0.75);
+    StrokeHit broad = evalSeedGrid(cssPx, texel, pixelRatio, broadCell, fSalt, mode, paintIn, baseRate, swirlAmt, focus, false);
+    if (broad.alpha > 0.02) {
+      vec3 c1 = applyBrokenColor(broad.color, broad.hash, colorBreak);
+      paintRgb = mix(paintRgb, c1, broad.alpha);
+      paintH = mix(paintH, broad.height, broad.alpha);
+    }
+    if (!isPaintIn || paintIn > 0.38) {
+      StrokeHit detail = evalSeedGrid(cssPx, texel, pixelRatio, strokeMin, fSalt + vec2(31.7, 59.3), mode, paintIn, baseRate * 0.6, swirlAmt, focus, true);
+      if (detail.alpha > 0.02) {
+        vec3 c2 = applyBrokenColor(detail.color, detail.hash, colorBreak);
+        paintRgb = mix(paintRgb, c2, detail.alpha);
+        paintH = mix(paintH, detail.height, detail.alpha);
       }
     }
   }
@@ -930,7 +937,7 @@ vec4 effect(vec2 uv) {
 `,
 };
 
-/** Paints varied, depth-layered, motion- and normal-aligned brushstrokes onto a persistent canvas. */
+/** Paints seed-invariant, depth-layered, motion- and normal-aligned brushstrokes onto a persistent canvas. */
 export default class PainterlyEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
     uGrade: { value: new Float32Array([0, 0, 0, 1]), type: "vec4<f32>" },
@@ -939,7 +946,7 @@ export default class PainterlyEffect extends PostEffect {
     uStyle: { value: new Float32Array([1.1, 0, 24, 1]), type: "vec4<f32>" },
     uFlowA: { value: new Float32Array([0.5, 0.45, 0.3, 0.4]), type: "vec4<f32>" },
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
-    uRefresh: { value: new Float32Array([0.008, 0, 0, 0]), type: "vec4<f32>" },
+    uRefresh: { value: new Float32Array([0.008, 0.08, 0.7, 0.65]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -1040,9 +1047,22 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uStyle", 2, hi);
   }
 
-  /** Sets the baseline per-frame stroke replacement rate on static regions (0 = none; default 0.008). */
-  setBaseRefresh(rate: number) {
-    this.writeLane(this.uniforms, "uRefresh", 0, Math.max(0, Math.min(1, rate)));
+  /** Sets baseline repaint rate, Oklab ΔE repaint threshold, foreground detail density, and edge softness. */
+  setPaintingControls({
+    baseRefresh,
+    repaintDelta,
+    detailMix,
+    edgeSoftness,
+  }: {
+    baseRefresh: number;
+    repaintDelta: number;
+    detailMix: number;
+    edgeSoftness: number;
+  }) {
+    this.writeLane(this.uniforms, "uRefresh", 0, Math.max(0, Math.min(1, baseRefresh)));
+    this.writeLane(this.uniforms, "uRefresh", 1, Math.max(0.01, repaintDelta));
+    this.writeLane(this.uniforms, "uRefresh", 2, Math.max(0, Math.min(1, detailMix)));
+    this.writeLane(this.uniforms, "uRefresh", 3, Math.max(0, Math.min(1, edgeSoftness)));
   }
 
   /** Sets the midtone painterly saturation boost (default 0.44). */
