@@ -17,7 +17,6 @@ import { nextKind, SCENE_SECONDS } from "./slideshow";
 /* Stages the lobby's 3D backdrop scenes on WebGPU/WebGL with smooth crossfades and live tuning. */
 const DARK = "#04050a";
 const SDR_PEAK = 0.96;
-const HDR_PEAK = 3.2;
 const SWAY = { x: 0.5, y: 0.22 };
 const SWAY_RATE = 1.54;
 const SETTLED = 0.002;
@@ -350,13 +349,6 @@ export default function stageBackdrop(
     });
   }
 
-  const hdrMedia = globalThis.matchMedia("(dynamic-range: high)");
-  let hdrCanvas = false;
-  const syncHdr = () => {
-    const peak = hdrCanvas && hdrMedia.matches ? HDR_PEAK : SDR_PEAK;
-    slot.grade.painterly.setPeak(peak);
-  };
-
   const load = async () => {
     const building = prepare(kind);
     try {
@@ -370,15 +362,13 @@ export default function stageBackdrop(
         width: canvas.clientWidth || 1,
         height: canvas.clientHeight || 1,
         background: DARK,
-        ...(hdrMedia.matches ? { format: "rgba16float" } : {}),
       });
     } catch (error) {
       console.warn("The lobby's backdrop needs WebGPU or WebGL, so it's left dark.", error);
       void building.then((scene) => scene?.diorama.dispose());
       return;
     }
-    hdrCanvas = app.renderer.view.texture.source.format === "rgba16float";
-    syncHdr();
+    slot.grade.painterly.setPeak(SDR_PEAK);
     applyParams();
     const first = await building;
     if (!first || disposed) return;
@@ -418,7 +408,6 @@ export default function stageBackdrop(
   document.addEventListener("mouseout", leave, { signal });
   globalThis.addEventListener("blur", reset, { signal });
   reducedMotion.addEventListener("change", motion, { signal });
-  hdrMedia.addEventListener("change", syncHdr, { signal });
   document.addEventListener("visibilitychange", visibility, { signal });
 
   return {

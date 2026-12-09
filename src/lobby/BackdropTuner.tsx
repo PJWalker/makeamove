@@ -1,7 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { growFrom, leave } from "../ui/morph";
-import { DEFAULT_BACKDROP_PARAMS, SCENE_KINDS } from "./backdropParams";
-import type { BackdropParams, BackdropTelemetry, SceneKind } from "./backdropParams";
+import { DEBUG_VIEWS, DEFAULT_BACKDROP_PARAMS, SCENE_KINDS } from "./backdropParams";
+import type {
+  BackdropDebugView,
+  BackdropParams,
+  BackdropTelemetry,
+  SceneKind,
+} from "./backdropParams";
 
 type NumericParam = {
   [K in keyof BackdropParams]: BackdropParams[K] extends number ? K : never;
@@ -17,6 +22,7 @@ interface SliderSpec {
 }
 
 const COPIED_MS = 1400;
+const PERCENT = 100;
 const THREE_DP = 3;
 const fmt2 = (v: number) => v.toFixed(2);
 const fmt3 = (v: number) => v.toFixed(THREE_DP);
@@ -26,6 +32,16 @@ const fmtDeg = (v: number) => `${v > 0 ? "+" : ""}${String(Math.round(v))}°`;
 const fmtPx = (v: number) => `${v.toFixed(1)}px`;
 const fmtM = (v: number) => `${v.toFixed(1)}m`;
 const fmtSec = (v: number) => `${v.toFixed(1)}s`;
+const fmtPct = (v: number) => `${String(Math.round(v * PERCENT))}%`;
+
+const VIEW_LABELS: Record<BackdropDebugView, string> = {
+  final: "Final",
+  scene: "3D Scene",
+  flow: "Flow",
+  highpass: "High-pass",
+  delta: "Delta ΔE",
+  impasto: "Impasto",
+};
 
 const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
   {
@@ -72,6 +88,14 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         max: 4.5,
         step: 0.05,
         format: fmtMult,
+      },
+      {
+        key: "ribbonShare",
+        label: "Ribbon / oval",
+        min: 0,
+        max: 1,
+        step: 0.02,
+        format: fmtPct,
       },
       { key: "regionBend", label: "Region bend", min: 0, max: 18, step: 0.1, format: fmt2 },
       { key: "strokeLaziness", label: "Laziness", min: 0, max: 4, step: 0.05, format: fmt2 },
@@ -131,6 +155,75 @@ function SliderRow({
       />
       <span className="backdrop-tuner-value">{display}</span>
     </label>
+  );
+}
+
+function PassViewSection({
+  view,
+  onChange,
+}: {
+  view: BackdropDebugView;
+  onChange: (next: BackdropDebugView) => void;
+}) {
+  return (
+    <section className="backdrop-tuner-section">
+      <h3 className="backdrop-tuner-heading">Pass View</h3>
+      <div className="backdrop-tuner-scenes">
+        {DEBUG_VIEWS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            className="backdrop-tuner-scene"
+            aria-pressed={view === item}
+            onClick={() => {
+              onChange(item);
+            }}
+          >
+            {VIEW_LABELS[item]}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ResolutionSection({
+  params,
+  onParamsChange,
+}: {
+  params: BackdropParams;
+  onParamsChange: (patch: Partial<BackdropParams>) => void;
+}) {
+  return (
+    <section className="backdrop-tuner-section">
+      <h3 className="backdrop-tuner-heading">Resolution</h3>
+      <label className="backdrop-tuner-toggle">
+        <input
+          type="checkbox"
+          checked={params.autoResolution}
+          onChange={(e) => {
+            onParamsChange({ autoResolution: e.target.checked });
+          }}
+        />
+        <span>Adaptive 30fps governor</span>
+      </label>
+      {!params.autoResolution && (
+        <SliderRow
+          spec={{
+            key: "resolutionScale",
+            label: "DPR scale",
+            min: 0.5,
+            max: 1,
+            step: 0.05,
+            format: fmtMult,
+          }}
+          value={params.resolutionScale}
+          onChange={(value) => {
+            onParamsChange({ resolutionScale: value });
+          }}
+        />
+      )}
+    </section>
   );
 }
 
@@ -296,6 +389,13 @@ function BackdropTuner({
           </label>
         </section>
 
+        <PassViewSection
+          view={params.debugView}
+          onChange={(debugView) => {
+            onParamsChange({ debugView });
+          }}
+        />
+
         {SECTIONS.map((section) => (
           <section key={section.title} className="backdrop-tuner-section">
             <h3 className="backdrop-tuner-heading">{section.title}</h3>
@@ -312,35 +412,7 @@ function BackdropTuner({
           </section>
         ))}
 
-        <section className="backdrop-tuner-section">
-          <h3 className="backdrop-tuner-heading">Resolution</h3>
-          <label className="backdrop-tuner-toggle">
-            <input
-              type="checkbox"
-              checked={params.autoResolution}
-              onChange={(e) => {
-                onParamsChange({ autoResolution: e.target.checked });
-              }}
-            />
-            <span>Adaptive 30fps governor</span>
-          </label>
-          {!params.autoResolution && (
-            <SliderRow
-              spec={{
-                key: "resolutionScale",
-                label: "DPR scale",
-                min: 0.5,
-                max: 1,
-                step: 0.05,
-                format: fmtMult,
-              }}
-              value={params.resolutionScale}
-              onChange={(value) => {
-                onParamsChange({ resolutionScale: value });
-              }}
-            />
-          )}
-        </section>
+        <ResolutionSection params={params} onParamsChange={onParamsChange} />
       </div>
     </aside>
   );

@@ -13,6 +13,11 @@ export const SCENE_KINDS = [
 
 export type SceneKind = (typeof SCENE_KINDS)[number];
 
+/** Which render pass or diagnostic buffer the backdrop displays. */
+export const DEBUG_VIEWS = ["final", "scene", "flow", "highpass", "delta", "impasto"] as const;
+
+export type BackdropDebugView = (typeof DEBUG_VIEWS)[number];
+
 /** Conceptual brushwork flow field for a scene, anchored to its projected 3D landmark. */
 export interface SceneFlow {
   /** Radial pull along the sightline toward the projected 3D landmark (tunnel, corridor, bridge). */
@@ -63,10 +68,12 @@ export interface BackdropParams {
   dofRange: number;
 
   // Van Gogh painterly finish
+  debugView: BackdropDebugView;
   brushStrength: number;
   strokeMin: number;
   strokeMax: number;
   strokeLength: number;
+  ribbonShare: number;
   regionBend: number;
   strokeLaziness: number;
   colourTolerance: number;
@@ -104,10 +111,12 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   dofBlur: 0,
   dofRange: 4.8,
 
+  debugView: "final",
   brushStrength: 1,
   strokeMin: 6.5,
   strokeMax: 56,
   strokeLength: 3.5,
+  ribbonShare: 0.62,
   regionBend: 12,
   strokeLaziness: 0.15,
   colourTolerance: 0.05,

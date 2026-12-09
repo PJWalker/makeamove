@@ -3,7 +3,7 @@ import { FullscreenPass, PostEffect, passthroughFragment } from "@pixi/3d";
 import type { EffectFragment, EffectIO, RenderGraph, RenderSession } from "@pixi/3d";
 import { RenderTexture, UniformGroup } from "pixi.js";
 import HistoryLoadPass from "./backdropHistoryPass";
-import type { SceneFlow } from "./backdropParams";
+import type { BackdropDebugView, SceneFlow } from "./backdropParams";
 import type { Vec3 } from "./diorama/kit";
 
 /*
@@ -439,14 +439,14 @@ fn evalStrokeGrid(
       let baseWidthPx = mix(strokeMin * 0.44, strokeMax * 0.54, lowDetail);
       let baseLenPx = mix(strokeMin * 1.45, strokeMax * 1.85, lowDetail) * lenScale;
 
-      // Two organic brush archetypes: long curved ribbon (62%) and soft oval filbert (38%).
+      // Two organic brush archetypes: long curved ribbon (ribbonShare) and soft oval filbert (1 - ribbonShare).
       let h3 = hash21(id + salt * 2.19 + vec2<f32>(47.1, 7.9));
       var halfLen = baseLenPx * (0.50 + rnd.x * 0.26);
       var halfWid = baseWidthPx * (0.50 + rnd.y * 0.18);
       var curveBias = 0.0;
       var squareness = 1.52;
       var bristleFreq = 17.0;
-      if (h3 < 0.62) {
+      if (h3 < fx.uBlend.y) {
         halfLen = baseLenPx * (0.72 + rnd.x * 0.42);
         halfWid = baseWidthPx * (0.36 + rnd.y * 0.16);
         curveBias = (rnd.x - 0.5) * 0.58;
@@ -765,7 +765,7 @@ StrokeHit evalStrokeGrid(
       float curveBias = 0.0;
       float squareness = 1.52;
       float bristleFreq = 17.0;
-      if (h3 < 0.62) {
+      if (h3 < uBlend.y) {
         halfLen = baseLenPx * (0.72 + rnd.x * 0.42);
         halfWid = baseWidthPx * (0.36 + rnd.y * 0.16);
         curveBias = (rnd.x - 0.5) * 0.58;
@@ -992,8 +992,29 @@ const FINISH: EffectFragment = {
 fn gradeShoulder(light: f32, peak: f32) -> f32 {
   let sdr = mix(light, 0.62 + 0.36 * (1.0 - exp(-(light - 0.62) / 0.36)), step(0.62, light));
   let reserve = max(peak - 0.98, 0.0);
-  let excess = max(light - 5.2, 0.0);
-  return sdr + reserve * (1.0 - exp(-excess / 9.0));
+  let excess = max(light - 1.45, 0.0);
+  return sdr + reserve * (1.0 - exp(-excess / 4.5));
+}
+
+fn dbgLab(raw: vec3<f32>) -> vec3<f32> {
+  let pos = max(raw, vec3<f32>(0.0));
+  let c = pos / (vec3<f32>(1.0) + pos * 0.45);
+  let lms = vec3<f32>(
+    0.41222147 * c.r + 0.53633254 * c.g + 0.05144599 * c.b,
+    0.21190350 * c.r + 0.68069955 * c.g + 0.10739696 * c.b,
+    0.08830246 * c.r + 0.28171884 * c.g + 0.62997870 * c.b
+  );
+  let r = pow(max(lms, vec3<f32>(0.0)), vec3<f32>(1.0 / 3.0));
+  return vec3<f32>(
+    0.21045426 * r.x + 0.79361779 * r.y - 0.00407205 * r.z,
+    1.97799850 * r.x - 2.42859220 * r.y + 0.45059371 * r.z,
+    0.02590404 * r.x + 0.78277177 * r.y - 0.80867577 * r.z
+  );
+}
+
+fn dbgDist(a: vec3<f32>, b: vec3<f32>) -> f32 {
+  let d = a - b;
+  return length(vec3<f32>(d.x, d.y * 1.35, d.z * 1.35));
 }
 
 fn effect(uv: vec2<f32>) -> vec4<f32> {
@@ -1004,6 +1025,44 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let brushMix = fx.uPaint.x;
   let satBoost = fx.uPaint.z;
   let impastoAmt = fx.uPaint.w;
+  let debugView = fx.uBlend.z;
+
+  if (debugView > 0.5) {
+    if (debugView < 1.5) {
+      let raw = sampleColor(uv).rgb;
+      let lvl = max(dot(raw, luma), 0.0001);
+      return vec4<f32>(raw * (gradeShoulder(lvl, peak) / lvl), 1.0);
+    }
+    if (debugView > 4.5) {
+      let h = sampleColor2(uv).a;
+      return vec4<f32>(vec3<f32>(clamp(h, 0.0, 1.0)), 1.0);
+    }
+    let stepUv = texel * pixelRatio * 3.5;
+    let cLab = dbgLab(sampleColor(uv).rgb);
+    if (debugView > 3.5) {
+      let pLab = dbgLab(sampleColor2(uv).rgb);
+      let dE = clamp(dbgDist(cLab, pLab) / max(fx.uRefresh.y * 2.5, 0.05), 0.0, 1.0);
+      return vec4<f32>(mix(vec3<f32>(0.02, 0.04, 0.08), vec3<f32>(1.0, 0.35, 0.85), dE), 1.0);
+    }
+    let labR = dbgLab(sampleColor(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+    let labL = dbgLab(sampleColor(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+    let labU = dbgLab(sampleColor(clamp(uv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+    let labD = dbgLab(sampleColor(clamp(uv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+    if (debugView > 2.5) {
+      let homeLab = (labR + labL + labU + labD) * 0.25;
+      let hp = dbgDist(cLab, homeLab);
+      let edge = (dbgDist(labR, cLab) + dbgDist(labL, cLab) + dbgDist(labU, cLab) + dbgDist(labD, cLab)) * 0.25;
+      let det = smoothstep(0.025, 0.21, max(hp * 1.15, edge));
+      return vec4<f32>(mix(vec3<f32>(0.03, 0.06, 0.14), vec3<f32>(1.0, 0.82, 0.28), det), 1.0);
+    }
+    let gx = labR.x - labL.x;
+    let gy = labU.x - labD.x;
+    let gLen = length(vec2<f32>(gx, gy));
+    let tanV = select(vec2<f32>(1.0, 0.0), vec2<f32>(-gy, gx) / max(gLen, 1e-4), gLen > 1e-4);
+    let ang = atan2(tanV.y, tanV.x);
+    let wheel = 0.5 + 0.5 * cos(vec3<f32>(ang * 2.0, ang * 2.0 + 2.094, ang * 2.0 + 4.188));
+    return vec4<f32>(wheel * (0.25 + 0.75 * smoothstep(0.01, 0.14, gLen)), 1.0);
+  }
 
   let canvas = sampleColor2(uv);
   var light = canvas.rgb;
@@ -1057,8 +1116,29 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 float gradeShoulder(float light, float peak) {
   float sdr = mix(light, 0.62 + 0.36 * (1.0 - exp(-(light - 0.62) / 0.36)), step(0.62, light));
   float reserve = max(peak - 0.98, 0.0);
-  float excess = max(light - 5.2, 0.0);
-  return sdr + reserve * (1.0 - exp(-excess / 9.0));
+  float excess = max(light - 1.45, 0.0);
+  return sdr + reserve * (1.0 - exp(-excess / 4.5));
+}
+
+vec3 dbgLab(vec3 raw) {
+  vec3 pos = max(raw, vec3(0.0));
+  vec3 c = pos / (vec3(1.0) + pos * 0.45);
+  vec3 lms = vec3(
+    0.41222147 * c.r + 0.53633254 * c.g + 0.05144599 * c.b,
+    0.21190350 * c.r + 0.68069955 * c.g + 0.10739696 * c.b,
+    0.08830246 * c.r + 0.28171884 * c.g + 0.62997870 * c.b
+  );
+  vec3 r = pow(max(lms, vec3(0.0)), vec3(1.0 / 3.0));
+  return vec3(
+    0.21045426 * r.x + 0.79361779 * r.y - 0.00407205 * r.z,
+    1.97799850 * r.x - 2.42859220 * r.y + 0.45059371 * r.z,
+    0.02590404 * r.x + 0.78277177 * r.y - 0.80867577 * r.z
+  );
+}
+
+float dbgDist(vec3 a, vec3 b) {
+  vec3 d = a - b;
+  return length(vec3(d.x, d.y * 1.35, d.z * 1.35));
 }
 
 vec4 effect(vec2 uv) {
@@ -1069,6 +1149,44 @@ vec4 effect(vec2 uv) {
   float brushMix = uPaint.x;
   float satBoost = uPaint.z;
   float impastoAmt = uPaint.w;
+  float debugView = uBlend.z;
+
+  if (debugView > 0.5) {
+    if (debugView < 1.5) {
+      vec3 raw = sampleColor(uv).rgb;
+      float lvl = max(dot(raw, luma), 0.0001);
+      return vec4(raw * (gradeShoulder(lvl, peak) / lvl), 1.0);
+    }
+    if (debugView > 4.5) {
+      float h = sampleColor2(uv).a;
+      return vec4(vec3(clamp(h, 0.0, 1.0)), 1.0);
+    }
+    vec2 stepUv = texel * pixelRatio * 3.5;
+    vec3 cLab = dbgLab(sampleColor(uv).rgb);
+    if (debugView > 3.5) {
+      vec3 pLab = dbgLab(sampleColor2(uv).rgb);
+      float dE = clamp(dbgDist(cLab, pLab) / max(uRefresh.y * 2.5, 0.05), 0.0, 1.0);
+      return vec4(mix(vec3(0.02, 0.04, 0.08), vec3(1.0, 0.35, 0.85), dE), 1.0);
+    }
+    vec3 labR = dbgLab(sampleColor(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
+    vec3 labL = dbgLab(sampleColor(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
+    vec3 labU = dbgLab(sampleColor(clamp(uv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
+    vec3 labD = dbgLab(sampleColor(clamp(uv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
+    if (debugView > 2.5) {
+      vec3 homeLab = (labR + labL + labU + labD) * 0.25;
+      float hp = dbgDist(cLab, homeLab);
+      float edge = (dbgDist(labR, cLab) + dbgDist(labL, cLab) + dbgDist(labU, cLab) + dbgDist(labD, cLab)) * 0.25;
+      float det = smoothstep(0.025, 0.21, max(hp * 1.15, edge));
+      return vec4(mix(vec3(0.03, 0.06, 0.14), vec3(1.0, 0.82, 0.28), det), 1.0);
+    }
+    float gx = labR.x - labL.x;
+    float gy = labU.x - labD.x;
+    float gLen = length(vec2(gx, gy));
+    vec2 tanV = gLen > 1e-4 ? vec2(-gy, gx) / max(gLen, 1e-4) : vec2(1.0, 0.0);
+    float ang = atan(tanV.y, tanV.x);
+    vec3 wheel = 0.5 + 0.5 * cos(vec3(ang * 2.0, ang * 2.0 + 2.094, ang * 2.0 + 4.188));
+    return vec4(wheel * (0.25 + 0.75 * smoothstep(0.01, 0.14, gLen)), 1.0);
+  }
 
   vec4 canvas = sampleColor2(uv);
   vec3 light = brushMix < 0.999 ? mix(sampleColor(uv).rgb, canvas.rgb, brushMix) : canvas.rgb;
@@ -1128,7 +1246,7 @@ export default class PainterlyEffect extends PostEffect {
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
     uRefresh: { value: new Float32Array([0.002, 0.085, 0.22, 1]), type: "vec4<f32>" },
     uStroke: { value: new Float32Array([3.5, 12, 0.15, 0.05]), type: "vec4<f32>" },
-    uBlend: { value: new Float32Array([0.08, 0, 0, 0]), type: "vec4<f32>" },
+    uBlend: { value: new Float32Array([0.08, 0.62, 0, 0]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -1278,6 +1396,24 @@ export default class PainterlyEffect extends PostEffect {
   /** Sets how much wet paint each new stroke picks up from the canvas (0..0.85). */
   setWetMix(wetMix: number) {
     this.writeLane(this.uniforms, "uBlend", 0, Math.max(0, Math.min(0.85, wetMix)));
+  }
+
+  /** Sets the balance between curved ribbon strokes (1) and soft oval filberts (0). */
+  setRibbonShare(share: number) {
+    this.writeLane(this.uniforms, "uBlend", 1, Math.max(0, Math.min(1, share)));
+  }
+
+  /** Selects which render pass / diagnostic buffer is shown on screen. */
+  setDebugView(view: BackdropDebugView) {
+    const modes: Record<BackdropDebugView, number> = {
+      final: 0,
+      scene: 1,
+      flow: 2,
+      highpass: 3,
+      delta: 4,
+      impasto: 5,
+    };
+    this.writeLane(this.uniforms, "uBlend", 2, modes[view]);
   }
 
   /** Sets the midtone painterly saturation boost. */
