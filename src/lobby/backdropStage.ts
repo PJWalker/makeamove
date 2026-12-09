@@ -371,11 +371,13 @@ export default function stageBackdrop(
     }
     if (playbackMode(state) === "still") {
       if (
-        patch.brushSize !== undefined ||
+        patch.strokeMin !== undefined ||
+        patch.strokeMax !== undefined ||
         patch.swirl !== undefined ||
         patch.colorBreak !== undefined
-      )
+      ) {
         for (const slot of slots) slot.grade.painterly.resetCanvas();
+      }
       draw(lastSeconds, false);
     }
   }

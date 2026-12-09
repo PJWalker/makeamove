@@ -64,7 +64,8 @@ export interface BackdropParams {
 
   // Van Gogh painterly finish
   brushStrength: number;
-  brushSize: number;
+  strokeMin: number;
+  strokeMax: number;
   swirl: number;
   impasto: number;
   colorBreak: number;
@@ -94,12 +95,13 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   dofRange: 4.8,
 
   brushStrength: 1,
-  brushSize: 1,
-  swirl: 0.75,
-  impasto: 1,
-  colorBreak: 0.55,
-  saturationBoost: 0.36,
-  vignette: 0.42,
+  strokeMin: 6,
+  strokeMax: 24,
+  swirl: 1.6,
+  impasto: 0.7,
+  colorBreak: 1.1,
+  saturationBoost: 0.44,
+  vignette: 0.46,
 
   autoResolution: true,
   resolutionScale: 1,

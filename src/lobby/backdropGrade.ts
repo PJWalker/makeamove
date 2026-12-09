@@ -145,7 +145,7 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
   grade.bloom.threshold = params.bloomThreshold;
   grade.bloom.radius = params.bloomRadius;
   grade.painterly.setBrushStrength(params.brushStrength);
-  grade.painterly.setBrushSize(params.brushSize);
+  grade.painterly.setStrokeRange(params.strokeMin, params.strokeMax);
   grade.painterly.setSwirl(params.swirl);
   grade.painterly.setImpasto(params.impasto);
   grade.painterly.setColorBreak(params.colorBreak);

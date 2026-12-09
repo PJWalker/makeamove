@@ -60,7 +60,8 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
     title: "Van Gogh Finish",
     sliders: [
       { key: "brushStrength", label: "Paint blend", min: 0, max: 1, step: 0.02, format: fmt2 },
-      { key: "brushSize", label: "Stroke size", min: 0.5, max: 2.5, step: 0.05, format: fmtMult },
+      { key: "strokeMin", label: "Min stroke", min: 3, max: 18, step: 0.5, format: fmtPx },
+      { key: "strokeMax", label: "Max stroke", min: 10, max: 44, step: 1, format: fmtPx },
       { key: "swirl", label: "Flow swirl", min: 0, max: 2, step: 0.05, format: fmt2 },
       { key: "impasto", label: "Impasto", min: 0, max: 2.5, step: 0.05, format: fmtMult },
       { key: "colorBreak", label: "Broken colour", min: 0, max: 1.5, step: 0.05, format: fmt2 },
