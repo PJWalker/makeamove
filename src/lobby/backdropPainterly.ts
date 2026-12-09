@@ -400,7 +400,15 @@ fn evalStrokeGrid(
       let order = depthPriority * 2.4 + h2 * 0.65 + alpha * 0.25;
       if (order > bestOrder) {
         bestOrder = order;
-        bestCol = seedCol;
+        var strokePigment = seedCol;
+        let wetMix = fx.uBlend.x;
+        if (!isInit && wetMix > 0.005) {
+          let startUv = clamp((seedPx - t * halfLen * 0.85) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
+          let pickupCol = sampleColor2(startUv).rgb;
+          let pickupW = wetMix * (1.0 - smoothstep(0.0, 0.92, u) * 0.65);
+          strokePigment = mix(seedCol, pickupCol, pickupW);
+        }
+        bestCol = strokePigment;
         bestAlpha = alpha;
         let r = sqrt(max(shape, 1e-4));
         let dome = max(0.0, 1.0 - shape);
@@ -842,7 +850,15 @@ StrokeHit evalStrokeGrid(
       float order = depthPriority * 2.4 + h2 * 0.65 + alpha * 0.25;
       if (order > bestOrder) {
         bestOrder = order;
-        bestCol = seedCol;
+        vec3 strokePigment = seedCol;
+        float wetMix = uBlend.x;
+        if (!isInit && wetMix > 0.005) {
+          vec2 startUv = clamp((seedPx - t * halfLen * 0.85) * pixelRatio * texel, vec2(0.0), vec2(1.0));
+          vec3 pickupCol = sampleColor2(startUv).rgb;
+          float pickupW = wetMix * (1.0 - smoothstep(0.0, 0.92, u) * 0.65);
+          strokePigment = mix(seedCol, pickupCol, pickupW);
+        }
+        bestCol = strokePigment;
         bestAlpha = alpha;
         float r = sqrt(max(shape, 1e-4));
         float dome = max(0.0, 1.0 - shape);
@@ -1056,13 +1072,14 @@ vec4 effect(vec2 uv) {
 export default class PainterlyEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
     uGrade: { value: new Float32Array([0, 0, 0, 1]), type: "vec4<f32>" },
-    uTone: { value: new Float32Array([0.96, 8.5, 1, 2]), type: "vec4<f32>" },
-    uPaint: { value: new Float32Array([1, 3, 0.52, 0.7]), type: "vec4<f32>" },
-    uStyle: { value: new Float32Array([2, 0, 44, 1]), type: "vec4<f32>" },
+    uTone: { value: new Float32Array([0.96, 8.5, 1, 3]), type: "vec4<f32>" },
+    uPaint: { value: new Float32Array([1, 2, 0.52, 0.7]), type: "vec4<f32>" },
+    uStyle: { value: new Float32Array([2.5, 0, 44, 1]), type: "vec4<f32>" },
     uFlowA: { value: new Float32Array([0.5, 0.45, 0.3, 0.4]), type: "vec4<f32>" },
     uFlowB: { value: new Float32Array([0.6, -0.15, 0.4, 0.5]), type: "vec4<f32>" },
-    uRefresh: { value: new Float32Array([0.044, 0.065, 1, 0]), type: "vec4<f32>" },
-    uStroke: { value: new Float32Array([2.5, 1.8, 3, 0.06]), type: "vec4<f32>" },
+    uRefresh: { value: new Float32Array([0.004, 0.065, 0, 0.38]), type: "vec4<f32>" },
+    uStroke: { value: new Float32Array([3.5, 5, 0, 0.03]), type: "vec4<f32>" },
+    uBlend: { value: new Float32Array([0.28, 0, 0, 0]), type: "vec4<f32>" },
   });
 
   private _frame = 0;
@@ -1215,7 +1232,12 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uRefresh", 3, Math.max(0, Math.min(1, edgeSoftness)));
   }
 
-  /** Sets the midtone painterly saturation boost (default 0.44). */
+  /** Sets how much wet paint each new stroke picks up from the canvas at its start location (0..0.75). */
+  setWetMix(wetMix: number) {
+    this.writeLane(this.uniforms, "uBlend", 0, Math.max(0, Math.min(0.85, wetMix)));
+  }
+
+  /** Sets the midtone painterly saturation boost (default 0.52). */
   setSaturationBoost(boost: number) {
     this.writeLane(this.uniforms, "uPaint", 2, Math.max(0, boost));
   }
