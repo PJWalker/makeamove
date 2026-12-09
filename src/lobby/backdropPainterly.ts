@@ -117,17 +117,6 @@ fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>) -> vec2<f32
   return combined / len;
 }
 
-fn sampleFramed(uv: vec2<f32>) -> vec3<f32> {
-  let raw = sampleColor(uv).rgb;
-  let vignetteAmt = fx.uTone.z;
-  let dark = fx.uGrade.rgb;
-  let corner = length((uv - 0.5) * vec2<f32>(1.0, 0.8)) * 1.6;
-  let topBand = smoothstep(0.0, 0.24, uv.y);
-  let titleEllipse = length(vec2<f32>((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
-  let titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
-  return mix(dark, mix(raw, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
-}
-
 fn seedFlowAndDetail(
   seedUv: vec2<f32>,
   texel: vec2<f32>,
@@ -138,10 +127,10 @@ fn seedFlowAndDetail(
   isInit: bool
 ) -> vec3<f32> {
   let stepUv = texel * pixelRatio * 3.0;
-  let labR = linearToOklab(sampleFramed(clamp(seedUv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))));
-  let labL = linearToOklab(sampleFramed(clamp(seedUv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))));
-  let labU = linearToOklab(sampleFramed(clamp(seedUv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))));
-  let labD = linearToOklab(sampleFramed(clamp(seedUv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))));
+  let labR = linearToOklab(sampleColor(clamp(seedUv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+  let labL = linearToOklab(sampleColor(clamp(seedUv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+  let labU = linearToOklab(sampleColor(clamp(seedUv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+  let labD = linearToOklab(sampleColor(clamp(seedUv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
 
   let dR = oklabDist(labR, seedLab);
   let dL = oklabDist(labL, seedLab);
@@ -236,7 +225,7 @@ fn evalStrokeGrid(
       }
 
       let seedUv = clamp(seedPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let seedCol = sampleFramed(seedUv);
+      let seedCol = sampleColor(seedUv).rgb;
       let seedLab = linearToOklab(seedCol);
 
       var prevLab = seedLab;
@@ -357,10 +346,10 @@ fn evalStrokeGrid(
         let flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
         let midUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.38)) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
         let endUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.82)) * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-        let err1 = oklabDist(linearToOklab(sampleFramed(clamp(midUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0)))), seedLab)
-          - oklabDist(linearToOklab(sampleFramed(clamp(midUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0)))), seedLab);
-        let err2 = oklabDist(linearToOklab(sampleFramed(clamp(endUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0)))), seedLab)
-          - oklabDist(linearToOklab(sampleFramed(clamp(endUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0)))), seedLab);
+        let err1 = oklabDist(linearToOklab(sampleColor(clamp(midUv - flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(midUv + flank1, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
+        let err2 = oklabDist(linearToOklab(sampleColor(clamp(endUv - flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(endUv + flank2, vec2<f32>(0.0), vec2<f32>(1.0))).rgb), seedLab);
         midSteer = clamp(err1 * 3.8, -1.4, 1.4) * regionBend;
         endSteer = clamp(err2 * 4.2, -1.8, 1.8) * regionBend;
       }
@@ -395,7 +384,7 @@ fn evalStrokeGrid(
 
       let spinePx = seedPx + t * (along * halfLen) + n * (spineDeflect * halfWid);
       let spineUv = clamp(spinePx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-      let spineMismatch = oklabDist(linearToOklab(sampleFramed(spineUv)), seedLab);
+      let spineMismatch = oklabDist(linearToOklab(sampleColor(spineUv).rgb), seedLab);
       let colourOK = 1.0 - smoothstep(tolLo, tolHi, spineMismatch);
 
       // Foreground depth guard: prevent broad background strokes from crashing into closer characters.
@@ -596,17 +585,6 @@ vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB) {
   return combined / len;
 }
 
-vec3 sampleFramed(vec2 uv) {
-  vec3 raw = sampleColor(uv).rgb;
-  float vignetteAmt = uTone.z;
-  vec3 dark = uGrade.rgb;
-  float corner = length((uv - 0.5) * vec2(1.0, 0.8)) * 1.6;
-  float topBand = smoothstep(0.0, 0.24, uv.y);
-  float titleEllipse = length(vec2((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
-  float titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
-  return mix(dark, mix(raw, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
-}
-
 vec3 seedFlowAndDetail(
   vec2 seedUv,
   vec2 texel,
@@ -617,10 +595,10 @@ vec3 seedFlowAndDetail(
   bool isInit
 ) {
   vec2 stepUv = texel * pixelRatio * 3.0;
-  vec3 labR = linearToOklab(sampleFramed(clamp(seedUv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))));
-  vec3 labL = linearToOklab(sampleFramed(clamp(seedUv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))));
-  vec3 labU = linearToOklab(sampleFramed(clamp(seedUv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))));
-  vec3 labD = linearToOklab(sampleFramed(clamp(seedUv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))));
+  vec3 labR = linearToOklab(sampleColor(clamp(seedUv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
+  vec3 labL = linearToOklab(sampleColor(clamp(seedUv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
+  vec3 labU = linearToOklab(sampleColor(clamp(seedUv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
+  vec3 labD = linearToOklab(sampleColor(clamp(seedUv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
 
   float dR = oklabDist(labR, seedLab);
   float dL = oklabDist(labL, seedLab);
@@ -715,7 +693,7 @@ StrokeHit evalStrokeGrid(
       }
 
       vec2 seedUv = clamp(seedPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      vec3 seedCol = sampleFramed(seedUv);
+      vec3 seedCol = sampleColor(seedUv).rgb;
       vec3 seedLab = linearToOklab(seedCol);
 
       vec3 prevLab = seedLab;
@@ -831,10 +809,10 @@ StrokeHit evalStrokeGrid(
         vec2 flank2 = n0 * max(halfWid * 2.15, 5.0) * pixelRatio * texel;
         vec2 midUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.38)) * pixelRatio * texel, vec2(0.0), vec2(1.0));
         vec2 endUv = clamp((seedPx + dir0 * (sideSign * halfLen * 0.82)) * pixelRatio * texel, vec2(0.0), vec2(1.0));
-        float err1 = oklabDist(linearToOklab(sampleFramed(clamp(midUv - flank1, vec2(0.0), vec2(1.0)))), seedLab)
-          - oklabDist(linearToOklab(sampleFramed(clamp(midUv + flank1, vec2(0.0), vec2(1.0)))), seedLab);
-        float err2 = oklabDist(linearToOklab(sampleFramed(clamp(endUv - flank2, vec2(0.0), vec2(1.0)))), seedLab)
-          - oklabDist(linearToOklab(sampleFramed(clamp(endUv + flank2, vec2(0.0), vec2(1.0)))), seedLab);
+        float err1 = oklabDist(linearToOklab(sampleColor(clamp(midUv - flank1, vec2(0.0), vec2(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(midUv + flank1, vec2(0.0), vec2(1.0))).rgb), seedLab);
+        float err2 = oklabDist(linearToOklab(sampleColor(clamp(endUv - flank2, vec2(0.0), vec2(1.0))).rgb), seedLab)
+          - oklabDist(linearToOklab(sampleColor(clamp(endUv + flank2, vec2(0.0), vec2(1.0))).rgb), seedLab);
         midSteer = clamp(err1 * 3.8, -1.4, 1.4) * regionBend;
         endSteer = clamp(err2 * 4.2, -1.8, 1.8) * regionBend;
       }
@@ -868,7 +846,7 @@ StrokeHit evalStrokeGrid(
 
       vec2 spinePx = seedPx + t * (along * halfLen) + n * (spineDeflect * halfWid);
       vec2 spineUv = clamp(spinePx * pixelRatio * texel, vec2(0.0), vec2(1.0));
-      float spineMismatch = oklabDist(linearToOklab(sampleFramed(spineUv)), seedLab);
+      float spineMismatch = oklabDist(linearToOklab(sampleColor(spineUv).rgb), seedLab);
       float colourOK = 1.0 - smoothstep(tolLo, tolHi, spineMismatch);
 
       float spineDepth = linearDepth(sampleDepth(spineUv));
@@ -1223,11 +1201,6 @@ export default class PainterlyEffect extends PostEffect {
   /** Sets the focal distance in metres so strokes stay tighter on the party and broader in the distance. */
   setFocus(distance: number) {
     this.writeLane(this.uniforms, "uTone", 1, Math.max(2, distance));
-  }
-
-  /** Sets corner vignette strength (0 disables vignette; default 0.46). */
-  setVignette(vignette: number) {
-    this.writeLane(this.uniforms, "uTone", 2, Math.max(0, Math.min(1, vignette)));
   }
 
   /** Sets conceptual flow / curl swirl strength (default 1.6). */

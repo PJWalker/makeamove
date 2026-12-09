@@ -60,28 +60,56 @@ const EXPOSURE_APPLY: EffectFragment = {
   gpu: /* wgsl */ `
 fn effect(uv: vec2<f32>) -> vec4<f32> {
   let exposure = sampleColor2(vec2<f32>(0.5, 0.5)).r * fx.uExposure.x;
-  return vec4<f32>(min(sampleColor(uv).rgb, vec3<f32>(36.0)) * exposure, 1.0);
+  let lit = min(sampleColor(uv).rgb, vec3<f32>(36.0)) * exposure;
+  let vignetteAmt = fx.uExposure.y;
+  let dark = fx.uDark.rgb;
+  let corner = length((uv - 0.5) * vec2<f32>(1.0, 0.8)) * 1.6;
+  let topBand = smoothstep(0.0, 0.24, uv.y);
+  let titleEllipse = length(vec2<f32>((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
+  let titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
+  let framed = mix(dark, mix(lit, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
+  return vec4<f32>(framed, 1.0);
 }
 `,
   gl: /* glsl */ `
 vec4 effect(vec2 uv) {
   float exposure = sampleColor2(vec2(0.5, 0.5)).r * uExposure.x;
-  return vec4(min(sampleColor(uv).rgb, vec3(36.0)) * exposure, 1.0);
+  vec3 lit = min(sampleColor(uv).rgb, vec3(36.0)) * exposure;
+  float vignetteAmt = uExposure.y;
+  vec3 dark = uDark.rgb;
+  float corner = length((uv - 0.5) * vec2(1.0, 0.8)) * 1.6;
+  float topBand = smoothstep(0.0, 0.24, uv.y);
+  float titleEllipse = length(vec2((uv.x - 0.5) * 1.9, max(0.0, uv.y - 0.14) * 3.8));
+  float titleScrim = mix(0.46, 1.0, smoothstep(0.35, 1.05, titleEllipse));
+  vec3 framed = mix(dark, mix(lit, dark, smoothstep(0.54, 1.18, corner) * vignetteAmt), mix(0.24, 1.0, topBand) * titleScrim);
+  return vec4(framed, 1.0);
 }
 `,
 };
 
 const MIN_EXPOSURE_BIAS = 0.1;
 
-/** Brings the picture to its exposure using a 1x1 measured luminance target, before depth of field and bloom. */
+/** Brings the picture to its exposure and applies the vignette/scrim before depth of field, bloom, and paint. */
 class ExposureEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
-    uExposure: { value: new Float32Array([1, 0, 0, 0]), type: "vec4<f32>" },
+    uExposure: { value: new Float32Array([1, 1, 0, 0]), type: "vec4<f32>" },
+    uDark: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" },
   });
 
   /** Multiplies the auto-measured exposure (default 1.0). */
   setBias(bias: number) {
     this.writeLane(this.uniforms, "uExposure", 0, Math.max(MIN_EXPOSURE_BIAS, bias));
+  }
+
+  /** Sets corner vignette strength before bloom and painterly brushwork (0..1). */
+  setVignette(vignette: number) {
+    this.writeLane(this.uniforms, "uExposure", 1, Math.max(0, Math.min(1, vignette)));
+  }
+
+  /** Sets the dark colour the vignette fades into, in linear light. */
+  setDark([r, g, b]: readonly [number, number, number]) {
+    for (const [lane, value] of [r, g, b].entries())
+      this.writeLane(this.uniforms, "uDark", lane, value);
   }
 
   public override build(graph: RenderGraph, io: EffectIO): void {
@@ -142,6 +170,7 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
   grade.ao.setStrength(params.aoStrength);
   grade.ao.setRadius(params.aoRadius);
   grade.exposure.setBias(params.exposureBias);
+  grade.exposure.setVignette(params.vignette);
   grade.dof.enabled = params.dofBlur > ACTIVE_EPSILON;
   grade.dof.setBlur(params.dofBlur);
   grade.dof.setRange(params.dofRange);
@@ -168,5 +197,4 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
   grade.painterly.setImpasto(params.impasto);
   grade.painterly.setColorBreak(params.colorBreak);
   grade.painterly.setSaturationBoost(params.saturationBoost);
-  grade.painterly.setVignette(params.vignette);
 }

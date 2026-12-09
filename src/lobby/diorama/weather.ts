@@ -23,19 +23,21 @@ export interface WeatherOdds {
   twoSuns?: number;
   eclipse?: number;
   aurora?: number;
+  fireworks?: number;
 }
 
 /** Picks a weather kind for an outdoor scene from relative weights. */
 export function pickWeather(
   d: Diorama,
   {
-    clear = 0.28,
-    mist = 0.16,
-    rain = 0.14,
-    storm = 0.14,
+    clear = 0.26,
+    mist = 0.14,
+    rain = 0.12,
+    storm = 0.12,
     twoSuns = 0.1,
     eclipse = 0.08,
     aurora = 0.1,
+    fireworks = 0.08,
   }: WeatherOdds = {},
 ): Weather {
   const entries: readonly (readonly [Weather, number])[] = [
@@ -46,6 +48,7 @@ export function pickWeather(
     ["twoSuns", twoSuns],
     ["eclipse", eclipse],
     ["aurora", aurora],
+    ["fireworks", fireworks],
   ];
   const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
   let roll = d.random() * total;
@@ -267,6 +270,68 @@ export function fallingLeaves(
   }
 }
 
+const FIREWORK_COLOURS = ["#ff3868", "#36ffa8", "#4ab8ff", "#ffd23c", "#d264ff"];
+
+/** Staggered multicolour firework bursts exploding across a dark sky and flashing the scene below. */
+function fireworksShow(d: Diorama) {
+  const skyShow = d.skyPiece();
+  const bursts = FIREWORK_COLOURS.map((hex, index) => {
+    const col = linear(hex);
+    const bx = (index - 2) * 18 + d.between(-6, 6);
+    const by = d.between(18, 38);
+    const ring = skyShow.part([bx, by, -73.6 + index * 0.04]);
+    const coreCol = scale(col, 4.4);
+    const haloCol = scale(col, 1.8);
+    ring.sheen(halo(16, haloCol, 1.7), "own");
+    const rays = 10;
+    for (let r = 0; r < rays; r++) {
+      const ang = (r / rays) * Math.PI * 2 + d.between(-0.12, 0.12);
+      const len = d.between(5.5, 9.2);
+      const inner: Vec3 = [Math.cos(ang) * 1.4, Math.sin(ang) * 1.4, 0];
+      const outer: Vec3 = [Math.cos(ang) * len, Math.sin(ang) * len, 0];
+      ring.glow(
+        spanning(
+          (length) =>
+            cylinder({ radiusTop: 0.34, radiusBottom: 0.14, height: length, radialSegments: 4 }),
+          inner,
+          outer,
+        ),
+        coreCol,
+      );
+    }
+    const light = d.pointLight([bx * 0.45, 16, -24], col, {
+      strength: 18,
+      reach: 54,
+      kind: "steady",
+    });
+    return {
+      ring,
+      light,
+      baseY: by,
+      period: d.between(4.8, 7.2),
+      offset: index * 1.35 + d.between(0, 1.2),
+    };
+  });
+  skyShow.finish();
+  d.onPose((seconds) => {
+    for (const burst of bursts) {
+      const cycle = ((seconds + burst.offset) % burst.period) / burst.period;
+      const active = cycle < 0.44;
+      burst.ring.body.visible = active;
+      if (!active) {
+        burst.light.intensity = 0;
+        continue;
+      }
+      const t = cycle / 0.44;
+      const expand = 0.12 + (1 - (1 - t) ** 2.4) * 1.25;
+      const fade = Math.sin(Math.min(1, t / 0.14) * (Math.PI / 2)) * (1 - t) ** 1.35;
+      burst.ring.body.scale = expand;
+      burst.ring.hinge.position.y = burst.baseY - t * t * 3.8;
+      burst.light.intensity *= fade;
+    }
+  });
+}
+
 /** Adds the visual particles and lightning effects for `weather` to `d`. */
 export function applyWeather(
   d: Diorama,
@@ -291,6 +356,10 @@ export function applyWeather(
       rainStreaks(d, { storm: true, wind });
       lightningSkyFlash(d);
       groundMist(d, { height, colour: mistColour, count: 6, wind });
+      break;
+    }
+    case "fireworks": {
+      fireworksShow(d);
       break;
     }
     default: {

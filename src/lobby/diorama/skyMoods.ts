@@ -28,7 +28,15 @@ export interface Mood {
 }
 
 export type Hour = "dawn" | "day" | "dusk" | "night";
-export type Weather = "aurora" | "clear" | "eclipse" | "mist" | "rain" | "storm" | "twoSuns";
+export type Weather =
+  | "aurora"
+  | "clear"
+  | "eclipse"
+  | "fireworks"
+  | "mist"
+  | "rain"
+  | "storm"
+  | "twoSuns";
 
 export interface SkyOrb {
   x: number;
@@ -136,12 +144,41 @@ const OVERCAST_PALETTES = {
   },
 } as const;
 
-/** Special astronomical / multicolour weather modes: two coloured suns, solar eclipse, or full aurora. */
+/** Special astronomical / multicolour weather modes: two coloured suns, solar eclipse, aurora, or fireworks. */
 function celestialWeather(
   spec: SkySpec,
   mood: Mood,
-  weather: "aurora" | "eclipse" | "twoSuns",
+  weather: "aurora" | "eclipse" | "fireworks" | "twoSuns",
 ): { spec: SkySpec; mood: Mood } {
+  if (weather === "fireworks") {
+    return {
+      spec: {
+        ...spec,
+        bands: ["#040610", "#080c1e", "#0e142c", "#141c38", "#1c2444"],
+        orb: undefined,
+        stars: 170,
+        aurora: undefined,
+        clouds: spec.clouds
+          ? { ...spec.clouds, lit: "#242c4c", shade: "#0a0d1c", count: 5 }
+          : undefined,
+      },
+      mood: {
+        ...mood,
+        rim: 0.9,
+        haze: { colour: linear("#0c1224"), start: 4.5, density: 0.04, most: 0.86 },
+        sun: {
+          from: [0.25, 0.85, -0.2],
+          colour: linear("#5c78c8"),
+          strength: 0.75,
+        },
+        ambience: {
+          sky: linear("#22305a"),
+          ground: linear("#1a1628"),
+          strength: 0.62,
+        },
+      },
+    };
+  }
   if (weather === "twoSuns") {
     const baseX = spec.orb?.x ?? 22;
     const baseY = Math.max(12, spec.orb?.y ?? 22);
@@ -253,7 +290,12 @@ export default function weatherMood(
   weather: Weather,
 ): { spec: SkySpec; mood: Mood } {
   if (weather === "clear") return { spec, mood };
-  if (weather === "twoSuns" || weather === "eclipse" || weather === "aurora") {
+  if (
+    weather === "twoSuns" ||
+    weather === "eclipse" ||
+    weather === "aurora" ||
+    weather === "fireworks"
+  ) {
     return celestialWeather(spec, mood, weather);
   }
   if (weather === "mist") {

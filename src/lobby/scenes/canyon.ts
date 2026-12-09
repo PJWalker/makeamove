@@ -277,7 +277,7 @@ export default function canyon(d: Diorama, seed: string) {
   }
 
   // Warm sun shafts and weather effects.
-  if (hour !== "night" && weather !== "storm" && weather !== "aurora") {
+  if (hour !== "night" && weather !== "storm" && weather !== "aurora" && weather !== "fireworks") {
     const ray = hour === "dusk" ? linear("#8a4620") : linear("#7a623c");
     for (let index = 0; index < 3; index++) {
       const z = d.between(-28, -8);

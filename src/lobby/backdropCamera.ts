@@ -25,7 +25,9 @@ export interface Slot {
 export function createSlot(app: Application, dark: string): Slot {
   const camera = new FramedCamera({ near: CLIP.near, far: CLIP.far });
   const grade = backdropGrade();
-  grade.painterly.setDark(linear(dark));
+  const darkLinear = linear(dark);
+  grade.exposure.setDark(darkLinear);
+  grade.painterly.setDark(darkLinear);
   const view = new View3D({
     camera,
     autoResize: true,
