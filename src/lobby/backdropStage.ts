@@ -77,7 +77,9 @@ export default function stageBackdrop(
       : Math.max(0.5, devicePixelRatio * params.resolutionScale);
 
   const applyParams = () => {
-    applyGradeParams(slot.grade, params);
+    if (applyGradeParams(slot.grade, params)) {
+      slot.view.passes = [...slot.grade.passes];
+    }
   };
 
   const emitTelemetry = (force = false) => {

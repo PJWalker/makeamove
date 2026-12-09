@@ -322,51 +322,113 @@ vec4 effect(vec2 uv) {
 `,
 };
 
-const GUIDE_BLUR: EffectFragment = {
+const KAWASE_DOWN_GUIDE: EffectFragment = {
   gpu: /* wgsl */ `
 fn effect(uv: vec2<f32>) -> vec4<f32> {
-  let center = sampleColor(uv);
-  let radius = fx.uBlend.y;
-  if (radius <= 0.01) {
-    return center;
-  }
-  let s = inputTexel() * radius;
-  let c = center * 4.0;
-  let n = sampleColor(clamp(uv + vec2<f32>(0.0, -s.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
-  let so = sampleColor(clamp(uv + vec2<f32>(0.0, s.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
-  let e = sampleColor(clamp(uv + vec2<f32>(s.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
-  let w = sampleColor(clamp(uv + vec2<f32>(-s.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
-  let nw = sampleColor(clamp(uv + vec2<f32>(-s.x, -s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
-  let ne = sampleColor(clamp(uv + vec2<f32>(s.x, -s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
-  let sw = sampleColor(clamp(uv + vec2<f32>(-s.x, s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
-  let se = sampleColor(clamp(uv + vec2<f32>(s.x, s.y), vec2<f32>(0.0), vec2<f32>(1.0)));
-  let blurred = (c + n + so + e + w + nw + ne + sw + se) * 0.0625;
-  let dLen = length(blurred.rg);
-  let dir = select(center.rg, blurred.rg / max(dLen, 1e-4), dLen > 1e-3);
-  return vec4<f32>(dir.x, dir.y, blurred.b, blurred.a);
+  let offset = clamp(fx.uBlend.y * 0.32, 0.5, 1.5);
+  let step = inputTexel() * offset;
+  let c = sampleColor(uv) * 4.0;
+  let nw = sampleColor(clamp(uv + vec2<f32>(-step.x, -step.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let ne = sampleColor(clamp(uv + vec2<f32>(step.x, -step.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let sw = sampleColor(clamp(uv + vec2<f32>(-step.x, step.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let se = sampleColor(clamp(uv + vec2<f32>(step.x, step.y), vec2<f32>(0.0), vec2<f32>(1.0)));
+  return (c + nw + ne + sw + se) * 0.125;
 }
 `,
   gl: /* glsl */ `
 vec4 effect(vec2 uv) {
-  vec4 center = sampleColor(uv);
-  float radius = uBlend.y;
-  if (radius <= 0.01) {
-    return center;
+  float offset = clamp(uBlend.y * 0.32, 0.5, 1.5);
+  vec2 step = inputTexel() * offset;
+  vec4 c = sampleColor(uv) * 4.0;
+  vec4 nw = sampleColor(clamp(uv + vec2(-step.x, -step.y), vec2(0.0), vec2(1.0)));
+  vec4 ne = sampleColor(clamp(uv + vec2(step.x, -step.y), vec2(0.0), vec2(1.0)));
+  vec4 sw = sampleColor(clamp(uv + vec2(-step.x, step.y), vec2(0.0), vec2(1.0)));
+  vec4 se = sampleColor(clamp(uv + vec2(step.x, step.y), vec2(0.0), vec2(1.0)));
+  return (c + nw + ne + sw + se) * 0.125;
+}
+`,
+};
+
+const KAWASE_UP_GUIDE: EffectFragment = {
+  gpu: /* wgsl */ `
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let offset = clamp(fx.uBlend.y * 0.32, 0.5, 1.5);
+  let hp = inputTexel() * 0.5 * offset;
+  let s1 = sampleColor(clamp(uv + vec2<f32>(-hp.x * 2.0, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let s2 = sampleColor(clamp(uv + vec2<f32>(hp.x * 2.0, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let s3 = sampleColor(clamp(uv + vec2<f32>(0.0, -hp.y * 2.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let s4 = sampleColor(clamp(uv + vec2<f32>(0.0, hp.y * 2.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let d1 = sampleColor(clamp(uv + vec2<f32>(-hp.x, hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let d2 = sampleColor(clamp(uv + vec2<f32>(hp.x, hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let d3 = sampleColor(clamp(uv + vec2<f32>(-hp.x, -hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let d4 = sampleColor(clamp(uv + vec2<f32>(hp.x, -hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  return (s1 + s2 + s3 + s4 + d1 + d2 + d3 + d4) / 12.0;
+}
+`,
+  gl: /* glsl */ `
+vec4 effect(vec2 uv) {
+  float offset = clamp(uBlend.y * 0.32, 0.5, 1.5);
+  vec2 hp = inputTexel() * 0.5 * offset;
+  vec4 s1 = sampleColor(clamp(uv + vec2(-hp.x * 2.0, 0.0), vec2(0.0), vec2(1.0)));
+  vec4 s2 = sampleColor(clamp(uv + vec2(hp.x * 2.0, 0.0), vec2(0.0), vec2(1.0)));
+  vec4 s3 = sampleColor(clamp(uv + vec2(0.0, -hp.y * 2.0), vec2(0.0), vec2(1.0)));
+  vec4 s4 = sampleColor(clamp(uv + vec2(0.0, hp.y * 2.0), vec2(0.0), vec2(1.0)));
+  vec4 d1 = sampleColor(clamp(uv + vec2(-hp.x, hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 d2 = sampleColor(clamp(uv + vec2(hp.x, hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 d3 = sampleColor(clamp(uv + vec2(-hp.x, -hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 d4 = sampleColor(clamp(uv + vec2(hp.x, -hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  return (s1 + s2 + s3 + s4 + d1 + d2 + d3 + d4) / 12.0;
+}
+`,
+};
+
+const KAWASE_UP_MERGE: EffectFragment = {
+  gpu: /* wgsl */ `
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let raw = sampleColor2(uv);
+  let blurAmt = fx.uBlend.y;
+  if (blurAmt <= 0.01) {
+    return raw;
   }
-  vec2 s = inputTexel() * radius;
-  vec4 c = center * 4.0;
-  vec4 n = sampleColor(clamp(uv + vec2(0.0, -s.y), vec2(0.0), vec2(1.0))) * 2.0;
-  vec4 so = sampleColor(clamp(uv + vec2(0.0, s.y), vec2(0.0), vec2(1.0))) * 2.0;
-  vec4 e = sampleColor(clamp(uv + vec2(s.x, 0.0), vec2(0.0), vec2(1.0))) * 2.0;
-  vec4 w = sampleColor(clamp(uv + vec2(-s.x, 0.0), vec2(0.0), vec2(1.0))) * 2.0;
-  vec4 nw = sampleColor(clamp(uv + vec2(-s.x, -s.y), vec2(0.0), vec2(1.0)));
-  vec4 ne = sampleColor(clamp(uv + vec2(s.x, -s.y), vec2(0.0), vec2(1.0)));
-  vec4 sw = sampleColor(clamp(uv + vec2(-s.x, s.y), vec2(0.0), vec2(1.0)));
-  vec4 se = sampleColor(clamp(uv + vec2(s.x, s.y), vec2(0.0), vec2(1.0)));
-  vec4 blurred = (c + n + so + e + w + nw + ne + sw + se) * 0.0625;
-  float dLen = length(blurred.rg);
-  vec2 dir = dLen > 1e-3 ? blurred.rg / max(dLen, 1e-4) : center.rg;
-  return vec4(dir.x, dir.y, blurred.b, blurred.a);
+  let offset = clamp(blurAmt * 0.32, 0.5, 1.5);
+  let hp = inputTexel() * 0.5 * offset;
+  let s1 = sampleColor(clamp(uv + vec2<f32>(-hp.x * 2.0, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let s2 = sampleColor(clamp(uv + vec2<f32>(hp.x * 2.0, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let s3 = sampleColor(clamp(uv + vec2<f32>(0.0, -hp.y * 2.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let s4 = sampleColor(clamp(uv + vec2<f32>(0.0, hp.y * 2.0), vec2<f32>(0.0), vec2<f32>(1.0)));
+  let d1 = sampleColor(clamp(uv + vec2<f32>(-hp.x, hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let d2 = sampleColor(clamp(uv + vec2<f32>(hp.x, hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let d3 = sampleColor(clamp(uv + vec2<f32>(-hp.x, -hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let d4 = sampleColor(clamp(uv + vec2<f32>(hp.x, -hp.y), vec2<f32>(0.0), vec2<f32>(1.0))) * 2.0;
+  let up = (s1 + s2 + s3 + s4 + d1 + d2 + d3 + d4) / 12.0;
+  let blended = mix(raw, up, clamp(blurAmt, 0.0, 1.0));
+  let dLen = length(blended.rg);
+  let dir = select(raw.rg, blended.rg / max(dLen, 1e-4), dLen > 1e-3);
+  return vec4<f32>(dir.x, dir.y, blended.b, blended.a);
+}
+`,
+  gl: /* glsl */ `
+vec4 effect(vec2 uv) {
+  vec4 raw = sampleColor2(uv);
+  float blurAmt = uBlend.y;
+  if (blurAmt <= 0.01) {
+    return raw;
+  }
+  float offset = clamp(blurAmt * 0.32, 0.5, 1.5);
+  vec2 hp = inputTexel() * 0.5 * offset;
+  vec4 s1 = sampleColor(clamp(uv + vec2(-hp.x * 2.0, 0.0), vec2(0.0), vec2(1.0)));
+  vec4 s2 = sampleColor(clamp(uv + vec2(hp.x * 2.0, 0.0), vec2(0.0), vec2(1.0)));
+  vec4 s3 = sampleColor(clamp(uv + vec2(0.0, -hp.y * 2.0), vec2(0.0), vec2(1.0)));
+  vec4 s4 = sampleColor(clamp(uv + vec2(0.0, hp.y * 2.0), vec2(0.0), vec2(1.0)));
+  vec4 d1 = sampleColor(clamp(uv + vec2(-hp.x, hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 d2 = sampleColor(clamp(uv + vec2(hp.x, hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 d3 = sampleColor(clamp(uv + vec2(-hp.x, -hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 d4 = sampleColor(clamp(uv + vec2(hp.x, -hp.y), vec2(0.0), vec2(1.0))) * 2.0;
+  vec4 up = (s1 + s2 + s3 + s4 + d1 + d2 + d3 + d4) / 12.0;
+  vec4 blended = mix(raw, up, clamp(blurAmt, 0.0, 1.0));
+  float dLen = length(blended.rg);
+  vec2 dir = dLen > 1e-3 ? blended.rg / max(dLen, 1e-4) : raw.rg;
+  return vec4(dir.x, dir.y, blended.b, blended.a);
 }
 `,
 };
@@ -1058,60 +1120,6 @@ fn gradeShoulder(light: f32, peak: f32) -> f32 {
   return sdr + reserve * (1.0 - exp(-excess / 4.5));
 }
 
-fn dbgHash21(p: vec2<f32>) -> f32 {
-  var p3 = fract(vec3<f32>(p.x, p.y, p.x) * vec3<f32>(0.1031, 0.1030, 0.0973));
-  p3 += vec3<f32>(dot(p3, p3.yxz + vec3<f32>(33.33)));
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-fn dbgVnoise(p: vec2<f32>) -> f32 {
-  let i = floor(p);
-  let f = fract(p);
-  let u = f * f * (3.0 - 2.0 * f);
-  let a = mix(dbgHash21(i), dbgHash21(i + vec2<f32>(1.0, 0.0)), u.x);
-  let b = mix(dbgHash21(i + vec2<f32>(0.0, 1.0)), dbgHash21(i + vec2<f32>(1.0, 1.0)), u.x);
-  return mix(a, b, u.y);
-}
-
-fn dbgBlendTan(tA: vec2<f32>, tB: vec2<f32>, w: f32) -> vec2<f32> {
-  let a2 = vec2<f32>(tA.x * tA.x - tA.y * tA.y, 2.0 * tA.x * tA.y);
-  let b2 = vec2<f32>(tB.x * tB.x - tB.y * tB.y, 2.0 * tB.x * tB.y);
-  let m2 = mix(a2, b2, w);
-  let angle = 0.5 * atan2(m2.y, m2.x);
-  return vec2<f32>(cos(angle), sin(angle));
-}
-
-fn dbgFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>, swirlAmt: f32) -> vec2<f32> {
-  let toFocus = (uv - flowA.xy) * vec2<f32>(1.5, 1.0);
-  let rLen = length(toFocus);
-  let radial = toFocus / max(rLen, 0.02);
-  let vortex = vec2<f32>(-radial.y, radial.x);
-  let swirlFalloff = exp(-rLen * 1.15);
-  let swirlGain = 0.35 + swirlAmt * 0.32;
-  let wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
-  let drift = vec2<f32>(flowB.x, flowB.y + wave);
-  let cp = uv * vec2<f32>(4.6, 2.9);
-  let e = 0.08;
-  let curlRaw = vec2<f32>(dbgVnoise(cp + vec2<f32>(0.0, e)) - dbgVnoise(cp - vec2<f32>(0.0, e)), -(dbgVnoise(cp + vec2<f32>(e, 0.0)) - dbgVnoise(cp - vec2<f32>(e, 0.0))));
-  let cLen = length(curlRaw);
-  let curl = select(vec2<f32>(1.0, 0.0), curlRaw / max(cLen, 1e-4), cLen > 1e-4);
-  let combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
-    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
-    + drift * 0.85
-    + curl * flowB.w * 0.65 * swirlGain;
-  let len = length(combined);
-  return select(vec2<f32>(1.0, 0.0), combined / max(len, 1e-4), len > 1e-4);
-}
-
-fn dbgLab(raw: vec3<f32>) -> vec3<f32> {
-  let pos = max(raw, vec3<f32>(0.0));
-  return sqrt(pos / (vec3<f32>(1.0) + pos * 0.45));
-}
-
-fn dbgDist(a: vec3<f32>, b: vec3<f32>) -> f32 {
-  return length((a - b) * vec3<f32>(0.62, 0.82, 0.46));
-}
-
 fn effect(uv: vec2<f32>) -> vec4<f32> {
   let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
   let texel = viewTexel();
@@ -1132,40 +1140,18 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
       let h = sampleColor2(uv).a;
       return vec4<f32>(vec3<f32>(clamp(h, 0.0, 1.0)), 1.0);
     }
-    let stepUv = texel * pixelRatio * (3.5 + fx.uBlend.y * 3.0);
-    let cLab = dbgLab(sampleColor(uv).rgb);
+    // For flow (2), high-pass (3), and delta-E (4), color is bound directly to the Dual-Kawase-blurred guide texture.
+    let g = sampleColor(uv);
     if (debugView > 3.5) {
-      let pLab = dbgLab(sampleColor2(uv).rgb);
-      let dE = clamp(dbgDist(cLab, pLab) / max(fx.uRefresh.y * 2.5, 0.05), 0.0, 1.0);
+      let dE = clamp(g.a / max(fx.uRefresh.y * 2.5, 0.05), 0.0, 1.0);
       return vec4<f32>(mix(vec3<f32>(0.02, 0.04, 0.08), vec3<f32>(1.0, 0.35, 0.85), dE), 1.0);
     }
-    let labR = dbgLab(sampleColor(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
-    let labL = dbgLab(sampleColor(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
-    let labU = dbgLab(sampleColor(clamp(uv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
-    let labD = dbgLab(sampleColor(clamp(uv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
     if (debugView > 2.5) {
-      let homeLab = (labR + labL + labU + labD) * 0.25;
-      let hp = dbgDist(cLab, homeLab);
-      let edge = (dbgDist(labR, cLab) + dbgDist(labL, cLab) + dbgDist(labU, cLab) + dbgDist(labD, cLab)) * 0.25;
-      let det = smoothstep(0.025, 0.21, max(hp * 1.15, edge));
-      return vec4<f32>(mix(vec3<f32>(0.03, 0.06, 0.14), vec3<f32>(1.0, 0.82, 0.28), det), 1.0);
+      return vec4<f32>(mix(vec3<f32>(0.03, 0.06, 0.14), vec3<f32>(1.0, 0.82, 0.28), clamp(g.b, 0.0, 1.0)), 1.0);
     }
-    let lR = dot(labR, vec3<f32>(0.299, 0.587, 0.114));
-    let lL = dot(labL, vec3<f32>(0.299, 0.587, 0.114));
-    let lU = dot(labU, vec3<f32>(0.299, 0.587, 0.114));
-    let lD = dot(labD, vec3<f32>(0.299, 0.587, 0.114));
-    let gx = lR - lL;
-    let gy = lU - lD;
-    let gLen = length(vec2<f32>(gx, gy));
-    let tanV = select(vec2<f32>(1.0, 0.0), vec2<f32>(-gy, gx) / max(gLen, 1e-4), gLen > 1e-4);
-    let swirlAmt = fx.uTone.w;
-    let sceneDir = dbgFlow(uv, fx.uFlowA, fx.uFlowB, swirlAmt);
-    let swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
-    let colourW = clamp(smoothstep(0.02, 0.16, gLen) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
-    let dir = dbgBlendTan(sceneDir, tanV, colourW);
-    let ang = atan2(dir.y, dir.x);
+    let ang = atan2(g.g, g.r);
     let wheel = 0.5 + 0.5 * cos(vec3<f32>(ang * 2.0, ang * 2.0 + 2.094, ang * 2.0 + 4.188));
-    return vec4<f32>(wheel * (0.45 + 0.55 * smoothstep(0.01, 0.14, gLen)), 1.0);
+    return vec4<f32>(wheel, 1.0);
   }
 
   let canvas = sampleColor2(uv);
@@ -1224,60 +1210,6 @@ float gradeShoulder(float light, float peak) {
   return sdr + reserve * (1.0 - exp(-excess / 4.5));
 }
 
-float dbgHash21(vec2 p) {
-  vec3 p3 = fract(vec3(p.x, p.y, p.x) * vec3(0.1031, 0.1030, 0.0973));
-  p3 += vec3(dot(p3, p3.yxz + vec3(33.33)));
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-float dbgVnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = mix(dbgHash21(i), dbgHash21(i + vec2(1.0, 0.0)), u.x);
-  float b = mix(dbgHash21(i + vec2(0.0, 1.0)), dbgHash21(i + vec2(1.0, 1.0)), u.x);
-  return mix(a, b, u.y);
-}
-
-vec2 dbgBlendTan(vec2 tA, vec2 tB, float w) {
-  vec2 a2 = vec2(tA.x * tA.x - tA.y * tA.y, 2.0 * tA.x * tA.y);
-  vec2 b2 = vec2(tB.x * tB.x - tB.y * tB.y, 2.0 * tB.x * tB.y);
-  vec2 m2 = mix(a2, b2, w);
-  float angle = 0.5 * atan(m2.y, m2.x);
-  return vec2(cos(angle), sin(angle));
-}
-
-vec2 dbgFlow(vec2 uv, vec4 flowA, vec4 flowB, float swirlAmt) {
-  vec2 toFocus = (uv - flowA.xy) * vec2(1.5, 1.0);
-  float rLen = length(toFocus);
-  vec2 radial = toFocus / max(rLen, 0.02);
-  vec2 vortex = vec2(-radial.y, radial.x);
-  float swirlFalloff = exp(-rLen * 1.15);
-  float swirlGain = 0.35 + swirlAmt * 0.32;
-  float wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
-  vec2 drift = vec2(flowB.x, flowB.y + wave);
-  vec2 cp = uv * vec2(4.6, 2.9);
-  float e = 0.08;
-  vec2 curlRaw = vec2(dbgVnoise(cp + vec2(0.0, e)) - dbgVnoise(cp - vec2(0.0, e)), -(dbgVnoise(cp + vec2(e, 0.0)) - dbgVnoise(cp - vec2(e, 0.0))));
-  float cLen = length(curlRaw);
-  vec2 curl = cLen > 1e-4 ? curlRaw / max(cLen, 1e-4) : vec2(1.0, 0.0);
-  vec2 combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
-    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
-    + drift * 0.85
-    + curl * flowB.w * 0.65 * swirlGain;
-  float len = length(combined);
-  return len > 1e-4 ? combined / max(len, 1e-4) : vec2(1.0, 0.0);
-}
-
-vec3 dbgLab(vec3 raw) {
-  vec3 pos = max(raw, vec3(0.0));
-  return sqrt(pos / (vec3(1.0) + pos * 0.45));
-}
-
-float dbgDist(vec3 a, vec3 b) {
-  return length((a - b) * vec3(0.62, 0.82, 0.46));
-}
-
 vec4 effect(vec2 uv) {
   vec3 luma = vec3(0.2126, 0.7152, 0.0722);
   vec2 texel = viewTexel();
@@ -1298,40 +1230,17 @@ vec4 effect(vec2 uv) {
       float h = sampleColor2(uv).a;
       return vec4(vec3(clamp(h, 0.0, 1.0)), 1.0);
     }
-    vec2 stepUv = texel * pixelRatio * (3.5 + uBlend.y * 3.0);
-    vec3 cLab = dbgLab(sampleColor(uv).rgb);
+    vec4 g = sampleColor(uv);
     if (debugView > 3.5) {
-      vec3 pLab = dbgLab(sampleColor2(uv).rgb);
-      float dE = clamp(dbgDist(cLab, pLab) / max(uRefresh.y * 2.5, 0.05), 0.0, 1.0);
+      float dE = clamp(g.a / max(uRefresh.y * 2.5, 0.05), 0.0, 1.0);
       return vec4(mix(vec3(0.02, 0.04, 0.08), vec3(1.0, 0.35, 0.85), dE), 1.0);
     }
-    vec3 labR = dbgLab(sampleColor(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
-    vec3 labL = dbgLab(sampleColor(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
-    vec3 labU = dbgLab(sampleColor(clamp(uv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
-    vec3 labD = dbgLab(sampleColor(clamp(uv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
     if (debugView > 2.5) {
-      vec3 homeLab = (labR + labL + labU + labD) * 0.25;
-      float hp = dbgDist(cLab, homeLab);
-      float edge = (dbgDist(labR, cLab) + dbgDist(labL, cLab) + dbgDist(labU, cLab) + dbgDist(labD, cLab)) * 0.25;
-      float det = smoothstep(0.025, 0.21, max(hp * 1.15, edge));
-      return vec4(mix(vec3(0.03, 0.06, 0.14), vec3(1.0, 0.82, 0.28), det), 1.0);
+      return vec4(mix(vec3(0.03, 0.06, 0.14), vec3(1.0, 0.82, 0.28), clamp(g.b, 0.0, 1.0)), 1.0);
     }
-    float lR = dot(labR, vec3(0.299, 0.587, 0.114));
-    float lL = dot(labL, vec3(0.299, 0.587, 0.114));
-    float lU = dot(labU, vec3(0.299, 0.587, 0.114));
-    float lD = dot(labD, vec3(0.299, 0.587, 0.114));
-    float gx = lR - lL;
-    float gy = lU - lD;
-    float gLen = length(vec2(gx, gy));
-    vec2 tanV = gLen > 1e-4 ? vec2(-gy, gx) / max(gLen, 1e-4) : vec2(1.0, 0.0);
-    float swirlAmt = uTone.w;
-    vec2 sceneDir = dbgFlow(uv, uFlowA, uFlowB, swirlAmt);
-    float swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
-    float colourW = clamp(smoothstep(0.02, 0.16, gLen) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
-    vec2 dir = dbgBlendTan(sceneDir, tanV, colourW);
-    float ang = atan(dir.y, dir.x);
+    float ang = atan(g.g, g.r);
     vec3 wheel = 0.5 + 0.5 * cos(vec3(ang * 2.0, ang * 2.0 + 2.094, ang * 2.0 + 4.188));
-    return vec4(wheel * (0.45 + 0.55 * smoothstep(0.01, 0.14, gLen)), 1.0);
+    return vec4(wheel, 1.0);
   }
 
   vec4 canvas = sampleColor2(uv);
@@ -1402,6 +1311,7 @@ export default class PainterlyEffect extends PostEffect {
   /** Previous-size canvas kept for 1 frame across resizes/DPR changes so strokes never reset. */
   private _staleCanvas: RenderTexture | null = null;
   private _loadPass: HistoryLoadPass | null = null;
+  private _guideDebug = false;
 
   private ensureCanvas(session: RenderSession): RenderTexture {
     const width = Math.max(1, Math.round(session.viewport.width));
@@ -1549,8 +1459,8 @@ export default class PainterlyEffect extends PostEffect {
     this.writeLane(this.uniforms, "uBlend", 1, Math.max(0, Math.min(8, radius)));
   }
 
-  /** Selects which render pass / diagnostic buffer is shown on screen. */
-  setDebugView(view: BackdropDebugView) {
+  /** Selects which render pass / diagnostic buffer is shown on screen; returns true if the render graph binding changed. */
+  setDebugView(view: BackdropDebugView): boolean {
     const modes: Record<BackdropDebugView, number> = {
       final: 0,
       scene: 1,
@@ -1560,6 +1470,10 @@ export default class PainterlyEffect extends PostEffect {
       impasto: 5,
     };
     this.writeLane(this.uniforms, "uBlend", 2, modes[view]);
+    const needsGuide = view === "flow" || view === "highpass" || view === "delta";
+    const changed = needsGuide !== this._guideDebug;
+    this._guideDebug = needsGuide;
+    return changed;
   }
 
   /** Sets the midtone painterly saturation boost. */
@@ -1601,6 +1515,21 @@ export default class PainterlyEffect extends PostEffect {
       format: "rgba16float",
       label: "painterly:guideRaw",
     });
+    const guideD1 = graph.createColor({
+      resolution: 0.125,
+      format: "rgba16float",
+      label: "painterly:guideD1",
+    });
+    const guideD2 = graph.createColor({
+      resolution: 0.0625,
+      format: "rgba16float",
+      label: "painterly:guideD2",
+    });
+    const guideU1 = graph.createColor({
+      resolution: 0.125,
+      format: "rgba16float",
+      label: "painterly:guideU1",
+    });
     const guide = graph.createColor({
       resolution: 0.25,
       format: "rgba16float",
@@ -1637,10 +1566,40 @@ export default class PainterlyEffect extends PostEffect {
     graph.addPass(
       new FullscreenPass({
         renderer: io.renderer,
-        label: "painterly:guideBlur",
-        fragment: GUIDE_BLUR,
+        label: "painterly:guideD1",
+        fragment: KAWASE_DOWN_GUIDE,
         uniforms: this.uniforms,
         reads: { color: guideRaw },
+        writes: guideD1,
+      }),
+    );
+    graph.addPass(
+      new FullscreenPass({
+        renderer: io.renderer,
+        label: "painterly:guideD2",
+        fragment: KAWASE_DOWN_GUIDE,
+        uniforms: this.uniforms,
+        reads: { color: guideD1 },
+        writes: guideD2,
+      }),
+    );
+    graph.addPass(
+      new FullscreenPass({
+        renderer: io.renderer,
+        label: "painterly:guideU1",
+        fragment: KAWASE_UP_GUIDE,
+        uniforms: this.uniforms,
+        reads: { color: guideD2 },
+        writes: guideU1,
+      }),
+    );
+    graph.addPass(
+      new FullscreenPass({
+        renderer: io.renderer,
+        label: "painterly:guideUp",
+        fragment: KAWASE_UP_MERGE,
+        uniforms: this.uniforms,
+        reads: { color: guideU1, color2: guideRaw },
         writes: guide,
       }),
     );
@@ -1679,7 +1638,7 @@ export default class PainterlyEffect extends PostEffect {
         label: "painterly:finish",
         fragment: FINISH,
         uniforms: this.uniforms,
-        reads: { color: io.input, color2: canvasNext },
+        reads: { color: this._guideDebug ? guide : io.input, color2: canvasNext },
         writes: io.output,
       }),
     );

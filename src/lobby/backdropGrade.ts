@@ -164,8 +164,8 @@ export type BackdropGrade = ReturnType<typeof backdropGrade>;
 
 const ACTIVE_EPSILON = 0.001;
 
-/** Pushes live tuning parameters into every post-processing pass on a slot. */
-export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
+/** Pushes live tuning parameters into every post-processing pass on a slot; returns true if the render graph needs rebuilding. */
+export function applyGradeParams(grade: BackdropGrade, params: BackdropParams): boolean {
   grade.ao.enabled = params.aoStrength > ACTIVE_EPSILON;
   grade.ao.setStrength(params.aoStrength);
   grade.ao.setRadius(params.aoRadius);
@@ -194,9 +194,10 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
   });
   grade.painterly.setWetMix(params.wetMix);
   grade.painterly.setGuideBlur(params.guideBlur);
-  grade.painterly.setDebugView(params.debugView);
+  const graphChanged = grade.painterly.setDebugView(params.debugView);
   grade.painterly.setSwirl(params.swirl);
   grade.painterly.setImpasto(params.impasto);
   grade.painterly.setColorBreak(params.colorBreak);
   grade.painterly.setSaturationBoost(params.saturationBoost);
+  return graphChanged;
 }
