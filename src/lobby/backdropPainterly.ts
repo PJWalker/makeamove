@@ -33,6 +33,31 @@ import type { Vec3 } from "./diorama/kit";
  * `uBlend`   is (wetMix, 0, 0, 0).
  */
 
+const KAWASE_DOWN: EffectFragment = {
+  gpu: /* wgsl */ `
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let step = inputTexel();
+  let c = sampleColor(uv).rgb * 4.0;
+  let nw = sampleColor(clamp(uv + vec2<f32>(-step.x, -step.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  let ne = sampleColor(clamp(uv + vec2<f32>(step.x, -step.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  let sw = sampleColor(clamp(uv + vec2<f32>(-step.x, step.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  let se = sampleColor(clamp(uv + vec2<f32>(step.x, step.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  return vec4<f32>((c + nw + ne + sw + se) * 0.125, 1.0);
+}
+`,
+  gl: /* glsl */ `
+vec4 effect(vec2 uv) {
+  vec2 step = inputTexel();
+  vec3 c = sampleColor(uv).rgb * 4.0;
+  vec3 nw = sampleColor(clamp(uv + vec2(-step.x, -step.y), vec2(0.0), vec2(1.0))).rgb;
+  vec3 ne = sampleColor(clamp(uv + vec2(step.x, -step.y), vec2(0.0), vec2(1.0))).rgb;
+  vec3 sw = sampleColor(clamp(uv + vec2(-step.x, step.y), vec2(0.0), vec2(1.0))).rgb;
+  vec3 se = sampleColor(clamp(uv + vec2(step.x, step.y), vec2(0.0), vec2(1.0))).rgb;
+  return vec4((c + nw + ne + sw + se) * 0.125, 1.0);
+}
+`,
+};
+
 const GUIDE: EffectFragment = {
   gpu: /* wgsl */ `
 fn hash21(p: vec2<f32>) -> f32 {
@@ -112,25 +137,31 @@ fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>) -> vec2<f32
 }
 
 fn effect(uv: vec2<f32>) -> vec4<f32> {
-  let pixelRatio = fx.uGrade.w;
   let swirlAmt = fx.uTone.w;
   let isInit = fx.uStyle.y < 0.5;
-  let stepUv = viewTexel() * pixelRatio * 3.5;
+  let stepUv = inputTexel() * 1.5;
 
-  let centerLab = linearToOklab(sampleColor(uv).rgb);
-  let labR = linearToOklab(sampleColor(clamp(uv + vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
-  let labL = linearToOklab(sampleColor(clamp(uv - vec2<f32>(stepUv.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
-  let labU = linearToOklab(sampleColor(clamp(uv + vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
-  let labD = linearToOklab(sampleColor(clamp(uv - vec2<f32>(0.0, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb);
+  // Dual Kawase 2nd stage on the 0.5x pre-blurred input: smooth 'home' colour + anti-aliased gradient.
+  let cRgb = sampleColor(uv).rgb;
+  let nwRgb = sampleColor(clamp(uv + vec2<f32>(-stepUv.x, -stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  let neRgb = sampleColor(clamp(uv + vec2<f32>(stepUv.x, -stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  let swRgb = sampleColor(clamp(uv + vec2<f32>(-stepUv.x, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  let seRgb = sampleColor(clamp(uv + vec2<f32>(stepUv.x, stepUv.y), vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+  let homeRgb = (cRgb * 4.0 + nwRgb + neRgb + swRgb + seRgb) * 0.125;
 
-  // High-pass distance from local 'home' colour + edge contrast.
-  let homeLab = (labR + labL + labU + labD) * 0.25;
+  let centerLab = linearToOklab(cRgb);
+  let homeLab = linearToOklab(homeRgb);
+  let labNW = linearToOklab(nwRgb);
+  let labNE = linearToOklab(neRgb);
+  let labSW = linearToOklab(swRgb);
+  let labSE = linearToOklab(seRgb);
+
   let highPass = oklabDist(centerLab, homeLab);
-  let meanEdge = (oklabDist(labR, centerLab) + oklabDist(labL, centerLab) + oklabDist(labU, centerLab) + oklabDist(labD, centerLab)) * 0.25;
-  let detail = smoothstep(0.025, 0.21, max(highPass * 1.15, meanEdge));
+  let meanEdge = (oklabDist(labNW, centerLab) + oklabDist(labNE, centerLab) + oklabDist(labSW, centerLab) + oklabDist(labSE, centerLab)) * 0.25;
+  let detail = smoothstep(0.02, 0.19, max(highPass * 1.35, meanEdge));
 
-  let gx = labR.x - labL.x;
-  let gy = labU.x - labD.x;
+  let gx = (labNE.x + labSE.x) - (labNW.x + labSW.x);
+  let gy = (labSW.x + labSE.x) - (labNW.x + labNE.x);
   let gradMag = length(vec2<f32>(gx, gy));
   var colourTan = vec2<f32>(1.0, 0.0);
   if (gradMag > 1e-4) {
@@ -239,24 +270,30 @@ vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB) {
 }
 
 vec4 effect(vec2 uv) {
-  float pixelRatio = uGrade.w;
   float swirlAmt = uTone.w;
   bool isInit = uStyle.y < 0.5;
-  vec2 stepUv = viewTexel() * pixelRatio * 3.5;
+  vec2 stepUv = inputTexel() * 1.5;
 
-  vec3 centerLab = linearToOklab(sampleColor(uv).rgb);
-  vec3 labR = linearToOklab(sampleColor(clamp(uv + vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
-  vec3 labL = linearToOklab(sampleColor(clamp(uv - vec2(stepUv.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
-  vec3 labU = linearToOklab(sampleColor(clamp(uv + vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
-  vec3 labD = linearToOklab(sampleColor(clamp(uv - vec2(0.0, stepUv.y), vec2(0.0), vec2(1.0))).rgb);
+  vec3 cRgb = sampleColor(uv).rgb;
+  vec3 nwRgb = sampleColor(clamp(uv + vec2(-stepUv.x, -stepUv.y), vec2(0.0), vec2(1.0))).rgb;
+  vec3 neRgb = sampleColor(clamp(uv + vec2(stepUv.x, -stepUv.y), vec2(0.0), vec2(1.0))).rgb;
+  vec3 swRgb = sampleColor(clamp(uv + vec2(-stepUv.x, stepUv.y), vec2(0.0), vec2(1.0))).rgb;
+  vec3 seRgb = sampleColor(clamp(uv + vec2(stepUv.x, stepUv.y), vec2(0.0), vec2(1.0))).rgb;
+  vec3 homeRgb = (cRgb * 4.0 + nwRgb + neRgb + swRgb + seRgb) * 0.125;
 
-  vec3 homeLab = (labR + labL + labU + labD) * 0.25;
+  vec3 centerLab = linearToOklab(cRgb);
+  vec3 homeLab = linearToOklab(homeRgb);
+  vec3 labNW = linearToOklab(nwRgb);
+  vec3 labNE = linearToOklab(neRgb);
+  vec3 labSW = linearToOklab(swRgb);
+  vec3 labSE = linearToOklab(seRgb);
+
   float highPass = oklabDist(centerLab, homeLab);
-  float meanEdge = (oklabDist(labR, centerLab) + oklabDist(labL, centerLab) + oklabDist(labU, centerLab) + oklabDist(labD, centerLab)) * 0.25;
-  float detail = smoothstep(0.025, 0.21, max(highPass * 1.15, meanEdge));
+  float meanEdge = (oklabDist(labNW, centerLab) + oklabDist(labNE, centerLab) + oklabDist(labSW, centerLab) + oklabDist(labSE, centerLab)) * 0.25;
+  float detail = smoothstep(0.02, 0.19, max(highPass * 1.35, meanEdge));
 
-  float gx = labR.x - labL.x;
-  float gy = labU.x - labD.x;
+  float gx = (labNE.x + labSE.x) - (labNW.x + labSW.x);
+  float gy = (labSW.x + labSE.x) - (labNW.x + labNE.x);
   float gradMag = length(vec2(gx, gy));
   vec2 colourTan = vec2(1.0, 0.0);
   if (gradMag > 1e-4) {
@@ -1445,8 +1482,13 @@ export default class PainterlyEffect extends PostEffect {
 
   public override build(graph: RenderGraph, io: EffectIO): void {
     const canvasPrev = graph.createColor({ format: "rgba16float", label: "painterly:prev" });
-    const guide = graph.createColor({
+    const kawaseHalf = graph.createColor({
       resolution: 0.5,
+      format: "rgba16float",
+      label: "painterly:kawaseHalf",
+    });
+    const guide = graph.createColor({
+      resolution: 0.25,
       format: "rgba16float",
       label: "painterly:guide",
     });
@@ -1462,10 +1504,19 @@ export default class PainterlyEffect extends PostEffect {
     graph.addPass(
       new FullscreenPass({
         renderer: io.renderer,
+        label: "painterly:kawaseHalf",
+        fragment: KAWASE_DOWN,
+        reads: { color: io.input },
+        writes: kawaseHalf,
+      }),
+    );
+    graph.addPass(
+      new FullscreenPass({
+        renderer: io.renderer,
         label: "painterly:guide",
         fragment: GUIDE,
         uniforms: this.uniforms,
-        reads: { color: io.input, color2: canvasPrev },
+        reads: { color: kawaseHalf, color2: canvasPrev },
         writes: guide,
       }),
     );
