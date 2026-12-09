@@ -1611,20 +1611,12 @@
       "count": 1
     }
   },
-  "src/lobby/backdropScene.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/lobby/backdropStage.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
       "count": 2
-    },
-    "promise/avoid-new": {
-      "count": 1
     }
   },
   "src/lobby/diorama/celBits.ts": {

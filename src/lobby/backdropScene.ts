@@ -1,5 +1,7 @@
 import { Diorama } from "./diorama/diorama";
 import { compose } from "./framing";
+import { SCENE_KINDS } from "./backdropParams";
+import type { SceneKind } from "./backdropParams";
 import bridge from "./scenes/bridge";
 import canyon from "./scenes/canyon";
 import castle from "./scenes/castle";
@@ -27,11 +29,10 @@ const RECIPES = {
   bridge,
   harbour,
   canyon,
-} satisfies Record<string, (d: Diorama, seed: string) => void>;
+} satisfies Record<SceneKind, (d: Diorama, seed: string) => void>;
 
-export type SceneKind = keyof typeof RECIPES;
-/** Every kind of scene, in a fixed order, so a kind can be picked by its index. */
-export const SCENE_KINDS = Object.keys(RECIPES) as SceneKind[];
+export { SCENE_KINDS };
+export type { SceneKind };
 
 /** A seed for a scene no one has seen before. */
 export const freshSeed = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -68,6 +69,6 @@ export function buildScene(kind: SceneKind, seed = freshSeed()) {
     },
     () => diorama.random(),
   );
-  return { kind, diorama, shot };
+  return { kind, seed, diorama, shot };
 }
 export type BackdropScene = ReturnType<typeof buildScene>;

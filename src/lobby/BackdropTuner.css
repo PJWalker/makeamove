@@ -1,0 +1,196 @@
+@layer components {
+  .backdrop-tuner {
+    pointer-events: auto;
+    position: fixed;
+    z-index: 30;
+    top: max(var(--space-3), env(safe-area-inset-top));
+    right: max(var(--space-3), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 48px);
+    width: min(320px, calc(100vw - 2 * var(--space-3)));
+    display: flex;
+    flex-direction: column;
+    border: 1px solid oklch(84% 0.08 82 / 0.24);
+    border-radius: 12px;
+    background: oklch(14% 0.015 260 / 0.86);
+    color: oklch(93% 0.015 82);
+    font-size: 12px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 18px 44px oklch(0% 0 0 / 0.55);
+    animation: backdrop-tuner-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .backdrop-tuner[data-morph="true"] {
+    animation: none;
+  }
+  @keyframes backdrop-tuner-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .backdrop-tuner-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid oklch(92% 0.02 82 / 0.12);
+  }
+  .backdrop-tuner-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .backdrop-tuner-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: oklch(90% 0.09 82);
+    letter-spacing: 0.01em;
+  }
+  .backdrop-tuner-stats {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: oklch(78% 0.02 250);
+  }
+  .backdrop-tuner-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .backdrop-tuner-chip {
+    padding: 3px 8px;
+    border: 1px solid oklch(92% 0.02 82 / 0.18);
+    border-radius: 6px;
+    background: oklch(24% 0.02 260 / 0.72);
+    color: oklch(92% 0.02 82);
+    font-size: 11px;
+    cursor: pointer;
+    transition: background 140ms var(--ease);
+  }
+  .backdrop-tuner-chip:hover:not(:disabled) {
+    background: oklch(32% 0.03 260 / 0.9);
+  }
+  .backdrop-tuner-chip:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .backdrop-tuner-close {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border: 1px solid oklch(92% 0.02 82 / 0.16);
+    border-radius: 6px;
+    background: transparent;
+    color: oklch(86% 0.02 82);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .backdrop-tuner-close:hover {
+    background: oklch(28% 0.02 260 / 0.8);
+  }
+  .backdrop-tuner-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .backdrop-tuner-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .backdrop-tuner-heading {
+    margin: 0;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: oklch(78% 0.06 82);
+  }
+  .backdrop-tuner-scenes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .backdrop-tuner-scene {
+    padding: 4px 6px;
+    border: 1px solid oklch(92% 0.02 82 / 0.14);
+    border-radius: 6px;
+    background: oklch(20% 0.015 260 / 0.65);
+    color: oklch(88% 0.02 82);
+    font-size: 11px;
+    text-transform: capitalize;
+    cursor: pointer;
+    transition:
+      background 140ms var(--ease),
+      border-color 140ms var(--ease);
+  }
+  .backdrop-tuner-scene:hover {
+    background: oklch(28% 0.025 260 / 0.85);
+  }
+  .backdrop-tuner-scene[aria-pressed="true"] {
+    border-color: oklch(80% 0.12 82 / 0.85);
+    background: oklch(34% 0.06 82 / 0.55);
+    color: oklch(97% 0.04 82);
+  }
+  .backdrop-tuner-seed {
+    display: flex;
+    gap: 6px;
+  }
+  .backdrop-tuner-input {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px;
+    border: 1px solid oklch(92% 0.02 82 / 0.18);
+    border-radius: 6px;
+    background: oklch(10% 0.01 260 / 0.72);
+    color: oklch(94% 0.015 82);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+  }
+  .backdrop-tuner-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: oklch(88% 0.02 82);
+    cursor: pointer;
+  }
+  .backdrop-tuner-row {
+    display: grid;
+    grid-template-columns: 82px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+  }
+  .backdrop-tuner-label {
+    color: oklch(86% 0.015 82);
+    white-space: nowrap;
+  }
+  .backdrop-tuner-range {
+    width: 100%;
+    accent-color: oklch(80% 0.12 82);
+    cursor: pointer;
+  }
+  .backdrop-tuner-value {
+    text-align: right;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: oklch(82% 0.03 82);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .backdrop-tuner,
+    .backdrop-tuner-chip,
+    .backdrop-tuner-scene {
+      animation: none;
+      transition: none;
+    }
+  }
+}

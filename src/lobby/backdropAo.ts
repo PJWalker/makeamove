@@ -1,6 +1,7 @@
 /* eslint-disable import/avoid-importing-barrel-files */
 import { FullscreenPass, PostEffect } from "@pixi/3d";
 import type { EffectFragment, EffectIO, RenderGraph } from "@pixi/3d";
+import { UniformGroup } from "pixi.js";
 
 /*
  * Half-resolution view-space hemisphere SSAO for the lobby dioramas: deepens
@@ -59,7 +60,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     n = -n;
   }
 
-  let radiusWorld = clamp(0.42 + d * 0.045, 0.48, 1.75);
+  let radiusWorld = clamp(0.42 + d * 0.045, 0.48, 1.75) * fx.uAo.y;
   let uvRadius = min(
     vec2<f32>(radiusWorld * abs(fxh.uFxClip.z) / (2.0 * d), radiusWorld * abs(fxh.uFxClip.w) / (2.0 * d)),
     vec2<f32>(0.042, 0.042)
@@ -80,7 +81,8 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     occ += smoothstep(0.22, 0.78, sinH) * rangeFade;
   }
   let distFade = 1.0 - smoothstep(26.0, 46.0, d);
-  let ao = 1.0 - clamp((occ * 0.125) * 1.45 * distFade, 0.0, 0.62);
+  let aoMax = clamp(0.62 * (fx.uAo.x / 1.45), 0.0, 0.85);
+  let ao = 1.0 - clamp((occ * 0.125) * fx.uAo.x * distFade, 0.0, aoMax);
   return vec4<f32>(ao, d, 0.0, 1.0);
 }
 `,
@@ -125,7 +127,7 @@ vec4 effect(vec2 uv) {
     n = -n;
   }
 
-  float radiusWorld = clamp(0.42 + d * 0.045, 0.48, 1.75);
+  float radiusWorld = clamp(0.42 + d * 0.045, 0.48, 1.75) * uAo.y;
   vec2 uvRadius = min(
     vec2(radiusWorld * abs(uFxClip.z) / (2.0 * d), radiusWorld * abs(uFxClip.w) / (2.0 * d)),
     vec2(0.042, 0.042)
@@ -146,7 +148,8 @@ vec4 effect(vec2 uv) {
     occ += smoothstep(0.22, 0.78, sinH) * rangeFade;
   }
   float distFade = 1.0 - smoothstep(26.0, 46.0, d);
-  float ao = 1.0 - clamp((occ * 0.125) * 1.45 * distFade, 0.0, 0.62);
+  float aoMax = clamp(0.62 * (uAo.x / 1.45), 0.0, 0.85);
+  float ao = 1.0 - clamp((occ * 0.125) * uAo.x * distFade, 0.0, aoMax);
   return vec4(ao, d, 0.0, 1.0);
 }
 `,
@@ -240,9 +243,25 @@ vec4 effect(vec2 uv) {
 `,
 };
 
+const DEFAULT_STRENGTH = 1.45;
+const MIN_RADIUS_SCALE = 0.2;
+
 /** Half-resolution bilateral screen-space ambient occlusion pass for smooth contact shadows. */
 export default class AmbientOcclusionEffect extends PostEffect {
-  // eslint-disable-next-line @typescript-eslint/class-methods-use-this
+  protected override readonly uniforms = new UniformGroup({
+    uAo: { value: new Float32Array([DEFAULT_STRENGTH, 1, 0, 0]), type: "vec4<f32>" },
+  });
+
+  /** Sets the occlusion strength (0 disables darkening; default 1.45). */
+  setStrength(strength: number) {
+    this.writeLane(this.uniforms, "uAo", 0, Math.max(0, strength));
+  }
+
+  /** Scales the world-space sampling radius (default 1.0). */
+  setRadius(radius: number) {
+    this.writeLane(this.uniforms, "uAo", 1, Math.max(MIN_RADIUS_SCALE, radius));
+  }
+
   public override build(graph: RenderGraph, io: EffectIO): void {
     const raw = graph.createColor({
       resolution: 0.5,
@@ -259,6 +278,7 @@ export default class AmbientOcclusionEffect extends PostEffect {
         renderer: io.renderer,
         label: "ao:sample",
         fragment: AO_SAMPLE,
+        uniforms: this.uniforms,
         reads: { depth: graph.sceneDepth },
         writes: raw,
       }),

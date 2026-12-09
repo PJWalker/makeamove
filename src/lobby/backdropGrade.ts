@@ -2,8 +2,10 @@
 import { FullscreenPass, PostEffect } from "@pixi/3d";
 import type { EffectFragment, EffectIO, RenderGraph } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
+import { UniformGroup } from "pixi.js";
 import AmbientOcclusionEffect from "./backdropAo";
 import DepthOfFieldEffect from "./backdropDof";
+import type { BackdropParams } from "./backdropParams";
 import PainterlyEffect from "./backdropPainterly";
 
 /*
@@ -57,21 +59,31 @@ vec4 effect(vec2 _uv) {
 const EXPOSURE_APPLY: EffectFragment = {
   gpu: /* wgsl */ `
 fn effect(uv: vec2<f32>) -> vec4<f32> {
-  let exposure = sampleColor2(vec2<f32>(0.5, 0.5)).r;
+  let exposure = sampleColor2(vec2<f32>(0.5, 0.5)).r * fx.uExposure.x;
   return vec4<f32>(min(sampleColor(uv).rgb, vec3<f32>(36.0)) * exposure, 1.0);
 }
 `,
   gl: /* glsl */ `
 vec4 effect(vec2 uv) {
-  float exposure = sampleColor2(vec2(0.5, 0.5)).r;
+  float exposure = sampleColor2(vec2(0.5, 0.5)).r * uExposure.x;
   return vec4(min(sampleColor(uv).rgb, vec3(36.0)) * exposure, 1.0);
 }
 `,
 };
 
+const MIN_EXPOSURE_BIAS = 0.1;
+
 /** Brings the picture to its exposure using a 1x1 measured luminance target, before depth of field and bloom. */
 class ExposureEffect extends PostEffect {
-  // eslint-disable-next-line @typescript-eslint/class-methods-use-this
+  protected override readonly uniforms = new UniformGroup({
+    uExposure: { value: new Float32Array([1, 0, 0, 0]), type: "vec4<f32>" },
+  });
+
+  /** Multiplies the auto-measured exposure (default 1.0). */
+  setBias(bias: number) {
+    this.writeLane(this.uniforms, "uExposure", 0, Math.max(MIN_EXPOSURE_BIAS, bias));
+  }
+
   public override build(graph: RenderGraph, io: EffectIO): void {
     const measured = graph.createColor({
       width: 1,
@@ -95,6 +107,7 @@ class ExposureEffect extends PostEffect {
         renderer: io.renderer,
         label: "exposure:apply",
         fragment: EXPOSURE_APPLY,
+        uniforms: this.uniforms,
         reads: { color: io.input, color2: measured },
         writes: io.output,
       }),
@@ -104,17 +117,38 @@ class ExposureEffect extends PostEffect {
 
 /** The passes that finish the backdrop's picture, in order, plus handles for dynamic uniforms. */
 export default function backdropGrade() {
+  const ao = new AmbientOcclusionEffect();
+  const exposure = new ExposureEffect();
   const dof = new DepthOfFieldEffect();
+  const bloom = new BloomEffect({ threshold: 1.18, intensity: 0.5, radius: 0.62 });
   const painterly = new PainterlyEffect();
   return {
-    passes: [
-      new AmbientOcclusionEffect(),
-      new ExposureEffect(),
-      dof,
-      new BloomEffect({ threshold: 1.18, intensity: 0.5, radius: 0.62 }),
-      painterly,
-    ],
+    passes: [ao, exposure, dof, bloom, painterly],
+    ao,
+    exposure,
     dof,
+    bloom,
     painterly,
   };
+}
+
+export type BackdropGrade = ReturnType<typeof backdropGrade>;
+
+/** Pushes live tuning parameters into every post-processing pass on a slot. */
+export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
+  grade.ao.setStrength(params.aoStrength);
+  grade.ao.setRadius(params.aoRadius);
+  grade.exposure.setBias(params.exposureBias);
+  grade.dof.setBlur(params.dofBlur);
+  grade.dof.setRange(params.dofRange);
+  grade.bloom.intensity = params.bloomIntensity;
+  grade.bloom.threshold = params.bloomThreshold;
+  grade.bloom.radius = params.bloomRadius;
+  grade.painterly.setBrushStrength(params.brushStrength);
+  grade.painterly.setBrushSize(params.brushSize);
+  grade.painterly.setSwirl(params.swirl);
+  grade.painterly.setImpasto(params.impasto);
+  grade.painterly.setColorBreak(params.colorBreak);
+  grade.painterly.setSaturationBoost(params.saturationBoost);
+  grade.painterly.setVignette(params.vignette);
 }

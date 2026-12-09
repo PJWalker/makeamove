@@ -147,6 +147,16 @@ export default class DepthOfFieldEffect extends PostEffect {
     this.writeLane(this.uniforms, "uDof", 0, Math.max(2, distance));
   }
 
+  /** Sets the depth-of-field sharp focus range in metres (default 4.8). */
+  setRange(range: number) {
+    this.writeLane(this.uniforms, "uDof", 1, Math.max(0.5, range));
+  }
+
+  /** Sets the maximum bokeh blur radius in CSS pixels (0 disables blur; default 4.5). */
+  setBlur(blurCssPx: number) {
+    this.writeLane(this.uniforms, "uDof", 2, Math.max(0, blurCssPx));
+  }
+
   /** Sets the device pixels per CSS pixel so bokeh radius stays consistent across displays. */
   setPixelRatio(ratio: number) {
     this.writeLane(this.uniforms, "uDof", 3, ratio);
