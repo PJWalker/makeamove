@@ -109,19 +109,20 @@ fn blendTangent(tA: vec2<f32>, tB: vec2<f32>, w: f32) -> vec2<f32> {
   return vec2<f32>(cos(angle), sin(angle));
 }
 
-fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>) -> vec2<f32> {
+fn conceptualFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>, swirlAmt: f32) -> vec2<f32> {
   let toFocus = (uv - flowA.xy) * vec2<f32>(1.5, 1.0);
   let rLen = length(toFocus);
   let radial = toFocus / max(rLen, 0.02);
   let vortex = vec2<f32>(-radial.y, radial.x);
   let swirlFalloff = exp(-rLen * 1.15);
+  let swirlGain = 0.35 + swirlAmt * 0.32;
   let wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
   let drift = vec2<f32>(flowB.x, flowB.y + wave);
   let curl = curlSwirl(uv * vec2<f32>(4.6, 2.9));
   let combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
-    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff)
+    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
     + drift * 0.85
-    + curl * flowB.w * 0.65;
+    + curl * flowB.w * 0.65 * swirlGain;
   let len = length(combined);
   if (len < 1e-4) {
     return vec2<f32>(1.0, 0.0);
@@ -165,9 +166,9 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     colourTan = vec2<f32>(-gy, gx) / gradMag;
   }
 
-  let sceneDir = conceptualFlow(uv, fx.uFlowA, fx.uFlowB);
-  let swirlBias = clamp(swirlAmt * 0.42, 0.0, 0.85);
-  let colourWeight = clamp(smoothstep(0.02, 0.16, gradMag) * (1.0 - swirlBias * 0.55), 0.0, 0.88);
+  let sceneDir = conceptualFlow(uv, fx.uFlowA, fx.uFlowB, swirlAmt);
+  let swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
+  let colourWeight = clamp(smoothstep(0.02, 0.16, gradMag) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
   var dir = blendTangent(sceneDir, colourTan, colourWeight);
 
   var seedDiff = 1.0;
@@ -239,19 +240,20 @@ vec2 blendTangent(vec2 tA, vec2 tB, float w) {
   return vec2(cos(angle), sin(angle));
 }
 
-vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB) {
+vec2 conceptualFlow(vec2 uv, vec4 flowA, vec4 flowB, float swirlAmt) {
   vec2 toFocus = (uv - flowA.xy) * vec2(1.5, 1.0);
   float rLen = length(toFocus);
   vec2 radial = toFocus / max(rLen, 0.02);
   vec2 vortex = vec2(-radial.y, radial.x);
   float swirlFalloff = exp(-rLen * 1.15);
+  float swirlGain = 0.35 + swirlAmt * 0.32;
   float wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
   vec2 drift = vec2(flowB.x, flowB.y + wave);
   vec2 curl = curlSwirl(uv * vec2(4.6, 2.9));
   vec2 combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
-    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff)
+    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
     + drift * 0.85
-    + curl * flowB.w * 0.65;
+    + curl * flowB.w * 0.65 * swirlGain;
   float len = length(combined);
   if (len < 1e-4) {
     return vec2(1.0, 0.0);
@@ -294,9 +296,9 @@ vec4 effect(vec2 uv) {
     colourTan = vec2(-gy, gx) / gradMag;
   }
 
-  vec2 sceneDir = conceptualFlow(uv, uFlowA, uFlowB);
-  float swirlBias = clamp(swirlAmt * 0.42, 0.0, 0.85);
-  float colourWeight = clamp(smoothstep(0.02, 0.16, gradMag) * (1.0 - swirlBias * 0.55), 0.0, 0.88);
+  vec2 sceneDir = conceptualFlow(uv, uFlowA, uFlowB, swirlAmt);
+  float swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
+  float colourWeight = clamp(smoothstep(0.02, 0.16, gradMag) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
   vec2 dir = blendTangent(sceneDir, colourTan, colourWeight);
 
   float seedDiff = 1.0;
@@ -1007,6 +1009,51 @@ fn gradeShoulder(light: f32, peak: f32) -> f32 {
   return sdr + reserve * (1.0 - exp(-excess / 4.5));
 }
 
+fn dbgHash21(p: vec2<f32>) -> f32 {
+  var p3 = fract(vec3<f32>(p.x, p.y, p.x) * vec3<f32>(0.1031, 0.1030, 0.0973));
+  p3 += vec3<f32>(dot(p3, p3.yxz + vec3<f32>(33.33)));
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+fn dbgVnoise(p: vec2<f32>) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let a = mix(dbgHash21(i), dbgHash21(i + vec2<f32>(1.0, 0.0)), u.x);
+  let b = mix(dbgHash21(i + vec2<f32>(0.0, 1.0)), dbgHash21(i + vec2<f32>(1.0, 1.0)), u.x);
+  return mix(a, b, u.y);
+}
+
+fn dbgBlendTan(tA: vec2<f32>, tB: vec2<f32>, w: f32) -> vec2<f32> {
+  let a2 = vec2<f32>(tA.x * tA.x - tA.y * tA.y, 2.0 * tA.x * tA.y);
+  let b2 = vec2<f32>(tB.x * tB.x - tB.y * tB.y, 2.0 * tB.x * tB.y);
+  let m2 = mix(a2, b2, w);
+  let angle = 0.5 * atan2(m2.y, m2.x);
+  return vec2<f32>(cos(angle), sin(angle));
+}
+
+fn dbgFlow(uv: vec2<f32>, flowA: vec4<f32>, flowB: vec4<f32>, swirlAmt: f32) -> vec2<f32> {
+  let toFocus = (uv - flowA.xy) * vec2<f32>(1.5, 1.0);
+  let rLen = length(toFocus);
+  let radial = toFocus / max(rLen, 0.02);
+  let vortex = vec2<f32>(-radial.y, radial.x);
+  let swirlFalloff = exp(-rLen * 1.15);
+  let swirlGain = 0.35 + swirlAmt * 0.32;
+  let wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
+  let drift = vec2<f32>(flowB.x, flowB.y + wave);
+  let cp = uv * vec2<f32>(4.6, 2.9);
+  let e = 0.08;
+  let curlRaw = vec2<f32>(dbgVnoise(cp + vec2<f32>(0.0, e)) - dbgVnoise(cp - vec2<f32>(0.0, e)), -(dbgVnoise(cp + vec2<f32>(e, 0.0)) - dbgVnoise(cp - vec2<f32>(e, 0.0))));
+  let cLen = length(curlRaw);
+  let curl = select(vec2<f32>(1.0, 0.0), curlRaw / max(cLen, 1e-4), cLen > 1e-4);
+  let combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
+    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
+    + drift * 0.85
+    + curl * flowB.w * 0.65 * swirlGain;
+  let len = length(combined);
+  return select(vec2<f32>(1.0, 0.0), combined / max(len, 1e-4), len > 1e-4);
+}
+
 fn dbgLab(raw: vec3<f32>) -> vec3<f32> {
   let pos = max(raw, vec3<f32>(0.0));
   return sqrt(pos / (vec3<f32>(1.0) + pos * 0.45));
@@ -1054,13 +1101,22 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
       let det = smoothstep(0.025, 0.21, max(hp * 1.15, edge));
       return vec4<f32>(mix(vec3<f32>(0.03, 0.06, 0.14), vec3<f32>(1.0, 0.82, 0.28), det), 1.0);
     }
-    let gx = labR.x - labL.x;
-    let gy = labU.x - labD.x;
+    let lR = dot(labR, vec3<f32>(0.299, 0.587, 0.114));
+    let lL = dot(labL, vec3<f32>(0.299, 0.587, 0.114));
+    let lU = dot(labU, vec3<f32>(0.299, 0.587, 0.114));
+    let lD = dot(labD, vec3<f32>(0.299, 0.587, 0.114));
+    let gx = lR - lL;
+    let gy = lU - lD;
     let gLen = length(vec2<f32>(gx, gy));
     let tanV = select(vec2<f32>(1.0, 0.0), vec2<f32>(-gy, gx) / max(gLen, 1e-4), gLen > 1e-4);
-    let ang = atan2(tanV.y, tanV.x);
+    let swirlAmt = fx.uTone.w;
+    let sceneDir = dbgFlow(uv, fx.uFlowA, fx.uFlowB, swirlAmt);
+    let swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
+    let colourW = clamp(smoothstep(0.02, 0.16, gLen) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
+    let dir = dbgBlendTan(sceneDir, tanV, colourW);
+    let ang = atan2(dir.y, dir.x);
     let wheel = 0.5 + 0.5 * cos(vec3<f32>(ang * 2.0, ang * 2.0 + 2.094, ang * 2.0 + 4.188));
-    return vec4<f32>(wheel * (0.25 + 0.75 * smoothstep(0.01, 0.14, gLen)), 1.0);
+    return vec4<f32>(wheel * (0.45 + 0.55 * smoothstep(0.01, 0.14, gLen)), 1.0);
   }
 
   let canvas = sampleColor2(uv);
@@ -1119,6 +1175,51 @@ float gradeShoulder(float light, float peak) {
   return sdr + reserve * (1.0 - exp(-excess / 4.5));
 }
 
+float dbgHash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.x, p.y, p.x) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += vec3(dot(p3, p3.yxz + vec3(33.33)));
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float dbgVnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = mix(dbgHash21(i), dbgHash21(i + vec2(1.0, 0.0)), u.x);
+  float b = mix(dbgHash21(i + vec2(0.0, 1.0)), dbgHash21(i + vec2(1.0, 1.0)), u.x);
+  return mix(a, b, u.y);
+}
+
+vec2 dbgBlendTan(vec2 tA, vec2 tB, float w) {
+  vec2 a2 = vec2(tA.x * tA.x - tA.y * tA.y, 2.0 * tA.x * tA.y);
+  vec2 b2 = vec2(tB.x * tB.x - tB.y * tB.y, 2.0 * tB.x * tB.y);
+  vec2 m2 = mix(a2, b2, w);
+  float angle = 0.5 * atan(m2.y, m2.x);
+  return vec2(cos(angle), sin(angle));
+}
+
+vec2 dbgFlow(vec2 uv, vec4 flowA, vec4 flowB, float swirlAmt) {
+  vec2 toFocus = (uv - flowA.xy) * vec2(1.5, 1.0);
+  float rLen = length(toFocus);
+  vec2 radial = toFocus / max(rLen, 0.02);
+  vec2 vortex = vec2(-radial.y, radial.x);
+  float swirlFalloff = exp(-rLen * 1.15);
+  float swirlGain = 0.35 + swirlAmt * 0.32;
+  float wave = sin(uv.y * (5.0 + flowB.z * 9.0) + uv.x * (3.0 + flowB.z * 5.0)) * flowB.z * 0.45;
+  vec2 drift = vec2(flowB.x, flowB.y + wave);
+  vec2 cp = uv * vec2(4.6, 2.9);
+  float e = 0.08;
+  vec2 curlRaw = vec2(dbgVnoise(cp + vec2(0.0, e)) - dbgVnoise(cp - vec2(0.0, e)), -(dbgVnoise(cp + vec2(e, 0.0)) - dbgVnoise(cp - vec2(e, 0.0))));
+  float cLen = length(curlRaw);
+  vec2 curl = cLen > 1e-4 ? curlRaw / max(cLen, 1e-4) : vec2(1.0, 0.0);
+  vec2 combined = radial * flowA.z * (0.55 + 0.45 * swirlFalloff)
+    + vortex * flowA.w * (0.45 + 0.95 * swirlFalloff) * swirlGain
+    + drift * 0.85
+    + curl * flowB.w * 0.65 * swirlGain;
+  float len = length(combined);
+  return len > 1e-4 ? combined / max(len, 1e-4) : vec2(1.0, 0.0);
+}
+
 vec3 dbgLab(vec3 raw) {
   vec3 pos = max(raw, vec3(0.0));
   return sqrt(pos / (vec3(1.0) + pos * 0.45));
@@ -1166,13 +1267,22 @@ vec4 effect(vec2 uv) {
       float det = smoothstep(0.025, 0.21, max(hp * 1.15, edge));
       return vec4(mix(vec3(0.03, 0.06, 0.14), vec3(1.0, 0.82, 0.28), det), 1.0);
     }
-    float gx = labR.x - labL.x;
-    float gy = labU.x - labD.x;
+    float lR = dot(labR, vec3(0.299, 0.587, 0.114));
+    float lL = dot(labL, vec3(0.299, 0.587, 0.114));
+    float lU = dot(labU, vec3(0.299, 0.587, 0.114));
+    float lD = dot(labD, vec3(0.299, 0.587, 0.114));
+    float gx = lR - lL;
+    float gy = lU - lD;
     float gLen = length(vec2(gx, gy));
     vec2 tanV = gLen > 1e-4 ? vec2(-gy, gx) / max(gLen, 1e-4) : vec2(1.0, 0.0);
-    float ang = atan(tanV.y, tanV.x);
+    float swirlAmt = uTone.w;
+    vec2 sceneDir = dbgFlow(uv, uFlowA, uFlowB, swirlAmt);
+    float swirlBias = clamp(swirlAmt / (swirlAmt + 1.8), 0.0, 0.96);
+    float colourW = clamp(smoothstep(0.02, 0.16, gLen) * (1.0 - swirlBias * 0.88), 0.0, 0.92);
+    vec2 dir = dbgBlendTan(sceneDir, tanV, colourW);
+    float ang = atan(dir.y, dir.x);
     vec3 wheel = 0.5 + 0.5 * cos(vec3(ang * 2.0, ang * 2.0 + 2.094, ang * 2.0 + 4.188));
-    return vec4(wheel * (0.25 + 0.75 * smoothstep(0.01, 0.14, gLen)), 1.0);
+    return vec4(wheel * (0.45 + 0.55 * smoothstep(0.01, 0.14, gLen)), 1.0);
   }
 
   vec4 canvas = sampleColor2(uv);
