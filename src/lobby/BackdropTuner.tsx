@@ -22,7 +22,6 @@ interface SliderSpec {
 }
 
 const COPIED_MS = 1400;
-const PERCENT = 100;
 const THREE_DP = 3;
 const fmt2 = (v: number) => v.toFixed(2);
 const fmt3 = (v: number) => v.toFixed(THREE_DP);
@@ -32,7 +31,6 @@ const fmtDeg = (v: number) => `${v > 0 ? "+" : ""}${String(Math.round(v))}°`;
 const fmtPx = (v: number) => `${v.toFixed(1)}px`;
 const fmtM = (v: number) => `${v.toFixed(1)}m`;
 const fmtSec = (v: number) => `${v.toFixed(1)}s`;
-const fmtPct = (v: number) => `${String(Math.round(v * PERCENT))}%`;
 
 const VIEW_LABELS: Record<BackdropDebugView, string> = {
   final: "Final",
@@ -88,14 +86,6 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         max: 4.5,
         step: 0.05,
         format: fmtMult,
-      },
-      {
-        key: "ribbonShare",
-        label: "Ribbon / oval",
-        min: 0,
-        max: 1,
-        step: 0.02,
-        format: fmtPct,
       },
       { key: "regionBend", label: "Region bend", min: 0, max: 18, step: 0.1, format: fmt2 },
       { key: "strokeLaziness", label: "Laziness", min: 0, max: 4, step: 0.05, format: fmt2 },

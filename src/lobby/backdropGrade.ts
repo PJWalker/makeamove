@@ -193,7 +193,6 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams) {
     edgeSoftness: params.edgeSoftness,
   });
   grade.painterly.setWetMix(params.wetMix);
-  grade.painterly.setRibbonShare(params.ribbonShare);
   grade.painterly.setDebugView(params.debugView);
   grade.painterly.setSwirl(params.swirl);
   grade.painterly.setImpasto(params.impasto);
