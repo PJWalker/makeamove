@@ -97,7 +97,6 @@ export const practicedField = (ability: string) => `practiced-${ability}`;
 export const documentTrackField = (document: string) => `track-${document}`;
 
 const documentsById = new Map(RULEBOOK.playwall.map((document) => [document.id, document]));
-export const documentById = (id: string) => documentsById.get(id);
 
 /** Every document with this code: almost always one. */
 export const documentsWithCode = (code: string) =>
