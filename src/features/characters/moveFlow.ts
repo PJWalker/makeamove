@@ -36,7 +36,7 @@ export function startMove(
       return;
     }
     campaign.moves.targets(null);
-    if (asksFirst(systemOf(campaign), move))
+    if (asksFirst(systemOf(campaign), move, getCharacter(campaign, characterId)))
       campaign.moves.ask({
         moveId: move.id,
         characterId,

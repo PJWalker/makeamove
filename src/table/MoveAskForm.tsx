@@ -184,7 +184,7 @@ function AskStep({
         }}
       />
       <RollActions
-        modes={check ? rollModesFor(system, move) : undefined}
+        modes={check ? rollModesFor(system, move, c) : undefined}
         defaultLabel={system.defaultRollLabel ?? "Roll"}
         rollFor={rollFor}
         onRoll={go}

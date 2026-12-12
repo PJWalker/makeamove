@@ -1,184 +1,35 @@
-import { md } from "../../macros/markdown.macro" with { type: "macro" };
-import { plainText, richTextFromPlain } from "../../data/richText";
-import type { RichText } from "../../data/richText";
-import type { Roll } from "../../features/dice/notation";
+import { plainText } from "../../data/richText";
 import { resolveEffects } from "../effects";
-import type { ActionDef, CheckStep, FollowUpDef, GameSystem } from "../types";
-import { chaosOf, countThrees, effectiveThrees, resultOf } from "./dice";
+import type { GameSystem } from "../types";
+import { ABILITIES, FOLLOW_UPS, askTheAgency, qualityRolls, skillCheck } from "./actions";
 import { GM_REFERENCE, library } from "./library";
+import {
+  SIX_SIDED_DIE,
+  SKILL_CHECK,
+  TEN_SIDED_DIE,
+  TRACK_SIZE,
+  WORK_LIFE,
+  agentAbilities,
+  hasOpened,
+  openDocuments,
+} from "./playwall";
 import { MAX_QA, QUALITIES, qaResource } from "./qualities";
-import { RULEBOOK, startingAbilities } from "./rulebook";
-import type { AbilityRules } from "./rulebook";
+import { MODES, formulaFor, readRoll, summary } from "./reading";
+import { RULEBOOK } from "./rulebook";
 
 /*
  * Triangle Agency: Agents roll six d4s with one of their nine Qualities, and
  * each 3 is a success. Burnout, set by the GM for the whole campaign, takes
  * 3s away; Quality Assurances spent after the roll add or remove them.
- * Every die that isn't a 3 feeds the GM's Chaos pool.
+ * Every die that isn't a 3 feeds the GM's Chaos pool. The Playwall's
+ * documents (playwall.ts) grant Agents abilities and extra dice.
  */
 
-const DICE = "6d4";
-const BURNOUT = "Burnout";
-const QA = "QA";
-const TRACK_SIZE = 30;
 const DEFAULT_TRIGGER_SIZE = 5;
-/** The most Chaos a single follow-up button adds. */
-const MAX_CHAOS_BUTTON = 30;
 
-/** The sum of a roll's numbers with this label: its Burnout, or the QA spent on it. */
-const chips = (roll: Roll | undefined, label: string) => {
-  let sum = 0;
-  for (const term of roll?.terms ?? [])
-    if (term.kind === "flat" && term.label === label) sum += term.sign * term.value;
-  return sum;
-};
+const actionsById = new Map(ABILITIES.map((ability) => [ability.id, ability]));
 
-/** What a roll comes to: the Quality it was made with, how many 3s count, its result and its Chaos. */
-function readRoll(roll: Roll | undefined, natural: number[] = []) {
-  const first = roll?.terms[0];
-  const values =
-    first?.kind === "dice"
-      ? first.dice.flatMap((die) => (die.disabled ? [] : [die.value]))
-      : natural;
-  const burnout = Math.max(0, chips(roll, BURNOUT));
-  const rolled = countThrees(values);
-  const threes = effectiveThrees(rolled, burnout, chips(roll, QA));
-  const result = resultOf(threes);
-  return {
-    quality: first?.kind === "dice" ? first.label : undefined,
-    threes,
-    result,
-    chaos: chaosOf(values.length - rolled, burnout, result === "triscendence"),
-  };
-}
-
-const TRISCENDENCE: RichText = md(
-  "**Triscendence.** Choose one: **All Hands**, add any number of 3s to this roll; **Circle Back**, refresh any 3 QAs; **Employee of the Moment**, receive 3 Commendations.",
-);
-
-const append = (text: RichText, more: RichText): RichText => ({
-  ...text,
-  content: [...(text.content ?? []), ...(more.content ?? [])],
-});
-
-type Outcomes = Record<"failure" | "success" | "triscendence", RichText>;
-
-/** A roll of six d4s with a Quality, offering that Quality's QA and the Chaos it makes. */
-const check = (outcomes: Outcomes, extra: Partial<CheckStep> = {}): CheckStep => ({
-  kind: "check",
-  outcomes: {
-    ...outcomes,
-    triscendence: append(outcomes.triscendence, TRISCENDENCE),
-  },
-  followUps: { triscendence: ["employee-of-the-moment"] },
-  followUpsFor: (roll) => {
-    const { quality, chaos } = readRoll(roll);
-    const id = QUALITIES.find((q) => q.name === quality)?.id;
-    return [
-      ...(id ? [`qa-${id}-add`, `qa-${id}-remove`] : []),
-      ...(chaos > 0 ? [`chaos-${String(Math.min(chaos, MAX_CHAOS_BUTTON))}`] : []),
-    ];
-  },
-  ...extra,
-});
-
-const qualityRolls: ActionDef[] = QUALITIES.map((quality) => ({
-  id: `roll-${quality.id}`,
-  name: quality.name,
-  category: "quality",
-  trigger: `When you act with ${quality.name}`,
-  text: richTextFromPlain(quality.text),
-  steps: [
-    check(
-      {
-        success: md("You succeed. Each extra 3 is yours to spend on the situation."),
-        triscendence: md("You succeed, perfectly."),
-        failure: md("You fail, and Reality reacts."),
-      },
-      { stat: quality.id },
-    ),
-  ],
-}));
-
-const askTheAgency: ActionDef = {
-  id: "ask-the-agency",
-  name: "Ask the Agency",
-  category: "agency",
-  trigger: "When you ask the Agency to adjust Reality",
-  text: md(
-    "Describe the chain of cause and effect that gets you what you want, then roll a fitting Quality.",
-  ),
-  steps: [
-    check(
-      {
-        success: md("Your Causality Chain comes into effect."),
-        triscendence: md("Your Causality Chain comes into effect."),
-        failure: md(
-          "Reality retaliates. Further attempts to alter Reality in this location suffer +1 Burnout.",
-        ),
-      },
-      { ask: { kind: "stat" } },
-    ),
-  ],
-};
-
-const anomalyName = (id: string) => RULEBOOK.anomalies.find((a) => a.id === id)?.name ?? id;
-
-const abilityAction = (ability: AbilityRules): ActionDef => {
-  const quality = QUALITIES.find((q) => q.id === ability.quality);
-  return {
-    id: ability.id,
-    name: ability.name,
-    category: "ability",
-    trigger: ability.synopsis || `${anomalyName(ability.anomaly)} ability`,
-    text: ability.text,
-    steps: ability.outcomes ? [check(ability.outcomes, quality ? { stat: quality.id } : {})] : [],
-    tags: [ability.anomaly],
-  };
-};
-
-const ABILITIES = RULEBOOK.abilities.map((ability) => abilityAction(ability));
-
-const FOLLOW_UPS: FollowUpDef[] = [
-  ...QUALITIES.flatMap((quality): FollowUpDef[] => [
-    {
-      id: `qa-${quality.id}-add`,
-      kind: "chip",
-      label: `Spend ${quality.name} QA: +1 3`,
-      value: 1,
-      chip: QA,
-      cost: { resource: qaResource(quality.id), by: -1 },
-    },
-    {
-      id: `qa-${quality.id}-remove`,
-      kind: "chip",
-      label: `Spend ${quality.name} QA: −1 3`,
-      value: -1,
-      chip: QA,
-      cost: { resource: qaResource(quality.id), by: -1 },
-    },
-  ]),
-  ...Array.from({ length: MAX_CHAOS_BUTTON }, (_, index): FollowUpDef => {
-    const by = index + 1;
-    return {
-      id: `chaos-${String(by)}`,
-      kind: "counter",
-      label: `Add ${String(by)} Chaos`,
-      by,
-      systemCounter: "chaos",
-    };
-  }),
-  {
-    id: "employee-of-the-moment",
-    kind: "bump",
-    label: "Receive 3 Commendations",
-    field: "commendations",
-    by: 3,
-  },
-];
-
-const cost = (requisition: string) =>
-  RULEBOOK.requisitions.find((r) => r.id === requisition)?.cost ?? 0;
+const requisition = (id: string) => RULEBOOK.requisitions.find((r) => r.id === id);
 
 const triangleAgency: GameSystem = {
   id: "triangle-agency",
@@ -214,23 +65,26 @@ const triangleAgency: GameSystem = {
     max: MAX_QA,
   })),
   modifier: () => 0,
-  baseRoll: DICE,
-  checkRoll(_formula, { stat, campaign }) {
-    const quality = QUALITIES.find((q) => q.id === stat)?.name ?? "Roll";
-    const burnout = Math.max(0, Math.floor(Number(campaign["burnout"] ?? 0)));
-    return `${DICE}[${quality}]${burnout ? `+${String(burnout)}[${BURNOUT}]` : ""}`;
-  },
+  baseRoll: "6d4",
+  checkRoll: (_formula, context) => formulaFor(context),
+  rollModes: MODES.map((mode) => ({
+    id: mode.id,
+    label: mode.label,
+    roll: mode.d10 ? "1d10" : "6d4",
+    categories: ["ability"],
+    available: (character) =>
+      (!mode.d6 || hasOpened(character, SIX_SIDED_DIE)) &&
+      (!mode.d10 || hasOpened(character, TEN_SIDED_DIE)),
+  })),
   results: [
+    { id: "unl3ash", label: "UNL3ASH", tone: "good" },
     { id: "triscendence", label: "Triscendence", tone: "good" },
     { id: "success", label: "Success", tone: "good" },
     { id: "failure", label: "Failure", tone: "bad" },
   ],
   result: (_total, natural, roll) => readRoll(roll, natural).result,
-  rollSummary(roll) {
-    const { threes, chaos } = readRoll(roll);
-    return `${String(threes)} × 3 · ${String(chaos)} Chaos`;
-  },
-  actions: [...qualityRolls, askTheAgency, ...ABILITIES],
+  rollSummary: summary,
+  actions: [...qualityRolls, askTheAgency, skillCheck, ...ABILITIES],
   actionCategories: [
     { id: "quality", label: "Qualities" },
     { id: "agency", label: "The Agency" },
@@ -259,14 +113,13 @@ const triangleAgency: GameSystem = {
       default: "",
       for: "pc" as const,
     })),
+    { id: "playwall", default: "", for: "pc" as const },
     ...[
       "commendations",
       "demerits",
       "careerCommendations",
       "careerDemerits",
-      "anomalyTrack",
-      "realityTrack",
-      "competencyTrack",
+      ...WORK_LIFE.flatMap((track) => [track.marked, track.struck]),
       "realityTrigger",
     ].map((id) => ({ id, default: 0, for: "pc" as const })),
   ],
@@ -303,11 +156,11 @@ const triangleAgency: GameSystem = {
   },
   actionsFor(character) {
     if (character.kind === "npc") return [];
-    const starting = new Set(startingAbilities(String(character.data["anomaly"] ?? "")));
     return [
       ...qualityRolls,
       askTheAgency,
-      ...ABILITIES.filter((ability) => starting.has(ability.id)),
+      ...agentAbilities(character).flatMap((id) => actionsById.get(id) ?? []),
+      ...(hasOpened(character, SKILL_CHECK) ? [skillCheck] : []),
     ];
   },
   tokenStats: () => [],
@@ -355,9 +208,12 @@ const triangleAgency: GameSystem = {
     scores: {},
   },
   acquireItem(item, character) {
-    const price = cost(item.id);
+    const rules = requisition(item.id);
+    const price = rules?.cost ?? 0;
     const label = `Requisition (${String(price)} Commendations)`;
     if (!character) return { label };
+    if (rules?.requires && !openDocuments(character).some((d) => d.id === rules.requires))
+      return { label, blocked: "Not yet available to this Agent" };
     const commendations = Number(character.data["commendations"] ?? 0);
     return commendations < price
       ? { label, blocked: "Not enough Commendations" }

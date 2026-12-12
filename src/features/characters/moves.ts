@@ -63,14 +63,20 @@ export function needsChoice(action: ActionDef): Ask | null {
   return checkOf(action)?.ask ?? null;
 }
 
-/** Whether using this action opens the roll dialog: it asks for something, or the system offers roll modes. */
-export function asksFirst(system: GameSystem, action: ActionDef): boolean {
-  return !!needsChoice(action) || (rollModesFor(system, action).length > 0 && !!checkOf(action));
+/** Whether using this action opens the roll dialog: it asks for something, or the system offers the character roll modes. */
+export function asksFirst(system: GameSystem, action: ActionDef, character?: CharacterView) {
+  return (
+    !!needsChoice(action) ||
+    (rollModesFor(system, action, character).length > 0 && !!checkOf(action))
+  );
 }
 
-export function rollModesFor(system: GameSystem, action: ActionDef) {
+/** The roll modes a character may pick for an action; with no character, only those open to anyone. */
+export function rollModesFor(system: GameSystem, action: ActionDef, character?: CharacterView) {
   return (system.rollModes ?? []).filter(
-    (mode) => !mode.categories || mode.categories.includes(action.category),
+    (mode) =>
+      (!mode.categories || mode.categories.includes(action.category)) &&
+      (!mode.available || (character !== undefined && mode.available(character))),
   );
 }
 
@@ -137,7 +143,7 @@ export function planMove(
   const variant = variants.find((entry) => entry.id === choice.variant) ?? variants[0];
   const rollValues = variant?.values ?? {};
   let formula =
-    rollModesFor(system, action).find((m) => m.id === choice.mode)?.roll ?? system.baseRoll;
+    rollModesFor(system, action, c).find((m) => m.id === choice.mode)?.roll ?? system.baseRoll;
   const stat = check?.ask?.kind === "stat" ? choice.stat : check?.stat;
   const def = stat ? system.stats.find((s) => s.id === stat) : undefined;
   // The stat goes in even at +0, so its chip shows which stat was rolled.
@@ -177,7 +183,8 @@ export function planMove(
     if (m.until === "next-roll") spends.push(m.id);
   }
   if (choice.extra) formula += signed(choice.extra, "Bonus");
-  formula = system.checkRoll?.(formula, { stat, character: c, action, campaign }) ?? formula;
+  const context = { stat, character: c, action, campaign, mode: choice.mode };
+  formula = system.checkRoll?.(formula, context) ?? formula;
   return {
     formula,
     spends,

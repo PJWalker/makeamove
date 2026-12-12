@@ -139,6 +139,8 @@ export interface RollMode {
   roll: string;
   /** Limit this mode to action categories such as Blades action rolls. */
   categories?: string[];
+  /** Whether a character can roll this way; by default, anyone can. */
+  available?: (character: CharacterView) => boolean;
 }
 
 /** Something asked of the player before an action rolls. */
@@ -809,6 +811,8 @@ export interface CheckRollContext {
   action?: ActionDef | undefined;
   /** The system's campaign-wide data. */
   campaign: Record<string, DataValue>;
+  /** The roll mode chosen, if any. */
+  mode?: string | undefined;
 }
 
 /** Context used by result rules that compare a roll against a difficulty. */

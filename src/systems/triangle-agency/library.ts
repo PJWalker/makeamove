@@ -7,7 +7,8 @@ import { RULEBOOK, startingAbilities } from "./rulebook";
 
 /*
  * How Triangle Agency lays out its Libraries, each Anomaly holding its
- * abilities, and the GM's reference.
+ * starting abilities (the Playwall's stay secret until an Agent opens them),
+ * and the GM's reference.
  */
 
 const entity = (id: string, name: string, text: RichText): LibraryNode => ({
@@ -26,13 +27,6 @@ export const library = (agencyMoves: string[]): LibraryLayoutCollection[] => [
           id: `${anomaly.id}-starting`,
           name: "Starting abilities",
           entries: startingAbilities(anomaly.id).map((move) => ({ move })),
-        },
-        {
-          id: `${anomaly.id}-playwall`,
-          name: "Playwall abilities",
-          entries: RULEBOOK.abilities.flatMap((a) =>
-            a.anomaly === anomaly.id && a.reference ? [{ move: a.id, note: a.reference }] : [],
-          ),
         },
       ],
     })),

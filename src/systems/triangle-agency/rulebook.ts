@@ -19,6 +19,31 @@ export interface AbilityRules {
   text: RichText;
   /** By result id; missing for abilities that don't roll. */
   outcomes?: Record<"failure" | "success" | "triscendence", RichText>;
+  /** Its Peer Review question; filling an answer's track unlocks that Playwall code. */
+  practice?: { question: string; answers: { text: string; unlocks: string }[] };
+}
+
+/** What a Playwall document does to an ability: grants it, or grants it in place of, or as part of, another. */
+export interface AbilityGrant {
+  ability: string;
+  /** "add", "merge" or "replace". */
+  action: string;
+  target?: string;
+}
+
+/** One of the Playwall's secret documents, read by turning to its code. */
+export interface PlaywallDocument {
+  /** Its code, unless two documents share that code: then with its Aspect, "J2-anomaly". */
+  id: string;
+  code: string;
+  name: string;
+  /** "anomaly", "reality", "competency" or "other". */
+  aspect: string;
+  /** Empty for documents that only grant abilities. */
+  text: RichText;
+  abilities: AbilityGrant[];
+  /** The size of a track it gives the Agent. */
+  track?: number;
 }
 
 interface Named {
@@ -46,11 +71,14 @@ export interface RequisitionRules extends Named {
   cost: number;
   uses: number;
   unlimited: boolean;
+  /** The Playwall document that makes it available, if it isn't from the start. */
+  requires?: string;
 }
 
 interface Rulebook {
   anomalies: Named[];
   abilities: AbilityRules[];
+  playwall: PlaywallDocument[];
   realities: RealityRules[];
   competencies: CompetencyRules[];
   requisitions: RequisitionRules[];

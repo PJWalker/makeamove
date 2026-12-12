@@ -25,4 +25,117 @@
   .ta-aspects dd {
     margin: 0 0 var(--space-2);
   }
+  .ta-playwall {
+    display: grid;
+    gap: var(--space-2);
+    & h4 {
+      margin: var(--space-2) 0 0;
+    }
+  }
+  .ta-work-life {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+  }
+  .ta-boxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ta-box {
+    display: grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    padding: 0;
+    border: 1px solid var(--hairline);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition:
+      background-color 160ms var(--ease),
+      color 160ms var(--ease);
+    &[data-milestone="true"] {
+      border-color: var(--accent);
+    }
+    &[data-state="marked"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    &[data-state="struck"] {
+      background: var(--surface-sunken);
+      color: var(--text-faint);
+      text-decoration: line-through;
+    }
+    &:disabled {
+      cursor: default;
+    }
+  }
+  .ta-review {
+    display: grid;
+    gap: var(--space-1);
+    & p {
+      margin: 0;
+    }
+  }
+  .ta-answers {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    & li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: var(--text-sm);
+    }
+  }
+  .ta-documents {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .ta-document {
+    interpolate-size: allow-keywords;
+    &::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size 200ms var(--ease),
+        content-visibility 200ms allow-discrete;
+    }
+    &[open]::details-content {
+      block-size: auto;
+    }
+    & summary {
+      cursor: pointer;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      &::details-content {
+        transition: none;
+      }
+    }
+  }
+  .ta-code {
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .ta-turn-to {
+    display: grid;
+    gap: var(--space-1);
+    & label {
+      display: grid;
+      gap: var(--space-1);
+    }
+  }
+  .ta-problem {
+    margin: 0;
+    color: var(--danger);
+  }
 }

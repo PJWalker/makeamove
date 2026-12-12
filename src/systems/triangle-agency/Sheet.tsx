@@ -7,6 +7,7 @@ import { IconRoll } from "../../ui/icons";
 import parseInputNumber from "../../lib/number";
 import { bumpData, bumpResource, setScore, startMove } from "../../workspace/commands/characters";
 import { useCampaign } from "../../workspace/campaignContext";
+import PlaywallSection from "./PlaywallSection";
 import { MAX_QA, QUALITIES, qaResource, rankOf, standingOf } from "./qualities";
 import { RULEBOOK } from "./rulebook";
 
@@ -165,9 +166,6 @@ export function TriangleAgencySheet(properties: SheetProperties) {
         section={{
           kind: "counters",
           items: [
-            { label: "Anomaly", data: "anomalyTrack", max: "maxTrack" },
-            { label: "Reality", data: "realityTrack", max: "maxTrack" },
-            { label: "Competency", data: "competencyTrack", max: "maxTrack" },
             {
               label: reality?.trigger.track ?? "Reality Trigger",
               data: "realityTrigger",
@@ -176,6 +174,7 @@ export function TriangleAgencySheet(properties: SheetProperties) {
           ],
         }}
       />
+      {sheet.editable && <PlaywallSection sheet={sheet} />}
       <AspectsSection sheet={sheet} />
       <SheetSectionView {...sheet} section={{ kind: "actions", label: "Abilities" }} />
       <SheetSectionView {...sheet} section={{ kind: "inventory" }} />

@@ -107,19 +107,21 @@ function outcome(a: Entry, key: string) {
   return body.startsWith("<") ? `${prefix}</p>${body}` : `${prefix}${body}`;
 }
 
-/** Its Practice question and the answers that lead on along the Playwall. */
+/** Its Peer Review question, and the Playwall code each answer's track leads to. */
 function practice(a: Entry) {
   const question = text(a, "improvement.question");
-  if (!question) return "";
-  const answers = ["answer1", "answer2"]
-    .map((key) => text(a, `improvement.answers.${key}.text`).replace(/^\./, ""))
-    .filter(Boolean)
-    .map((answer) => `<li>${answer}</li>`);
-  return `<p><strong>Practice:</strong> ${question}</p><ul>${answers.join("")}</ul>`;
+  if (!question) return {};
+  const answers = ["answer1", "answer2"].flatMap((key) => {
+    const answer = text(a, `improvement.answers.${key}.text`).replace(/^\./, "");
+    const unlocks = text(a, `improvement.answers.${key}.nextStage`);
+    return answer && unlocks ? [{ text: answer, unlocks }] : [];
+  });
+  return answers.length > 0 ? { practice: { question, answers } } : {};
 }
 
 const hasReference = (a: Entry) => (text(a, "reference") ? 1 : 0);
 
+/** Each ability, with the Foundry id Playwall documents name it by. */
 function abilities() {
   const anomalies = new Map(ofType("Anomaly").map((a) => [a.id, a.name]));
   const seen = new Set<string>();
@@ -136,14 +138,16 @@ function abilities() {
       const success = SUCCESS_PARTS.map((key) => outcome(a, key)).join("");
       const failure = outcome(a, "failure");
       return {
+        foundryId: a.id,
         id,
         name: a.name,
         anomaly: slug(anomaly),
         quality,
         reference,
         synopsis: text(a, "synopsis"),
-        text: rich(text(a, "description") + practice(a), quality),
-        ...(outcome(a, "success") || failure
+        text: rich(text(a, "description"), quality),
+        ...practice(a),
+        ...(success || failure || outcome(a, "triscendence")
           ? {
               outcomes: {
                 success: rich(success, quality),
@@ -172,16 +176,86 @@ const gmReference = () =>
 
 const DEFAULT_TRIGGER_SIZE = 5;
 
+const ASPECTS = new Set(["anomaly", "reality", "competency"]);
+
+/** A Playwall document's ability changes: what it grants, and what that adds to or replaces. */
+function grants(flags: Data, abilityIds: Map<string, string>) {
+  const { abilities: granted } = flags;
+  if (!isObject<Data>(granted)) return [];
+  return Object.entries(granted).flatMap(([foundryId, grant]) => {
+    const ability = abilityIds.get(foundryId);
+    if (!ability || !isObject<Data>(grant)) return [];
+    const action = grant["mergeAction"];
+    const target = isString(grant["targetAbilityId"])
+      ? abilityIds.get(grant["targetAbilityId"])
+      : undefined;
+    return [
+      target && (action === "replace" || action === "merge")
+        ? { ability, action, target }
+        : { ability, action: "add" },
+    ];
+  });
+}
+
+/** The Playwall's documents, from the GM documents' Playwall journal. */
+function playwall(abilityIds: Map<string, string>) {
+  const pages = readReferenceJson("triangleagency/packs/src/journalentry-gm-documents")
+    .flatMap((journal) =>
+      isObject<Data>(journal) && Array.isArray(journal["pages"])
+        ? (journal["pages"] as unknown[])
+        : [],
+    )
+    .flatMap((page: unknown) => {
+      if (!isObject<Data>(page) || page["type"] !== "Playwall" || !isString(page["name"]))
+        return [];
+      const system = isObject<Data>(page["system"]) ? page["system"] : {};
+      const flags =
+        isObject<Data>(page["flags"]) && isObject<Data>(page["flags"]["ta"])
+          ? page["flags"]["ta"]
+          : {};
+      const code = isString(system["code"]) ? system["code"] : "";
+      if (!code) return [];
+      const aspect =
+        isString(system["aspect"]) && ASPECTS.has(system["aspect"]) ? system["aspect"] : "other";
+      const track = isObject<Data>(flags["tracks"]) ? flags["tracks"]["size"] : undefined;
+      const requisitions = isObject<Data>(flags["requisitions"])
+        ? Object.keys(flags["requisitions"])
+        : [];
+      return [
+        {
+          code,
+          name: page["name"],
+          aspect,
+          text: rich(isString(system["content"]) ? system["content"] : ""),
+          abilities: grants(flags, abilityIds),
+          ...(isNumber(track) && track > 0 ? { track } : {}),
+          requisitions,
+        },
+      ];
+    });
+  const shared = (code: string) => pages.filter((p) => p.code === code).length > 1;
+  return pages
+    .map((page) => ({ id: shared(page.code) ? `${page.code}-${page.aspect}` : page.code, ...page }))
+    .toSorted((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+}
+
 /** Triangle Agency's anomalies, abilities, realities, competencies, requisitions and GM tools. */
 const triangleAgency = () => {
   const requisitionIds = new Map(ofType("Requisition").map((q) => [q.id, slug(q.name)]));
+  const abilityList = abilities();
+  const documents = playwall(new Map(abilityList.map((a) => [a.foundryId, a.id])));
+  /** The document that makes a Requisition available, by its Foundry id. */
+  const requiredBy = new Map(
+    documents.flatMap((page) => page.requisitions.map((foundryId) => [foundryId, page.id])),
+  );
   return {
     anomalies: ofType("Anomaly").map((a) => ({
       id: slug(a.name),
       name: a.name,
       text: rich(text(a, "description")),
     })),
-    abilities: abilities(),
+    abilities: abilityList.map(({ foundryId: _, ...ability }) => ability),
+    playwall: documents.map(({ requisitions: _, ...page }) => page),
     realities: ofType("Reality").map((r) => ({
       id: slug(r.name),
       name: r.name,
@@ -216,6 +290,7 @@ const triangleAgency = () => {
       uses: number(q, "totalUses", 1),
       unlimited: field(q, "unlimited") === true,
       text: rich(text(q, "description")),
+      ...(requiredBy.has(q.id) ? { requires: requiredBy.get(q.id) } : {}),
     })),
     chaosEffects: ofType("ChaosEffect").map((e) => ({
       id: slug(e.name),
