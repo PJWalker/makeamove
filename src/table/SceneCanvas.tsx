@@ -81,7 +81,7 @@ function useCanvasCommands(
 }
 
 /**
- * The scene canvas: hosts the PixiJS renderer and wires it to the active
+ * The scene canvas: hosts the top-down 3D renderer and wires it to the active
  * scene.
  */
 function SceneCanvas({ campaign, sceneId }: { campaign: Campaign; sceneId: string | null }) {

@@ -10,7 +10,14 @@ import type { SmartShapes, PenLayer } from "../scene/tools";
 import alignToGrid from "../scene/gridAlign";
 import { drawingInk, nearShape, shapeElement, shapeName } from "../scene/smartShapes";
 import { isPlainToken, sharedTextStyle } from "../scene/types";
-import type { EffectKind, SceneElement, ShapeKind, TextStyle, FogForce } from "../scene/types";
+import type {
+  EffectKind,
+  SceneElement,
+  ShapeKind,
+  TextStyle,
+  FogForce,
+  TokenElement,
+} from "../scene/types";
 import ColourPicker from "../ui/ColourPicker";
 import Button from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
@@ -27,6 +34,7 @@ import { PinTargetField } from "./PinPicker";
 import TokenStats from "./TokenStats";
 import DetectWallsFields from "./DetectWallsFields";
 import AlignMapFields from "./AlignMapFields";
+import ElevationField from "./ElevationField";
 import "./SelectionBar.css";
 
 /** Each shape's picture, as an icon for a button. */
@@ -98,25 +106,40 @@ function useSelectionBar(controller: SceneController) {
   // Over the selection, or under it where there's no room above; inside the scene's open space.
   useLayoutEffect(() => {
     const bar = reference.current;
-    if (!bar || !b) return;
-    const host = controller.host.getBoundingClientRect();
-    const inset = controller.renderer.insets();
-    const top = toScreen(cam, { x: b.x + b.w / 2, y: b.y });
-    const bottom = toScreen(cam, { x: b.x + b.w / 2, y: b.y + b.h });
-    const { offsetWidth: w, offsetHeight: h } = bar;
-    const minY = host.top + inset.top + MARGIN;
-    const above = host.top + top.y - GAP - h;
-    const below = Math.max(minY, host.top + bottom.y + GAP);
-    // At the top of the view when the selection is too tall for either, as a map often is.
-    const fitsBelow = below + h <= host.bottom - MARGIN;
-    let y = minY;
-    if (above >= minY) y = above;
-    else if (fitsBelow) y = below;
-    const minX = host.left + inset.left + MARGIN;
-    const maxX = host.right - inset.right - MARGIN - w;
-    const x = Math.max(minX, Math.min(maxX, host.left + top.x - w / 2));
-    bar.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
-    bar.dataset["below"] = String(above < minY && fitsBelow);
+    if (!bar || !b) return undefined;
+    const position = () => {
+      const host = controller.host.getBoundingClientRect();
+      const inset = controller.renderer.insets();
+      const top = toScreen(cam, { x: b.x + b.w / 2, y: b.y });
+      const bottom = toScreen(cam, { x: b.x + b.w / 2, y: b.y + b.h });
+      const { offsetWidth: w, offsetHeight: h } = bar;
+      const minY = host.top + inset.top + MARGIN;
+      const above = host.top + top.y - GAP - h;
+      const below = Math.max(minY, host.top + bottom.y + GAP);
+      // At the top of the view when the selection is too tall for either, as a map often is.
+      const fitsBelow = below + h <= host.bottom - MARGIN;
+      let y = minY;
+      if (above >= minY) y = above;
+      else if (fitsBelow) y = below;
+      const minX = host.left + inset.left + MARGIN;
+      const maxX = host.right - inset.right - MARGIN - w;
+      const inScene = Math.max(minX, Math.min(maxX, host.left + top.x - w / 2));
+      const x = Math.max(host.left + MARGIN, Math.min(host.right - MARGIN - w, inScene));
+      bar.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
+      bar.dataset["below"] = String(above < minY && fitsBelow);
+    };
+    position();
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(position);
+    });
+    observer.observe(controller.host);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   });
 
   return { ref: reference, els, shown };
@@ -170,6 +193,8 @@ function buildSelectionFields(
   const { grid } = controller.renderer;
   const fields: ReactNode[] = [];
 
+  if (one?.type === "token")
+    fields.push(<SelectionElevation key={one.id} controller={controller} token={one} />);
   if (one?.type === "token" && one.characterId)
     fields.push(<TokenStats key="stats" characterId={one.characterId} hidden={!!one.hideBars} />);
   if (every(sel, "effect")) {
@@ -350,6 +375,24 @@ function buildSelectionFields(
       />,
     );
   return fields;
+}
+
+function SelectionElevation({
+  controller,
+  token,
+}: {
+  controller: SceneController;
+  token: TokenElement;
+}) {
+  return (
+    <ElevationField
+      value={token.elevation ?? 0}
+      unit={controller.renderer.grid.unitName}
+      onCommit={(elevation) => {
+        controller.setProps([token.id], { elevation });
+      }}
+    />
+  );
 }
 
 /**

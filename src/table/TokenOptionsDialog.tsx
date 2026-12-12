@@ -22,6 +22,7 @@ import linkProxy from "../workspace/linkProxy";
 import { useCampaign } from "../workspace/campaignContext";
 import { copyCharacter } from "../workspace/commands/characters";
 import CharacterSheet from "./sheets";
+import ElevationField from "./ElevationField";
 
 type Update = (patch: Parameters<SceneController["updateToken"]>[1], cells?: number) => void;
 type TokenTab = "character" | "token";
@@ -364,6 +365,14 @@ function TokenOptionsDialog({
             size={t.size}
             plainLook={t.plainLook}
             update={update}
+          />
+          <ElevationField
+            key={`elevation:${token.id}`}
+            value={token.elevation ?? 0}
+            unit={controller.renderer.grid.unitName}
+            onCommit={(elevation) => {
+              update({ elevation });
+            }}
           />
         </div>
       )}

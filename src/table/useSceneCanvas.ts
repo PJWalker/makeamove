@@ -22,7 +22,7 @@ import bindSceneDrops from "./sceneDrops";
 
 /* The scene canvas's subscriptions: what the renderer and the scene controller are fed from the table, and what they feed back. */
 
-/** The PixiJS renderer in `host`, kept current with the table's drops, token stats and condition marks. */
+/** The 3D renderer in `host`, kept current with the table's drops, token stats and condition marks. */
 export function useSceneRenderer(
   campaign: Campaign,
   hostReference: RefObject<HTMLDivElement | null>,

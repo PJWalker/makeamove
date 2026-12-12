@@ -55,6 +55,7 @@ export function worldOf(context: CampaignContext, progress: TutorialProgress): W
           y: element.y,
           locked: element.locked,
           open: element.type === "wall" && element.open === true,
+          elevation: element.type === "token" ? (element.elevation ?? 0) : 0,
         };
     }
   }

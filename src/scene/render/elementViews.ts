@@ -154,6 +154,7 @@ export function buildView(
             initial.visible = false;
             const icon = new Sprite({ texture: tex, anchor: 0.5, width: 64, height: 64 });
             body.addChildAt(icon, 1);
+            invalidate();
           });
         if (image) {
           // The initial stands in until the image loads, or if it's missing.

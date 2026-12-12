@@ -667,7 +667,7 @@ export class Coll<I extends Field, T = Item<I>> implements Observable {
         this.y,
         id,
         `Skipping ${this.field.label} ${id}: ${parsed.reason}`,
-        plainOf(this.field.item, item),
+        this.y.get(id),
       );
       return undefined;
     }

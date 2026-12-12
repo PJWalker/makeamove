@@ -15,7 +15,7 @@ import { DEFAULT_CANVAS_COLOUR } from "../campaign/campaign";
 import type { SceneView } from "../campaign/campaign";
 
 /*
- * State shared between the scene canvas (loaded lazily, with PixiJS) and the
+ * State shared between the scene canvas (loaded lazily, with its renderers) and the
  * rest of the tabletop chrome, which shouldn't have to import it. One per
  * open campaign (see CampaignContext).
  */
