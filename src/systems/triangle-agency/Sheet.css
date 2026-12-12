@@ -1,0 +1,28 @@
+@layer components {
+  .ta-qualities {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ta-quality {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .ta-quality > button {
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  .ta-aspects {
+    margin: 0;
+  }
+  .ta-aspects dt {
+    font-weight: 600;
+  }
+  .ta-aspects dd {
+    margin: 0 0 var(--space-2);
+  }
+}

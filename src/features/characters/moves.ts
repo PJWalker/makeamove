@@ -10,6 +10,7 @@ import type {
   CheckDifficulty,
   CheckStep,
   Derived,
+  DataValue,
   GameSystem,
   SaveStep,
 } from "../../systems/types";
@@ -121,6 +122,7 @@ function resourcesFor(action: ActionDef, variantCosts: Cost[], bonusCosts: Cost[
  * bonus that applies (conditions first, then items), the asked-for number,
  * the character's standing modifiers and the player's extra bonus. Every
  * part carries a label so the card shows where each number came from.
+ * `campaign` is the system's campaign-wide data, for rolls that depend on it.
  */
 export function planMove(
   system: GameSystem,
@@ -128,6 +130,7 @@ export function planMove(
   c: CharacterView,
   d: Derived,
   choice: MoveChoice = {},
+  campaign: Record<string, DataValue> = {},
 ): MovePlan {
   const check = checkOf(action);
   const variants = action.variants?.(c, d) ?? [];
@@ -174,7 +177,7 @@ export function planMove(
     if (m.until === "next-roll") spends.push(m.id);
   }
   if (choice.extra) formula += signed(choice.extra, "Bonus");
-  formula = system.checkRoll?.(formula, stat, c, action) ?? formula;
+  formula = system.checkRoll?.(formula, { stat, character: c, action, campaign }) ?? formula;
   return {
     formula,
     spends,
@@ -200,11 +203,13 @@ export interface MoveResult {
   counterMessageId?: string;
 }
 
-/** What a move needs to know about its targets. */
-export interface TargetContext {
+/** What a move needs to know about the table: its targets and the campaign. */
+export interface MoveContext {
   targets?: MoveTarget[];
   /** One of a target's derived values ("ac"), if it stands for a character. */
   valueAt?: (t: MoveTarget, key: string) => number | undefined;
+  /** The system's campaign-wide data. */
+  campaign?: Record<string, DataValue>;
 }
 
 /** The kept dice of a roll's first term: the natural roll (a d20's 20). */
@@ -243,6 +248,15 @@ function suggestionsFor(
     if (f.kind === "bump") return [{ id, label: f.label, bump: { field: f.field, by: f.by } }];
     if (f.kind === "resource")
       return [{ id, label: f.label, resource: { id: f.resource, by: f.by } }];
+    if (f.kind === "chip")
+      return [
+        {
+          id,
+          label: f.label,
+          chip: { value: f.value, label: f.chip },
+          ...(f.cost ? { resource: { id: f.cost.resource, by: f.cost.by } } : {}),
+        },
+      ];
     if (f.kind === "counter")
       return [
         {
@@ -281,13 +295,13 @@ export function performMove(
   d: Derived,
   choice: MoveChoice = {},
   die?: (sides: number) => number,
-  aim: TargetContext = {},
+  table: MoveContext = {},
 ): MoveResult {
-  const { targets, valueAt } = aim;
+  const { targets, valueAt, campaign = {} } = table;
   const check = checkOf(action);
   if (action.variants && action.variants(c, d).length === 0)
     throw new Error("Not enough resources");
-  const basePlan = planMove(system, action, c, d, choice);
+  const basePlan = planMove(system, action, c, d, choice, campaign);
   if (!canPayMove(c, basePlan)) throw new Error("Not enough resources");
   const difficulty =
     check?.difficulty && check.difficulty.kind !== "target"
@@ -325,10 +339,14 @@ export function performMove(
   if (targetDifficulty && targets?.length) {
     const { spends } = basePlan;
     const rolled = targets.map((t): MoveTarget => {
-      const plan = planMove(system, action, c, d, {
-        ...choice,
-        mode: modeFor(system, choice.mode, t.long),
-      });
+      const plan = planMove(
+        system,
+        action,
+        c,
+        d,
+        { ...choice, mode: modeFor(system, choice.mode, t.long) },
+        campaign,
+      );
       const r = roll(plan.formula, die);
       const natural = naturalOf(r);
       const targetValue = valueAt?.(t, targetDifficulty.value);
@@ -364,14 +382,21 @@ export function performMove(
       ...sharedResult,
     };
   }
-  const plan = planMove(system, action, c, d, {
-    ...choice,
-    mode: modeFor(
-      system,
-      choice.mode,
-      targets?.some((t) => t.long),
-    ),
-  });
+  const plan = planMove(
+    system,
+    action,
+    c,
+    d,
+    {
+      ...choice,
+      mode: modeFor(
+        system,
+        choice.mode,
+        targets?.some((t) => t.long),
+      ),
+    },
+    campaign,
+  );
   const r = roll(plan.formula, die);
   const result = system.result(r.total, naturalOf(r), r, {
     action,
@@ -413,7 +438,10 @@ export function readRollResult(
   });
   const suggestions = suggestionsFor(
     system,
-    check.followUps?.[result] ?? [],
+    [
+      ...(check.followUps?.[result] ?? []),
+      ...(check.followUpsFor?.(resultRoll, character, derived) ?? []),
+    ],
     character,
     derived,
     targets,
@@ -429,3 +457,9 @@ export function readRollResult(
     ...(counterMessageId ? { counterMessageId } : {}),
   };
 }
+
+/** Whether a character has enough of the resource a suggestion spends. */
+export const canPayFor = (character: CharacterView | undefined, suggestion: MoveSuggestion) =>
+  !suggestion.resource ||
+  suggestion.resource.by >= 0 ||
+  (character?.resources[suggestion.resource.id] ?? 0) >= -suggestion.resource.by;

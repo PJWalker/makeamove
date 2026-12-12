@@ -4,6 +4,7 @@ import type { SaveAnswer } from "../chat/messageState";
 import { myName } from "../chat/send";
 import type { MoveTarget, SaveRequest } from "../chat/types";
 import { describe, roll } from "../dice/notation";
+import { systemCampaignData } from "../../campaign/campaign";
 import type { Campaign } from "../../campaign/campaign";
 import { device } from "../../platform/device";
 import {
@@ -54,7 +55,8 @@ export function answerSave(
   const c = getCharacter(campaign, t.characterId);
   const formula =
     c && action
-      ? planMove(system, action, c, derive(c, system), { mode }).formula
+      ? planMove(system, action, c, derive(c, system), { mode }, systemCampaignData(campaign))
+          .formula
       : ((action ? rollModesFor(system, action).find((m) => m.id === mode)?.roll : undefined) ??
         system.baseRoll);
   const r = roll(formula);

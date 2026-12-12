@@ -657,7 +657,7 @@ const dungeonWorld2: GameSystem = {
     { id: "disadvantage", label: "Disadvantage", roll: "3d6kl2" },
     { id: "advantage", label: "Advantage", roll: "3d6kh2" },
   ],
-  checkRoll(formula, stat, character, action) {
+  checkRoll(formula, { stat, character, action }) {
     const first = parse(formula)[0];
     if (first?.kind !== "dice") return formula;
     const prefix = /^(?:\d+)?d\d+(?:k[hl]\d+)?!?\[[^\]]*]|^(?:\d+)?d\d+(?:k[hl]\d+)?!?/i;

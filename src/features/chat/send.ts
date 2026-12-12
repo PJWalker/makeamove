@@ -10,7 +10,7 @@ import type { ChatMessage, RollMessage, RollVisibility, TextMessage } from "./ty
 import { canWork } from "./types";
 import type { ChatContent } from "./content";
 import { addRollDie, addRollModifier } from "./rollState";
-import { setPinned } from "./messages";
+import { counterValue, setCounter, setPinned } from "./messages";
 
 /** This device's name in the campaign, as other players see it. */
 export function myName(campaign: Campaign): string {
@@ -66,6 +66,19 @@ export async function ensureSystemCounter(campaign: Campaign, counter: SystemCou
   );
   campaign.systemData.setValue(field, message.id);
   return message;
+}
+
+/** Move a system's own count by some amount, making its counter first if need be. */
+export async function bumpSystemCount(campaign: Campaign, counter: SystemCounterDef, by: number) {
+  const m = await ensureSystemCounter(campaign, counter);
+  if (m?.kind === "counter") setCounter(campaign, m, counterValue(campaign, m) + by);
+}
+
+/** Move a counter card in the chat by some amount, if this device may work it. */
+export function bumpCounterMessage(campaign: Campaign, messageId: string, by: number) {
+  const m = campaign.chat.messages.value.find((candidate) => candidate.id === messageId);
+  if (m?.kind === "counter" && canWork(m, device.value.id, campaign.isGm()))
+    setCounter(campaign, m, counterValue(campaign, m) + by);
 }
 
 /** Adds a new die or a modifier to a roll in the chat, if it's one this device may change. */

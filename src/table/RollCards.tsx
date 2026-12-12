@@ -15,7 +15,7 @@ import { colourOf } from "../scene/presence";
 import { canWork } from "../features/chat/types";
 import { readRollState } from "../features/chat/rollState";
 import { useThrow } from "../ui/useThrow";
-import { readRollResult } from "../features/characters/moves";
+import { canPayFor, readRollResult } from "../features/characters/moves";
 import { derive } from "../features/characters/store";
 import { applySuggestion } from "../workspace/commands/characters";
 import { useCampaign } from "../workspace/campaignContext";
@@ -409,8 +409,12 @@ function MoveSuggestions({ m }: { m: MoveMessage }) {
   const messages = useQuery(context.campaign.chat.messages);
   const gm = useQuery(context.campaign.members, () => context.campaign.isGm());
   const me = useQuery(device).id;
+  const character = useQuery(context.campaign.characters, () =>
+    getCharacter(context.campaign, m.characterId),
+  );
   if (m.suggestions.length === 0) return null;
   const canAdvance = (s: MoveMessage["suggestions"][number]) => {
+    if (!canPayFor(character, s) || (s.chip && !canWork(m, me, gm))) return false;
     if (!s.count) return true;
     if (s.count.systemCounter) return gm;
     const count = messages.find((message) => message.id === s.count!.messageId);
@@ -424,7 +428,11 @@ function MoveSuggestions({ m }: { m: MoveMessage }) {
           variant="ghost"
           disabled={!canAdvance(s)}
           onClick={() =>
-            context.execute(applySuggestion, { characterId: m.characterId, suggestion: s })
+            context.execute(applySuggestion, {
+              characterId: m.characterId,
+              suggestion: s,
+              messageId: m.id,
+            })
           }
         >
           {s.label}
@@ -479,7 +487,10 @@ export function MoveCard({
             mine={mine}
             interaction={interaction}
           />
-          <span className="roll-total">{interaction.snapshot!.roll.total}</span>
+          <span className="roll-total">
+            {systemOf(campaign).rollSummary?.(interaction.snapshot!.roll) ??
+              interaction.snapshot!.roll.total}
+          </span>
         </div>
       )}
       <MoveOutcome campaign={campaign} m={m} />

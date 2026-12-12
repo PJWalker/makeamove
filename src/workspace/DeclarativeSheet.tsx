@@ -4,6 +4,7 @@ import { statBonus } from "../features/characters/store";
 import type { ConditionState } from "../features/characters/conditionState";
 import type { CharacterView } from "../features/characters/types";
 import { conditionColour } from "../features/combat/pipColours";
+import { systemCampaignData } from "../campaign/campaign";
 import type { Campaign } from "../campaign/campaign";
 import { device } from "../platform/device";
 import type { Derived, GameSystem, SheetCounter, SheetSection } from "../systems/types";
@@ -519,7 +520,12 @@ function useStats({
     const module_ = statBonus(d, statId);
     const formula = `${system.baseRoll}${module_ ? `${module_ < 0 ? "-" : "+"}${Math.abs(module_)}` : ""}[${abbr}]`;
     void context.execute(roll, {
-      formula: system.checkRoll?.(formula, statId, c) ?? formula,
+      formula:
+        system.checkRoll?.(formula, {
+          stat: statId,
+          character: c,
+          campaign: systemCampaignData(context.campaign),
+        }) ?? formula,
       visibility: "public",
       comment: abbr,
     });

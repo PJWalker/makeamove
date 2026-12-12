@@ -279,6 +279,16 @@ export type FollowUpDef =
   | { id: string; kind: "bump"; label: string; field: string; by: number }
   /** Change a character resource such as Hope, HP, or Stress. */
   | { id: string; kind: "resource"; label: string; resource: string; by: number }
+  /** Add a labelled number to the move's own roll, which then reads its result again, optionally at a resource's cost: "Spend 1 QA: +1 3". */
+  | {
+      id: string;
+      kind: "chip";
+      label: string;
+      value: number;
+      /** The chip's label on the roll. */
+      chip: string;
+      cost?: { resource: string; by: number };
+    }
   /** Advance the selected counter, or a named system counter. */
   | { id: string; kind: "counter"; label: string; by: number; systemCounter?: string }
   /** Roll a formula worked out from the character: "Roll damage". */
@@ -672,12 +682,7 @@ export interface GameSystem {
   /** Label for the unselected base mode in the roll prompt. */
   defaultRollLabel?: string;
   /** Finalize a check formula using system-owned rules. */
-  checkRoll?(
-    formula: string,
-    stat: string | undefined,
-    character: CharacterView,
-    action?: ActionDef,
-  ): string;
+  checkRoll?: (formula: string, check: CheckRollContext) => string;
   /**
    * Other base rolls the player can pick before a check; a check then always asks. The prompt
    * shows the first half before the plain roll and the rest after: list disadvantage, then advantage.
@@ -685,6 +690,8 @@ export interface GameSystem {
   rollModes?: RollMode[];
   /** A check's possible results, best first. */
   results: ResultDef[];
+  /** What a check's card shows in place of its total, for systems that read the dice another way ("2 3s · 4 Chaos"). */
+  rollSummary?: (roll: Roll) => string;
   /** Which result a check gets, from its total and the kept dice of its base roll. */
   result(total: number, natural: number[], roll?: Roll, context?: RollContext): string;
   /** Whether a check against a target's value hits; by default, when the total reaches it. */
@@ -793,6 +800,15 @@ export interface ItemAcquisition {
   blocked?: string;
   /** Data fields set on the character as it's taken: a spent currency. */
   data?: Record<string, DataValue>;
+}
+
+/** What a check's formula is finished with: who rolls it, with what, and the campaign it's in. */
+export interface CheckRollContext {
+  stat: string | undefined;
+  character: CharacterView;
+  action?: ActionDef | undefined;
+  /** The system's campaign-wide data. */
+  campaign: Record<string, DataValue>;
 }
 
 /** Context used by result rules that compare a roll against a difficulty. */

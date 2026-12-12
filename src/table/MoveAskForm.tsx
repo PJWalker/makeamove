@@ -12,6 +12,7 @@ import {
 import { derive } from "../features/characters/store";
 import type { CharacterView } from "../features/characters/types";
 import type { MoveTarget } from "../features/chat/types";
+import { systemCampaignData } from "../campaign/campaign";
 import type { Campaign } from "../campaign/campaign";
 import type { ActionDef, GameSystem } from "../systems/types";
 import Button from "../ui/Button";
@@ -232,6 +233,7 @@ function useAskStep(campaign: Campaign, characterId: string, moveId: string) {
       c,
       derive(c, system),
       choiceOf(ask, check, draft, difficulty, mode),
+      systemCampaignData(campaign),
     );
     return { formula: plan.formula, ready: complete && canPayMove(c, plan) };
   };

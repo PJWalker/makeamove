@@ -70,6 +70,8 @@ export interface MoveSuggestion {
   bump?: { field: string; by: number };
   /** Change a character resource. */
   resource?: { id: string; by: number };
+  /** Add a labelled number to the move's own roll. */
+  chip?: { value: number; label: string };
   /** Advance a selected counter card or a system-owned count. */
   count?: { messageId?: string; systemCounter?: string; by: number };
   /** Roll a formula and post it; with `damage`, as damage of that type (or healing) for `targets`. */
