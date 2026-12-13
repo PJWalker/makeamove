@@ -1,6 +1,8 @@
-import { describe as suite, expect, it } from "vite-plus/test";
+import { describe as suite, expect, it, vi } from "vite-plus/test";
 import { contentFromText } from "../content";
 import { delivery, describe } from "../notify";
+
+vi.mock("../../notes/targets", () => ({ linkLabel: vi.fn() }));
 
 const base = { id: "1", hlc: "x", author: "a", name: "Ana" };
 
