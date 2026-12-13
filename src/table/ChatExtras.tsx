@@ -270,6 +270,25 @@ export function CounterCard({
 /** How long an unpinned message takes to leave the strip; matches the CSS. */
 const PIN_LEAVE_MS = 240;
 
+function observePinStack(element: HTMLDivElement | null) {
+  if (!element) return undefined;
+  const chat = element.closest<HTMLElement>(".chat");
+  if (!chat) return undefined;
+  const measure = () => {
+    chat.style.setProperty(
+      "--chat-pinned-clearance",
+      `calc(${String(element.getBoundingClientRect().height)}px + var(--header-inset, 0px) + 2 * var(--space-3))`,
+    );
+  };
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  return () => {
+    observer.disconnect();
+    chat.style.removeProperty("--chat-pinned-clearance");
+  };
+}
+
 /**
  * Pinned messages float over the log, each unpinnable by the GM.
  * Pins slide in when pinned and fold away
@@ -288,7 +307,7 @@ export function PinnedStrip({
   if (rows.length === 0) return null;
   return (
     <section className="chat-pinned" aria-label="Pinned">
-      <div className="chat-pin-stack">
+      <div ref={observePinStack} className="chat-pin-stack">
         {rows.map((message) => {
           // The GM can unpin it, unless it's already on its way out.
           const unpinnable = gm && shown.has(message.id);

@@ -11,6 +11,40 @@ test("a player can send a chat message", async ({ page }) => {
   await expect(message).toBeEmpty();
 });
 
+test("short chats sit at the bottom and pinned messages clear the oldest row", async ({ page }) => {
+  await createCampaign(page, "Chat alignment");
+  const input = page.getByRole("textbox", { name: "Message" });
+  const send = async (text: string) => {
+    await input.fill(text);
+    await page.getByRole("button", { name: "Send" }).click();
+  };
+  const log = page.getByRole("log");
+  const rows = log.locator(".chat-rows");
+  await send("The guards retreat.");
+  await expect
+    .poll(() =>
+      log.evaluate((element) => {
+        const row = element.querySelector(".chat-rows")!;
+        return element.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
+      }),
+    )
+    .toBeLessThan(32);
+  await send("/pin Keep the gate closed.");
+  const pins = page.locator(".chat-pin-stack");
+  await expect(pins).toContainText("Keep the gate closed.");
+  for (let i = 0; i < 20; i++) await send(`Message ${i}: the party watches the road.`);
+  await log.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect
+    .poll(async () => {
+      const first = await rows.getByText("The guards retreat.", { exact: true }).boundingBox();
+      const pinned = await pins.boundingBox();
+      return first!.y - (pinned!.y + pinned!.height);
+    })
+    .toBeGreaterThanOrEqual(10);
+});
+
 for (const width of [1280, 390]) {
   test(`a quick die is one canvas, carried in from the pointer, rolled from its slot into chat at ${width}px`, async ({
     page,
