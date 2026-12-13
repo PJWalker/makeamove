@@ -34,6 +34,7 @@ import type { RenderPart, RenderState } from "./render/state";
 import { releaseTextures } from "./render/textures";
 import TokenLabelLayer from "./render/tokenLabels";
 import { isDowned } from "./downed";
+import ThreeScene from "./render/threeScene";
 
 /** What a pin leads to, as this device has it. */
 export interface PinTarget {
@@ -55,7 +56,8 @@ const CLEAN: Record<RenderPart, boolean> = {
 };
 
 /**
- * Draws a scene with PixiJS. It renders on demand rather than every frame:
+ * Draws a top-down 3D scene, using retained Pixi drawings as textures.
+ * It renders on demand rather than every frame:
  * anything that changes the picture calls invalidate(), and the next
  * animation frame redraws once. Each layer of the picture is drawn by its
  * own module in render/; this class holds the state they draw from and
@@ -105,6 +107,7 @@ export default class SceneRenderer implements RenderState {
   private resizeObserver: ResizeObserver | null = null;
   private destroyed = false;
   private stopFetcherWatch: (() => void) | null = null;
+  private three: ThreeScene | null = null;
 
   camera: Camera = { x: 0, y: 0, zoom: 1 };
   grid: Grid = DEFAULT_GRID;
@@ -169,7 +172,9 @@ export default class SceneRenderer implements RenderState {
     // Ticker.system running a frame loop even when nothing is drawn.
     this.app.renderer.events.setTargetElement(null as unknown as HTMLElement);
     this.app.stage.eventMode = "none";
-    host.append(this.app.canvas);
+    this.three = new ThreeScene(this);
+    this.three.resize(host.clientWidth, host.clientHeight);
+    host.append(this.three.renderer.domElement);
     const lighting = this.lightingLayer;
     const strata: Record<Stratum, Container> = {
       ...this.layers,
@@ -194,6 +199,7 @@ export default class SceneRenderer implements RenderState {
     );
     this.resizeObserver = new ResizeObserver(() => {
       this.app.renderer.resize(host.clientWidth, host.clientHeight);
+      this.three?.resize(host.clientWidth, host.clientHeight);
       this.invalidate("grid", "overlay");
     });
     this.resizeObserver.observe(host);
@@ -212,6 +218,7 @@ export default class SceneRenderer implements RenderState {
     this.elementLayer.destroy();
     this.resizeObserver?.disconnect();
     this.stopFetcherWatch?.();
+    this.three?.destroy();
     if (this.app.renderer) {
       this.app.destroy({ removeView: true, releaseGlobalResources: true }, { children: true });
       releaseTextures();
@@ -310,11 +317,15 @@ export default class SceneRenderer implements RenderState {
       this.presence.draw(this.draft, this.overlayState.rangeFrom, this.overlayState.selected) ||
       flickering;
     this.dirty = { ...CLEAN };
-    this.app.render();
+    const rising = this.three!.render(this.app, this.world, {
+      views: this.elementLayer.tokenViews(),
+      animated: moving,
+    });
     if (animating) this.invalidate("presence");
     if (this.conditions.animating) this.invalidate("overlay");
     if (this.tokenLabels.animating) this.invalidate("overlay");
     if (moving) this.invalidate();
+    if (rising) this.invalidate();
   }
 
   /** The size text takes when drawn on the map, in world px. */

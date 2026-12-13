@@ -5,7 +5,7 @@ import { sceneShape } from "../schema";
 
 /** An element stored as a scene holds it, as the scene reads it back. */
 function readElement(_id: string, fields: Record<string, unknown>) {
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
   const doc = new Y.Doc();
   doc.getMap("elements").set("e", new Y.Map(Object.entries(fields)));
   return rootOf(doc, sceneShape).elements.view("e") ?? null;
@@ -25,6 +25,33 @@ const base = {
 };
 
 describe("reading scene elements", () => {
+  it("reads token elevation without changing its map position", () => {
+    expect(readElement("e", { ...base, type: "token", elevation: 12.5 })).toMatchObject({
+      x: 0,
+      y: 0,
+      elevation: 12.5,
+    });
+    expect(readElement("e", { ...base, type: "token" })?.type).toBe("token");
+  });
+
+  it("skips tokens with invalid elevation while retaining their stored data", () => {
+    for (const elevation of [-1, Infinity, Number.NaN, "high"]) {
+      vi.restoreAllMocks();
+      const doc = new Y.Doc();
+      const item = new Y.Map(Object.entries({ ...base, type: "token", elevation }));
+      doc.getMap("elements").set("bad", item);
+      doc.getMap("elements").set("good", new Y.Map(Object.entries({ ...base, type: "token" })));
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { elements } = rootOf(doc, sceneShape);
+      expect(elements.view("bad")).toBeUndefined();
+      expect(elements.view("bad")).toBeUndefined();
+      expect(elements.view("good")?.type).toBe("token");
+      expect(item.get("elevation")).toEqual(elevation);
+      expect(warning).toHaveBeenCalledTimes(1);
+      warning.mockRestore();
+    }
+  });
+
   it("reads a polygon shape with its corners", () => {
     const m = stored({
       ...base,

@@ -14,7 +14,13 @@ import type { Goal } from "./goals";
  * Each is marked in the UI with `data-tutorial="…"`; the test checks every
  * one is.
  */
-export const UI_ANCHORS = ["quick-dice", "chat-message", "new-note", "palette"] as const;
+export const UI_ANCHORS = [
+  "quick-dice",
+  "chat-message",
+  "new-note",
+  "palette",
+  "token-elevation",
+] as const;
 export type UiAnchor = (typeof UI_ANCHORS)[number];
 
 /** What a step points at: a tool's button, a panel's tab, or a marked part of the UI. */
@@ -46,6 +52,14 @@ export const STEPS: readonly Step[] = [
     text: "Pick Select and drag the Hero toward the corridor. Everyone at the table sees it move.",
     goal: { kind: "moved", piece: "hero" },
     anchors: [{ tool: "select" }],
+  },
+  {
+    id: "elevation",
+    section: "Playing",
+    title: "Lift the Hero",
+    text: "With the Hero selected, change Elevation in the selection bar and press Enter. The top-down map stays put while the token rises and its overhead shadow moves across the floor. Height uses the scene's distance units, is shared with everyone, and can be undone.",
+    goal: { kind: "elevated", piece: "hero" },
+    anchors: [{ ui: "token-elevation" }, { tool: "select" }],
   },
   {
     id: "palette",

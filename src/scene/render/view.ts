@@ -8,6 +8,8 @@ export interface View {
   root: Container;
   /** Changes when the element needs rebuilding rather than just moving. */
   key: string;
+  /** Changes when asynchronously loaded drawing content arrives. */
+  revision?: number;
   apply: (t: Transform) => void;
   dropHighlight?: Graphics;
   dropFlash?: Graphics;

@@ -75,6 +75,11 @@ export default class ElementLayer {
     for (const view of this.views.values()) view.key = "";
   }
 
+  /** The retained drawings used as portrait textures by the 3D scene. */
+  tokenViews(): ReadonlyMap<string, View> {
+    return new Map([...this.views].filter(([id]) => this.state.byId.get(id)?.type === "token"));
+  }
+
   /**
    * Hide what's hidden for now (text being edited), tokens this device can't
    * see (`unseen`: out of sight or under fog), and the GM's helpers from
@@ -156,6 +161,7 @@ export default class ElementLayer {
           element,
           key,
           () => {
+            if (view) view.revision = (view.revision ?? 0) + 1;
             s.invalidate();
           },
           this.dropHighlightToken,

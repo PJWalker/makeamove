@@ -1747,9 +1747,6 @@
     }
   },
   "src/scene/__tests__/sceneDoc.test.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
     "import/avoid-namespace-import": {
       "count": 1
     }

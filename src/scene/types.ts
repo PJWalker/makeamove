@@ -86,6 +86,8 @@ export interface TokenElement extends Base {
   hideName?: boolean;
   /** Hide the bars its character's system shows (HP). */
   hideBars?: boolean;
+  /** Height above the map, in the grid's distance units. Missing means ground level. */
+  elevation?: number;
 }
 
 /** A token is only drawn plain if it has an image to show. */

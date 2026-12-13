@@ -1194,6 +1194,7 @@ export default class SceneController implements ToolContext {
         K in
           | "characterId"
           | "colour"
+          | "elevation"
           | "hideBars"
           | "hideName"
           | "image"

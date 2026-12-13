@@ -23,6 +23,7 @@ import type { SceneElement } from "./types";
 const number_ = (fallback: number) => lww(isNumber).or(fallback);
 const colour = lww(isString).or("#ffffff");
 const isPoints = arrayOf(isNumber);
+const isPositiveNumber = (value: unknown): value is number => isNumber(value) && value > 0;
 
 export const sceneSettings = record({
   lighting: lww(isBoolean).or(false),
@@ -33,10 +34,10 @@ export const sceneSettings = record({
   /** Fog of war: off, revealed by exploring, or revealed by hand (see fog.ts). */
   fog: lww(oneOf(...FOG_MODES.map((m) => m.id))).or("none"),
   gridType: lww(oneOf("none", "square", "hex")).or(DEFAULT_GRID.type),
-  gridSize: number_(DEFAULT_GRID.size),
+  gridSize: lww(isPositiveNumber).or(DEFAULT_GRID.size),
   gridOffsetX: number_(DEFAULT_GRID.offsetX),
   gridOffsetY: number_(DEFAULT_GRID.offsetY),
-  gridUnit: number_(DEFAULT_GRID.unit),
+  gridUnit: lww(isPositiveNumber).or(DEFAULT_GRID.unit),
   gridUnitName: lww(isString).or(DEFAULT_GRID.unitName),
   gridDiagonal: lww(oneOf("one", "alternate", "euclid")).or(DEFAULT_GRID.diagonal),
 });
@@ -61,6 +62,7 @@ const elementCases = {
     characterId: lww(isString),
     hideName: lww(isBoolean),
     hideBars: lww(isBoolean),
+    elevation: lww(isNumber),
   },
   drawing: { ...outline, colour, width: number_(4) },
   shape: {
@@ -121,7 +123,20 @@ export const sceneElement = variant(
  * know, or a polygon or stroke without its points, as a peer on another
  * version (or a build part way through a change) may have left it.
  */
+function invalidElevation(m: Item<typeof sceneElement>): Invalid | undefined {
+  if (m.tag === "token" && m.y.has("elevation")) {
+    // The collection parser checks raw data before field reading can discard it.
+    // eslint-disable-next-line data/no-raw-yjs
+    const elevation = m.y.get("elevation");
+    if (!isNumber(elevation) || elevation < 0)
+      return new Invalid("its elevation must be a finite, non-negative number");
+  }
+  return undefined;
+}
+
 function parseElement(m: Item<typeof sceneElement>, id: string): Invalid | SceneElement {
+  const invalid = invalidElevation(m);
+  if (invalid) return invalid;
   const element = m.readCase();
   if (!element) return new Invalid("not a kind of element this version knows");
   const polygon = element.type === "area" || ("shape" in element && element.shape === "polygon");
