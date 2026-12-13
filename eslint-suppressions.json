@@ -1550,62 +1550,42 @@
       "count": 1
     }
   },
-  "src/lobby/backdropScene.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
+  "src/lobby/__tests__/LobbyBackdrop.test.tsx": {
+    "import/avoid-importing-barrel-files": {
       "count": 1
     }
   },
-  "src/lobby/dragon.ts": {
+  "src/lobby/backdropStage.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 2
+    }
+  },
+  "src/lobby/diorama/celBits.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/lobby/diorama/diorama.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/lobby/diorama/kit.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/lobby/scenes/cavern.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "src/lobby/fire.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 2
-    }
-  },
-  "src/lobby/members.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 2
-    }
-  },
-  "src/lobby/rock.ts": {
-    "no-implicit-coercion": {
-      "count": 1
-    }
-  },
-  "src/lobby/sceneRecipe.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 5
-    }
-  },
-  "src/lobby/sceneView.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    }
-  },
-  "src/lobby/scenes/castle.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    }
-  },
   "src/lobby/scenes/forest.ts": {
-    "@typescript-eslint/max-params": {
+    "complexity": {
       "count": 1
-    }
-  },
-  "src/lobby/sculpt.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/lobby/splatShaders.ts": {
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/lobby/wispFlight.ts": {
@@ -3875,6 +3855,11 @@
       "count": 1
     }
   },
+  "src/table/dice/__tests__/plausibility.test.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
   "src/table/dice/__tests__/tray.test.ts": {
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -3893,6 +3878,9 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    },
     "no-param-reassign": {
       "count": 2
     },
@@ -3905,9 +3893,12 @@
   },
   "src/table/dice/painter.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 30
+      "count": 15
     },
     "@typescript-eslint/restrict-template-expressions": {
+      "count": 2
+    },
+    "import/avoid-importing-barrel-files": {
       "count": 2
     },
     "no-multi-assign": {
@@ -3943,14 +3934,16 @@
       "count": 1
     }
   },
+  "src/table/dice/rounding.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
   "src/table/dice/shapes.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 29
-    },
     "@typescript-eslint/no-shadow": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-type-assertion": {
+    "import/avoid-importing-barrel-files": {
       "count": 1
     },
     "unicorn/no-array-reduce": {
@@ -3963,6 +3956,9 @@
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 7
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
     }
   },
   "src/table/dockStrip.ts": {

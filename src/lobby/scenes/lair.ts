@@ -1,295 +1,450 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { dragon } from "../dragon";
-import { flame, TORCHLIGHT } from "../fire";
-import { party } from "../party";
-import { rockFloor, rockWalls, spikes } from "../rock";
-import type { Hollow, Section } from "../rock";
-import { BONE, BRONZE, DARK_STEEL, GOLD, palette, sculptor, STEEL, WOOD } from "../sculpt";
-import type { Sculptor } from "../sculpt";
-import { scouting } from "../sceneRecipe";
-import { strays } from "../strays";
-import type { Light, SceneRecipe } from "../sceneRecipe";
-import { add, hex, MOTION, normalize, scale } from "../splat";
-import type { Splat, Vec3 } from "../splat";
+import { icosahedron, octahedron } from "../diorama/polyhedra";
+import { box, cone, cylinder, sphere } from "../diorama/solids";
+import { fallingDebris } from "../diorama/beats";
+import type { Diorama } from "../diorama/diorama";
+import dragon from "../diorama/dragon";
+import { ground } from "../diorama/ground";
+import { blend, linear, shade } from "../diorama/kit";
+import type { Finish, Piece, Vec3 } from "../diorama/kit";
+import { placePart } from "../diorama/meshPack";
+import landmarks from "../diorama/meshes/sceneLandmarks.json";
+import { fbm, relief } from "../diorama/noise";
+import { party } from "../diorama/party";
+import { flame } from "../diorama/fire";
+import { lumpy, rock, shaft } from "../diorama/props";
+import strays from "../diorama/strays";
+import { scale } from "../diorama/vec";
+import { tunnel } from "./caveTunnel";
+import { arch, scouting, strata, wing } from "./common";
 
 /*
- * A dragon's lair: the party creeping into a great domed chamber heaped with
- * treasure, gold coins in drifts and mounds, gems, chests, crowns and arms
- * spilled over them, braziers burning either side, and the dragon asleep on
- * the greatest heap (dragon.ts). Each lair has its own heaps, its own spoils
- * and its own dragon.
+ * A dragon's lair: a vast domed chamber, its floor heaped with gold, ruined
+ * pillars standing about, braziers burning, a shaft of daylight falling
+ * through a crack in the roof, and on the hoard at the far end, the dragon,
+ * curled and watching, breathing fire every so often.
  */
 
-const NEAR = 8;
-const FAR = -34;
-/** The middle of the chamber, and how far it reaches either way. */
-const CHAMBER = { z: -19, reach: 14 };
+const FAR = -42;
+const LAIR = -24;
+const GOLD = ["#e8b83c", "#c8922c", "#f6d468", "#9e6e1e"];
+const GEMS = ["#ff2c54", "#32a4ff", "#2eff8c", "#c85cff"];
+const ROCKS = ["#2c2224", "#221a1c", "#362a2a", "#181214"];
 
-const COINS = palette(["#d8a840", "#b8862c", "#eac060", "#a07020", "#c89838"]);
-const GEMS = [hex("#e0202a"), hex("#20c040"), hex("#2a5aff"), hex("#c040ff"), hex("#f0f0ff")];
-
-interface Heap {
-  at: Vec3;
-  radius: number;
-  high: number;
-}
-
-function section(z: number): Section {
-  const into = Math.max(0, 1 - Math.abs(z - CHAMBER.z) / CHAMBER.reach);
-  const dome = Math.sqrt(1 - (1 - into) ** 2);
-  const entrance = z > CHAMBER.z ? 1 : 0;
-  return {
-    middle: Math.sin(z * 0.08) * 0.8,
-    halfWidth: Math.max(entrance * 4.2, 10 * dome) + 0.4,
-    height: Math.max(entrance * 5.4, 12.5 * dome) + 0.3,
-  };
-}
-
-/** The heaps of treasure: the greatest for the dragon, and lesser ones about it. */
-function heapsOf(random: () => number): Heap[] {
-  const heaps: Heap[] = [
-    {
-      at: [(random() - 0.5) * 6, 0, CHAMBER.z - random() * 3],
-      radius: 4.5 + random() * 1.5,
-      high: 1.4 + random() * 0.6,
-    },
-  ];
-  for (let index = 0; index < 3 + Math.floor(random() * 4); index++) {
-    const z = -8 - random() * 20;
-    heaps.push({
-      at: [section(z).middle + (random() - 0.5) * 14, 0, z],
-      radius: 1.4 + random() * 2.6,
-      high: 0.3 + random() * 0.9,
-    });
+/** A heap of coins: a lumpy mound of gold, with coins, cups and gems scattered over it. */
+function hoard(piece: Piece, size: number) {
+  const d = piece.diorama;
+  const golds = GOLD.map((hex) => linear(hex));
+  piece.solid(
+    lumpy(
+      sphere({
+        radius: size,
+        widthSegments: 18,
+        heightSegments: 10,
+        phiStart: 0,
+        phiLength: Math.PI * 2,
+        thetaStart: 0,
+        thetaLength: Math.PI / 2,
+      }),
+      0.15,
+      {
+        seed: d.roll(999),
+        scale: 3,
+      },
+    ),
+    (at) => blend(golds[3]!, golds[2]!, Math.min(1, Math.max(0, at[1] / size))),
+    { finish: "metal", size: [1.4, 0.45, 1] },
+  );
+  for (let index = 0; index < size * 14; index++) {
+    const angle = d.between(0, Math.PI * 2);
+    const out = d.between(0, 1) ** 0.6;
+    const y = Math.sqrt(Math.max(0, 1 - out * out)) * size * 0.45;
+    const at: Vec3 = [Math.cos(angle) * out * size * 1.4, y + 0.02, Math.sin(angle) * out * size];
+    const roll = d.random();
+    if (roll < 0.75)
+      piece.solid(
+        cylinder({ radiusTop: 0.09, radiusBottom: 0.09, height: 0.02, radialSegments: 8 }),
+        d.pick(golds),
+        {
+          finish: "metal",
+          at,
+          turn: [d.between(-0.6, 0.6), 0, d.between(-0.6, 0.6)],
+        },
+      );
+    else if (roll < 0.88)
+      piece.glow(
+        octahedron({ radius: d.between(0.09, 0.16), detail: 0 }),
+        scale(linear(d.pick(GEMS)), 2.2),
+        {
+          faceted: true,
+          at: [at[0], at[1] + 0.05, at[2]],
+          turn: [d.between(-0.5, 0.5), d.between(0, 3), d.between(-0.5, 0.5)],
+          size: [1, 1.35, 0.85],
+        },
+      );
+    else if (roll < 0.95) {
+      piece.solid(box({ width: 0.22, height: 0.07, depth: 0.11 }), d.pick(golds), {
+        finish: "metal",
+        faceted: true,
+        at: [at[0], at[1] + 0.03, at[2]],
+        turn: [d.between(-0.3, 0.3), d.between(0, 3), d.between(-0.3, 0.3)],
+      });
+    } else {
+      piece.solid(
+        cylinder({ radiusTop: 0.12, radiusBottom: 0.06, height: 0.2, radialSegments: 8 }),
+        golds[1]!,
+        {
+          finish: "metal",
+          at: [at[0], at[1] + 0.1, at[2]],
+          turn: [d.between(-0.4, 0.4), 0, d.between(-0.4, 0.4)],
+        },
+      );
+      piece.solid(
+        cylinder({ radiusTop: 0.03, radiusBottom: 0.08, height: 0.1, radialSegments: 6 }),
+        golds[1]!,
+        {
+          finish: "metal",
+          at: [at[0], at[1] + 0.02, at[2]],
+        },
+      );
+    }
   }
-  return heaps;
 }
 
-/** How high the treasure is heaped at a point. */
-function heapedAt(heaps: readonly Heap[], x: number, z: number) {
-  let high = 0;
-  for (const { at, radius, high: top } of heaps) {
-    const t = 1 - ((x - at[0]) ** 2 + (z - at[2]) ** 2) / radius ** 2;
-    if (t > 0) high = Math.max(high, top * t ** 1.5);
+/** A ruined pillar: drums of stone, the top ones fallen or broken off. */
+function pillar(piece: Piece, stone: Vec3) {
+  const d = piece.diorama;
+  const drums = 2 + d.roll(5);
+  piece.solid(
+    lumpy(
+      box({
+        width: 1.32,
+        height: 0.36,
+        depth: 1.32,
+        widthSegments: 3,
+        heightSegments: 2,
+        depthSegments: 3,
+      }),
+      0.06,
+      {
+        seed: d.roll(999),
+        scale: 2.5,
+      },
+    ),
+    shade(stone, -0.2),
+    { at: [0, 0.17, 0], finish: "masonry" },
+  );
+  for (let index = 0; index < drums; index++) {
+    const last = index === drums - 1;
+    piece.solid(
+      lumpy(
+        cylinder({
+          radiusTop: 0.48,
+          radiusBottom: 0.5,
+          height: last ? d.between(0.4, 0.9) : 1,
+          radialSegments: 14,
+          heightSegments: 3,
+        }),
+        0.065,
+        { seed: d.roll(999), scale: 3 },
+      ),
+      shade(stone, d.between(-0.15, 0.15)),
+      {
+        at: [d.between(-0.04, 0.04), 0.35 + index + (last ? 0 : 0.5), 0],
+        turn: [last ? d.between(-0.2, 0.2) : 0, d.between(0, 1), last ? d.between(-0.2, 0.2) : 0],
+        finish: "masonry",
+      },
+    );
+    // Fluting.
+    if (!last)
+      for (let flute = 0; flute < 8; flute++) {
+        const angle = (flute / 8) * Math.PI * 2;
+        piece.solid(box({ width: 0.06, height: 0.96, depth: 0.06 }), shade(stone, -0.35), {
+          at: [Math.cos(angle) * 0.48, 0.85 + index, Math.sin(angle) * 0.48],
+          finish: "masonry",
+        });
+      }
   }
-  return high;
-}
-
-/** Coins over every heap, in strokes catching the light at all angles, and gems among them. */
-function coins({ random, spread, pick, shade, patch, speck }: Sculptor, heaps: readonly Heap[]) {
-  const area = heaps.map(({ radius }) => radius * radius);
-  const total = area.reduce((sum, each) => sum + each, 0);
-  for (let index = 0; index < 22_000; index++) {
-    let roll = random() * total;
-    const heap = heaps.find((_, at) => (roll -= area[at] ?? 0) <= 0) ?? heaps[0];
-    if (!heap) return;
-    const angle = random() * Math.PI * 2;
-    const distance = Math.sqrt(random()) * heap.radius;
-    const x = heap.at[0] + Math.cos(angle) * distance;
-    const z = heap.at[2] + Math.sin(angle) * distance;
-    const y = heapedAt(heaps, x, z);
-    const depth = (NEAR - z) / (NEAR - FAR);
-    const size = (0.03 + random() * 0.03) * (0.5 + depth * 2);
-    const slope = normalize([(x - heap.at[0]) / heap.radius, 1.2, (z - heap.at[2]) / heap.radius]);
-    patch(
-      [x, y, z],
-      normalize(add(slope, [spread(0.7), spread(0.4), spread(0.7)])),
-      [spread(1), 0, spread(1)],
-      [size * 1.3, size],
-      scale(shade(random() < 0.04 ? hex("#a8a8b0") : pick(COINS), 0.3), 1.2),
-      0.85,
-      random(),
+  // A fallen drum beside it.
+  if (d.random() < 0.6) {
+    const side = d.random() < 0.5 ? -1 : 1;
+    piece.solid(
+      cylinder({ radiusTop: 0.48, radiusBottom: 0.48, height: 1, radialSegments: 12 }),
+      stone,
+      {
+        at: [side * 1.2, 0.46, d.between(-0.4, 0.4)],
+        turn: [0, d.between(0, 3), Math.PI / 2],
+        finish: "masonry",
+      },
     );
   }
-  for (let index = 0; index < 160; index++) {
-    const heap = pick(heaps);
-    const angle = random() * Math.PI * 2;
-    const distance = Math.sqrt(random()) * heap.radius * 0.9;
-    const x = heap.at[0] + Math.cos(angle) * distance;
-    const z = heap.at[2] + Math.sin(angle) * distance;
-    const gem = pick(GEMS);
-    speck([x, heapedAt(heaps, x, z) + 0.02, z], 0.028, gem, 0.9, { lit: true });
-    if (random() < 0.3) speck([x, heapedAt(heaps, x, z) + 0.03, z], 0.06, scale(gem, 0.12), 0.5);
-  }
 }
 
-/** One of the spoils lying on the hoard, at a point on it. */
-function spoil(sculpt: Sculptor, base: Vec3) {
-  const { random, spread, pick, ellipsoid, tube, speck } = sculpt;
-  const kinds = ["chest", "goblet", "crown", "sword", "shield", "skull", "helm"] as const;
-  const at = (p: Vec3) => add(base, p);
-  switch (pick(kinds)) {
-    case "chest": {
-      const wide = 0.35 + random() * 0.2;
-      ellipsoid(at([0, 0.2, 0]), [wide, 0.2, wide * 0.62], WOOD, { vary: 0.2 });
-      ellipsoid(at([0, 0.4, 0]), [wide * 0.98, 0.12, wide * 0.6], WOOD, { vary: 0.2 });
-      for (const band of [-0.6, 0, 0.6]) {
-        tube(
-          at([band * wide, 0.02, -wide * 0.63]),
-          at([band * wide, 0.48, -wide * 0.63]),
-          [0.02, 0.02],
-          GOLD,
-        );
-      }
-      ellipsoid(at([0, 0.3, wide * 0.63]), [0.05, 0.06, 0.02], GOLD);
-      for (let index = 0; index < 30; index++) {
-        ellipsoid(
-          at([spread(wide * 0.8), 0.42 + random() * 0.08, spread(wide * 0.5)]),
-          [0.03, 0.008, 0.03],
-          pick(COINS),
-        );
-      }
-      break;
-    }
-    case "goblet": {
-      tube(at([0, 0, 0]), at([0, 0.03, 0]), [0.06, 0.06], GOLD);
-      tube(at([0, 0.03, 0]), at([0, 0.14, 0]), [0.015, 0.015], GOLD);
-      tube(at([0, 0.14, 0]), at([0, 0.26, 0]), [0.03, 0.07], GOLD, { vary: 0.1 });
-      speck(at([0, 0.2, 0.06]), 0.015, pick(GEMS), 0.9, { lit: true });
-      break;
-    }
-    case "crown": {
-      for (let index = 0; index < 18; index++) {
-        const angle = (index / 18) * Math.PI * 2;
-        const ring: Vec3 = [Math.cos(angle) * 0.13, 0.04, Math.sin(angle) * 0.13];
-        ellipsoid(at(ring), [0.025, 0.035, 0.025], GOLD, { vary: 0.1 });
-        if (index % 3 === 0) tube(at(ring), at(add(ring, [0, 0.1, 0])), [0.02, 0.003], GOLD);
-      }
-      speck(at([0, 0.05, 0.13]), 0.022, pick(GEMS), 0.9, { lit: true });
-      break;
-    }
-    case "sword": {
-      const tip = at([spread(0.15), -0.2, spread(0.15)]);
-      const hilt = at([spread(0.1), 0.75 + random() * 0.2, spread(0.1)]);
-      tube(tip, hilt, [0.008, 0.02], STEEL, { vary: 0.08 });
-      tube(add(hilt, [-0.12, 0, 0]), add(hilt, [0.12, 0, 0]), [0.018, 0.018], GOLD);
-      tube(hilt, add(hilt, [0, 0.16, 0]), [0.02, 0.02], hex("#3e2a1a"));
-      ellipsoid(add(hilt, [0, 0.18, 0]), [0.03, 0.03, 0.03], GOLD);
-      break;
-    }
-    case "shield": {
-      ellipsoid(
-        at([0, 0.3, 0]),
-        [0.32, 0.32, 0.04],
-        pick([hex("#7a1a1e"), hex("#1e2e6a"), STEEL]),
-        { vary: 0.2 },
-      );
-      ellipsoid(at([0, 0.3, 0.04]), [0.06, 0.06, 0.03], BRONZE);
-      break;
-    }
-    case "skull": {
-      ellipsoid(at([0, 0.1, 0]), [0.1, 0.1, 0.12], BONE, { vary: 0.12 });
-      ellipsoid(at([0, 0.04, 0.08]), [0.06, 0.04, 0.05], BONE, { vary: 0.12 });
-      break;
-    }
-    default: {
-      ellipsoid(at([0, 0.14, 0]), [0.14, 0.15, 0.15], DARK_STEEL);
-      tube(at([-0.14, 0.18, 0]), at([0.14, 0.18, 0]), [0.025, 0.025], GOLD);
-    }
+/** A brazier on three legs, burning, lighting the gold around it — with a chance to be blown out by the dragon's roar. */
+function brazier(piece: Piece, canBlowOut: boolean) {
+  const d = piece.diorama;
+  const iron = linear("#2e2828");
+  for (let leg = 0; leg < 3; leg++) {
+    const angle = (leg / 3) * Math.PI * 2;
+    piece.solid(
+      cylinder({ radiusTop: 0.03, radiusBottom: 0.04, height: 1.1, radialSegments: 4 }),
+      iron,
+      {
+        finish: "metal",
+        at: [Math.cos(angle) * 0.22, 0.5, Math.sin(angle) * 0.22],
+        turn: [Math.sin(angle) * 0.25, 0, -Math.cos(angle) * 0.25],
+      },
+    );
   }
-}
-
-/** Bronze braziers burning on iron legs at the edge of the hoard; returns their lights, numbered from `first`. */
-function braziers(sculpt: Sculptor, first: number): Light[] {
-  const { random, ellipsoid, tube } = sculpt;
-  const z = -9 - random() * 4;
-  const { middle, halfWidth } = section(z);
-  return [-1, 1].map((side, index) => {
-    const at: Vec3 = [middle + side * (halfWidth * 0.55 + random()), 0, z - random() * 3];
-    for (const leg of [0, 1, 2]) {
-      const angle = (leg / 3) * Math.PI * 2;
-      tube(
-        add(at, [Math.cos(angle) * 0.35, 0, Math.sin(angle) * 0.35]),
-        add(at, [0, 1, 0]),
-        [0.03, 0.03],
-        DARK_STEEL,
-      );
-    }
-    ellipsoid(add(at, [0, 1.1, 0]), [0.42, 0.16, 0.42], BRONZE, { vary: 0.15 });
-    flame(sculpt, add(at, [0, 1.25, 0]), first + index, 1.9);
-    return {
-      at: add(at, [0, 1.8, 0]),
-      colour: scale(TORCHLIGHT, 1.3),
-      reach: 11,
-      period: 4 + random() * 2,
-      scouts: [],
-    };
+  piece.solid(
+    cylinder({
+      radiusTop: 0.45,
+      radiusBottom: 0.22,
+      height: 0.32,
+      radialSegments: 10,
+      heightSegments: 1,
+      openEnded: true,
+    }),
+    iron,
+    {
+      finish: "metal",
+      at: [0, 1.15, 0],
+    },
+  );
+  piece.glow(
+    cylinder({ radiusTop: 0.4, radiusBottom: 0.4, height: 0.02, radialSegments: 10 }),
+    linear("#ff6a2a"),
+    { at: [0, 1.26, 0] },
+  );
+  const firePart = flame(piece, [0, 1.28, 0], 2);
+  const light = d.pointLight([0, 2, 0], linear("#ff9a4a"), {
+    strength: 4.2,
+    reach: 10,
+    period: d.between(3, 5),
+    piece,
   });
-}
-
-/** Light falling through a crack in the roof onto the hoard, dust drifting in it; returns its light. */
-function shaft({ random, spread, speck }: Sculptor, under: Vec3): Light {
-  const top = add(under, [0, 11, 0]);
-  for (let index = 0; index < 160; index++) {
-    const t = random();
-    speck(add(top, [spread(0.4 + t), -t * 11, spread(0.4 + t)]), 0.015, [0.9, 0.85, 0.7], 0.6, {
-      motion: MOTION.drift,
-      phase: random(),
+  if (canBlowOut) {
+    // Extinguish on the first dragon roar (~1.6s into an 8s cycle) and smoulder dimly afterward.
+    const blowAt = d.between(1.4, 2.2);
+    d.onPose((seconds) => {
+      const out = seconds > blowAt;
+      firePart.body.visible = !out;
+      if (out) light.intensity *= 0.14;
     });
   }
-  speck(top, 0.6, [0.5, 0.48, 0.42], 0.7);
-  return {
-    at: add(under, [0, 6, 0]),
-    colour: scale([1, 0.88, 0.7], 2.4),
-    reach: 13,
-    period: 30,
-    scouts: [],
-  };
 }
 
-function lair(random: () => number, splats: Splat[]) {
-  const heaps = heapsOf(random);
-  const hollow: Hollow = {
-    near: NEAR,
-    far: FAR,
-    section,
-    wallPaints: palette(["#5a4a3a", "#4a3c32", "#3a302c", "#2e2826", "#6a563e"]),
-    floorPaints: palette(["#4a3c2e", "#3a3028", "#2c2622"]),
-    strokes: { walls: 64_000, floor: 18_000 },
-    bare: (x, z) => heapedAt(heaps, x, z) > 0.04,
-  };
-  const rock = sculptor(random, splats, 260);
-  const fine = sculptor(random, splats, 420);
-  const people = sculptor(random, splats, 900);
-  rockWalls(rock, hollow);
-  rockFloor(rock, hollow, 20);
-  spikes(rock, hollow, { hanging: 14, rising: 4 });
-  coins(rock, heaps);
-  for (let index = 0; index < 34; index++) {
-    const heap = fine.pick(heaps);
-    const angle = random() * Math.PI * 2;
-    const distance = (0.2 + random() * 0.8) * heap.radius;
-    const x = heap.at[0] + Math.cos(angle) * distance;
-    const z = heap.at[2] + Math.sin(angle) * distance;
-    spoil(fine, [x, heapedAt(heaps, x, z) - 0.04, z]);
+/** Twin shattered obsidian pillars & flaming gothic braziers flanking the dragon's hoard. */
+function lairColumns(d: Diorama, height: (x: number, z: number) => number) {
+  for (const side of [-1, 1] as const) {
+    const px = side * d.between(6.2, 8.2);
+    const pz = d.between(-16, -12);
+    const col = d.piece([px, height(px, pz) - 0.3, pz]);
+    col.body.rotation.y = d.between(0, Math.PI * 2);
+    placePart(col, landmarks, "obsidianPillar");
+    const bx = side * d.between(3.4, 4.4);
+    const bz = d.between(-11, -8);
+    const br = d.piece([bx, height(bx, bz), bz]);
+    placePart(br, landmarks, "gothicBrazier");
+    flame(br, [0, 1.78, 0], 1.3);
   }
-  const [home] = heaps;
-  const breath = dragon(rock, {
-    at: home ? [home.at[0], home.high * 0.55, home.at[2]] : [0, 0, CHAMBER.z],
-    turn: (random() - 0.5) * 1.4,
-    size: 1.15 + random() * 0.35,
-    // Now and then it's awake, and breathing at the party.
-    prey: random() < 0.35 ? [section(-1).middle, 0.9, -1] : undefined,
-  });
-  const scene = braziers(fine, 0);
-  scene.push({ ...breath, period: 5, scouts: [] });
-  const hoard = home?.at ?? [0, 0, CHAMBER.z];
-  scene.push(shaft(fine, add(hoard, [(random() - 0.5) * 3, 0, 2 + random() * 2])));
-  // Out over the hoard.
-  const scouts = scouting(() => {
-    const z = -9 - random() * 16;
-    return [section(z).middle + (random() - 0.5) * 10, 2 + random() * 3.5, z];
-  });
-  const spot = (z: number): Vec3 => {
-    const at = z + (random() * 2 - 1) * 1.2;
-    return [section(at).middle + (random() * 2 - 1) * 2.6, 0, at];
-  };
-  strays(people, () => spot(-8 - random() * 4));
-  const lights = party(people, [spot(2.4), spot(0), spot(-2.6), spot(-5)], {
-    scouts,
-    first: scene.length,
-  });
-  return { lights: [...scene, ...lights], ambient: [0.014, 0.01, 0.006] as Vec3 };
 }
 
-export default lair satisfies SceneRecipe;
+export default function lair(d: Diorama, seed: string) {
+  d.light({
+    haze: { colour: linear("#080508"), start: 4, density: 0.042, most: 0.94 },
+    sun: { from: [d.between(-0.3, 0.3), 1, 0.35], colour: linear("#c8b4a0"), strength: 0.28 },
+    ambience: { sky: linear("#1c1828"), ground: linear("#3a2216"), strength: 0.28 },
+    rim: 0.9,
+  });
+  d.backdrop = linear("#050306");
+  const rocks = ROCKS.map((hex) => linear(hex));
+  const lumps = d.roll(9999);
+  const height = (x: number, z: number) =>
+    relief([x, z], lumps, 0.78) + Math.max(0, Math.abs(x) - 7.5) ** 1.2 * 0.45;
+  const wallFinish: Finish = d.pick(["basalt", "shale", "stone"]);
+  ground(d, {
+    height,
+    width: 44,
+    far: FAR - 4,
+    finish: wallFinish,
+    colour: (at) => {
+      // Flagstones near, giving way to gold-strewn floor towards the hoard.
+      const gold =
+        Math.min(1, Math.max(0, (-at[2] - 10) / 10)) * fbm(at[0] * 0.5, at[2] * 0.5, lumps + 3);
+      return blend(
+        shade(rocks[Math.floor(fbm(at[0] * 0.4, at[2] * 0.4, lumps + 1) * 3)] ?? rocks[0]!, -0.2),
+        linear(GOLD[3]!),
+        gold,
+      );
+    },
+  });
+  // A continuous vaulted cavern chamber with a jagged skylight overhead for the daylight shaft.
+  const banded = strata(rocks, d.between(0.6, 1.1), {
+    tilt: d.between(-0.1, 0.1),
+    seed: d.roll(999),
+    sharp: wallFinish === "shale",
+  });
+  tunnel(d, banded, {
+    path: () => 0,
+    near: 16,
+    far: FAR - 4,
+    width: 12.5,
+    height: 13.5,
+    floor: -1.6,
+    rough: 1.35,
+    profile: d.pick(["dome", "grotto", "terraced"]),
+    sculpt: wallFinish === "basalt" ? "craggy" : "organic",
+    finish: wallFinish,
+    faceted: wallFinish === "basalt",
+    skylight: { x: 0, z: LAIR + 2, radius: 3.4 },
+  });
+  for (let z = -5; z > FAR; z -= d.between(9, 12)) {
+    const piece = d.piece([0, 0, z]);
+    arch(piece, banded, {
+      opening: d.between(9, 11),
+      height: d.between(10, 12.5),
+      reach: 16,
+      thick: 2.6,
+      rough: 0.6,
+      hanging: 6,
+      shape: wallFinish === "shale" ? "lintel" : d.pick(["vault", "fissure"]),
+      skew: d.between(-0.8, 0.8),
+      finish: wallFinish,
+    });
+  }
+  for (let z = -3; z > FAR; z -= d.between(6, 8.5)) {
+    for (const side of [-1, 1] as const) {
+      wing(d.piece([side * d.between(9, 11), 0, z]), banded, {
+        side,
+        height: d.between(5, 10),
+        thick: 2,
+        overhang: d.random() < 0.4,
+        finish: wallFinish,
+      });
+    }
+  }
+  // The dragon, on its hoard, and heaps of gold all about.
+  const hoardPiece = d.piece([0, 0, LAIR]);
+  hoard(hoardPiece, 5.5);
+  const beast = d.piece([d.between(-1, 1), 1.6, LAIR - 0.5]);
+  beast.body.rotation.y = d.between(-0.3, 0.3);
+  beast.body.scale = 1.7;
+  dragon(beast);
+  // Always point the camera directly toward the dragon on its hoard, keeping the head below top UI.
+  d.feature = [beast.hinge.position.x, 4.1, LAIR + 1.2];
+  d.pointLight([0, 2.2, LAIR + 3.2], linear("#ffbe58"), {
+    strength: 4.5,
+    reach: 12,
+    period: 5.5,
+    piece: hoardPiece,
+  });
+  for (let index = 0; index < 9; index++) {
+    const side = index % 2 === 0 ? -1 : 1;
+    const z = d.between(-30, -8);
+    hoard(d.piece([side * d.between(2.5, 7.5), height(side * 5, z) - 0.1, z]), d.between(0.8, 2));
+  }
+  // Pillars, some standing, some fallen, and braziers between them.
+  const stone = linear("#5e5650");
+  let lit = 0;
+  for (let z = -8; z > -30; z -= d.between(4, 6)) {
+    for (const side of [-1, 1] as const) {
+      const x = side * d.between(4.2, 5.6);
+      const piece = d.piece([x, height(x, z), z]);
+      if (d.random() < 0.3 && lit < 4) {
+        lit++;
+        brazier(piece, d.random() < 0.55);
+      } else pillar(piece, stone);
+    }
+  }
+  for (let index = 0; index < 8; index++) {
+    const z = d.between(-28, -3);
+    const x = d.pick([-1, 1]) * d.between(6.5, 8.5);
+    rock(d.piece([x, height(x, z), z]), {
+      size: d.between(0.5, 1.2),
+      colour: rocks[1]!,
+      top: rocks[2],
+      finish: wallFinish,
+      faceted: wallFinish === "basalt",
+      slab: wallFinish === "shale",
+    });
+  }
+  // Daylight falling through a crack in the roof onto the hoard, dust turning in it.
+  const beam = d.piece([0, 0, LAIR + 3]);
+  shaft(beam, {
+    at: [0, 8, -1],
+    width: 3.4,
+    long: 16,
+    colour: scale(linear("#ffd8a8"), 0.08),
+    turn: [0.35, 0, 0],
+  });
+  for (let index = 0; index < 24; index++) {
+    const mote = beam.part([d.between(-1.4, 1.4), d.between(1, 12), d.between(-1, 1)]);
+    mote.glow(icosahedron({ radius: 0.025, detail: 0 }), linear("#fff0c0"));
+    const [phase, speed] = [d.between(0, 10), d.between(0.1, 0.3)];
+    d.onPose((seconds) => {
+      mote.body.position.set(
+        Math.sin(seconds * speed + phase) * 0.4,
+        Math.sin(seconds * speed * 0.7 + phase * 2) * 0.6,
+        0,
+      );
+    });
+  }
+  fallingDebris(d, { at: [d.between(-2, 2), 11, LAIR + 4], colour: rocks[1]!, drop: 11, count: 6 });
+  // Old bones of those who came before, and a broken spear.
+  for (let index = 0; index < 3; index++) {
+    const z = d.between(-14, -5);
+    const piece = d.piece([d.between(-3, 3), height(0, z), z]);
+    piece.solid(sphere({ radius: 0.16, widthSegments: 8, heightSegments: 6 }), linear("#d8ccb0"), {
+      at: [0, 0.12, 0],
+      size: [1, 0.9, 1.15],
+    });
+    for (let bone = 0; bone < 3; bone++)
+      piece.solid(
+        cylinder({
+          radiusTop: 0.03,
+          radiusBottom: 0.03,
+          height: d.between(0.4, 0.7),
+          radialSegments: 5,
+        }),
+        linear("#c8bca0"),
+        {
+          at: [d.between(-0.5, 0.5), 0.04, d.between(-0.4, 0.4)],
+          turn: [Math.PI / 2, d.between(0, 3), 0],
+        },
+      );
+  }
+  const spear = d.piece([d.between(-2, 2), 0, d.between(-12, -7)]);
+  spear.solid(
+    cylinder({ radiusTop: 0.025, radiusBottom: 0.025, height: 1.8, radialSegments: 5 }),
+    linear("#5a3a24"),
+    {
+      at: [0, 0.6, 0],
+      turn: [0.9, d.between(0, 3), 0],
+      finish: "bark",
+    },
+  );
+  spear.solid(cone({ radius: 0.06, height: 0.3, radialSegments: 4 }), linear("#8a8a90"), {
+    at: [0, 1.3, 0.7],
+    turn: [0.9, 0, 0],
+    finish: "metal",
+  });
+  lairColumns(d, height);
+
+  const spot = (z: number, across: number): Vec3 => {
+    const at = z + d.between(-0.5, 0.5);
+    return [across, height(across, at), at];
+  };
+  strays(d, () => spot(-9 - d.random() * 3, d.pick([-1, 1]) * d.between(1.6, 3)));
+  // Pulled-back dramatic framing locked onto the dragon, keeping the upper centre clear for UI.
+  d.aside = [0.3, 1.1];
+  d.above = [1.6, 2.5];
+  d.third = 0.14;
+  d.pullback = [6.2, 9.8];
+  d.lockTarget = true;
+  party(d, [spot(-0.6, -0.9), spot(-2.4, 0.9), spot(-4.6, -0.5), spot(-6.8, 0.7)], {
+    seed,
+    owl: false,
+    scouts: scouting(d, () => 0, { near: -8, far: -18, wide: 3.5, low: 1.5, high: 5 }),
+  });
+}

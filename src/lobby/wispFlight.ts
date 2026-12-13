@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import seededRandom from "../lib/seededRandom";
-import { add, scale } from "./splat";
-import type { Vec3 } from "./splat";
+import { add, scale } from "./diorama/vec";
+import type { Vec3 } from "./diorama/vec";
 
 /*
- * The wizard's wisp doesn't stay put: every so often it flies off down the
- * cave to scout, hangs about deep in the dark looking around, then comes back
+ * The wizard's wisp doesn't stay put: every so often it flies off off
+ * to scout, hangs about deep in the dark looking around, then comes back
  * to the wizard's hand. Where it is follows from the time alone, so the same
  * moment always finds it in the same place.
  */

@@ -1,4 +1,4 @@
-import type { Quaternion } from "three/webgpu";
+import type { Quaternion } from "@pixi/3d";
 
 /* What the rest of the app knows of the 3D dice, without loading them. */
 

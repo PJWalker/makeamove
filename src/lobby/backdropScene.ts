@@ -1,68 +1,74 @@
-/* eslint-disable @typescript-eslint/no-magic-numbers */
-import seededRandom from "../lib/seededRandom";
-import { PARTY } from "./party";
-import cave from "./scenes/cave";
+import { Diorama } from "./diorama/diorama";
+import { compose } from "./framing";
+import { SCENE_KINDS } from "./backdropParams";
+import type { SceneKind } from "./backdropParams";
+import bridge from "./scenes/bridge";
+import canyon from "./scenes/canyon";
 import castle from "./scenes/castle";
+import cave from "./scenes/cave";
 import cavern from "./scenes/cavern";
 import forest from "./scenes/forest";
+import harbour from "./scenes/harbour";
 import lair from "./scenes/lair";
 import mountain from "./scenes/mountain";
-import type { Built, Light, SceneRecipe } from "./sceneRecipe";
-import { add, sub } from "./splat";
-import type { Splat, Vec3 } from "./splat";
-import flightPlan from "./wispFlight";
 
+/* eslint-disable @typescript-eslint/no-magic-numbers */
 /*
- * The lobby's backdrop, as a cloud of Gaussian splats: the adventuring party
- * (party.ts) seen from behind, making their way through one of several
- * scenes (scenes/), each laid out afresh from a seed.
+ * The lobby's backdrop scenes, as cel-shaded dioramas (diorama/): the
+ * adventuring party (diorama/party.ts) seen from behind, making their way
+ * through one of several scenes (scenes/), each laid out afresh from a seed.
  */
 
-const RECIPES = { cave, forest, castle, cavern, lair, mountain } satisfies Record<
-  string,
-  SceneRecipe
->;
+const RECIPES = {
+  cave,
+  forest,
+  castle,
+  cavern,
+  lair,
+  mountain,
+  bridge,
+  harbour,
+  canyon,
+} satisfies Record<SceneKind, (d: Diorama, seed: string) => void>;
 
-export type SceneKind = keyof typeof RECIPES;
-/** Every kind of scene, in a fixed order, so a kind can be picked by its index. */
-export const SCENE_KINDS = Object.keys(RECIPES) as SceneKind[];
-
-export interface BackdropScene {
-  kind: SceneKind;
-  splats: Splat[];
-  /** The warrior's torch, the ranger's torch, the wizard's wisp, then the scene's own. */
-  lights: Light[];
-  ambient: Vec3;
-  fog: number;
-  sky: Vec3 | undefined;
-  wind: number;
-  party: string[];
-}
+export { SCENE_KINDS };
+export type { SceneKind };
 
 /** A seed for a scene no one has seen before. */
 export const freshSeed = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-export function buildScene(kind: SceneKind, seed = freshSeed()): BackdropScene {
-  const splats: Splat[] = [];
-  const built: Built = RECIPES[kind](seededRandom(seed), splats);
-  const { lights, ambient, fog = 1, sky, wind = 0.3 } = built;
-  return { kind, splats, lights, ambient, fog, sky, wind, party: PARTY };
+/** In development, `?backdrop=<kind>` shows only that kind of scene. */
+export function chosenKind(): number | undefined {
+  if (!import.meta.env.DEV) return undefined;
+  const asked = new URLSearchParams(location.search).get("backdrop");
+  const kind = SCENE_KINDS.find((each) => each === asked);
+  return kind === undefined ? undefined : SCENE_KINDS.indexOf(kind);
 }
 
-/** The wisp bobs about the wizard's hand, and now and then flies off to scout one of `places`. */
-function wispDrift(home: Vec3, places: readonly Vec3[], seed: string) {
-  const flight = flightPlan(`${seed}:scouting`, (random) =>
-    sub(places[Math.floor(random() * places.length)] ?? home, home),
+/** In development, `?seed=<seed>` lays every scene out from that seed, to see one again. */
+export function chosenSeed() {
+  if (!import.meta.env.DEV) return freshSeed();
+  return new URLSearchParams(location.search).get("seed") ?? freshSeed();
+}
+
+/** Lays out a scene of `kind` from `seed`, ready to draw. */
+export function buildScene(kind: SceneKind, seed = freshSeed()) {
+  const diorama = new Diorama(seed);
+  RECIPES[kind](diorama, seed);
+  diorama.finish();
+  const shot = compose(
+    {
+      party: diorama.party,
+      feature: diorama.feature,
+      above: diorama.above,
+      aside: diorama.aside,
+      third: diorama.third,
+      pullback: diorama.pullback,
+      lockTarget: diorama.lockTarget,
+      style: diorama.cameraStyle,
+    },
+    () => diorama.random(),
   );
-  return (seconds: number): Vec3 =>
-    add(flight(seconds), [
-      Math.sin(seconds * 0.7) * 0.09,
-      Math.sin(seconds * 1.13) * 0.09,
-      Math.cos(seconds * 0.61) * 0.06,
-    ]);
+  return { kind, seed, diorama, shot };
 }
-
-/** Where a light of the scene built from `seed` has moved to at a moment, from where it started. */
-export function lightDrift(light: Light, seed: string): (seconds: number) => Vec3 {
-  return light.scouts.length > 0 ? wispDrift(light.at, light.scouts, seed) : () => [0, 0, 0];
-}
+export type BackdropScene = ReturnType<typeof buildScene>;

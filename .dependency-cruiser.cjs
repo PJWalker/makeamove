@@ -181,9 +181,9 @@ module.exports = {
     {
       name: "pixi-only-in-the-scene",
       comment:
-        "PixiJS draws the scene canvas; only scene/ uses it. The UI asks the scene for what it needs.",
+        "PixiJS draws the scene canvas, lobby backdrops and 3D dice; only scene/, lobby/ and table/dice/ use it.",
       severity: "error",
-      from: { pathNot: ["^src/scene/", TESTS] },
+      from: { pathNot: ["^src/(scene|lobby|table/dice)/", TESTS] },
       to: { path: "node_modules/pixi\\.js/" },
     },
     {

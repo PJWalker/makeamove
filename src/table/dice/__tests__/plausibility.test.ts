@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from "three";
+import { Quaternion, Vector3 } from "@pixi/3d";
 import { describe, expect, it } from "vite-plus/test";
 import { simulateDice } from "../physics";
 import type { DieHull, DiePose } from "../physics";

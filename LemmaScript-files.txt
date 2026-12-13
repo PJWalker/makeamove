@@ -21,7 +21,6 @@ src/media/peaks.ts
 src/features/scribe/window.ts
 src/workspace/commands/slots.ts
 src/systems/dungeon-world-2/wealth.ts
-src/lobby/resolution.ts
 src/scene/tokenLabelLayout.ts
 src/scene/groups.ts
 src/scene/conditionLayout.ts

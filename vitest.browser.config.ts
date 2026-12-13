@@ -14,6 +14,8 @@ export default mergeConfig(
         "react-dom/client",
         "react-dom/server",
         "pixi.js",
+        "@pixi/3d",
+        "quickhull3d",
         "eventemitter3",
         "react-aria",
         "react-aria-components",

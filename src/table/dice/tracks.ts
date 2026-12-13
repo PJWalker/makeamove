@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from "three/webgpu";
+import { Quaternion, Vector3 } from "@pixi/3d";
 import { playDiceImpact } from "../../ui/sounds";
 import { PHYSICS_STEP } from "./physics";
 import type { DieHull, DiePose, DieState } from "./physics";
@@ -133,7 +133,7 @@ export function rollTrack(
       const now = centreOf(slot);
       point = { x: point.x + (now.x - target.x) * home, y: point.y + (now.y - target.y) * home };
     }
-    rotation.slerpQuaternions(quaternion(p.quaternion, a), quaternion(q.quaternion, b), mix);
+    quaternion(p.quaternion, a).slerp(quaternion(q.quaternion, b), mix, rotation);
     const lift = Math.max(0, p.z + (q.z - p.z) * mix - rest.z);
     return { pose: { ...point, lift, rotation }, done: at === last };
   };

@@ -1,224 +1,194 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, max-lines-per-function, no-console */
-import { pass } from "three/tsl";
-import {
-  Color,
-  PerspectiveCamera,
-  RenderPipeline,
-  Scene,
-  Vector2,
-  Vector3,
-  WebGPURenderer,
-} from "three/webgpu";
+import { linearRgbToSrgb } from "@pixi/3d";
+import { Application } from "pixi.js";
 import { reducedMotion } from "../ui/transition";
-import backdropGrade from "./backdropGrade";
-import { freshSeed, SCENE_KINDS } from "./backdropScene";
-import type { SceneKind } from "./backdropScene";
+import { breather, createSlot, projectFeature, softwareRendered } from "./backdropCamera";
+import { applyGradeParams } from "./backdropGrade";
+import { DEFAULT_BACKDROP_PARAMS, SCENE_FLOWS, SCENE_KINDS } from "./backdropParams";
+import type { BackdropEvents, BackdropParams, BackdropPlayback, SceneKind } from "./backdropParams";
+import { buildScene, chosenKind, chosenSeed, freshSeed } from "./backdropScene";
+import { drifted, partyFocus } from "./framing";
+import type { BackdropScene } from "./backdropScene";
+import type { Vec3 } from "./diorama/kit";
 import { playback, playbackMode } from "./playback";
 import type { Playback, PlaybackEvent } from "./playback";
-import { govern, governedScale, governor, retry } from "./resolution";
-import type { FrameSample } from "./resolution";
-import { VIEWER } from "./sceneRecipe";
-import { sceneView } from "./sceneView";
-import type { SceneView } from "./sceneView";
-import { buildSceneOffThread } from "./sceneWorker";
-import { hex } from "./splat";
-import { nextKind, OVERLAP, PAINT_IN, paintProgress, SCENE_SECONDS } from "./slideshow";
+import { nextKind, SCENE_SECONDS } from "./slideshow";
 
-/*
- * Puts the lobby's backdrop scenes (backdropScene.ts, built off the main
- * thread by scene.worker.ts) on a canvas with three's WebGPU renderer (WebGL
- * where WebGPU is missing), and keeps them alive: each paints itself in
- * stroke by stroke, the torches flicker and smoke, the wisp flies off to
- * scout and back, and the viewer's eye follows the mouse a little, so the
- * scene shifts in depth. Every so often, or when the viewer asks, the next
- * scene is painted in over it (slideshow.ts). The finished picture is graded
- * (backdropGrade.ts). It's drawn 30 times a second, or every frame while the
- * eye is moving, at a resolution chosen from how long frames take
- * (resolution.ts). Paused, or with reduced motion, it's a still picture
- * (playback.ts), and moves on only when asked.
- */
-
-/** Seconds the sky behind takes to ease most of the way from one scene's to the next. */
-const SKY_FADE = 1.4;
+/* Stages the lobby's 3D backdrop scenes on WebGPU/WebGL with smooth crossfades and live tuning. */
 const DARK = "#04050a";
-const CLIP = { near: 0.1, far: 90 };
-/** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
-const ASPECT = 1.6;
-const CROP = 0.72;
-/** How far the eye moves with the mouse, in metres. */
-const SWAY = { x: 0.4, y: 0.2 };
-/** How quickly the eye catches up with the mouse: the share of the way it closes in a second is 1 - e^-rate. */
+const SDR_PEAK = 0.96;
+const SWAY = { x: 0.5, y: 0.22 };
 const SWAY_RATE = 1.54;
-/** The eye is still once it's this close to where the mouse puts it. */
 const SETTLED = 0.002;
-/** How far the eye moves before the splats are re-sorted. */
-const RESORT = 0.05;
-/** Milliseconds between frames while nothing but the cave itself moves, and how early a frame may come. */
+/** Milliseconds between frames while nothing but the scene itself moves, and how early a frame may come. */
 const FRAME = 1000 / 30;
 const SLACK = 2;
-
-/**
- * Frames the view so the party stays at the bottom: the bottom edge stays put,
- * and a narrow screen sees more of the dark above rather than losing the party
- * off the sides.
- */
-function configureFrame(camera: PerspectiveCamera, aspect: number) {
-  const below = Math.tan(((VIEWER.fov / 2) * Math.PI) / 180);
-  const half = Math.max(below, (below * ASPECT * CROP) / aspect);
-  const { near, far } = CLIP;
-  camera.projectionMatrix.makePerspective(
-    -half * aspect * near,
-    half * aspect * near,
-    (2 * half - below) * near,
-    -below * near,
-    near,
-    far,
-  );
-  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-}
-
-export interface BackdropPlayback {
-  pause: () => void;
-  play: () => void;
-  /** Moves on to the next scene. */
-  next: () => void;
-  dispose: () => void;
-}
-
-export interface BackdropEvents {
-  onPauseChange?: (paused: boolean) => void;
-  /** A new scene has started to show. */
-  onSceneChange?: (kind: SceneKind) => void;
-}
+/** Adaptive resolution governor thresholds to hold >= 30fps on high-DPI displays and during crossfades. */
+const GOVERNOR = { renderMs: 22, frameMs: 40, recoverMs: 12, step: 0.12, down: 10, up: 45 };
+const minRatio = () => (devicePixelRatio > 1 ? 1 : 0.75);
 
 const noop = () => undefined;
 
-/** Software WebGL (no GPU, as in headless test browsers) draws the scene at ~1 fps and starves the page. */
-function softwareRendered(): boolean {
-  const probe = document.createElement("canvas");
-  const gl = probe.getContext("webgl2") ?? probe.getContext("webgl");
-  if (!gl) return true;
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  gl.getExtension("WEBGL_lose_context")?.loseContext();
-  return /swiftshader|llvmpipe|softpipe/i.test(name);
-}
-
-/** A scene on show: when it started painting in, and, once the next is coming, when it started unpainting. */
+/** The scene currently on show in the single persistent-canvas slot. */
 interface Showing {
-  view: SceneView;
-  painted: number;
-  fading?: number;
+  scene: BackdropScene;
+  opened: number;
+  paintInFrom: number | null;
 }
 
 /** Shows the backdrop's scenes on `canvas` until the returned playback is disposed. */
-export function stageBackdrop(
+export default function stageBackdrop(
   canvas: HTMLCanvasElement,
-  { onPauseChange = noop, onSceneChange = noop }: BackdropEvents = {},
+  { onPauseChange = noop, onSceneChange = noop, onTelemetry }: BackdropEvents = {},
 ): BackdropPlayback {
   if (softwareRendered()) {
     console.warn("The lobby's backdrop is left dark: it needs a GPU.");
-    return { pause: noop, play: noop, next: noop, dispose: noop };
+    return { pause: noop, play: noop, next: noop, showScene: noop, setParams: noop, dispose: noop };
   }
-  const renderer = new WebGPURenderer({
-    canvas,
-    powerPreference: "low-power",
-    trackTimestamp: true,
-  });
-  renderer.setClearColor(DARK);
-  /** Whether the GPU can time its own work; until then, the gaps between frames are measured. */
-  let timed = false;
-  let measuring = false;
-  const drawingBuffer = new Vector2();
+  const app = new Application();
+  const slot = createSlot(app, DARK);
 
-  const scene = new Scene();
-  const camera = new PerspectiveCamera();
-  const grade = backdropGrade(pass(scene, camera));
-  const [red, green, blue] = hex(DARK);
-  grade.settings.dark.value.set(red ** (1 / 2.2), green ** (1 / 2.2), blue ** (1 / 2.2));
-  const pipeline = new RenderPipeline(renderer, grade.output);
-  // The splats are drawn in sRGB already, and the grade works on them as they are.
-  pipeline.outputColorTransform = false;
-
-  /** The scene on show, and the one before it while it unpaints. */
+  /** The scene currently on show. */
   let current: Showing | undefined;
-  let leaving: Showing | undefined;
   /** The next scene, built and ready, or on its way. */
-  let upcoming: Promise<SceneView | undefined> | undefined;
+  let upcoming: Promise<BackdropScene | undefined> | undefined;
   let switching = false;
   /** Seconds the current scene has been animated for. */
   let shownFor = 0;
-  let kind = Math.floor(Math.random() * SCENE_KINDS.length);
+  const only = chosenKind();
+  let kind = only ?? Math.floor(Math.random() * SCENE_KINDS.length);
 
   let disposed = false;
-  const alive = () => !disposed;
   let state: Playback = {
     paused: false,
     hidden: document.hidden,
     reducedMotion: reducedMotion.matches,
   };
-  let resolution = governor();
-  const eye = new Vector3(...VIEWER.eye);
-  const target = new Vector3(...VIEWER.target);
-  const sortedFrom = new Vector3(Infinity, 0, 0);
   const pointer = { x: 0, y: 0 };
   const sway = { x: 0, y: 0 };
+  let params: BackdropParams = { ...DEFAULT_BACKDROP_PARAMS };
   let lastSeconds = 0;
-  const [clear, clearTo] = [new Color(), new Color()];
-  let skyAt = -Infinity;
+  let simSeconds = 0;
+  let lastTelemetryAt = 0;
+  let [renderScale, avgDrawMs, avgFrameMs, slowStreak, fastStreak] = [1, 10, FRAME, 0, 0];
+  const effectiveRatio = () =>
+    params.autoResolution
+      ? Math.max(minRatio(), devicePixelRatio * renderScale)
+      : Math.max(0.5, devicePixelRatio * params.resolutionScale);
 
-  const settling = () => Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
-  const showings = () => [leaving, current].filter((showing) => showing !== undefined);
+  const applyParams = () => {
+    if (applyGradeParams(slot.grade, params)) {
+      slot.view.passes = [...slot.grade.passes];
+    }
+  };
 
-  /** Draws the scenes on show at a moment; `moving` lets the eye move towards the mouse. */
-  const draw = (seconds: number, moving: boolean) => {
-    if (!current) return;
+  const emitTelemetry = (force = false) => {
+    if (!onTelemetry || !current) return;
+    const now = performance.now();
+    if (!force && now - lastTelemetryAt < 250) return;
+    lastTelemetryAt = now;
+    onTelemetry({
+      fps: avgFrameMs > 0 ? Math.round(1000 / avgFrameMs) : 0,
+      drawMs: Math.round(avgDrawMs * 10) / 10,
+      pixelRatio: Math.round(effectiveRatio() * 100) / 100,
+      seed: current.scene.seed,
+    });
+  };
+
+  const settling = () =>
+    params.swayScale > 0 && Math.abs(pointer.x - sway.x) + Math.abs(pointer.y - sway.y) > SETTLED;
+
+  /** Draws the active scene at a moment; `moving` lets the eye move towards the mouse. */
+  const draw = (seconds: number, moving: boolean): number => {
+    if (!current) return 0;
+    const dt = Math.min(0.1, Math.max(0, seconds - lastSeconds));
     if (moving) {
-      const closing = 1 - Math.exp(-Math.min(0.1, Math.max(0, seconds - lastSeconds)) * SWAY_RATE);
+      const closing = 1 - Math.exp(-dt * SWAY_RATE);
       sway.x += (pointer.x - sway.x) * closing;
       sway.y += (pointer.y - sway.y) * closing;
+      simSeconds += dt * params.timeScale;
     }
     lastSeconds = seconds;
-    camera.position.set(eye.x + sway.x * SWAY.x, eye.y + sway.y * SWAY.y, eye.z);
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
-    const resort = camera.position.distanceTo(sortedFrom) > RESORT;
-    if (resort) sortedFrom.copy(camera.position);
-    if (leaving?.fading !== undefined && paintProgress(Infinity, seconds - leaving.fading) <= 0) {
-      leaving.view.dispose();
-      leaving = undefined;
+    const poseAt = state.reducedMotion ? 0 : simSeconds;
+    const {
+      eye,
+      target: looking,
+      fov,
+    } = drifted(current.scene.shot, state.reducedMotion ? 0 : Math.max(0, poseAt - current.opened));
+    const eyeAt: Vec3 = [
+      eye[0] + sway.x * SWAY.x * params.swayScale,
+      eye[1] + sway.y * SWAY.y * params.swayScale,
+      eye[2],
+    ];
+    const effectiveFov = Math.max(18, Math.min(95, fov + params.fovOffset));
+    const below = Math.tan((effectiveFov / 2) * (Math.PI / 180));
+
+    if (current.paintInFrom !== null) {
+      const progress = (seconds - current.paintInFrom) / Math.max(0.2, params.paintInSeconds);
+      if (progress >= 1) {
+        current.paintInFrom = null;
+        slot.grade.painterly.setPaintIn(1);
+      } else {
+        slot.grade.painterly.setPaintIn(Math.max(0, progress));
+      }
     }
-    for (const { view, painted, fading } of showings()) {
-      const { cloud } = view;
-      cloud.uniforms.drawProgress.value = state.reducedMotion
-        ? 1
-        : paintProgress(seconds - painted, fading === undefined ? undefined : seconds - fading);
-      cloud.frame(camera);
-      if (resort) cloud.sortFor(camera.matrixWorldInverse);
-      view.at(seconds, seconds - painted);
-    }
-    // The sky behind eases from the last scene's to this one's, or is simply there in a still picture.
-    const easing = playbackMode(state) === "animate" ? Math.max(0, seconds - skyAt) : Infinity;
-    skyAt = seconds;
-    clear.lerp(clearTo.setRGB(...current.view.sky), 1 - Math.exp(-easing / SKY_FADE));
-    renderer.setClearColor(clear);
-    pipeline.render();
-    void grade.adapt(renderer, seconds);
-    if (timed && !measuring) void measureGpu(seconds);
+
+    const aspect = (canvas.clientWidth || 1) / (canvas.clientHeight || 1);
+    const { camera } = slot;
+    camera.position.set(eyeAt[0], eyeAt[1], eyeAt[2]);
+    camera.lookAt({ x: looking[0], y: looking[1], z: looking[2] });
+    camera.below = below;
+    current.scene.diorama.pose(poseAt);
+    current.scene.diorama.setTimeProgress(Math.min(1, shownFor / SCENE_SECONDS));
+    const focus = partyFocus(eyeAt, current.scene.diorama.party);
+    slot.grade.painterly.setFocus(focus);
+    const [fx, fy] = projectFeature(
+      { eye: eyeAt, target: looking, below, aspect },
+      current.scene.diorama.feature ?? looking,
+    );
+    slot.grade.painterly.setSceneFlow(fx, fy, SCENE_FLOWS[current.scene.kind]);
+
+    const drawStart = performance.now();
+    app.render();
+    slot.grade.painterly.afterRender(moving);
+    return performance.now() - drawStart;
   };
 
-  const fitView = (view: SceneView) => {
-    view.cloud.uniforms.viewport.value.copy(renderer.getDrawingBufferSize(drawingBuffer));
-  };
-
-  const applyResolution = () => {
+  const applySize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || !current) return;
-    renderer.setPixelRatio(governedScale(resolution, devicePixelRatio));
-    renderer.setSize(width, height, false);
-    for (const { view } of showings()) fitView(view);
-    grade.settings.pixelRatio.value = renderer.getPixelRatio();
-    configureFrame(camera, width / height);
+    const ratio = effectiveRatio();
+    app.renderer.resize(width, height, ratio);
+    slot.grade.painterly.setPixelRatio(ratio);
+  };
+
+  /** Keeps frame pacing at or above 30fps by trimming internal resolution only when the GPU falls behind. */
+  const adaptResolution = (drawMs: number, sinceLast: number) => {
+    if (sinceLast <= 0 || sinceLast > 250) return;
+    avgDrawMs = avgDrawMs * 0.85 + drawMs * 0.15;
+    avgFrameMs = avgFrameMs * 0.85 + sinceLast * 0.15;
+    if (!params.autoResolution) return;
+    const minScale = minRatio() / devicePixelRatio;
+    if (avgDrawMs > GOVERNOR.renderMs || avgFrameMs > GOVERNOR.frameMs) {
+      slowStreak++;
+      fastStreak = 0;
+      if (slowStreak >= GOVERNOR.down && renderScale > minScale + 0.01) {
+        renderScale = Math.max(minScale, renderScale - GOVERNOR.step);
+        slowStreak = 0;
+        applySize();
+      }
+    } else if (renderScale < 1 && avgDrawMs < GOVERNOR.recoverMs && avgFrameMs < FRAME + 4) {
+      fastStreak++;
+      slowStreak = 0;
+      if (fastStreak >= GOVERNOR.up) {
+        renderScale = Math.min(1, renderScale + GOVERNOR.step * 0.5);
+        fastStreak = 0;
+        applySize();
+      }
+    } else {
+      slowStreak = 0;
+      fastStreak = 0;
+    }
   };
 
   let animation = 0;
@@ -235,29 +205,6 @@ export function stageBackdrop(
     show();
   };
 
-  /** Takes in how long a frame took, and adjusts the resolution or gives up. */
-  function judge(seconds: number, sample: FrameSample) {
-    const before = resolution;
-    resolution = govern(resolution, sample, devicePixelRatio);
-    if (resolution.gaveUp && !before.gaveUp) {
-      console.warn("The lobby's backdrop can't keep up on this device, so it's paused.");
-      dispatch({ type: "pause" });
-    } else if (resolution.rung !== before.rung) {
-      applyResolution();
-      if (playbackMode(state) !== "off") draw(seconds, false);
-    }
-  }
-
-  /** Times the frame just drawn on the GPU, once it's finished. */
-  async function measureGpu(seconds: number) {
-    measuring = true;
-    const milliseconds = await renderer.resolveTimestampsAsync("render");
-    measuring = false;
-    if (!disposed && typeof milliseconds === "number" && milliseconds > 0) {
-      judge(seconds, { milliseconds, measure: "gpu" });
-    }
-  }
-
   const tick = (now: number) => {
     animation = requestAnimationFrame(tick);
     const moving = settling();
@@ -265,9 +212,9 @@ export function stageBackdrop(
     const sinceLast = lastDraw ? now - lastDraw : 0;
     lastDraw = now;
     shownFor += Math.min(0.1, sinceLast / 1000);
-    if (shownFor >= SCENE_SECONDS) next();
-    draw(now / 1000, true);
-    if (sinceLast && !timed) judge(now / 1000, { milliseconds: sinceLast, measure: "interval" });
+    if (params.autoAdvance && shownFor >= SCENE_SECONDS) next();
+    adaptResolution(draw(now / 1000, true), sinceLast);
+    emitTelemetry();
   };
 
   /** Brings the canvas in line with the playback: animating, a still picture, or nothing. */
@@ -286,84 +233,145 @@ export function stageBackdrop(
   }
 
   const resize = () => {
-    applyResolution();
-    // Resizing clears the canvas, so draw straight away rather than waiting for the next frame.
+    applySize();
     if (playbackMode(state) === "animate") draw(performance.now() / 1000, false);
     else show();
   };
   const resizing = new ResizeObserver(resize);
 
-  /** Builds a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
-  async function prepare(index: number): Promise<SceneView | undefined> {
-    const sceneKind = SCENE_KINDS[index] ?? "cave";
-    const seed = freshSeed();
+  /** Lays out a scene of the kind at `index`, and readies its shaders; nothing if that fails. */
+  async function prepare(index: number, seedOverride?: string): Promise<BackdropScene | undefined> {
+    const sceneKind = SCENE_KINDS[index % SCENE_KINDS.length]!;
     try {
-      const built = await buildSceneOffThread({ type: "build", kind: sceneKind, seed });
-      if (!alive()) return undefined;
-      const view = sceneView(sceneKind, seed, built, DARK);
-      await view.compile(renderer, camera);
-      if (alive()) return view;
-      view.dispose();
+      await breather();
+      if (disposed) return undefined;
+      const scene = buildScene(sceneKind, seedOverride ?? chosenSeed());
+      if (!disposed) return scene;
+      scene.diorama.dispose();
     } catch (error) {
       console.warn(`The lobby's ${sceneKind} backdrop couldn't be built.`, error);
     }
     return undefined;
   }
 
+  let preparing: ReturnType<typeof setTimeout> | undefined;
   /** Starts building the scene after the one on show. */
   const prepareNext = () => {
-    kind = nextKind(kind, SCENE_KINDS.length, Math.floor(Math.random() * (SCENE_KINDS.length - 1)));
+    if (only === undefined) {
+      kind = nextKind(
+        kind,
+        SCENE_KINDS.length,
+        Math.floor(Math.random() * (SCENE_KINDS.length - 1)),
+      );
+    }
     upcoming = prepare(kind);
   };
 
-  /** Puts a scene on show: painted in over the last while animating, or straight away in a still picture. */
-  function bringOn(view: SceneView) {
+  /** Puts a scene on show: progressively painted over the previous canvas while animating, or straight away in a still picture. */
+  function bringOn(scene: BackdropScene) {
     const seconds = performance.now() / 1000;
     const animate = playbackMode(state) === "animate";
-    leaving?.view.dispose();
-    leaving = undefined;
-    if (current && animate) leaving = { ...current, fading: seconds };
-    else current?.view.dispose();
-    // A still picture shows it already painted in.
-    current = { view, painted: animate ? seconds + (leaving ? OVERLAP : 0) : seconds - PAINT_IN };
-    // Drawn over whatever it replaces.
-    view.cloud.mesh.renderOrder = (leaving?.view.cloud.mesh.renderOrder ?? 0) + 1;
-    scene.add(view.cloud.mesh);
-    sortedFrom.set(Infinity, 0, 0);
+    const hadPrevious = current !== undefined;
+    current?.scene.diorama.dispose();
+    slot.view.root.addChild(scene.diorama.root);
+    slot.view.background = linearRgbToSrgb([...scene.diorama.backdrop]);
+    slot.layer.visible = true;
+    if (hadPrevious && animate) {
+      slot.grade.painterly.setPaintIn(0);
+    } else {
+      slot.grade.painterly.resetCanvas();
+    }
+    current = {
+      scene,
+      opened: state.reducedMotion ? 0 : simSeconds,
+      paintInFrom: hadPrevious && animate ? seconds : null,
+    };
     shownFor = 0;
-    onSceneChange(view.kind);
-    applyResolution();
+    onSceneChange(scene.kind);
+    applySize();
+    emitTelemetry(true);
     if (!animate) {
       lastSeconds = seconds;
       show();
     }
-    prepareNext();
+    // Building a scene holds up the page, so the next waits until this paint-in finishes.
+    upcoming = undefined;
+    clearTimeout(preparing);
+    preparing = setTimeout(prepareNext, animate ? Math.max(0.2, params.paintInSeconds) * 1000 : 0);
   }
 
+  /** Switches directly to a chosen scene kind and optional seed. */
+  let sceneRequest = 0;
+  function showScene(targetKind: SceneKind, targetSeed?: string) {
+    const index = SCENE_KINDS.indexOf(targetKind);
+    if (index === -1) return;
+    kind = index;
+    clearTimeout(preparing);
+    upcoming = undefined;
+    const token = ++sceneRequest;
+    const seed = targetSeed?.trim() ? targetSeed.trim() : freshSeed();
+    void prepare(index, seed).then((scene) => {
+      if (disposed || token !== sceneRequest) {
+        scene?.diorama.dispose();
+        return;
+      }
+      if (scene) bringOn(scene);
+    });
+  }
+
+  /** Applies partial parameter updates immediately, redrawing right away if paused. */
+  function setParams(patch: Partial<BackdropParams>) {
+    const resChanged =
+      (patch.autoResolution !== undefined && patch.autoResolution !== params.autoResolution) ||
+      (patch.resolutionScale !== undefined && patch.resolutionScale !== params.resolutionScale);
+    params = { ...params, ...patch };
+    applyParams();
+    if (resChanged) {
+      applySize();
+      emitTelemetry(true);
+    }
+    if (playbackMode(state) === "still") draw(lastSeconds, false);
+  }
   /** Moves on to the next scene as soon as it's ready. */
   function next() {
-    if (switching || !upcoming) return;
+    if (switching) return;
+    if (!upcoming) {
+      clearTimeout(preparing);
+      prepareNext();
+    }
+    if (!upcoming) return;
     switching = true;
-    void upcoming.then((view) => {
+    void upcoming.then((scene) => {
       switching = false;
-      if (!alive()) view?.dispose();
-      else if (view) bringOn(view);
+      if (disposed) scene?.diorama.dispose();
+      else if (scene) bringOn(scene);
       else prepareNext();
     });
   }
 
   const load = async () => {
+    const building = prepare(kind);
     try {
-      await renderer.init();
+      await app.init({
+        canvas,
+        preference: "webgpu",
+        antialias: false,
+        autoStart: false,
+        sharedTicker: false,
+        resolution: effectiveRatio(),
+        width: canvas.clientWidth || 1,
+        height: canvas.clientHeight || 1,
+        background: DARK,
+      });
     } catch (error) {
       console.warn("The lobby's backdrop needs WebGPU or WebGL, so it's left dark.", error);
+      void building.then((scene) => scene?.diorama.dispose());
       return;
     }
-    if (disposed) return;
-    // Only WebGPU's timestamps are reliable; the WebGL fallback's may never resolve.
-    timed = "isWebGPUBackend" in renderer.backend && renderer.hasFeature("timestamp-query");
-    const first = await prepare(kind);
-    if (!first) return;
+    slot.grade.painterly.setPeak(SDR_PEAK);
+    applyParams();
+    const first = await building;
+    if (!first || disposed) return;
     resizing.observe(canvas);
     bringOn(first);
     lastSeconds = performance.now() / 1000;
@@ -394,34 +402,34 @@ export function stageBackdrop(
   const visibility = () => {
     dispatch({ type: "visibility", hidden: document.hidden });
   };
-  globalThis.addEventListener("pointermove", move, { passive: true });
-  document.addEventListener("mouseout", leave);
-  globalThis.addEventListener("blur", reset);
-  reducedMotion.addEventListener("change", motion);
-  document.addEventListener("visibilitychange", visibility);
+  const events = new AbortController();
+  const { signal } = events;
+  globalThis.addEventListener("pointermove", move, { passive: true, signal });
+  document.addEventListener("mouseout", leave, { signal });
+  globalThis.addEventListener("blur", reset, { signal });
+  reducedMotion.addEventListener("change", motion, { signal });
+  document.addEventListener("visibilitychange", visibility, { signal });
 
   return {
     pause: () => {
       dispatch({ type: "pause" });
     },
     play: () => {
-      resolution = retry(resolution);
       dispatch({ type: "play" });
     },
     next,
+    showScene,
+    setParams,
     dispose() {
       disposed = true;
+      clearTimeout(preparing);
       stopLoop();
       resizing.disconnect();
-      globalThis.removeEventListener("pointermove", move);
-      document.removeEventListener("mouseout", leave);
-      globalThis.removeEventListener("blur", reset);
-      reducedMotion.removeEventListener("change", motion);
-      document.removeEventListener("visibilitychange", visibility);
-      for (const { view } of showings()) view.dispose();
-      void upcoming?.then((view) => view?.dispose());
-      pipeline.dispose();
-      void renderer.dispose();
+      events.abort();
+      current?.scene.diorama.dispose();
+      slot.grade.painterly.dispose();
+      void upcoming?.then((scene) => scene?.diorama.dispose());
+      app.destroy({ removeView: false }, { children: true });
     },
   };
 }
