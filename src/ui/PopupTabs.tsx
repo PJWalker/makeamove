@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { useId } from "react";
+import navigateTabs from "./tabNavigation";
 
 /**
  * Square folder tabs across the top of a pop-up.
@@ -8,38 +9,57 @@ function PopupTabs<T extends string>({
   tabs,
   value,
   onChange,
-  children,
-  hideTabs = false,
 }: {
-  tabs: readonly { id: T; label: string }[];
+  tabs: readonly { id: T; label: string; content: ReactNode }[];
   value: T;
   onChange: (id: T) => void;
-  children?: ReactNode;
-  hideTabs?: boolean;
 }) {
+  const id = useId();
   return (
-    <Tabs
-      className="popup-tabbed"
-      selectedKey={value}
-      onSelectionChange={(key) => {
-        onChange(key as T);
-      }}
-    >
-      <TabList
+    <div className="popup-tabbed">
+      <div
         className="popup-tabs"
+        role="tablist"
         aria-label="Token options"
-        {...(hideTabs ? { style: { display: "none" as const } } : {})}
+        aria-orientation="horizontal"
       >
         {tabs.map((t) => (
-          <Tab key={t.id} id={t.id} className="popup-tab">
+          <button
+            key={t.id}
+            id={`${id}-tab-${t.id}`}
+            aria-controls={`${id}-panel-${t.id}`}
+            aria-selected={value === t.id}
+            tabIndex={value === t.id ? 0 : -1}
+            type="button"
+            role="tab"
+            className="popup-tab"
+            onClick={() => {
+              onChange(t.id);
+            }}
+            onKeyDown={(event) => {
+              navigateTabs(event, "horizontal", (index) => {
+                const next = tabs[index];
+                if (next) onChange(next.id);
+              });
+            }}
+          >
             {t.label}
-          </Tab>
+          </button>
         ))}
-      </TabList>
-      <TabPanel id={value} className="popup-tab-panel">
-        {children}
-      </TabPanel>
-    </Tabs>
+      </div>
+      {tabs.map((tab) => (
+        <div
+          key={tab.id}
+          id={`${id}-panel-${tab.id}`}
+          role="tabpanel"
+          aria-labelledby={`${id}-tab-${tab.id}`}
+          className="popup-tab-panel"
+          hidden={tab.id !== value}
+        >
+          {tab.content}
+        </div>
+      ))}
+    </div>
   );
 }
 

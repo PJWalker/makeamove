@@ -8,6 +8,7 @@ import { useQuery } from "../ui/useQuery";
 import Button from "../ui/Button";
 import menuTrigger from "../ui/menuTrigger";
 import { trackPointer } from "../ui/pointer";
+import navigateTabs from "../ui/tabNavigation";
 import { startReorder } from "../ui/reorder";
 import { withTransition } from "../ui/transition";
 import { ContextMenu } from "../ui/ContextMenu";
@@ -442,41 +443,12 @@ function RailTab({
         switchTo(context, id, side);
       }}
       onKeyDown={(event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        const { panels } = context.panels.shownLayout.value[side];
-        const index = panels.indexOf(id);
-        let target: number;
-        switch (event.key) {
-          case "ArrowUp": {
-            target = (index - 1 + panels.length) % panels.length;
-            break;
-          }
-          case "ArrowDown": {
-            target = (index + 1) % panels.length;
-            break;
-          }
-          case "Home": {
-            target = 0;
-            break;
-          }
-          case "End": {
-            target = panels.length - 1;
-            break;
-          }
-          default: {
-            return;
-          }
-        }
-        event.preventDefault();
-        const next = panels[target];
-        if (!next) return;
-        const tab = event.currentTarget.parentElement?.querySelector<HTMLElement>(
-          `[id="${CSS.escape(`${tabsId}-tab-${next}`)}"]`,
-        );
-        tab?.focus();
-        const current = context.panels.shownLayout.value[side];
-        if (current.open && current.active === next) return;
-        switchTo(context, next, side);
+        navigateTabs(event, "vertical", (index) => {
+          const current = context.panels.shownLayout.value[side];
+          const next = current.panels[index];
+          if (!next || (current.open && current.active === next)) return;
+          switchTo(context, next, side);
+        });
       }}
       {...withPull((e) => {
         dragTab(context, id, e);

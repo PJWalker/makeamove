@@ -22,6 +22,9 @@
   .popup-tab-panel {
     overflow: auto;
   }
+  .popup-tab-panel[hidden] {
+    display: none;
+  }
   .popup-tabs {
     --tab-h: 34px;
     --tab-rule: 1px;

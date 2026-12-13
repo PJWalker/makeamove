@@ -3795,9 +3795,6 @@
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     },
-    "no-implicit-coercion": {
-      "count": 2
-    },
     "no-nested-ternary": {
       "count": 1
     },
@@ -4243,14 +4240,6 @@
     },
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 3
-    }
-  },
-  "src/ui/PopupTabs.tsx": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "import/avoid-importing-barrel-files": {
-      "count": 1
     }
   },
   "src/ui/Segmented.tsx": {

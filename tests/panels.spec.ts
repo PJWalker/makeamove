@@ -1,5 +1,8 @@
 import { expect, test } from "./browser-test";
 import { createCampaign, drag, settled } from "./e2e-helpers";
+import { createElement, useState } from "react";
+import { createRoot } from "react-dom/client";
+import PopupTabs from "../src/ui/PopupTabs";
 
 test("rapid panel changes settle on the last selected panel", async ({ page }) => {
   await createCampaign(page, "Panel transitions");
@@ -148,6 +151,41 @@ test("a floating panel can be rolled up and restored", async ({ page }) => {
   await expect(newPage).toBeHidden();
   await title.dblclick();
   await expect(newPage).toBeVisible();
+});
+
+test("popup tabs retain labelled panels while switching with the keyboard", async ({ page }) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  function Example() {
+    const [value, setValue] = useState("character");
+    return createElement(PopupTabs, {
+      tabs: [
+        { id: "character", label: "Character", content: "Character options" },
+        { id: "token", label: "Token", content: "Token options" },
+      ],
+      value,
+      onChange: setValue,
+    });
+  }
+  try {
+    root.render(createElement(Example));
+    const character = page.getByRole("tab", { name: "Character" });
+    const token = page.getByRole("tab", { name: "Token" });
+    await expect(character).toHaveAttribute("aria-selected", "true");
+    await character.press("ArrowLeft");
+    await expect(token).toHaveAttribute("aria-selected", "true");
+    await expect(token).toBeFocused();
+    expect(
+      [...host.querySelectorAll('[role="tab"]')].every((tab) => {
+        const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
+        return panel?.getAttribute("aria-labelledby") === tab.id;
+      }),
+    ).toBe(true);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
 });
 
 test("sidebar tabs support roving keyboard focus and label their panels", async ({ page }) => {

@@ -228,7 +228,7 @@ function useTokenOptions(campaign: Campaign, controller: SceneController, id: st
   // A template's token shows the template it's a copy of.
   const characterId = linked?.base ?? token?.characterId ?? "";
   // What the token shows: its own image, else its character's graphic.
-  const inherited = !item && !!characterId;
+  const inherited = !item && Boolean(characterId);
   const sheetGraphic = inherited ? getEntityGraphic(campaign, "character", characterId) : undefined;
   const graphic: EntityGraphic | undefined = token?.image
     ? { kind: "image", image: token.image }
@@ -309,6 +309,50 @@ function TokenOptionsDialog({
     if (id && !token) reference.current?.close();
   }, [id, token]);
 
+  const tokenFields = token && (
+    <div className="dialog-form">
+      <NameField
+        key={token.id}
+        value={token.name}
+        onCommit={(name) => {
+          update({ name });
+        }}
+      />
+      {!item && (
+        <CharacterField
+          value={t.characterId}
+          characters={t.characters}
+          onChange={(chosen) => {
+            t.linkTo(chosen);
+          }}
+        />
+      )}
+      <ImageField
+        token={token}
+        graphic={t.graphic}
+        inherited={t.inherited}
+        onChange={(image) => {
+          update({ image });
+        }}
+      />
+      <LookFields
+        token={token}
+        sizes={t.sizes}
+        size={t.size}
+        plainLook={t.plainLook}
+        update={update}
+      />
+      <ElevationField
+        key={`elevation:${token.id}`}
+        value={token.elevation ?? 0}
+        unit={controller.renderer.grid.unitName}
+        onCommit={(elevation) => {
+          update({ elevation });
+        }}
+      />
+    </div>
+  );
+
   return (
     <Dialog
       dialogRef={reference}
@@ -316,65 +360,25 @@ function TokenOptionsDialog({
       onClose={onClose}
       {...(linked ? { proxy: linkProxy(context, "character", linked.id, linked.name) } : {})}
     >
-      {linked && (
-        <>
-          <PopupTabs
-            tabs={[
-              { id: "character", label: "Character" },
-              { id: "token", label: "Token" },
-            ]}
-            value={tab}
-            onChange={onTabChange}
-          />
-          {tab === "character" && (
-            <div className="popup-sheet sheet-panel">
-              <CharacterSheet campaign={campaign} system={t.system} c={linked} />
-            </div>
-          )}
-        </>
-      )}
-      {token && (
-        <div hidden={!!linked && tab === "character"} className="dialog-form">
-          <NameField
-            key={token.id}
-            value={token.name}
-            onCommit={(name) => {
-              update({ name });
-            }}
-          />
-          {!item && (
-            <CharacterField
-              value={t.characterId}
-              characters={t.characters}
-              onChange={(chosen) => {
-                t.linkTo(chosen);
-              }}
-            />
-          )}
-          <ImageField
-            token={token}
-            graphic={t.graphic}
-            inherited={t.inherited}
-            onChange={(image) => {
-              update({ image });
-            }}
-          />
-          <LookFields
-            token={token}
-            sizes={t.sizes}
-            size={t.size}
-            plainLook={t.plainLook}
-            update={update}
-          />
-          <ElevationField
-            key={`elevation:${token.id}`}
-            value={token.elevation ?? 0}
-            unit={controller.renderer.grid.unitName}
-            onCommit={(elevation) => {
-              update({ elevation });
-            }}
-          />
-        </div>
+      {linked ? (
+        <PopupTabs
+          tabs={[
+            {
+              id: "character",
+              label: "Character",
+              content: (
+                <div className="popup-sheet sheet-panel">
+                  <CharacterSheet campaign={campaign} system={t.system} c={linked} />
+                </div>
+              ),
+            },
+            { id: "token", label: "Token", content: tokenFields },
+          ]}
+          value={tab}
+          onChange={onTabChange}
+        />
+      ) : (
+        tokenFields
       )}
     </Dialog>
   );
