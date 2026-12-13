@@ -20,6 +20,7 @@
       "batch": "masonry",
       "faces": 3000,
       "height": 9,
+      "objects": ["#14_", "#15_", "#243_", "#409_", "#94_"],
       "source": {
         "title": "Medieval Watchtower House",
         "author": "Krystian Zem",
@@ -85,6 +86,7 @@
       "batch": "basalt",
       "faces": 3000,
       "height": 3,
+      "objects": ["cliff", "pilar", "smallrock"],
       "source": {
         "title": "cave rocks",
         "author": "DJMaesen",
