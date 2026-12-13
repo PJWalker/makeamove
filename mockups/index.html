@@ -1,0 +1,869 @@
+<!doctype html>
+<!--
+THESIS: A playable design proposal, not a second campaign client. Orient players around their next action.
+OWN-WORLD: Inherit Make a Move's midnight-blue surfaces, gold selections, serif sheet headings and workhorse controls.
+STORY: Start or join a demo, create a Fighter, then explore moves, Struggles and party growth without touching stored campaigns.
+FIRST VIEWPORT: A compact prototype navigator above an atmospheric lobby; the table gives the scene the majority of its width.
+FORM: Direct translation of REDESIGN_PLAN.md's settled wireframes; no new visual-world selection.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Make a Move — playable redesign</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='5' fill='%23192530'/%3E%3Ctext x='8' y='30' font-family='Georgia' font-size='30' fill='%23dfb766'%3EM%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="mockups.css" />
+    <script src="mockups.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to mockup</a>
+    <header class="prototype-bar">
+      <span class="prototype-label">Playable redesign <span>· demo data only</span></span>
+      <nav aria-label="Mockup screens">
+        <a class="link" href="workspace.html">Full-tool layouts →</a>
+        <button data-screen="lobby" aria-current="page">Lobby</button>
+        <button data-screen="invite">Join</button>
+        <button data-screen="create">Create character</button>
+        <button data-screen="table">DW2 table</button>
+      </nav>
+      <button class="quiet" id="reset-demo">Reset demo</button>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section id="lobby" class="screen lobby">
+        <div class="lobby-art" aria-hidden="true">
+          <svg viewBox="0 0 1000 650" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <linearGradient id="night" x2="0" y2="1">
+                <stop stop-color="#344b63" />
+                <stop offset="1" stop-color="#17242e" />
+              </linearGradient>
+            </defs>
+            <rect width="1000" height="650" fill="url(#night)" />
+            <circle cx="740" cy="140" r="43" fill="#decba2" opacity=".7" />
+            <path
+              d="M0 390 175 175 305 300 490 110 680 345 835 220 1000 380V650H0Z"
+              fill="#1e3243"
+            />
+            <path d="m440 174 50-64 75 99-61-25-26 19Z" fill="#6c7f89" />
+            <path d="M0 430 225 320 445 435 690 282 1000 465V650H0Z" fill="#10232d" />
+            <path d="M0 570Q290 440 490 530T1000 505V650H0Z" fill="#0e191d" />
+            <path
+              d="M420 650Q710 560 602 450T660 365"
+              fill="none"
+              stroke="#a08a62"
+              stroke-width="11"
+              opacity=".32"
+            />
+            <g fill="#0b171b">
+              <path
+                d="m145 520 48-230 48 230h-34v80h-28v-80Zm625 70 58-275 58 275h-44v60h-28v-60Z"
+              />
+              <path d="m865 570 44-230 44 230h-31v80h-26v-80Z" />
+            </g>
+            <g fill="#d9aa57">
+              <rect x="607" y="467" width="6" height="9" />
+              <rect x="631" y="479" width="5" height="8" />
+            </g>
+          </svg>
+        </div>
+        <div class="lobby-content">
+          <div class="brand"><span class="brand-mark" aria-hidden="true">M</span> Make a Move</div>
+          <h1>Your next adventure<br />starts at the table.</h1>
+          <p class="lede">A shared tabletop for playing together, online or offline.</p>
+          <div class="actions">
+            <button class="primary" data-open="campaign-dialog">Create a campaign</button>
+            <button data-action="tour">Take a guided tour</button>
+          </div>
+          <p class="invite-hint">
+            Invited by your group? Open their invite link.
+            <button class="link" data-screen="invite">Try a demo invite →</button>
+          </p>
+          <div class="campaign-list">
+            <div class="section-heading">
+              <h2>Your campaigns</h2>
+              <label class="small toggle"
+                ><input type="checkbox" id="returning" checked /> Returning-player view</label
+              >
+            </div>
+            <button class="campaign-row" id="demo-campaign" data-screen="table">
+              <span class="campaign-icon" aria-hidden="true">◇</span>
+              <span
+                ><strong>The Lantern Road</strong
+                ><span class="muted">Dungeon World 2 · Player · opened today</span></span
+              >
+              <span class="status">Demo table →</span>
+            </button>
+            <div id="empty-campaigns" hidden>
+              <p>No campaigns on this device yet.</p>
+              <p class="muted">Create one, take the tour, or open an invite from your group.</p>
+            </div>
+          </div>
+          <button class="link" data-open="backup-dialog">Import a backup…</button>
+        </div>
+      </section>
+
+      <section id="invite" class="screen centered" hidden>
+        <div class="join-panel">
+          <button class="link" data-screen="lobby">← Back to lobby</button>
+          <h1>Join your table</h1>
+          <div class="invitation">
+            <span class="campaign-icon" aria-hidden="true">◇</span>
+            <div>
+              <h2>The Lantern Road</h2>
+              <p>Dungeon World 2 · demo invitation</p>
+            </div>
+          </div>
+          <form id="join-form">
+            <label
+              >Your name<input
+                id="player-name"
+                name="player"
+                value="Robin"
+                required
+                maxlength="40"
+                autocomplete="off"
+            /></label>
+            <label class="toggle"
+              ><input type="checkbox" id="offline-demo" /> Simulate nobody being online</label
+            >
+            <p class="muted">Connection and sync below are simulated. No invitation is sent.</p>
+            <button class="primary" type="submit">Join campaign</button>
+          </form>
+          <div id="join-status" hidden aria-live="polite">
+            <ol class="connection-steps" aria-label="Connection progress">
+              <li id="connecting">Connecting</li>
+              <li id="syncing">Syncing campaign</li>
+              <li id="ready">Ready</li>
+            </ol>
+            <h2 id="connection-heading"></h2>
+            <p id="connection-copy"></p>
+            <button class="primary" id="enter-table" data-screen="table" hidden>
+              Enter the table
+            </button>
+            <button id="retry-join" hidden>Simulate a member coming online</button>
+            <button class="link" id="cancel-join">Change join details</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="create" class="screen centered" hidden>
+        <div class="creator">
+          <div class="section-heading">
+            <h1>Create your character</h1>
+            <button class="link" data-screen="lobby">Cancel</button>
+          </div>
+          <p class="muted">Fighter creation prototype · choices stay in this tab only.</p>
+          <ol class="creation-steps" aria-label="Character creation progress">
+            <li aria-current="step">1. Identity</li>
+            <li>2. Origins & gear</li>
+            <li>3. Review</li>
+          </ol>
+          <form id="character-form">
+            <fieldset class="creation-step" data-step="0">
+              <legend>Who are you?</legend>
+              <div class="class-preview">
+                <h2>The Fighter</h2>
+                <p>A distinctive weapon. A cause worth fighting for.</p>
+                <span class="small muted">This prototype explores the Fighter flow.</span>
+              </div>
+              <div class="form-grid">
+                <label
+                  >Name<input
+                    id="character-name"
+                    name="characterName"
+                    value="Kestrel"
+                    required
+                    maxlength="40"
+                    autocomplete="off"
+                /></label>
+                <label>Pronouns<input name="pronouns" value="she/her" maxlength="40" /></label>
+              </div>
+              <h2>Ability scores</h2>
+              <p class="muted">
+                Example Fighter spread. Assigning scores is outside this UI prototype.
+              </p>
+              <div class="ability-spread">
+                <span>STR <strong>+2</strong></span
+                ><span>DEX <strong>+1</strong></span
+                ><span>INT <strong>+1</strong></span
+                ><span>WIS <strong>0</strong></span
+                ><span>CHA <strong>−1</strong></span>
+              </div>
+            </fieldset>
+            <fieldset class="creation-step" data-step="1" hidden>
+              <legend>Bring your story to the table</legend>
+              <div class="form-grid">
+                <label
+                  >Ancestry<input name="ancestry" value="Human" maxlength="80" /><span class="hint"
+                    >What lesson from childhood stays with you?</span
+                  ></label
+                >
+                <label
+                  >Community<input name="community" value="Nomads" maxlength="80" /><span
+                    class="hint"
+                    >What did they value about your fighting?</span
+                  ></label
+                >
+                <label class="full"
+                  >Background<input name="background" value="Escaped prisoner" maxlength="120"
+                /></label>
+                <label
+                  >Additional weapon<select name="weapon">
+                    <option>Twin shortswords</option>
+                    <option>Spear</option>
+                    <option>Bow</option>
+                  </select></label
+                >
+                <label
+                  >Armor<select name="armor">
+                    <option>Studded leather</option>
+                    <option>Breastplate</option></select
+                  ><span class="hint"
+                    >Studded leather: Armor 1. Breastplate requires STR +2.</span
+                  ></label
+                >
+                <label
+                  >Supplies<select name="supplies">
+                    <option>Adventuring gear</option>
+                    <option>Provisions</option>
+                    <option>Medicine</option>
+                  </select></label
+                >
+                <label
+                  >Appearance<select name="appearance">
+                    <option>Flowing cape</option>
+                    <option>Champion's belt</option>
+                    <option>Tattered military badge</option>
+                  </select></label
+                >
+              </div>
+            </fieldset>
+            <fieldset class="creation-step" data-step="2" hidden>
+              <legend>Ready for the opening scene</legend>
+              <h2 id="review-name">Kestrel</h2>
+              <dl id="character-review" class="review-list"></dl>
+              <p class="muted">
+                Next, choose a Struggle and meet the party. You can change your choices after
+                entering the demo.
+              </p>
+            </fieldset>
+            <div class="creator-footer">
+              <button type="button" id="previous-step" hidden>Back</button
+              ><span id="step-caption">Step 1 of 3</span
+              ><button class="primary" type="submit" id="next-step">Continue →</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="table" class="screen tabletop" hidden>
+        <header class="table-header">
+          <button class="link" data-screen="lobby">← Lobby</button>
+          <strong>The Lantern Road</strong><span class="muted">Dungeon World 2</span>
+          <span class="status">3 demo members</span><button id="undo" disabled>Undo</button>
+        </header>
+        <div class="table-body">
+          <aside class="character-panel" aria-label="Your character">
+            <div class="character-title">
+              <span class="portrait" aria-hidden="true">K</span>
+              <div>
+                <h1 data-character>Kestrel</h1>
+                <span>The Fighter · Level 1</span>
+              </div>
+              <button class="icon-button" data-screen="create" aria-label="Edit demo character">
+                ✎
+              </button>
+            </div>
+            <div class="vitals">
+              <label
+                >HP
+                <span class="counter"
+                  ><button data-counter="hp" data-direction="down" aria-label="Decrease HP">
+                    −</button
+                  ><input
+                    id="hp"
+                    type="number"
+                    min="0"
+                    max="10"
+                    value="10"
+                    aria-label="HP"
+                    readonly
+                  /><span>/10</span
+                  ><button data-counter="hp" data-direction="up" aria-label="Increase HP">
+                    +
+                  </button></span
+                ></label
+              >
+              <label
+                >XP
+                <span class="counter"
+                  ><button data-counter="xp" data-direction="down" aria-label="Decrease XP">
+                    −</button
+                  ><input
+                    id="xp"
+                    type="number"
+                    min="0"
+                    max="5"
+                    value="0"
+                    aria-label="XP"
+                    readonly
+                  /><span>/5</span
+                  ><button data-counter="xp" data-direction="up" aria-label="Increase XP">
+                    +
+                  </button></span
+                ></label
+              >
+            </div>
+            <div class="compact-stats">
+              <span>STR <b>+2</b></span
+              ><span>DEX <b>+1</b></span
+              ><span>INT <b>+1</b></span
+              ><span>WIS <b>0</b></span
+              ><span>CHA <b>−1</b></span>
+            </div>
+            <div class="sheet-tabs" role="tablist" aria-label="Character sections">
+              <button role="tab" id="play-tab" aria-controls="play-panel" aria-selected="true">
+                At the table</button
+              ><button
+                role="tab"
+                id="growth-tab"
+                aria-controls="growth-panel"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                Growth & gear
+              </button>
+            </div>
+            <div id="play-panel" role="tabpanel" aria-labelledby="play-tab">
+              <section class="sheet-section">
+                <h2>Conditions</h2>
+                <div class="conditions">
+                  <button aria-pressed="false" class="condition">Exhausted</button
+                  ><button aria-pressed="false" class="condition">Frightened</button
+                  ><button aria-pressed="false" class="condition">Angry</button
+                  ><button aria-pressed="false" class="condition">Distracted</button
+                  ><button aria-pressed="false" class="condition">Insecure</button>
+                </div>
+              </section>
+              <section class="sheet-section">
+                <div class="section-heading">
+                  <h2>Moves</h2>
+                  <button class="link" data-open="moves-dialog">All moves…</button>
+                </div>
+                <button class="move-row" data-move="Defy Danger">
+                  <strong>Defy Danger</strong><span>Contend with a risk or obstacle →</span>
+                </button>
+                <button class="move-row" data-move="Trade Blows">
+                  <strong>Trade Blows</strong><span>Face an enemy in close combat →</span>
+                </button>
+                <button class="move-row" data-move="Spout Lore">
+                  <strong>Spout Lore</strong><span>Draw on what you know →</span>
+                </button>
+                <button class="move-row" data-open="comfort-dialog">
+                  <strong>Comfort or Support</strong
+                  ><span id="comfort-status">Available · choose a party member →</span>
+                </button>
+              </section>
+              <section class="sheet-section">
+                <div class="section-heading">
+                  <h2>Your Struggle</h2>
+                  <button class="link" data-open="struggle-dialog">Choose…</button>
+                </div>
+                <div id="struggle-empty">
+                  <p>No Struggle chosen.</p>
+                  <p class="muted">Give your character a personal story to explore.</p>
+                  <button data-open="struggle-dialog">Choose a Struggle</button>
+                </div>
+                <div id="struggle-active" hidden>
+                  <h3 id="struggle-name"></h3>
+                  <p class="muted" id="struggle-summary"></p>
+                  <label id="struggle-track-label"
+                    >Memories<span class="counter"
+                      ><button
+                        data-counter="struggle-track"
+                        data-direction="down"
+                        aria-label="Decrease Struggle progress"
+                      >
+                        −</button
+                      ><input
+                        id="struggle-track"
+                        type="number"
+                        value="0"
+                        min="0"
+                        max="5"
+                        aria-label="Struggle progress"
+                        readonly
+                      /><span>/5</span
+                      ><button
+                        data-counter="struggle-track"
+                        data-direction="up"
+                        aria-label="Increase Struggle progress"
+                      >
+                        +
+                      </button></span
+                    ></label
+                  ><label
+                    >Prompts & notes<textarea
+                      id="struggle-notes"
+                      rows="2"
+                      placeholder="What is beginning to feel familiar?"
+                    ></textarea></label
+                  ><button class="link" id="resolve-struggle">Resolve Struggle</button>
+                </div>
+              </section>
+            </div>
+            <div id="growth-panel" role="tabpanel" aria-labelledby="growth-tab" hidden>
+              <section class="sheet-section">
+                <h2>Party story</h2>
+                <div class="bondmate">
+                  <span class="portrait small-portrait" aria-hidden="true">M</span>
+                  <div>
+                    <strong>Mira · The Ranger</strong
+                    ><span class="muted">A companion on the Lantern Road</span>
+                  </div>
+                </div>
+                <p id="bond-copy">A Bond needs full relationship Depth on both sides.</p>
+                <div class="depth-pair">
+                  <label
+                    >Your Depth<progress value="2" max="3">2/3</progress
+                    ><span id="your-depth">2/3</span></label
+                  ><label
+                    >Mira's Depth<progress value="1" max="3">1/3</progress
+                    ><span id="mira-depth">1/3</span></label
+                  >
+                </div>
+                <button id="forge-bond" disabled>Forge a Bond</button
+                ><label class="toggle small demo-switch"
+                  ><input id="bond-eligible" type="checkbox" /> Preview eligible state</label
+                >
+              </section>
+              <section class="sheet-section">
+                <h2>Inventory</h2>
+                <div class="inventory-row">
+                  <span id="weapon-label">Twin shortswords</span
+                  ><button class="equipped" aria-pressed="true">Equipped</button>
+                </div>
+                <div class="inventory-row">
+                  <span id="armor-label">Studded leather</span
+                  ><button class="equipped" aria-pressed="true">Equipped</button>
+                </div>
+                <div class="inventory-row">
+                  <span id="supplies-label">Adventuring gear</span
+                  ><label class="small"
+                    >Uses<select aria-label="Supply uses">
+                      <option>3</option>
+                      <option>2</option>
+                      <option>1</option>
+                      <option>0</option>
+                    </select></label
+                  >
+                </div>
+              </section>
+              <section class="sheet-section">
+                <h2>Growth</h2>
+                <p>Level 1 · Poor · 4 treasure</p>
+                <button data-open="session-dialog">End-session reflection…</button>
+              </section>
+            </div>
+          </aside>
+          <section class="scene-column" aria-label="Scene">
+            <div class="scene-toolbar">
+              <div class="tools" role="group" aria-label="Scene tools">
+                <button class="tool" aria-pressed="true" data-tool="Select">↖ Select</button
+                ><button class="tool" aria-pressed="false" data-tool="Pan">✥ Pan</button
+                ><button class="tool" aria-pressed="false" data-tool="Measure">↔ Measure</button
+                ><button class="tool" aria-pressed="false" data-tool="Ping">◎ Ping</button>
+              </div>
+              <button class="quiet" id="hide-tools">Hide tools</button>
+            </div>
+            <div class="scene" id="scene">
+              <div class="scene-caption">
+                <h2>The old watchtower</h2>
+                <span>A lantern burns beyond the broken door.</span>
+              </div>
+              <svg
+                class="dungeon-map"
+                viewBox="0 0 720 780"
+                role="img"
+                aria-label="Demo dungeon map: courtyard, watchtower chamber and eastern passage"
+              >
+                <defs>
+                  <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+                    <path
+                      d="M44 0H0V44"
+                      fill="none"
+                      stroke="#4c6370"
+                      stroke-width=".8"
+                      opacity=".5"
+                    />
+                  </pattern>
+                  <pattern id="stone" width="88" height="44" patternUnits="userSpaceOnUse">
+                    <rect width="88" height="44" fill="#263a43" />
+                    <path
+                      d="M0 0H88M0 44H88M44 0V22M0 22H88M22 22V44M66 22V44"
+                      stroke="#344e58"
+                      stroke-width="2"
+                    />
+                  </pattern>
+                </defs>
+                <path
+                  d="M155 195H500V465H575V640H110V425H155Z"
+                  fill="#1c2c33"
+                  stroke="#69808b"
+                  stroke-width="15"
+                />
+                <path d="M190 232H465V432H530V597H150V452H190Z" fill="url(#stone)" />
+                <path
+                  d="M110 640H575M300 607V686M155 350H192M465 335H525M245 195V233"
+                  stroke="#af9d77"
+                  stroke-width="9"
+                />
+                <rect width="720" height="780" fill="url(#grid)" />
+                <circle cx="326" cy="326" r="62" fill="none" stroke="#68737a" stroke-width="10" />
+                <circle cx="326" cy="326" r="42" fill="#1b2a32" />
+                <g fill="#81959d">
+                  <rect x="210" y="254" width="24" height="28" rx="3" />
+                  <rect x="420" y="254" width="24" height="28" rx="3" />
+                  <rect x="210" y="396" width="24" height="28" rx="3" />
+                  <rect x="420" y="396" width="24" height="28" rx="3" />
+                </g>
+                <g fill="#a49472" opacity=".7">
+                  <path
+                    d="m184 486 17 8-7 21-21-6Zm280 24 27 3-8 17-25-8Zm-290 47 18 4-4 20-25-4Zm293 14 11-10 13 12-10 16Z"
+                  />
+                </g>
+                <path d="M580 453H652V571H580" fill="#253941" stroke="#69808b" stroke-width="12" />
+                <g fill="#d0b777" font-family="Georgia,serif" font-size="18">
+                  <text x="253" y="170">WATCHTOWER</text>
+                  <text x="230" y="734">THE LANTERN ROAD</text>
+                </g>
+                <circle cx="422" cy="510" r="24" fill="#a1793a" opacity=".2" />
+                <circle cx="422" cy="510" r="7" fill="#dfb563" />
+              </svg>
+              <button
+                class="map-token kestrel-token"
+                id="kestrel-token"
+                aria-label="Select Kestrel token"
+              >
+                <span data-initial>K</span><span class="token-name" data-character>Kestrel</span>
+              </button>
+              <button class="map-token mira-token" aria-label="Select Mira token" id="mira-token">
+                <span>M</span><span class="token-name">Mira</span>
+              </button>
+              <div class="scene-feedback" id="scene-feedback" hidden></div>
+              <div id="map-ping" class="map-ping" hidden aria-hidden="true">◎</div>
+              <button class="place-token" id="place-token">Place your token</button>
+            </div>
+            <footer class="scene-footer">
+              <span id="tool-description">Select — choose a token to see its actions.</span
+              ><button class="link" id="show-chat">Show chat</button>
+            </footer>
+          </section>
+          <aside class="chat-panel" id="chat-panel" aria-label="Chat">
+            <div class="section-heading">
+              <h2>At the table</h2>
+              <button class="quiet" id="close-chat">Close</button>
+            </div>
+            <div id="chat-log" role="log" aria-live="polite">
+              <article class="chat-message">
+                <strong>Rowan <span class="muted">· GM · demo</span></strong>
+                <p>
+                  The watchtower door hangs open. Somewhere inside, metal scrapes against stone.
+                </p>
+              </article>
+              <article class="chat-message">
+                <strong>Mira <span class="muted">· The Ranger · demo</span></strong>
+                <p>I'll watch the passage. What do you do?</p>
+              </article>
+            </div>
+            <form id="chat-form">
+              <label for="chat-input" class="sr-only">Message</label
+              ><textarea
+                id="chat-input"
+                placeholder="Speak as your character…"
+                rows="2"
+                maxlength="500"
+                required
+              ></textarea
+              ><button class="primary" type="submit">Send</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="campaign-dialog" aria-labelledby="campaign-heading">
+      <div class="dialog-header">
+        <h2 id="campaign-heading">Create a campaign</h2>
+        <button data-close aria-label="Close campaign dialog">×</button>
+      </div>
+      <form id="campaign-form">
+        <label
+          >Campaign name<input
+            id="campaign-name"
+            value="The Lantern Road"
+            required
+            maxlength="80" /></label
+        ><label
+          >Ruleset<select>
+            <option>Dungeon World 2</option>
+          </select></label
+        >
+        <p class="muted">A demo campaign, not a saved campaign.</p>
+        <button class="primary" type="submit">Create & choose a character →</button>
+      </form>
+    </dialog>
+    <dialog id="struggle-dialog" aria-labelledby="struggle-heading">
+      <div class="dialog-header">
+        <h2 id="struggle-heading">Choose a Struggle</h2>
+        <button data-close aria-label="Close Struggle picker">×</button>
+      </div>
+      <p class="muted">
+        Three example options from the proposal. Full rules remain in your ruleset.
+      </p>
+      <label
+        >Search<input type="search" id="struggle-search" placeholder="Search example Struggles…"
+      /></label>
+      <div class="struggle-options">
+        <button data-struggle="Amnesia">
+          <strong>Amnesia</strong><span>Recover pieces of a forgotten past.</span
+          ><span class="small">Memories track · 5</span></button
+        ><button data-struggle="Indebted">
+          <strong>Indebted</strong><span>Explore what you owe, and to whom.</span
+          ><span class="small">Debt track · 5</span></button
+        ><button data-struggle="Doomed">
+          <strong>Doomed</strong><span>Face a fate drawing closer.</span
+          ><span class="small">Doom track · 5</span>
+        </button>
+      </div>
+      <p id="no-struggles" hidden>No examples match. Try “Amnesia”, “Indebted”, or “Doomed”.</p>
+    </dialog>
+    <dialog id="move-dialog" aria-labelledby="move-heading">
+      <div class="dialog-header">
+        <h2 id="move-heading">Defy Danger</h2>
+        <button data-close aria-label="Close move">×</button>
+      </div>
+      <p id="move-trigger">
+        When you face a risk or obstacle and no other move fits, describe your approach. The GM
+        chooses the stat.
+      </p>
+      <form id="move-form">
+        <fieldset>
+          <legend>Stat to roll</legend>
+          <div class="stat-choices">
+            <label
+              ><input type="radio" name="stat" value="STR" checked /><strong>STR +2</strong
+              ><span>Power through</span></label
+            ><label
+              ><input type="radio" name="stat" value="DEX" /><strong>DEX +1</strong
+              ><span>Dodge or outpace</span></label
+            ><label
+              ><input type="radio" name="stat" value="INT" /><strong>INT +1</strong
+              ><span>Outsmart</span></label
+            ><label
+              ><input type="radio" name="stat" value="WIS" /><strong>WIS 0</strong
+              ><span>Resist or scrutinize</span></label
+            ><label
+              ><input type="radio" name="stat" value="CHA" /><strong>CHA −1</strong
+              ><span>Charm or provoke</span></label
+            >
+          </div>
+        </fieldset>
+        <details>
+          <summary>Outcome reference</summary>
+          <dl class="outcome-reference">
+            <dt>10+</dt>
+            <dd>Overcome the obstacle.</dd>
+            <dt>7–9</dt>
+            <dd>Prevail, with a consequence.</dd>
+            <dt>6−</dt>
+            <dd>Things go wrong; mark XP and the GM makes a Move.</dd>
+          </dl>
+        </details>
+        <label class="demo-result"
+          >Preview outcome<select id="demo-result">
+            <option value="mixed">7–9 · mixed result</option>
+            <option value="success">10+ · success</option>
+            <option value="miss">6− · miss</option></select
+          ><span class="hint"
+            >Scripted demo outcomes, not a real dice roller or rules engine.</span
+          ></label
+        >
+        <button class="primary" id="roll-move" type="submit">Preview roll +STR →</button>
+      </form>
+      <div id="move-outcome" hidden>
+        <div class="roll-result">
+          <span id="roll-number">8</span>
+          <div>
+            <h3 id="outcome-title">You prevail, at a cost.</h3>
+            <p id="outcome-copy">Choose a consequence with your GM.</p>
+          </div>
+        </div>
+        <form id="consequence-form">
+          <fieldset id="consequence-options">
+            <legend>Choose one</legend>
+            <label class="choice-row"
+              ><input type="radio" name="consequence" value="Mark a Condition" required /> Mark a
+              Condition</label
+            ><label class="choice-row"
+              ><input type="radio" name="consequence" value="Draw unwanted attention" /> Draw
+              unwanted attention</label
+            ><label class="choice-row"
+              ><input type="radio" name="consequence" value="Sacrifice something" /> Sacrifice
+              something</label
+            >
+          </fieldset>
+          <button class="primary" type="submit">Post outcome to chat</button>
+        </form>
+      </div>
+    </dialog>
+    <dialog id="comfort-dialog" aria-labelledby="comfort-heading">
+      <div class="dialog-header">
+        <h2 id="comfort-heading">Comfort or Support</h2>
+        <button data-close aria-label="Close Comfort or Support">×</button>
+      </div>
+      <p>Previewing this move does not spend it. Choose a companion before using it.</p>
+      <form id="comfort-form">
+        <label
+          >Who are you supporting?<select id="comfort-recipient" required>
+            <option value="">Choose a party member…</option>
+            <option>Mira</option>
+          </select></label
+        >
+        <fieldset>
+          <legend>What happened in the scene?</legend>
+          <label class="choice-row"
+            ><input type="checkbox" /> A relationship changed or was reaffirmed</label
+          ><label class="choice-row"><input type="checkbox" /> They opened up in return</label
+          ><label class="choice-row"
+            ><input type="checkbox" /> Someone revealed something about their Struggle</label
+          >
+        </fieldset>
+        <p class="muted">The reward choices are not simulated in this prototype.</p>
+        <button class="primary" id="use-comfort" type="submit">Use & post to chat</button>
+      </form>
+      <p id="comfort-spent" hidden>
+        Already used this demo session. Use Undo or Reset demo to try again.
+      </p>
+    </dialog>
+    <dialog id="moves-dialog" aria-labelledby="moves-heading">
+      <div class="dialog-header">
+        <h2 id="moves-heading">Move tray</h2>
+        <button data-close aria-label="Close move tray">×</button>
+      </div>
+      <p class="muted">
+        Explore the interaction patterns. Only Defy Danger has a full outcome-choice prototype.
+      </p>
+      <button class="move-row" data-move="Defy Danger">
+        <strong>Defy Danger</strong><span>Stat, roll preview & consequence</span></button
+      ><button class="move-row" data-move="Trade Blows">
+        <strong>Trade Blows</strong><span>Roll interaction preview</span></button
+      ><button class="move-row" data-move="Spout Lore">
+        <strong>Spout Lore</strong><span>Roll interaction preview</span></button
+      ><button class="move-row" data-open="weapon-dialog">
+        <strong>Signature Weapon</strong><span>Structured setup preview</span></button
+      ><button class="move-row" data-open="comfort-dialog">
+        <strong>Comfort or Support</strong><span>Recipient & session-use preview</span>
+      </button>
+    </dialog>
+    <dialog id="weapon-dialog" aria-labelledby="weapon-heading">
+      <div class="dialog-header">
+        <h2 id="weapon-heading">Signature Weapon</h2>
+        <button data-close aria-label="Close weapon setup">×</button>
+      </div>
+      <form id="weapon-form">
+        <label
+          >Weapon name<input id="signature-name" value="Moonshadow" required maxlength="60"
+        /></label>
+        <fieldset>
+          <legend>Choose a base</legend>
+          <label class="choice-row"
+            ><input type="radio" name="base" value="Small pair" checked /> Small pair</label
+          ><label class="choice-row"
+            ><input type="radio" name="base" value="Versatile" /> Medium & versatile</label
+          ><label class="choice-row"
+            ><input type="radio" name="base" value="Powerful" /> Large & powerful</label
+          ><label class="choice-row"
+            ><input type="radio" name="base" value="Ranged" /> Ranged</label
+          >
+        </fieldset>
+        <label
+          >First enhancement<select id="enhancement-one">
+            <option>Adamantine</option>
+            <option>Alarming</option>
+          </select></label
+        ><label
+          >Second enhancement<select id="enhancement-two">
+            <option>Sharp</option>
+            <option>Precise</option>
+          </select></label
+        >
+        <p class="muted">Example choices only; this does not calculate weapon statistics.</p>
+        <button class="primary" type="submit">Add to demo inventory</button>
+      </form>
+    </dialog>
+    <dialog id="bond-dialog" aria-labelledby="bond-heading">
+      <div class="dialog-header">
+        <h2 id="bond-heading">Forge a Bond with Mira</h2>
+        <button data-close aria-label="Close Bond dialog">×</button>
+      </div>
+      <form id="bond-form">
+        <label
+          >Your Bond<textarea
+            id="bond-description"
+            required
+            rows="3"
+            maxlength="200"
+            placeholder="What changed between you?"
+          ></textarea>
+        </label>
+        <p class="muted">A story-entry preview, not the ruleset's complete Bond procedure.</p>
+        <button type="submit" class="primary">Forge demo Bond</button>
+      </form>
+    </dialog>
+    <dialog id="session-dialog" aria-labelledby="session-heading">
+      <div class="dialog-header">
+        <h2 id="session-heading">End-session reflection</h2>
+        <button data-close aria-label="Close reflection">×</button>
+      </div>
+      <form id="reflection-form">
+        <label
+          >What will your character remember?<textarea
+            id="reflection-note"
+            rows="4"
+            required
+            maxlength="500"
+          ></textarea>
+        </label>
+        <p class="muted">This preview posts a session note. It does not award XP.</p>
+        <button class="primary" type="submit">Post reflection</button>
+      </form>
+    </dialog>
+    <dialog id="backup-dialog" aria-labelledby="backup-heading">
+      <div class="dialog-header">
+        <h2 id="backup-heading">Import a backup</h2>
+        <button data-close aria-label="Close backup preview">×</button>
+      </div>
+      <p>The proposed lobby keeps backup import secondary to starting, joining, and learning.</p>
+      <p class="muted">
+        Import is not connected in this mockup. Real backup files and campaign data are never read.
+      </p>
+      <button class="primary" data-close>Back to exploring</button>
+    </dialog>
+    <dialog id="tour-dialog" aria-labelledby="tour-heading">
+      <div class="dialog-header">
+        <h2 id="tour-heading">Explore the prototype</h2>
+        <button data-close aria-label="Close tour">×</button>
+      </div>
+      <p id="tour-copy"></p>
+      <div class="actions">
+        <button id="tour-next" class="primary">Next →</button><button data-close>Leave tour</button>
+      </div>
+    </dialog>
+    <div class="toast" id="toast" role="status" hidden></div>
+  </body>
+</html>

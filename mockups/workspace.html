@@ -1,0 +1,192 @@
+<!doctype html>
+<!--
+THESIS: Compare workspace topology, not reduced functionality. All three layouts use
+the same source-grounded tools, option fields, panels, selection controls and hotbar.
+OWN-WORLD: Existing midnight blue, gold selection, Cabin/system UI and serif scene title.
+STORY: Switch layouts, exercise the densest tool, open panels, edit beside the map.
+FIRST VIEWPORT: Full GM toolset, Effects options, scene, 12 hotbar slots, two panel docks.
+FORM: Three requested alternatives: rail+inspector, toolbar+ribbon, canvas-first shelf.
+This is a standalone UI fixture, not the campaign engine; nothing reaches real storage.
+The ?dock=1 study instead compares stacked tray, command shelf and split console:
+one contextual Inspector, all tools/panels, and chat + favourites + command input
+in one non-modal table dock. Blue/gold theme; selected character and rich roll
+card in the first viewport. This extends the mockups, not the production app.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Make a Move — full-tool layout studies</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23192530'/%3E%3Cpath d='M8 23V9l8 9 8-9v14' fill='none' stroke='%23dfb766' stroke-width='3'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="inspector-dock.css" />
+    <link rel="stylesheet" href="command-bar.css" />
+    <script type="module" src="workspace.js"></script>
+  </head>
+  <body data-layout="rail">
+    <header class="study-header">
+      <a href="index.html">← Earlier flow sketch</a>
+      <strong>Full-tool layout studies</strong>
+      <nav aria-label="Layout alternatives">
+        <button data-layout="rail" aria-pressed="true">Rail + inspector</button>
+        <button data-layout="ribbon" aria-pressed="false">Toolbar + ribbon</button>
+        <button data-layout="float" aria-pressed="false">Canvas-first shelf</button>
+      </nav>
+      <button id="coverage-button">Inventory &amp; limits</button>
+      <a href="workspace.html?dock=1" id="dock-study-link">Inspector + table dock →</a>
+    </header>
+    <p class="study-note" id="layout-note">
+      Rail + inspector: compact tools, labelled options beside the map. Full functionality
+      inventory; interactions are UI previews.
+    </p>
+    <main class="workspace">
+      <header class="campaign-header">
+        <button
+          id="campaign-menu-button"
+          aria-expanded="false"
+          aria-controls="campaign-menu"
+          title="Campaign menu"
+        >
+          ☰
+        </button>
+        <strong>The Lantern Road</strong>
+        <span class="system-label">Dungeon World 2</span>
+        <label class="role-control"
+          >Preview as
+          <select id="role">
+            <option>GM</option>
+            <option>Player</option>
+          </select></label
+        >
+        <span class="presence">3 members · local demo</span>
+        <button id="undo" disabled title="Undo the last demo field change">↶</button>
+        <button id="redo" disabled title="Redo the last demo field change">↷</button>
+        <button id="palette-button" title="Command palette (Ctrl/Cmd+K)">
+          Search commands <kbd>⌘K</kbd>
+        </button>
+      </header>
+      <nav id="tools" class="tool-strip" aria-label="Canvas tools"></nav>
+      <section class="options" aria-label="Tool and selection inspector">
+        <header class="options-heading">
+          <strong id="active-label">Effects</strong><kbd id="active-key">F</kbd
+          ><button id="options-toggle" aria-expanded="true">Collapse options</button>
+        </header>
+        <div id="tool-options"></div>
+        <details class="selection-details" open>
+          <summary>Selection inspector</summary>
+          <label class="field"
+            >Preview selection
+            <select id="selection-kind"></select
+          ></label>
+          <div id="selection-options"></div>
+          <details>
+            <summary>Arrange &amp; selection actions</summary>
+            <div id="selection-actions" class="action-grid"></div>
+          </details>
+        </details>
+      </section>
+      <aside class="panel-dock dock-left" id="left-dock" aria-label="Left panel dock"></aside>
+      <section class="scene" aria-label="Scene canvas preview">
+        <div class="scene-heading">
+          <h1>The old watchtower</h1>
+          <p>A lantern burns beyond the broken door.</p>
+        </div>
+        <svg class="map" viewBox="0 0 800 720" aria-label="Demo watchtower dungeon">
+          <defs>
+            <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M40 0H0V40" fill="none" stroke="#405863" stroke-width=".7" />
+            </pattern>
+          </defs>
+          <rect width="800" height="720" fill="#111f28" />
+          <rect width="800" height="720" fill="url(#grid)" />
+          <path
+            d="M240 130H580V440H670V570H170V420H240Z"
+            fill="#293e46"
+            stroke="#7c929a"
+            stroke-width="12"
+          />
+          <path d="M240 130H580V440H670V570H170V420H240Z" fill="url(#grid)" />
+          <circle cx="410" cy="290" r="65" fill="#13252e" stroke="#7c929a" stroke-width="9" />
+          <path d="M340 130h35M580 350v40M320 570h60" stroke="#dfb766" stroke-width="12" />
+          <path
+            d="M200 475h100M620 450v100"
+            stroke="#8f9c8e"
+            stroke-width="5"
+            stroke-dasharray="8 6"
+          />
+          <text
+            x="410"
+            y="92"
+            text-anchor="middle"
+            fill="#dfb766"
+            font-size="23"
+            font-family="Georgia,serif"
+          >
+            WATCHTOWER
+          </text>
+          <text
+            x="410"
+            y="637"
+            text-anchor="middle"
+            fill="#dfb766"
+            font-size="20"
+            font-family="Georgia,serif"
+          >
+            THE LANTERN ROAD
+          </text>
+        </svg>
+        <button class="map-token kestrel" data-select-token title="Select Kestrel">
+          K<span>Kestrel</span>
+        </button>
+        <button class="map-token mira" data-select-token title="Select Mira">
+          M<span>Mira</span>
+        </button>
+        <div class="canvas-actions" aria-label="Canvas actions">
+          <button data-task="scene-settings">Scene settings</button
+          ><button data-demo="Add Token Here">+ Token</button
+          ><button data-demo="Add Image Here">+ Image</button
+          ><button data-demo="Paste Here">Paste</button>
+        </div>
+        <footer class="scene-status">
+          <span id="tool-hint"></span>
+          <div>
+            <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom">100%</output
+            ><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit-scene">Fit</button>
+          </div>
+        </footer>
+      </section>
+      <aside class="panel-dock dock-right" id="right-dock" aria-label="Right panel dock"></aside>
+      <nav class="panel-rail" id="panel-rail" aria-label="All campaign panels"></nav>
+      <footer class="hotbar-area">
+        <strong>Hotbar <small>12 / 12</small></strong>
+        <div id="hotbar" role="toolbar" aria-label="Twelve hotbar slots"></div>
+        <button data-task="hotbar-settings" title="Arrange slots, names, icons and shortcuts">
+          Edit slots
+        </button>
+      </footer>
+      <section id="campaign-menu" class="menu" aria-label="Campaign menu" hidden>
+        <button data-task="settings">Settings</button
+        ><button data-task="relationships">Show Relationships</button
+        ><button data-task="help">Help and Shortcuts</button
+        ><button id="autohide">Preview autohide</button
+        ><button data-task="panel-manager">Arrange panels</button
+        ><a href="index.html">Back to Campaigns</a>
+      </section>
+      <section class="task-pane" id="task-pane" aria-label="Non-modal task pane" hidden>
+        <header>
+          <strong id="task-title"></strong
+          ><button id="close-task" aria-label="Close task">×</button>
+        </header>
+        <div id="task-body"></div>
+      </section>
+      <div id="floating-panels"></div>
+    </main>
+    <output id="feedback" role="status" aria-live="polite"
+      >UI preview only · no campaign data, peers, rolls or audio connected.</output
+    >
+    <noscript>This prototype needs JavaScript to show the tool inventory and layouts.</noscript>
+  </body>
+</html>
