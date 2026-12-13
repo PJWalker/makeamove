@@ -244,10 +244,10 @@ function gladeRuins(
   const ruinX = trail(ruinZ) - stoneSide * d.between(4.2, 6.2);
   d.feature = [stoneX, height(stoneX, stoneZ) + 2.2, stoneZ];
   if (d.random() < 0.5) {
-    // A broken colonnade across the trail, the trees grown up through it: what the camera looks to.
+    // A broken colonnade beside the trail, the trees grown up through it.
     const z = d.between(-18, -14);
-    const x = trail(z) - stoneSide * d.between(1, 2.5);
-    d.feature = landmark(d, "ancientRuins", {
+    const x = trail(z) - stoneSide * d.between(2.5, 4);
+    landmark(d, "ancientRuins", {
       at: [x, height(x, z) - 0.2, z],
       tall: d.between(5, 6.5),
       turn: d.between(-0.3, 0.3),
