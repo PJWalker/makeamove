@@ -108,8 +108,13 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          // Each rulebook's parsed rules (inlined at build time) in a chunk of its own.
           groups: [
+            // The backdrop's imported landmark meshes, apart from the rest so neither passes the precache limit.
+            {
+              name: "backdrop-landmarks",
+              test: /[/\\]diorama[/\\]meshes[/\\]importedLandmarks\.json/,
+            },
+            // Each rulebook's parsed rules (inlined at build time) in a chunk of its own.
             {
               name: "rules-dnd-classes",
               test: /[/\\]dnd55e[/\\]srdClasses\.ts/,
