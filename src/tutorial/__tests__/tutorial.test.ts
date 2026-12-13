@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vite-plus/test";
+import { XmlElement, XmlText } from "yjs";
 import { Campaign } from "../../campaign/campaign";
 import { campaignUiDbName as campaignUiDatabaseName } from "../../campaign/storage";
 import { LocalDoc as LocalDocument } from "../../data/localDoc";
@@ -158,6 +159,16 @@ describe("the tutorial campaign", () => {
     expect(seen.at(-1)!.pieces.hero).toMatchObject({ x: 0 });
     context.tools.activeTool.set("pan");
     expect(seen.at(-1)!.tool).toBe("pan");
+
+    const beforeNotes = seen.at(-1)!;
+    context.campaign.characters.set("hero", { name: "Hero" });
+    const notes = context.campaign.characters.get("hero")!.ensure("texts").ensure("notes");
+    const paragraph = new XmlElement("paragraph");
+    notes.insert(0, [paragraph]);
+    const goal = { kind: "more", of: "character-note" } as const;
+    expect(goalMet(goal, beforeNotes, seen.at(-1)!)).toBe(false);
+    paragraph.insert(0, [new XmlText("A brave hero")]);
+    expect(goalMet(goal, beforeNotes, seen.at(-1)!)).toBe(true);
 
     stop();
     scene.destroy();

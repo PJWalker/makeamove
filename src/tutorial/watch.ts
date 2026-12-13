@@ -33,9 +33,18 @@ export function worldOf(context: CampaignContext, progress: TutorialProgress): W
   const { campaign } = context;
   const tally: Partial<Record<Tally, number>> = {
     note: campaign.notes.size,
+    "character-note": 0,
     message: 0,
     roll: 0,
   };
+  for (const character of campaign.characters.values()) {
+    const text = character.get("texts")?.get("notes");
+    tally["character-note"] +=
+      text
+        ?.toJSON()
+        .replaceAll(/<[^>]*>/g, "")
+        .trim().length ?? 0;
+  }
   for (const m of campaign.chat.messages.value) {
     if (m.kind === "text") tally.message!++;
     if (m.kind === "roll") tally.roll!++;
@@ -79,10 +88,12 @@ export function watchWorld(
   });
   const stopStores = watch([context.tools.activeTool, context.campaign.chat.messages], update);
   const stopNotes = context.campaign.notes.observe(update);
+  const stopCharacters = context.campaign.characters.observe(update);
   return () => {
     stopCanvas();
     stopScene?.();
     stopStores();
     stopNotes();
+    stopCharacters();
   };
 }

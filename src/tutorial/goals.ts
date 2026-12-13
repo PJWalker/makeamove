@@ -11,7 +11,7 @@ import { evaluateGoal } from "./goalEval";
  */
 
 /** The things the tutorial counts: each kind of scene element, chat messages, rolls and note pages. */
-export type Tally = SceneElement["type"] | "message" | "note" | "roll";
+export type Tally = SceneElement["type"] | "character-note" | "message" | "note" | "roll";
 
 export type Goal =
   | { kind: "elevated"; piece: PieceKey }

@@ -158,6 +158,14 @@ export const STEPS: readonly Step[] = [
     anchors: [{ ui: "new-note" }, { panel: "notes" }],
   },
   {
+    id: "character-notes",
+    section: "At the Table",
+    title: "Keep a Character Sheet",
+    text: "Open Characters and make a character. Write something in Notes on its sheet: everyone at the table can see it.",
+    goal: { kind: "more", of: "character-note" },
+    anchors: [{ panel: "characters" }],
+  },
+  {
     id: "pin",
     section: "At the Table",
     title: "Pin a Page to the Map",
@@ -253,7 +261,6 @@ export const STEPS: readonly Step[] = [
 export const NOT_IN_TUTORIAL: Partial<Record<PanelId | ToolId, string>> = {
   scene: "Needs a step for adding and switching scenes.",
   pc: "Needs a game system and a character; the tutorial plays without a system.",
-  characters: "Needs a step for making a character and dropping its token.",
   combat: "Needs a game system with initiative.",
   libraries: "Needs a game system with libraries.",
   reference: "Needs a game system with GM guidance.",
