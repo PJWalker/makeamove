@@ -51,3 +51,5 @@ dist-ssr
 # LemmaScript regen leftovers
 *.dfy.base
 *.dfy.merged
+.downloads/
+__pycache__/
