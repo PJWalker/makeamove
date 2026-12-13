@@ -80,6 +80,11 @@
     touch-action: none;
     background: transparent;
   }
+  .panes-split:focus-visible {
+    background: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
   /*
    * One at a time: a navigation stack, the list or the detail (TwoPane
    * chooses this when asked, or when the panel is too narrow for two).

@@ -4306,19 +4306,10 @@
     "@typescript-eslint/no-magic-numbers": {
       "count": 2
     },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
     "consistent-return": {
       "count": 1
     },
     "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    },
-    "jsx-a11y/no-noninteractive-tabindex": {
       "count": 1
     },
     "jsx-a11y/prefer-tag-over-role": {

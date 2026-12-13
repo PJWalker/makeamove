@@ -1,6 +1,6 @@
 import type * as React from "react";
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReadonlyStore, Store } from "../lib/store";
 import { IconBack } from "./icons";
 import { useQuery } from "./useQuery";
@@ -46,33 +46,12 @@ const maxListWidth = (panelWidth: number) => Math.max(LIST_MIN_W, panelWidth - D
 const clampListWidth = (width: number, panelWidth: number) =>
   Math.max(LIST_MIN_W, Math.min(maxListWidth(panelWidth), width));
 
-/** Drag the splitter between the list and the detail to set the list's width. */
-function dragSplit(layout: PaneLayout, e: React.PointerEvent) {
-  if (e.button !== 0) return;
-  const split = e.currentTarget as HTMLElement;
-  const grid = split.parentElement!;
-  split.setPointerCapture(e.pointerId);
-  const { left } = grid.getBoundingClientRect();
-  const move = (event: PointerEvent) =>
-    (layout.listWidth.value = Math.round(clampListWidth(event.clientX - left, grid.clientWidth)));
-  const up = () => {
-    split.removeEventListener("pointermove", move);
-    split.removeEventListener("pointerup", up);
-    layout.save();
-  };
-  split.addEventListener("pointermove", move);
-  split.addEventListener("pointerup", up);
+function measureLayout(layout: PaneLayout, width: number) {
+  layout.tooNarrow.value = width < SPLIT_MIN_W;
 }
 
-/** The panel's width, for limits on the list; a guess until it's on screen. */
-const panelWidth = (layout: PaneLayout) => layout.el?.clientWidth ?? 260;
-
-function resizeSplit(layout: PaneLayout, direction: -1 | 1) {
-  layout.listWidth.value = clampListWidth(
-    layout.listWidth.value + direction * 10,
-    panelWidth(layout),
-  );
-  layout.save();
+function setSplitWidth(layout: PaneLayout, width: number, panelWidth: number) {
+  layout.listWidth.value = clampListWidth(width, panelWidth);
 }
 
 export function TwoPane({
@@ -98,19 +77,100 @@ export function TwoPane({
   resizeLabel: string;
 }) {
   const rootReference = useRef<HTMLDivElement>(null);
+  const stopDragRef = useRef<(() => void) | null>(null);
+  const listId = useId();
+  const [panelWidth, setPanelWidth] = useState(SPLIT_MIN_W);
   const mode = useQuery(layout.mode);
   const listWidth = useQuery(layout.listWidth);
+  const width = clampListWidth(listWidth, panelWidth);
+  const maxWidth = maxListWidth(panelWidth);
   useEffect(() => {
     const element = rootReference.current;
     if (!element) return;
-    const ro = new ResizeObserver(
-      () => (layout.tooNarrow.value = element.clientWidth < SPLIT_MIN_W),
-    );
+    const measure = () => {
+      setPanelWidth(element.clientWidth);
+      measureLayout(layout, element.clientWidth);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(element);
     return () => {
       ro.disconnect();
     };
   }, [layout]);
+  useLayoutEffect(() => () => stopDragRef.current?.(), [layout, mode]);
+
+  function dragSplit(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || mode !== "split" || stopDragRef.current) return;
+    e.preventDefault();
+    const split = e.currentTarget;
+    const grid = split.parentElement!;
+    const { pointerId } = e;
+    split.focus();
+    const move = (event: PointerEvent) => {
+      if (event.pointerId === pointerId)
+        layout.listWidth.value = Math.round(
+          clampListWidth(event.clientX - grid.getBoundingClientRect().left, grid.clientWidth),
+        );
+    };
+    const finish = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) cleanup();
+    };
+    const cleanup = () => {
+      stopDragRef.current = null;
+      split.removeEventListener("pointermove", move);
+      split.removeEventListener("pointerup", finish);
+      split.removeEventListener("pointercancel", finish);
+      split.removeEventListener("lostpointercapture", finish);
+      window.removeEventListener("blur", cleanup);
+      if (split.hasPointerCapture(pointerId)) split.releasePointerCapture(pointerId);
+      layout.save();
+    };
+    split.setPointerCapture(pointerId);
+    stopDragRef.current = cleanup;
+    split.addEventListener("pointermove", move);
+    split.addEventListener("pointerup", finish);
+    split.addEventListener("pointercancel", finish);
+    split.addEventListener("lostpointercapture", finish);
+    window.addEventListener("blur", cleanup);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (mode !== "split" || e.altKey || e.ctrlKey || e.metaKey) return;
+    const step = e.shiftKey ? 64 : 16;
+    let next: number;
+    switch (e.key) {
+      case "ArrowLeft": {
+        next = width - step;
+        break;
+      }
+      case "ArrowRight": {
+        next = width + step;
+        break;
+      }
+      case "Home": {
+        next = LIST_MIN_W;
+        break;
+      }
+      case "End": {
+        next = maxWidth;
+        break;
+      }
+      case "Enter": {
+        e.preventDefault();
+        stopDragRef.current?.();
+        layout.resetWidth();
+        return;
+      }
+      default: {
+        return;
+      }
+    }
+    e.preventDefault();
+    stopDragRef.current?.();
+    setSplitWidth(layout, next, layout.el?.clientWidth ?? panelWidth);
+    layout.save();
+  }
 
   return (
     <div className="panes-root" ref={rootReference}>
@@ -123,29 +183,28 @@ export function TwoPane({
         data-level={level}
         // Its own transition name, so two panels can slide at once.
         style={{
-          "--list-w": `${listWidth}px`,
+          "--list-w": `${String(width)}px`,
           "--pane-vt": `pane-${layout.key}`,
         }}
       >
-        <div className="panes-list">{list}</div>
+        <div className="panes-list" id={listId}>
+          {list}
+        </div>
         <div
           className="panes-split"
           role="separator"
           aria-orientation="vertical"
           aria-label={resizeLabel}
           aria-valuemin={LIST_MIN_W}
-          aria-valuemax={maxListWidth(panelWidth(layout))}
-          aria-valuenow={layout.listWidth.value}
-          tabIndex={0}
-          onPointerDown={(e) => {
-            dragSplit(layout, e);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-            e.preventDefault();
-            resizeSplit(layout, e.key === "ArrowLeft" ? -1 : 1);
-          }}
+          aria-controls={listId}
+          aria-valuemax={maxWidth}
+          aria-valuenow={width}
+          aria-valuetext={`${String(width)}px`}
+          tabIndex={mode === "split" ? 0 : -1}
+          onPointerDown={dragSplit}
+          onKeyDown={onKeyDown}
           onDoubleClick={() => {
+            stopDragRef.current?.();
             layout.resetWidth();
           }}
         />

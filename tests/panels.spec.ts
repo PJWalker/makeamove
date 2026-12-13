@@ -150,6 +150,55 @@ test("a floating panel can be rolled up and restored", async ({ page }) => {
   await expect(newPage).toBeVisible();
 });
 
+test("the list splitter supports keyboard bounds and cancels interrupted drags", async ({
+  page,
+}) => {
+  await createCampaign(page, "Splitter keyboard");
+  const sidebar = page.getByRole("complementary", { name: "Left sidebar" });
+  const handle = sidebar.getByRole("separator", { name: "Resize left sidebar" });
+  await handle.focus();
+  await handle.press("Shift+ArrowRight");
+  await handle.press("Shift+ArrowRight");
+  const characters = sidebar.getByRole("tab", { name: "Characters" });
+  if ((await characters.getAttribute("aria-selected")) !== "true") await characters.click();
+  await settled(page);
+  const splitter = sidebar.getByRole("separator", { name: "Resize character list" });
+  await expect(splitter).toBeVisible();
+  await splitter.focus();
+  await splitter.press("ArrowRight");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "216");
+  await splitter.press("Shift+ArrowLeft");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "152");
+  await splitter.press("Home");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "100");
+  await splitter.press("End");
+  await expect(splitter).toHaveAttribute(
+    "aria-valuenow",
+    (await splitter.getAttribute("aria-valuemax"))!,
+  );
+  await splitter.press("Enter");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "200");
+  await settled(page);
+  const bounds = (await splitter.boundingBox())!;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + bounds.width / 2, y);
+  await page.mouse.down();
+  await splitter.evaluate((element) => {
+    const x = element.getBoundingClientRect().left;
+    element.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x + 30 }));
+  });
+  await expect
+    .poll(async () => Number(await splitter.getAttribute("aria-valuenow")))
+    .toBeGreaterThan(200);
+  const width = await splitter.getAttribute("aria-valuenow");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await splitter.evaluate((element) => {
+    element.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 600 }));
+  });
+  await page.mouse.up();
+  await expect(splitter).toHaveAttribute("aria-valuenow", width!);
+}, 30000);
+
 test("a sidebar resizes from its tab strip's edge by pointer and keyboard", async ({ page }) => {
   await createCampaign(page, "Sidebar resizing");
   const sidebar = page.getByRole("complementary", { name: "Right sidebar" });
