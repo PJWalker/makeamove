@@ -13,7 +13,7 @@
   }
   .relationship-row {
     display: grid;
-    grid-template-columns: minmax(5em, auto) 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto;
     align-items: center;
     gap: var(--space-2);
   }
@@ -26,6 +26,10 @@
     align-items: center;
     gap: var(--space-1);
     font-size: var(--text-sm);
+  }
+  .relationship-row > .input {
+    min-width: 0;
+    width: 100%;
   }
   .relationship-depth input {
     min-inline-size: 0;
@@ -42,6 +46,8 @@
     cursor: pointer;
   }
   .relationship-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
     padding: 0;
     border: 0;
     background: none;

@@ -36,7 +36,10 @@ const noSystem: GameSystem = {
   }),
   actionsFor: () => [],
   tokenStats: () => [],
-  sheet: { pc: [{ kind: "header" }], npc: [{ kind: "header" }] },
+  sheet: {
+    pc: [{ kind: "header" }, { kind: "text", fields: [{ field: "notes", label: "Notes" }] }],
+    npc: [{ kind: "header" }, { kind: "text", fields: [{ field: "notes", label: "Notes" }] }],
+  },
   attribution: "",
 };
 

@@ -19,6 +19,7 @@
   .sheet-panel,
   .sheet {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     align-content: start;
   }
@@ -44,6 +45,8 @@
     gap: var(--space-1);
   }
   .sheet-name {
+    min-width: 0;
+    width: 100%;
     font-weight: 600;
   }
   .sheet-heading .muted {

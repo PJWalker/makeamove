@@ -45,6 +45,9 @@ test("the system-less default starts a usable campaign", async ({ page }) => {
     .fill("Freeform Hero");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Freeform Hero");
+  await expect(page.getByRole("textbox", { name: "Description", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Notes", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Relationships" })).toBeVisible();
 });
 
 test("guided character creation saves the chosen class and origins", async ({ page }) => {
