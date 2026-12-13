@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useUnreadCount } from "../features/chat/unread";
 import { IconClose, IconOpenWindow, PROMINENT_ICON_SIZE } from "../ui/icons";
 import type { Campaign } from "../campaign/campaign";
@@ -35,6 +35,7 @@ const DRAG_THRESHOLD = 10;
  */
 function Sidebar({ side, campaign }: { side: Side; campaign: Campaign }) {
   const context = useCampaign();
+  const tabsId = useId();
   const s = useQuery(context.panels.shownLayout)[side];
   const dragging = useQuery(context.panels.windowDragging);
   const target = useQuery(context.panels.dockTarget);
@@ -57,6 +58,7 @@ function Sidebar({ side, campaign }: { side: Side; campaign: Campaign }) {
         <div
           className={`sidebar-rail strip dock-${side}`}
           role="tablist"
+          aria-label={`${side === "left" ? "Left" : "Right"} sidebar panels`}
           aria-orientation="vertical"
         >
           {s.panels.map((id) => (
@@ -65,6 +67,8 @@ function Sidebar({ side, campaign }: { side: Side; campaign: Campaign }) {
               campaign={campaign}
               id={id}
               side={side}
+              tabsId={tabsId}
+              tabbable={id === (active ?? s.panels[0])}
               selected={open && active === id}
               onMenu={(x, y) => {
                 setMenu({ x, y, items: tabMenu(context, id, side) });
@@ -78,6 +82,9 @@ function Sidebar({ side, campaign }: { side: Side; campaign: Campaign }) {
       <section
         className={`sidebar-body panel dock-${side} dock-top dock-bottom`}
         role="tabpanel"
+        id={active ? `${tabsId}-panel-${active}` : undefined}
+        aria-labelledby={active ? `${tabsId}-tab-${active}` : undefined}
+        aria-hidden={!open}
         inert={!open}
       >
         {/* The body's edge drags too, for a taller target; the rail's separator is the one for keyboards. */}
@@ -98,6 +105,17 @@ function Sidebar({ side, campaign }: { side: Side; campaign: Campaign }) {
           />
         )}
       </section>
+      {s.panels.map((id) =>
+        id === active ? null : (
+          <section
+            key={id}
+            role="tabpanel"
+            id={`${tabsId}-panel-${id}`}
+            aria-labelledby={`${tabsId}-tab-${id}`}
+            hidden
+          />
+        ),
+      )}
       {menu && (
         <ContextMenu
           {...menu}
@@ -386,12 +404,16 @@ function RailTab({
   id,
   side,
   selected,
+  tabsId,
+  tabbable,
   onMenu,
 }: {
   campaign: Campaign;
   id: DockItemId;
   side: Side;
   selected: boolean;
+  tabsId: string;
+  tabbable: boolean;
   onMenu: (x: number, y: number) => void;
 }) {
   const context = useCampaign();
@@ -405,6 +427,9 @@ function RailTab({
     <Button
       variant="icon"
       role="tab"
+      id={`${tabsId}-tab-${id}`}
+      aria-controls={`${tabsId}-panel-${id}`}
+      tabIndex={tabbable ? 0 : -1}
       className="rail-tab"
       data-panel={panel ? id : undefined}
       data-entity-window={record ? id : undefined}
@@ -415,6 +440,43 @@ function RailTab({
       data-online={badge.online}
       onClick={() => {
         switchTo(context, id, side);
+      }}
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const { panels } = context.panels.shownLayout.value[side];
+        const index = panels.indexOf(id);
+        let target: number;
+        switch (event.key) {
+          case "ArrowUp": {
+            target = (index - 1 + panels.length) % panels.length;
+            break;
+          }
+          case "ArrowDown": {
+            target = (index + 1) % panels.length;
+            break;
+          }
+          case "Home": {
+            target = 0;
+            break;
+          }
+          case "End": {
+            target = panels.length - 1;
+            break;
+          }
+          default: {
+            return;
+          }
+        }
+        event.preventDefault();
+        const next = panels[target];
+        if (!next) return;
+        const tab = event.currentTarget.parentElement?.querySelector<HTMLElement>(
+          `[id="${CSS.escape(`${tabsId}-tab-${next}`)}"]`,
+        );
+        tab?.focus();
+        const current = context.panels.shownLayout.value[side];
+        if (current.open && current.active === next) return;
+        switchTo(context, next, side);
       }}
       {...withPull((e) => {
         dragTab(context, id, e);

@@ -150,6 +150,31 @@ test("a floating panel can be rolled up and restored", async ({ page }) => {
   await expect(newPage).toBeVisible();
 });
 
+test("sidebar tabs support roving keyboard focus and label their panels", async ({ page }) => {
+  await createCampaign(page, "Keyboard tabs");
+  const sidebar = page.getByRole("complementary", { name: "Right sidebar" });
+  const first = sidebar.getByRole("tab").first();
+  const last = sidebar.getByRole("tab").last();
+  await first.press("Home");
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await first.press("ArrowUp");
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await expect(last).toHaveAttribute("tabindex", "0");
+  await expect(first).toHaveAttribute("tabindex", "-1");
+  await last.press("ArrowDown");
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  expect(
+    await sidebar.evaluate((element) =>
+      [...element.querySelectorAll('[role="tab"]')].every((tab) => {
+        const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
+        return panel?.getAttribute("aria-labelledby") === tab.id;
+      }),
+    ),
+  ).toBe(true);
+});
+
 test("the list splitter supports keyboard bounds and cancels interrupted drags", async ({
   page,
 }) => {
