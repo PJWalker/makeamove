@@ -31,7 +31,7 @@ import { unit } from "./solid";
 import type { Solid } from "./solid";
 import { scale } from "./vec";
 
-export type { Ambience, Mood, Sun } from "./skyMoods";
+export type { Mood } from "./skyMoods";
 
 /*
  * One diorama: a scene of the lobby's backdrop, laid out from a seed as

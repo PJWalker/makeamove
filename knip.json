@@ -8,6 +8,11 @@
   ],
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": ["@svgr/plugin-jsx", "@swc/core"],
-  "entry": ["scripts/icons/studio.ts", "scripts/bench/mapScene.ts"],
+  "entry": [
+    "scripts/icons/studio.ts",
+    "scripts/bench/mapScene.ts",
+    "mockups/mockups.js",
+    "mockups/workspace.js"
+  ],
   "ignoreBinaries": ["dafny"]
 }
