@@ -246,7 +246,7 @@ function gladeRuins(
     // A broken colonnade, the trees grown up through it.
     landmark(d, "ancientRuins", {
       at: [ruinX, height(ruinX, ruinZ) - 0.2, ruinZ],
-      tall: d.between(3.6, 5),
+      tall: d.between(5, 6.5),
       turn: stoneSide * d.between(0.3, 0.9),
     });
   } else {

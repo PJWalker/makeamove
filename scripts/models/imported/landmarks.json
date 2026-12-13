@@ -47,7 +47,7 @@
       "part": "watchtowerHouse",
       "sketchfab": "4099fd90094c400e987deb240078c38e",
       "batch": "masonry",
-      "faces": 2000,
+      "faces": 5000,
       "height": 9,
       "objects": ["#14_", "#15_", "#243_", "#409_", "#94_"],
       "source": {
@@ -96,7 +96,7 @@
         "url": "https://sketchfab.com/3d-models/80c81ec3d3ed41f3bf12aa9a9370d774",
         "licence": "CC-BY-4.0"
       },
-      "objects": ["Entrance_Frame"]
+      "objects": ["Portal_03"]
     },
     {
       "part": "ancientRuins",

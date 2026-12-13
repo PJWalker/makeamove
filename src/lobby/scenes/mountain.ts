@@ -193,7 +193,10 @@ function valleyClouds(d: Diorama, ridge: (z: number) => number, cloudTint: Vec3)
   }
 }
 
-/** Far up the ridge, on `side`: a castle keeping the pass, or the towers of one long fallen. */
+/**
+ * Where the ridge leads, just to `side` of it: a castle keeping the pass, or
+ * the towers of one long fallen. Returns the point to frame.
+ */
 function pass(
   d: Diorama,
   {
@@ -202,29 +205,28 @@ function pass(
     side,
   }: { ridge: (z: number) => number; height: (x: number, z: number) => number; side: number },
 ) {
-  const farZ = d.between(-40, -33);
-  const farX = ridge(farZ) + side * d.between(8, 13);
+  const farZ = d.between(-36, -30);
+  const farX = ridge(farZ) + side * d.between(2.5, 4.5);
   const turn = d.between(-0.6, 0.6);
   if (d.random() < 0.5) {
-    landmark(d, "hilltopCastle", {
+    return landmark(d, "hilltopCastle", {
       at: [farX, height(farX, farZ) - 1.5, farZ],
       tall: d.between(13, 18),
       turn,
     });
-  } else {
-    landmark(d, "ruinedTowerTall", {
-      at: [farX, height(farX, farZ) - 0.6, farZ],
-      tall: d.between(9, 12),
-      turn,
-    });
-    const nearZ = farZ + d.between(7, 10);
-    const nearX = ridge(nearZ) + side * d.between(4.5, 6.5);
-    landmark(d, "ruinedTowerBroken", {
-      at: [nearX, height(nearX, nearZ) - 0.4, nearZ],
-      tall: d.between(5.5, 7.5),
-      turn: d.between(0, Math.PI * 2),
-    });
   }
+  const nearZ = farZ + d.between(6, 9);
+  const nearX = ridge(nearZ) - side * d.between(3, 4.5);
+  landmark(d, "ruinedTowerBroken", {
+    at: [nearX, height(nearX, nearZ) - 0.4, nearZ],
+    tall: d.between(5.5, 7.5),
+    turn: d.between(0, Math.PI * 2),
+  });
+  return landmark(d, "ruinedTowerTall", {
+    at: [farX, height(farX, farZ) - 0.6, farZ],
+    tall: d.between(9, 12),
+    turn,
+  });
 }
 
 export default function mountain(d: Diorama, seed: string) {
@@ -322,7 +324,6 @@ export default function mountain(d: Diorama, seed: string) {
   const cairnSide = d.random() < 0.5 ? -1 : 1;
   const cairnX = ridge(cairnZ) + cairnSide * 1.8;
   const marker = d.piece([cairnX, height(cairnX, cairnZ), cairnZ]);
-  d.feature = [cairnX, height(cairnX, cairnZ) + 1.4, cairnZ];
   const shrine = d.piece([
     cairnX + cairnSide * 1.35,
     height(cairnX + cairnSide * 1.35, cairnZ - 1.2) - 0.1,
@@ -359,7 +360,7 @@ export default function mountain(d: Diorama, seed: string) {
     },
   );
   flags(marker, [0, top + 1.35, 0], [poleAt[0], poleAt[1] + 2.5, poleAt[2]]);
-  pass(d, { ridge, height, side: -cairnSide });
+  d.feature = pass(d, { ridge, height, side: -cairnSide });
   // Snow blowing across the ridge on the wind (heavier in a storm).
   const wind: -1 | 1 = d.random() < 0.5 ? -1 : 1;
   if (weather === "storm") d.flashSun();

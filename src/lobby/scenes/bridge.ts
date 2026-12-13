@@ -170,8 +170,8 @@ export default function bridge(d: Diorama, seed: string) {
   }
   // A tower on a stack of rock to one side, whole or fallen, giving the chasm its scale.
   const towerSide = d.random() < 0.5 ? -1 : 1;
-  const towerZ = d.between(-30, -20);
-  const towerX = span(towerZ) + towerSide * d.between(14, 18);
+  const towerZ = d.between(-42, -34);
+  const towerX = span(towerZ) + towerSide * d.between(12, 16);
   const stack = d.piece([towerX, -14, towerZ]);
   rock(stack, {
     size: 4.2,

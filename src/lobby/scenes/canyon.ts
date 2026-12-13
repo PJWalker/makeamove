@@ -174,17 +174,18 @@ function ruins(
     rocks,
   }: { wash: (z: number) => number; height: (x: number, z: number) => number; rocks: Vec3[] },
 ) {
+  // The gate stands at the far end of the wash, seen through the arch.
   const gateSide = d.random() < 0.5 ? -1 : 1;
-  const gateZ = d.between(-36, -29);
-  const gateX = wash(gateZ) + gateSide * d.between(9, 12);
+  const gateZ = d.between(-40, -34);
+  const gateX = wash(gateZ) + gateSide * d.between(2.5, 4.5);
   landmark(d, "fortressGate", {
-    at: [gateX, height(gateX, gateZ) - 0.6, gateZ],
-    tall: d.between(8, 11),
-    turn: -gateSide * d.between(0.7, 1.1),
+    at: [gateX, height(gateX, gateZ) - 0.4, gateZ],
+    tall: d.between(9, 12),
+    turn: gateSide * d.between(0, 0.35),
   });
   for (let index = 0; index < d.roll(2); index++) {
-    const z = d.between(-24, -13);
-    const x = wash(z) - gateSide * d.between(5.5, 8);
+    const z = d.between(-18, -11);
+    const x = wash(z) - gateSide * d.between(3.5, 5);
     landmark(d, "ancientRuins", {
       at: [x, height(x, z) - 0.3, z],
       tall: d.between(3.2, 4.6),

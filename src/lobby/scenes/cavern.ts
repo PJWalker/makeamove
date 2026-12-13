@@ -439,12 +439,12 @@ export default function cavern(d: Diorama, seed: string) {
     }
   }
   riverFall(d, { edge, side, bright, dark, glow, walls, lava });
-  // Basalt columns stepping up along the ledge's edge and across the river.
+  // Basalt columns across the river, and on the ledge's edge well ahead, where they hide no one.
   const basalt = shade(walls[1] ?? walls[0]!, -0.2);
   for (let index = 0; index < 9; index++) {
-    const z = d.between(FAR * 0.7, 0);
-    const x =
-      index % 3 === 0 ? edge(z) + side * d.between(2, 8) : edge(z) - side * d.between(0.2, 0.8);
+    const across = index % 3 === 0;
+    const z = d.between(FAR * 0.7, across ? 0 : -11);
+    const x = across ? edge(z) + side * d.between(2, 8) : edge(z) - side * d.between(0.2, 0.8);
     const piece = d.piece([x, onLedge(x, z) ? height(x, z) : -1.1, z]);
     columns(piece, basalt);
   }
