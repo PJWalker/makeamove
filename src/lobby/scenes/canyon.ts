@@ -165,32 +165,19 @@ function dustMotes(
   }
 }
 
-/** What's left of those who lived here: a gate cut into the cliffs, and broken colonnades by the wash. */
+/** What's left of those who lived here: two gate pylons astride the wash, ahead of the party. */
 function ruins(
   d: Diorama,
-  {
-    wash,
-    height,
-    rocks,
-  }: { wash: (z: number) => number; height: (x: number, z: number) => number; rocks: Vec3[] },
+  { wash, height }: { wash: (z: number) => number; height: (x: number, z: number) => number },
 ) {
-  // The gate stands at the far end of the wash, seen through the arch.
-  const gateSide = d.random() < 0.5 ? -1 : 1;
-  const gateZ = d.between(-40, -34);
-  const gateX = wash(gateZ) + gateSide * d.between(2.5, 4.5);
-  landmark(d, "fortressGate", {
-    at: [gateX, height(gateX, gateZ) - 0.4, gateZ],
-    tall: d.between(9, 12),
-    turn: gateSide * d.between(0, 0.35),
-  });
-  for (let index = 0; index < d.roll(2); index++) {
-    const z = d.between(-18, -11);
-    const x = wash(z) - gateSide * d.between(3.5, 5);
-    landmark(d, "ancientRuins", {
-      at: [x, height(x, z) - 0.3, z],
-      tall: d.between(3.2, 4.6),
-      turn: d.between(0, Math.PI * 2),
-      tint: shade(rocks[2]!, 0.9),
+  const z = d.between(-21, -16);
+  const tall = d.between(7, 9.5);
+  for (const side of [-1, 1]) {
+    const x = wash(z) + side * d.between(3.6, 4.6);
+    landmark(d, "fortressGate", {
+      at: [x, height(x, z) - 0.4, z + d.between(-0.6, 0.6)],
+      tall: tall * d.between(0.8, 1),
+      turn: d.between(-0.2, 0.2),
     });
   }
 }
@@ -325,7 +312,7 @@ export default function canyon(d: Diorama, seed: string) {
     }
   }
 
-  ruins(d, { wash, height, rocks });
+  ruins(d, { wash, height });
 
   // Warm sun shafts and weather effects.
   if (hour !== "night" && weather !== "storm" && weather !== "aurora" && weather !== "fireworks") {

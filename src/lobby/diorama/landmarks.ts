@@ -15,8 +15,6 @@ import imported from "./meshes/importedLandmarks.json";
 const HEIGHTS = {
   ruinedTowerTall: 13,
   ruinedTowerBroken: 10,
-  ruinedTowerStump: 5,
-  watchtowerHouse: 9,
   hilltopCastle: 30,
   quaysideTavern: 8,
   fortressGate: 11,

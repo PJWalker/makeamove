@@ -242,19 +242,21 @@ function gladeRuins(
   });
   const ruinZ = d.between(-24, -18);
   const ruinX = trail(ruinZ) - stoneSide * d.between(4.2, 6.2);
+  d.feature = [stoneX, height(stoneX, stoneZ) + 2.2, stoneZ];
   if (d.random() < 0.5) {
-    // A broken colonnade, the trees grown up through it.
-    landmark(d, "ancientRuins", {
-      at: [ruinX, height(ruinX, ruinZ) - 0.2, ruinZ],
+    // A broken colonnade across the trail, the trees grown up through it: what the camera looks to.
+    const z = d.between(-18, -14);
+    const x = trail(z) - stoneSide * d.between(1, 2.5);
+    d.feature = landmark(d, "ancientRuins", {
+      at: [x, height(x, z) - 0.2, z],
       tall: d.between(5, 6.5),
-      turn: stoneSide * d.between(0.3, 0.9),
+      turn: d.between(-0.3, 0.3),
     });
   } else {
     const ruin = d.piece([ruinX, height(ruinX, ruinZ), ruinZ]);
     ruin.body.rotation.y = stoneSide * 0.6;
     placePart(ruin, landmarks, "ruinedPillar");
   }
-  d.feature = [stoneX, height(stoneX, stoneZ) + 2.2, stoneZ];
 }
 
 export default function forest(d: Diorama, seed: string) {

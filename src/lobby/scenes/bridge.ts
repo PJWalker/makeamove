@@ -168,10 +168,10 @@ export default function bridge(d: Diorama, seed: string) {
       }
     }
   }
-  // A tower on a stack of rock to one side, whole or fallen, giving the chasm its scale.
+  // A ruined tower on a stack of rock beside the far gatehouse, giving the chasm its scale.
   const towerSide = d.random() < 0.5 ? -1 : 1;
-  const towerZ = d.between(-42, -34);
-  const towerX = span(towerZ) + towerSide * d.between(12, 16);
+  const towerZ = d.between(-40, -34);
+  const towerX = span(towerZ) + towerSide * d.between(8, 11);
   const stack = d.piece([towerX, -14, towerZ]);
   rock(stack, {
     size: 4.2,
@@ -181,7 +181,7 @@ export default function bridge(d: Diorama, seed: string) {
     finish: "shale",
     faceted: true,
   });
-  landmark(d, d.pick(["ruinedTowerTall", "ruinedTowerBroken", "watchtowerHouse"] as const), {
+  landmark(d, d.pick(["ruinedTowerTall", "ruinedTowerBroken"] as const), {
     at: [towerX, -14 + 4.2 * 2.4 * 1.2, towerZ],
     tall: d.between(7, 10),
     turn: d.between(0, Math.PI * 2),

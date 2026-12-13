@@ -30,34 +30,6 @@
       "objects": ["Object_2"]
     },
     {
-      "part": "ruinedTowerStump",
-      "sketchfab": "f213359c6cbb4c29bf8880764faa0fb8",
-      "batch": "masonry",
-      "faces": 1000,
-      "height": 5,
-      "source": {
-        "title": "Pack of old towers in ruins",
-        "author": "JB3D",
-        "url": "https://sketchfab.com/3d-models/f213359c6cbb4c29bf8880764faa0fb8",
-        "licence": "CC-BY-4.0"
-      },
-      "objects": ["Object_4"]
-    },
-    {
-      "part": "watchtowerHouse",
-      "sketchfab": "4099fd90094c400e987deb240078c38e",
-      "batch": "masonry",
-      "faces": 5000,
-      "height": 9,
-      "objects": ["#14_", "#15_", "#243_", "#409_", "#94_"],
-      "source": {
-        "title": "Medieval Watchtower House",
-        "author": "Krystian Zem",
-        "url": "https://sketchfab.com/3d-models/4099fd90094c400e987deb240078c38e",
-        "licence": "CC-BY-4.0"
-      }
-    },
-    {
       "part": "hilltopCastle",
       "sketchfab": "08a018e4e7b3486dbec7b0341be3aeb4",
       "batch": "masonry",
