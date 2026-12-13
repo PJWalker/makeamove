@@ -187,10 +187,11 @@ module.exports = {
       to: { path: "node_modules/pixi\\.js/" },
     },
     {
-      name: "three-only-in-the-dice-and-lobby",
-      comment: "three.js draws the 3D dice and the lobby cave; only table/dice/ and lobby/ use it.",
+      name: "three-only-in-the-dice-lobby-and-scene-renderer",
+      comment:
+        "three.js draws the 3D dice and scene canvas; only the dice, lobby and scene renderer use it.",
       severity: "error",
-      from: { pathNot: ["^src/(table/dice|lobby)/", TESTS] },
+      from: { pathNot: ["^src/(table/dice|lobby)/", "^src/scene/render/threeScene\\.ts$", TESTS] },
       to: { path: "node_modules/three/" },
     },
     {

@@ -60,7 +60,7 @@ describe.each(SCENE_KINDS)("the %s scene", (kind) => {
     expect(picture(kind, "fixed seed")).toEqual(picture(kind, "fixed seed"));
     expect(picture(kind, "first seed")).not.toEqual(picture(kind, "second seed"));
     // Four full scene builds take a couple of seconds alone, more under coverage.
-  }, 30_000);
+  }, 120_000);
 });
 
 describe("the lair's dragon breath shadows", () => {

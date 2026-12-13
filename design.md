@@ -147,6 +147,10 @@ Testing and tooling {#testing}
 To run locally: npm install, npm run dev, then open two browser profiles and join one from the other's invite link to test sync.
 
 ## UI design
+- Systemless character sheets have collaborative public Description and Notes fields and the shared Relationships editor.
+- Short chat logs align to the bottom; the oldest messages clear the pinned-message panel as it resizes.
+- Side-by-side list dividers support Left/Right (16 px, or 64 px with Shift), Home/End and Enter to reset; interrupted drags retain their last width.
+- Sidebar and token-option tabs expose labelled panels and support arrow, Home and End keyboard navigation.
 - Typography: Cabin for controls and chat; 1rem body text and compact headings; Fraunces for headings, move names and sheets, with optical sizing on and no small caps.
 - Surfaces and colour: Chrome floats over the canvas as translucent dark panels tinted by scene colour. Hairline borders separators and subtle gradients. Gold is reserved for primary and selected actions.
 - Layout and icons: edge-docked elements sit flush; icon strips. Prefer Game-icons, then filled Material Symbols Rounded where no game icon fits. Compile icons at build time, name them by meaning and keep them at least 22×22 px.

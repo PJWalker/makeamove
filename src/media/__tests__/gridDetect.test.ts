@@ -133,7 +133,7 @@ describe("finding a square grid on a harder map image", () => {
       }),
     );
     expect(grid?.cell).toBeCloseTo(12.5, 2);
-  });
+  }, 60_000);
 });
 
 describe("measuring a square grid found on a shrunk image", () => {

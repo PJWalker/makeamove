@@ -56,7 +56,13 @@ const paths = {
 };
 
 function icon(name) {
-  return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+}
+
+function iconElement(name) {
+  if (!Object.hasOwn(paths, name)) throw new Error(`Unknown icon: ${name}`);
+  const svg = new DOMParser().parseFromString(icon(name), "image/svg+xml").documentElement;
+  return document.importNode(svg, true);
 }
 
 function feedback(message) {
@@ -1207,6 +1213,7 @@ if (new URLSearchParams(location.search).get("dock") === "1") {
     feedback,
     button,
     icon,
+    iconElement,
     panelNodes,
     tasks,
   });

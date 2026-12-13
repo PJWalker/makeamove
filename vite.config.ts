@@ -7,6 +7,8 @@ import { defineConfig, lazyPlugins } from "vite-plus";
 import type { Plugin } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
 
+const BACKDROP_PRECACHE_MAX_BYTES = 3_145_728;
+
 /**
  * Build-time macros (`import … with { type: "macro" }`), such as markdown
  * rules text turned into rich text. A *.macro.ts module imported any other
@@ -185,6 +187,8 @@ export default defineConfig({
         },
         workbox: {
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+          // The painterly backdrop includes its generated 3D meshes and must work offline.
+          maximumFileSizeToCacheInBytes: BACKDROP_PRECACHE_MAX_BYTES,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/,

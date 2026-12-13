@@ -219,7 +219,7 @@ export function mountDockStudy(api) {
     const shortcut = $("kbd", node);
     const art = document.createElement("span");
     art.className = "hotbar-icon";
-    art.innerHTML = api.icon(favouriteIcons[index]);
+    art.append(api.iconElement(favouriteIcons[index]));
     const label = document.createElement("span");
     label.className = "hotbar-label";
     label.textContent = node.dataset.hotbar;
