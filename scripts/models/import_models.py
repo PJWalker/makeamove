@@ -21,7 +21,8 @@ and lists its models:
   }
 Each model comes from "sketchfab" (a uid fetch_sketchfab.py downloads) or a
 "file" in the downloads directory. `objects` optionally keeps only mesh objects whose names contain one of the
-given strings (to take one piece of a kit). `source` is what CREDITS.md
+given strings (to take one piece of a kit); "trimFloor" deletes a ground slab
+built into the model. `source` is what CREDITS.md
 records; the import refuses a model without it.
 """
 
@@ -70,13 +71,13 @@ def _base_colour_source(material):
 
 
 class _Sampler:
-    """Nearest-texel lookup into a Blender image, returning sRGB."""
+    """Nearest-texel lookup into a Blender image, returning sRGB and alpha."""
 
     def __init__(self, image):
         width, height = image.size
         pixels = np.empty(width * height * 4, dtype=np.float32)
         image.pixels.foreach_get(pixels)
-        self.texels = pixels.reshape(height, width, 4)[:, :, :3]
+        self.texels = pixels.reshape(height, width, 4)
         self.width, self.height = width, height
         # Float images hold linear values; byte images hold their encoded (sRGB) values.
         self.linear = image.is_float
@@ -84,14 +85,43 @@ class _Sampler:
     def __call__(self, u, v):
         x = int((u % 1.0) * self.width) % self.width
         y = int((v % 1.0) * self.height) % self.height
-        rgb = self.texels[y, x]
+        r, g, b, a = (float(c) for c in self.texels[y, x])
         if self.linear:
-            return tuple(linear_to_srgb(float(c)) for c in rgb)
-        return tuple(float(c) for c in rgb)
+            r, g, b = linear_to_srgb(r), linear_to_srgb(g), linear_to_srgb(b)
+        return (r, g, b), a
+
+
+# Where each face is sampled: its UV centroid, and each corner pulled a quarter of
+# the way in, so samples never land on the far side of a UV island's seam.
+INSET = 0.25
+
+
+def _face_colour(mesh, poly, uv, sampler, factor, tint):
+    """A face's base colour (sRGB): its texture averaged over a few points, weighted by alpha."""
+    if sampler is None or uv is None:
+        samples = [(factor, 1.0)]
+    else:
+        corners = [Vector(uv.data[i].uv) for i in poly.loop_indices]
+        centre = sum(corners, Vector((0.0, 0.0))) / len(corners)
+        points = [centre] + [corner.lerp(centre, INSET) for corner in corners]
+        samples = [sampler(p.x, p.y) for p in points]
+        # Cut-out texels (alpha ~ 0) hold junk colour: leave them out unless that's all there is.
+        if any(alpha > 0.5 for _, alpha in samples):
+            samples = [(rgb, alpha) for rgb, alpha in samples if alpha > 0.5]
+        samples = [(tuple(c * f for c, f in zip(rgb, factor)), 1.0) for rgb, _ in samples]
+    rgb = np.mean([colour for colour, _ in samples], axis=0)
+    if tint is not None:
+        corner_tints = [tint.data[i].color[:3] for i in poly.loop_indices]
+        rgb = rgb * np.mean(corner_tints, axis=0)
+    return rgb
 
 
 def _bake_vertex_colours(obj):
-    """Stores each vertex's average base colour (texture x factor, sRGB) in the 'Col' corner attribute."""
+    """Stores each face's base colour (texture x factor, sRGB) in the 'Col' corner attribute.
+
+    One colour per face suits the cel-shaded look, and costs no extra vertices,
+    since flat shading already gives every face its own corners.
+    """
     mesh = obj.data
     uv = mesh.uv_layers.active
     samplers = {}
@@ -101,31 +131,44 @@ def _bake_vertex_colours(obj):
         factors[index] = factor
         if image is not None and image.size[0] > 0:
             samplers[index] = _Sampler(image)
-    vertex_colour = mesh.color_attributes.get("Color") or mesh.color_attributes.get("Col")
+    tint = mesh.color_attributes.get("Color")
+    if tint is not None and tint.domain != "CORNER":
+        tint = None
 
-    sums = np.zeros((len(mesh.vertices), 3))
-    counts = np.zeros(len(mesh.vertices))
-    for poly in mesh.polygons:
-        sampler = samplers.get(poly.material_index)
-        factor = factors.get(poly.material_index, (0.8, 0.8, 0.8))
-        for loop_index in poly.loop_indices:
-            rgb = factor
-            if sampler is not None and uv is not None:
-                u, v = uv.data[loop_index].uv
-                texel = sampler(u, v)
-                rgb = tuple(t * f for t, f in zip(texel, factor))
-            if vertex_colour is not None and vertex_colour.domain == "CORNER":
-                tint = vertex_colour.data[loop_index].color
-                rgb = tuple(c * t for c, t in zip(rgb, tint[:3]))
-            vertex = mesh.loops[loop_index].vertex_index
-            sums[vertex] += rgb
-            counts[vertex] += 1
-    averages = sums / np.maximum(counts, 1)[:, None]
-
+    colours = [
+        _face_colour(
+            mesh,
+            poly,
+            uv,
+            samplers.get(poly.material_index),
+            factors.get(poly.material_index, (0.8, 0.8, 0.8)),
+            tint,
+        )
+        for poly in mesh.polygons
+    ]
     col = mesh.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
-    for loop in mesh.loops:
-        r, g, b = averages[loop.vertex_index]
-        col.data[loop.index].color = (float(r), float(g), float(b), 1.0)
+    for poly, (r, g, b) in zip(mesh.polygons, colours):
+        for loop_index in poly.loop_indices:
+            col.data[loop_index].color = (float(r), float(g), float(b), 1.0)
+
+
+def _trim_floor(obj):
+    """Deletes a built-in ground slab: flat faces lying in the model's lowest plane."""
+    mesh = obj.data
+    lowest = min(v.co.z for v in mesh.vertices)
+    tall = max(v.co.z for v in mesh.vertices) - lowest
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    slab = [
+        face
+        for face in bm.faces
+        if abs(face.normal.z) > 0.95 and all(v.co.z - lowest < tall * 0.02 for v in face.verts)
+    ]
+    bmesh.ops.delete(bm, geom=slab, context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
 
 
 def _join_meshes(imported, wanted):
@@ -214,6 +257,8 @@ def import_model(entry, downloads):
     bpy.ops.import_scene.gltf(filepath=_source_file(entry, downloads))
     imported = [obj for obj in bpy.data.objects if obj not in existing]
     obj = _join_meshes(imported, entry.get("objects"))
+    if entry.get("trimFloor"):
+        _trim_floor(obj)
     _bake_vertex_colours(obj)
     _decimate(obj, int(entry["faces"]))
     _stand(obj, float(entry["height"]))

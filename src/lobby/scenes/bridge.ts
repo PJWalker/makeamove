@@ -5,6 +5,7 @@ import type { Diorama } from "../diorama/diorama";
 import { flame, TORCHLIGHT } from "../diorama/fire";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
+import { landmark } from "../diorama/landmarks";
 import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm } from "../diorama/noise";
@@ -167,6 +168,24 @@ export default function bridge(d: Diorama, seed: string) {
       }
     }
   }
+  // A tower on a stack of rock to one side, whole or fallen, giving the chasm its scale.
+  const towerSide = d.random() < 0.5 ? -1 : 1;
+  const towerZ = d.between(-30, -20);
+  const towerX = span(towerZ) + towerSide * d.between(14, 18);
+  const stack = d.piece([towerX, -14, towerZ]);
+  rock(stack, {
+    size: 4.2,
+    tall: 2.4,
+    colour: cliffColour,
+    top: shade(cliffColour, 0.28),
+    finish: "shale",
+    faceted: true,
+  });
+  landmark(d, d.pick(["ruinedTowerTall", "ruinedTowerBroken", "watchtowerHouse"] as const), {
+    at: [towerX, -14 + 4.2 * 2.4 * 1.2, towerZ],
+    tall: d.between(7, 10),
+    turn: d.between(0, Math.PI * 2),
+  });
   // Distant misty chasm piers & ruined spans deep below for atmospheric depth.
   for (const [pz, pxOff, py] of [
     [-16, -7.5, -6.5],

@@ -5,6 +5,7 @@ import type { Diorama } from "../diorama/diorama";
 import { halo, TORCHLIGHT } from "../diorama/fire";
 import { blend, linear, shade, spanning } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
+import { landmark } from "../diorama/landmarks";
 import { placePart } from "../diorama/meshPack";
 import harbourProps from "../diorama/meshes/harbourProps.json";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
@@ -186,11 +187,38 @@ export default function harbour(d: Diorama, seed: string) {
     piece: beacon,
   });
 
-  // Distant coastal fortress gatehouse silhouette perched on a far headland cliff.
-  const fort = d.piece([-shipSide * d.between(20, 26), 1.5, FAR - 4]);
-  fort.body.rotation.y = shipSide * 0.45;
-  fort.body.scale.set(1.6, 1.6, 1.6);
-  placePart(fort, landmarks, "gothicGatehouse");
+  // At the pier's head, a stone quay with a tavern on it, its windows lit for whoever comes ashore.
+  const quayZ = -30;
+  pier.solid(box({ width: 26, height: 1.6, depth: 9 }), linear("#4a4648"), {
+    at: [0, DECK_Y - 0.8, quayZ],
+    finish: "masonry",
+  });
+  const tavernX = lampSide * d.between(3.5, 6);
+  landmark(d, "quaysideTavern", {
+    at: [tavernX, DECK_Y, quayZ - 1.5],
+    tall: d.between(6.5, 8),
+    turn: d.between(-0.35, 0.35),
+  });
+  d.pointLight([tavernX, DECK_Y + 1.6, quayZ + 1.5], TORCHLIGHT, {
+    strength: 6,
+    reach: 12,
+    period: 4.4,
+  });
+
+  // On a far headland, a castle or a fortress gatehouse, in silhouette.
+  const headlandX = -shipSide * d.between(20, 26);
+  if (d.random() < 0.5) {
+    landmark(d, "hilltopCastle", {
+      at: [headlandX, 0.5, FAR - 6],
+      tall: d.between(16, 22),
+      turn: shipSide * 0.45,
+    });
+  } else {
+    const fort = d.piece([headlandX, 1.5, FAR - 4]);
+    fort.body.rotation.y = shipSide * 0.45;
+    fort.body.scale.set(1.6, 1.6, 1.6);
+    placePart(fort, landmarks, "gothicGatehouse");
+  }
 
   // Jagged coastal sea-stacks framing the outer thirds, leaving top-centre sky clean for UI.
   for (const [sx, sz, scale] of [

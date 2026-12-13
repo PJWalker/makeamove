@@ -6,6 +6,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Finish, Piece, Vec3 } from "../diorama/kit";
+import { rockStacks } from "../diorama/landmarks";
 import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
@@ -473,6 +474,7 @@ export default function cavern(d: Diorama, seed: string) {
   } else {
     flushingFlock(d, { at: [side * 3, 8, -22], kind: "bats", count: 6 });
   }
+  rockStacks(d, (z) => [edge(z) + side * d.between(4, 9), -1.4, z], walls[1]!);
   // Monumental crystal-veined basalt obelisk & ruined pillar framing the chasm thirds.
   const obZ = d.between(-18, -12);
   const obX = edge(obZ) + side * d.between(3.2, 5.4);
@@ -480,7 +482,6 @@ export default function cavern(d: Diorama, seed: string) {
   ob.body.rotation.y = d.between(0, Math.PI * 2);
   ob.body.scale.set(1.35, 1.35, 1.35);
   placePart(ob, landmarks, "crystalObelisk");
-
   const spot = (z: number, across: number): Vec3 => {
     const at = z + d.between(-0.5, 0.5);
     const x = path(at) + across;

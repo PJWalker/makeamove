@@ -6,6 +6,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Paint, Piece, Vec3 } from "../diorama/kit";
+import { landmark } from "../diorama/landmarks";
 import { placePart, placeTinted } from "../diorama/meshPack";
 import naturePack from "../diorama/meshes/naturePack.json";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
@@ -164,6 +165,35 @@ function dustMotes(
   }
 }
 
+/** What's left of those who lived here: a gate cut into the cliffs, and broken colonnades by the wash. */
+function ruins(
+  d: Diorama,
+  {
+    wash,
+    height,
+    rocks,
+  }: { wash: (z: number) => number; height: (x: number, z: number) => number; rocks: Vec3[] },
+) {
+  const gateSide = d.random() < 0.5 ? -1 : 1;
+  const gateZ = d.between(-36, -29);
+  const gateX = wash(gateZ) + gateSide * d.between(9, 12);
+  landmark(d, "fortressGate", {
+    at: [gateX, height(gateX, gateZ) - 0.6, gateZ],
+    tall: d.between(8, 11),
+    turn: -gateSide * d.between(0.7, 1.1),
+  });
+  for (let index = 0; index < d.roll(2); index++) {
+    const z = d.between(-24, -13);
+    const x = wash(z) - gateSide * d.between(5.5, 8);
+    landmark(d, "ancientRuins", {
+      at: [x, height(x, z) - 0.3, z],
+      tall: d.between(3.2, 4.6),
+      turn: d.between(0, Math.PI * 2),
+      tint: shade(rocks[2]!, 0.9),
+    });
+  }
+}
+
 export default function canyon(d: Diorama, seed: string) {
   const hour = d.pick(HOURS);
   const weather = pickWeather(d, {
@@ -293,6 +323,8 @@ export default function canyon(d: Diorama, seed: string) {
       scrub(piece, [0, 0, 0]);
     }
   }
+
+  ruins(d, { wash, height, rocks });
 
   // Warm sun shafts and weather effects.
   if (hour !== "night" && weather !== "storm" && weather !== "aurora" && weather !== "fireworks") {
