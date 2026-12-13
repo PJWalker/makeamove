@@ -2818,7 +2818,7 @@
   },
   "src/systems/blades-in-the-dark/index.ts": {
     "@typescript-eslint/max-params": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 12
@@ -3042,7 +3042,7 @@
   },
   "src/systems/dungeon-world-2/index.ts": {
     "@typescript-eslint/max-params": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 10
@@ -3146,7 +3146,7 @@
   },
   "src/systems/types.ts": {
     "@typescript-eslint/method-signature-style": {
-      "count": 17
+      "count": 16
     },
     "@typescript-eslint/sort-type-constituents": {
       "count": 3

@@ -1,14 +1,15 @@
 import { batch } from "../../lib/store";
+import { systemCampaignData } from "../../campaign/campaign";
 import type { Campaign } from "../../campaign/campaign";
 import { device } from "../../platform/device";
 import type { ActionDef } from "../../systems/types";
-import { postRoll, myName } from "../chat/send";
+import { addToRoll, bumpCounterMessage, bumpSystemCount, postRoll, myName } from "../chat/send";
 import type { MoveSuggestion, MoveTarget } from "../chat/types";
 import { asksFirst, performMove } from "./moves";
 import type { MoveChoice } from "./moves";
 import { getCharacter, listCharacters } from "./queries";
 import { claimSessionMove, sessionMoveUsed } from "./sessionMoves";
-import { bumpData, setField, setModifier } from "./sheet";
+import { bumpData, bumpResource, setField, setModifier } from "./sheet";
 import { derive } from "./store";
 import { systemOf } from "./system";
 
@@ -35,7 +36,7 @@ export function startMove(
       return;
     }
     campaign.moves.targets(null);
-    if (asksFirst(systemOf(campaign), move))
+    if (asksFirst(systemOf(campaign), move, getCharacter(campaign, characterId)))
       campaign.moves.ask({
         moveId: move.id,
         characterId,
@@ -68,6 +69,7 @@ export function makeMove(
   const { spent, ...result } = performMove(system, move, c, d, choice, undefined, {
     ...(targets ? { targets } : {}),
     valueAt,
+    campaign: systemCampaignData(campaign),
   });
   // A roll uses up modifiers that last for one roll; text-only moves leave them.
   for (const id of spent) setModifier(campaign, c.id, id, 0);
@@ -94,10 +96,31 @@ export function makeMove(
   );
 }
 
-/** Carry out a suggestion button from a move card. */
-export function applySuggestion(campaign: Campaign, characterId: string, s: MoveSuggestion) {
+/**
+ * Carry out a suggestion button from the move card `messageId`: every part
+ * it has, so a chip added to the roll can also spend the resource it costs.
+ */
+export function applySuggestion(
+  campaign: Campaign,
+  s: MoveSuggestion,
+  { characterId, messageId }: { characterId: string; messageId?: string | undefined },
+) {
   if (s.bump) bumpData(campaign, characterId, s.bump.field, s.bump.by);
-  else if (s.roll) {
+  if (s.resource) {
+    const system = systemOf(campaign);
+    const c = getCharacter(campaign, characterId);
+    const max = system.resources.find((r) => r.id === s.resource!.id)?.max;
+    const limit = c && max ? derive(c, system).values[max] : undefined;
+    bumpResource(campaign, characterId, s.resource.id, s.resource.by, limit);
+  }
+  if (s.chip && messageId)
+    addToRoll(campaign, messageId, { kind: "stat", stat: s.chip.label, value: s.chip.value });
+  if (s.count?.messageId) bumpCounterMessage(campaign, s.count.messageId, s.count.by);
+  else if (s.count?.systemCounter) {
+    const counter = systemOf(campaign).counters?.find((c) => c.id === s.count!.systemCounter);
+    if (counter && campaign.isGm()) void bumpSystemCount(campaign, counter, s.count.by);
+  }
+  if (s.roll) {
     const { formula, comment, damage, targets } = s.roll;
     void postRoll(
       campaign,

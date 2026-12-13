@@ -715,7 +715,7 @@ export const bladesInTheDark: GameSystem = {
       categories: ["action"],
     },
   ],
-  checkRoll(formula, _stat, _character, selected) {
+  checkRoll(formula, { action: selected }) {
     let count = sumFlats(formula);
     if (selected?.id === "engagement") count += 1;
     const label = rollLabel(formula, selected);

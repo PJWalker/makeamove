@@ -690,13 +690,21 @@ export const makeMove = command<
 });
 
 /** A follow-up on a move's card: mark XP, take damage, roll damage. */
-export const applySuggestion = command<{ characterId: string; suggestion: MoveSuggestion }>({
+export const applySuggestion = command<{
+  characterId: string;
+  suggestion: MoveSuggestion;
+  messageId?: string | undefined;
+}>({
   id: "move.applySuggestion",
-  params: objectOf({ characterId: isString, suggestion: isPlain<MoveSuggestion> }),
+  params: objectOf({
+    characterId: isString,
+    suggestion: isPlain<MoveSuggestion>,
+    messageId: optional(isString),
+  }),
   title: (_, { suggestion }) => suggestion.label,
   available: (context, { characterId }) => editable(context, characterId),
-  run: ({ campaign }, { characterId, suggestion }) => {
-    applyMoveSuggestion(campaign, characterId, suggestion);
+  run: ({ campaign }, { characterId, suggestion, messageId }) => {
+    applyMoveSuggestion(campaign, suggestion, { characterId, messageId });
   },
 });
 

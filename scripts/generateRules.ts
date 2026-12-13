@@ -14,6 +14,7 @@ import { srdFeats } from "./rules/srdFeats";
 import { srdMagicItems } from "./rules/srdMagicItems";
 import { srdMonsters } from "./rules/srdMonsters";
 import { srdSpells } from "./rules/srdSpells";
+import triangleAgency from "./rules/triangleAgency";
 
 /*
  * Converts the rulebooks in reference/ into the JSON the app imports. Run it
@@ -36,6 +37,7 @@ write("src/systems/dnd55e/srd/magicItems.json", srdMagicItems());
 write("src/systems/dnd55e/srd/monsters.json", srdMonsters());
 write("src/systems/dnd55e/srd/spells.json", srdSpells());
 write("src/systems/blades-in-the-dark/abilities.json", bladesAbilities());
+write("src/systems/triangle-agency/rulebook.json", triangleAgency());
 write("src/systems/dungeon-world-2/rulebook.json", {
   paths: PATHS,
   bondTexts: bondTexts(),

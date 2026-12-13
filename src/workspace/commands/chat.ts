@@ -1,7 +1,6 @@
 import { commandText, contentForCommand } from "../../features/chat/content";
 import type { ChatContent } from "../../features/chat/content";
 import {
-  counterValue,
   isPinned,
   removeMessage,
   saveEdit,
@@ -13,6 +12,7 @@ import type { TimerAction } from "../../features/chat/messages";
 import { rerollDie, rerollMessage, toggleRollDie } from "../../features/chat/rollState";
 import {
   addToRoll,
+  bumpSystemCount,
   ensureSystemCounter,
   markSession,
   postCounter,
@@ -455,9 +455,7 @@ export const bumpSystemCounter = command<{ counter: string; by: number }>({
   undoGroup: false,
   run: async (context, { counter, by }) => {
     const def = systemCounter(context, counter);
-    const m = def && (await ensureSystemCounter(context.campaign, def));
-    if (m?.kind === "counter")
-      setCounter(context.campaign, m, counterValue(context.campaign, m) + by);
+    if (def) await bumpSystemCount(context.campaign, def, by);
   },
 });
 
