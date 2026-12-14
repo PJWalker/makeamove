@@ -27,6 +27,7 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from export_diorama import (
+    add_subsurf,
     add_bevel,
     blend_srgb,
     bmesh_to_object,
@@ -168,12 +169,13 @@ def build_forest_waystone():
         add_box(bm_glow, Vector((0.10, side * 0.28, 2.65)), (0.36, 0.05, 0.06), rot=Matrix.Rotation(0.45, 4, "Y"))
         add_box(bm_glow, Vector((0.10, side * 0.28, 2.05)), (0.34, 0.05, 0.06), rot=Matrix.Rotation(-0.45, 4, "Y"))
 
+    waystone = bmesh_to_object(bm_stone, "waystone_body")
+    add_subsurf(waystone, 1)
     paint_mesh_object(
-        bmesh_to_object(bm_stone, "waystone_body"),
+        waystone,
         lambda p, n: blend_srgb(STONE_MID, MOSS_GREEN, max(0, n.z * 0.8 + (1.0 - p.z / 3.5) * 0.45) * 0.65),
         part="forestWaystone",
         batch="stone",
-        smooth=False,
         ao_strength=0.30,
     )
     paint_mesh_object(bmesh_to_object(bm_glow, "waystone_rune"), lambda p, n: RUNE_CYAN, part="forestWaystone", batch="glow", smooth=False, cavity_strength=0.0)
@@ -221,7 +223,9 @@ def build_canyon_spire():
         band = math.sin(p.z * 1.65) * 0.5 + 0.5
         return blend_srgb(SAND_DARK, SAND_LIGHT if band > 0.65 else SAND_MID, band)
 
-    paint_mesh_object(bmesh_to_object(bm, "canyon_spire"), strata_col, part="canyonSpire", batch="stone", smooth=False, ao_strength=0.30)
+    spire = bmesh_to_object(bm, "canyon_spire")
+    add_subsurf(spire, 1)
+    paint_mesh_object(spire, strata_col, part="canyonSpire", batch="stone", ao_strength=0.30)
 
 
 def build_alpine_shrine():
