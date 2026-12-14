@@ -179,7 +179,6 @@ function riverFall(
       colour: chuteRock,
       tall,
       finish: chuteFinish,
-      faceted: true,
     });
   }
   for (let splash = 0; splash < 6; splash++) {
@@ -240,7 +239,6 @@ function cavernWalls(
     profile: lava ? d.pick(["canyon", "dome"]) : d.pick(["grotto", "dome", "terraced"]),
     sculpt,
     finish: wallFinish,
-    faceted: lava,
   });
   for (let z = -8; z > FAR; z -= d.between(11, 15)) {
     arch(d.piece([side * 2, 0, z]), banded, {
@@ -297,7 +295,6 @@ function driftRafts(
       plate.solid(raft, glowAt, {
         size: [d.between(0.85, 1.35), d.between(0.14, 0.24), d.between(0.65, 1.2)],
         turn: [0, d.between(0, Math.PI * 2), 0],
-        faceted: true,
         finish: "basalt",
       });
       plate.glow(
@@ -401,7 +398,6 @@ export default function cavern(d: Diorama, seed: string) {
       top: lava ? linear("#5a2820") : walls[2],
       tall: d.between(0.35, 0.78),
       finish: wallFinish,
-      faceted: lava,
     });
   }
   driftRafts(d, { edge, side, fluid, bright, dark, lava });
@@ -460,7 +456,6 @@ export default function cavern(d: Diorama, seed: string) {
         colour: walls[0] ?? walls[1]!,
         top: walls[2],
         finish: wallFinish,
-        faceted: lava,
       });
   }
   risingMotes(d, { edge, side, colour: linear(fluid.rising) });

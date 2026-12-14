@@ -22,11 +22,12 @@ and lists its models:
 Each model comes from "sketchfab" (a uid fetch_sketchfab.py downloads) or a
 "file" in the downloads directory. `objects` optionally keeps only mesh objects whose names contain one of the
 given strings (to take one piece of a kit); "trimFloor" deletes a ground slab
-built into the model. `source` is what CREDITS.md
+built into the model; "blend" blends colours smoothly across faces (for rock). `source` is what CREDITS.md
 records; the import refuses a model without it.
 """
 
 import json
+import math
 import os
 import sys
 
@@ -219,6 +220,36 @@ def _decimate(obj, faces):
     bpy.ops.object.modifier_apply(modifier=modifier.name)
 
 
+# Edges sharper than this stay creased; gentler ones shade smoothly across.
+CREASE = math.radians(40)
+
+
+def _smooth(obj, *, blend):
+    """Shades smoothly except across creases; with `blend`, blends face colours across vertices too.
+
+    Blending suits rock and weathered stone, where hard colour edges between
+    faces read as low-poly; buildings keep their crisp colour regions.
+    """
+    mesh = obj.data
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.set_sharp_from_angle(angle=CREASE)
+    if not blend:
+        return
+    col = mesh.color_attributes["Col"]
+    sums = np.zeros((len(mesh.vertices), 3))
+    weights = np.zeros(len(mesh.vertices))
+    for poly in mesh.polygons:
+        for loop_index in poly.loop_indices:
+            vertex = mesh.loops[loop_index].vertex_index
+            sums[vertex] += np.array(col.data[loop_index].color[:3]) * poly.area
+            weights[vertex] += poly.area
+    averages = sums / np.maximum(weights, 1e-12)[:, None]
+    for loop in mesh.loops:
+        r, g, b = averages[loop.vertex_index]
+        col.data[loop.index].color = (float(r), float(g), float(b), 1.0)
+
+
 def _stand(obj, height):
     """Scales to `height` (Blender Z) and puts the model's footprint centre on the origin, its base at Z=0."""
     corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
@@ -262,8 +293,7 @@ def import_model(entry, downloads):
     _bake_vertex_colours(obj)
     _decimate(obj, int(entry["faces"]))
     _stand(obj, float(entry["height"]))
-    for poly in obj.data.polygons:
-        poly.use_smooth = entry.get("smooth", False)
+    _smooth(obj, blend=entry.get("blend", False))
     obj["part"] = entry["part"]
     obj["batch"] = entry.get("batch", "matte")
     obj.name = entry["part"]

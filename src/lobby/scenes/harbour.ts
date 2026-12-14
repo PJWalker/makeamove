@@ -111,6 +111,40 @@ function dockCargo(
   }
 }
 
+/** A gothic buttressed beacon tower on a craggy sea stack, out on `side`, its fire lit. */
+function beacon(d: Diorama, side: number) {
+  const piece = d.piece([side * d.between(12, 18), 0, FAR + 6]);
+  piece.body.rotation.y = d.between(-0.5, 0.5);
+  placePart(piece, harbourProps, "beaconTower");
+  piece.sheen(halo(4.2, [0.58, 0.36, 0.14], 1.6), "own", { at: [0, 13.55, 0] });
+  d.pointLight([0, 13.6, 0], TORCHLIGHT, { strength: 9, reach: 24, period: 3.8, piece });
+}
+
+/** A castle or a fortress gatehouse in silhouette on a far headland, out on `side`. */
+function headland(d: Diorama, side: number) {
+  const x = side * d.between(20, 26);
+  if (d.random() < 0.5) {
+    landmark(d, "hilltopCastle", {
+      at: [x, 0.5, FAR - 6],
+      tall: d.between(16, 22),
+      turn: -side * 0.45,
+    });
+    return;
+  }
+  const fort = d.piece([x, 1.5, FAR - 4]);
+  fort.body.rotation.y = -side * 0.45;
+  fort.body.scale.set(1.6, 1.6, 1.6);
+  placePart(fort, landmarks, "gothicGatehouse");
+}
+
+/** A jagged sea stack standing out of the water at `at`. */
+function seaStack(d: Diorama, at: Vec3, scale: number) {
+  const stack = d.piece(at);
+  stack.body.rotation.y = d.between(0, Math.PI * 2);
+  stack.body.scale.set(scale, scale, scale);
+  placePart(stack, harbourProps, "seaStack");
+}
+
 export default function harbour(d: Diorama, seed: string) {
   const hour = d.pick(["dawn", "dusk", "night"] as const satisfies readonly Hour[]);
   const weather = pickWeather(d, { clear: 0.28, mist: 0.42, rain: 0.18, storm: 0.12 });
@@ -171,22 +205,6 @@ export default function harbour(d: Diorama, seed: string) {
   }
   const shipAt: Vec3 = [shipSide * (pierWidth / 2 + 5.2), -0.1, -18.5];
   dockCargo(d, { pierWidth, shipSide, shipAt });
-  mooredShip(d, shipAt, shipSide);
-
-  // Gothic buttressed stone beacon tower on a craggy sea-stack off to the opposite third.
-  const beaconX = -shipSide * d.between(12, 18);
-  const beaconZ = FAR + 6;
-  const beacon = d.piece([beaconX, 0, beaconZ]);
-  beacon.body.rotation.y = d.between(-0.5, 0.5);
-  placePart(beacon, harbourProps, "beaconTower");
-  beacon.sheen(halo(4.2, [0.58, 0.36, 0.14], 1.6), "own", { at: [0, 13.55, 0] });
-  d.pointLight([0, 13.6, 0], TORCHLIGHT, {
-    strength: 9,
-    reach: 24,
-    period: 3.8,
-    piece: beacon,
-  });
-
   // At the pier's head, a stone quay with a tavern on it, its windows lit for whoever comes ashore.
   const quayZ = -30;
   pier.solid(box({ width: 26, height: 1.6, depth: 9 }), linear("#4a4648"), {
@@ -205,33 +223,27 @@ export default function harbour(d: Diorama, seed: string) {
     period: 4.4,
   });
 
-  // On a far headland, a castle or a fortress gatehouse, in silhouette.
-  const headlandX = -shipSide * d.between(20, 26);
-  if (d.random() < 0.5) {
-    landmark(d, "hilltopCastle", {
-      at: [headlandX, 0.5, FAR - 6],
-      tall: d.between(16, 22),
-      turn: shipSide * 0.45,
-    });
-  } else {
-    const fort = d.piece([headlandX, 1.5, FAR - 4]);
-    fort.body.rotation.y = shipSide * 0.45;
-    fort.body.scale.set(1.6, 1.6, 1.6);
-    placePart(fort, landmarks, "gothicGatehouse");
-  }
+  // Out on the water, a few of: a moored ship, a beacon, a castle or fort on a headland, sea stacks.
+  const out = [
+    () => {
+      mooredShip(d, shipAt, shipSide);
+    },
+    () => {
+      beacon(d, -shipSide);
+    },
+    () => {
+      headland(d, -shipSide);
+    },
+    () => {
+      seaStack(d, [shipSide * d.between(20, 27), 0, FAR + 2], 1.3);
+    },
+    () => {
+      seaStack(d, [-shipSide * d.between(24, 32), 0, FAR - 3], 1.5);
+    },
+  ];
+  for (let left = d.roll(4); left > 0; left--) out.splice(d.roll(out.length), 1)[0]?.();
 
-  // Jagged coastal sea-stacks framing the outer thirds, leaving top-centre sky clean for UI.
-  for (const [sx, sz, scale] of [
-    [shipSide * d.between(20, 27), FAR + 2, 1.3],
-    [-shipSide * d.between(24, 32), FAR - 3, 1.5],
-  ] as const) {
-    const stack = d.piece([sx, 0, sz]);
-    stack.body.rotation.y = d.between(0, Math.PI * 2);
-    stack.body.scale.set(scale, scale, scale);
-    placePart(stack, harbourProps, "seaStack");
-  }
-
-  // Dramatic low-angle framing pushing ship & beacon to opposing thirds (top-centre clear).
+  // Low-angle framing with the water on one third and the pier on the other (top-centre clear).
   d.feature = [shipSide * 2.2, 4.8, -15.5];
   d.above = [0.25, 1.05];
   d.aside = [0.55, 1.95];

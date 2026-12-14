@@ -13,7 +13,8 @@
         "url": "https://sketchfab.com/3d-models/f213359c6cbb4c29bf8880764faa0fb8",
         "licence": "CC-BY-4.0"
       },
-      "objects": ["Object_3"]
+      "objects": ["Object_3"],
+      "blend": true
     },
     {
       "part": "ruinedTowerBroken",
@@ -27,7 +28,8 @@
         "url": "https://sketchfab.com/3d-models/f213359c6cbb4c29bf8880764faa0fb8",
         "licence": "CC-BY-4.0"
       },
-      "objects": ["Object_2"]
+      "objects": ["Object_2"],
+      "blend": true
     },
     {
       "part": "hilltopCastle",
@@ -68,7 +70,8 @@
         "url": "https://sketchfab.com/3d-models/80c81ec3d3ed41f3bf12aa9a9370d774",
         "licence": "CC-BY-4.0"
       },
-      "objects": ["Portal_03"]
+      "objects": ["Portal_03"],
+      "blend": true
     },
     {
       "part": "ancientRuins",
@@ -81,7 +84,8 @@
         "author": "zacharykozak",
         "url": "https://sketchfab.com/3d-models/c277e5acad5849bc913e76d3fdbf32a3",
         "licence": "CC-BY-4.0"
-      }
+      },
+      "blend": true
     },
     {
       "part": "caveRocks",
@@ -95,7 +99,8 @@
         "author": "DJMaesen",
         "url": "https://sketchfab.com/3d-models/ea11069c86ce410d8c8e7423d87344de",
         "licence": "CC-BY-4.0"
-      }
+      },
+      "blend": true
     }
   ]
 }

@@ -296,7 +296,6 @@ export default function lair(d: Diorama, seed: string) {
     profile: d.pick(["dome", "grotto", "terraced"]),
     sculpt: wallFinish === "basalt" ? "craggy" : "organic",
     finish: wallFinish,
-    faceted: wallFinish === "basalt",
     skylight: { x: 0, z: LAIR + 2, radius: 3.4 },
   });
   for (let z = -5; z > FAR; z -= d.between(9, 12)) {
@@ -365,7 +364,6 @@ export default function lair(d: Diorama, seed: string) {
       colour: rocks[1]!,
       top: rocks[2],
       finish: wallFinish,
-      faceted: wallFinish === "basalt",
       slab: wallFinish === "shale",
     });
   }

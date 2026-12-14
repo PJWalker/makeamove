@@ -163,7 +163,6 @@ export default function bridge(d: Diorama, seed: string) {
           colour: shade(cliffColour, d.between(-0.18, 0.14) + tier * 0.08),
           top: shade(cliffColour, 0.28),
           finish: tier % 2 === 0 ? "shale" : "stone",
-          faceted: true,
         });
       }
     }
@@ -179,7 +178,6 @@ export default function bridge(d: Diorama, seed: string) {
     colour: cliffColour,
     top: shade(cliffColour, 0.28),
     finish: "shale",
-    faceted: true,
   });
   landmark(d, d.pick(["ruinedTowerTall", "ruinedTowerBroken"] as const), {
     at: [towerX, -14 + 4.2 * 2.4 * 1.2, towerZ],

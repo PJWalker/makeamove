@@ -97,7 +97,7 @@ function range(
     const bare = blend(shade(colour, -0.35), colour, row ** 0.7);
     return blend(bare, blend(shade(lit, -0.35), lit, row), snow);
   });
-  piece.solid(sheet, "own", { finish: "stone", faceted: true });
+  piece.solid(sheet, "own", { finish: "stone" });
 }
 
 /** A cairn of flat stones, piled one on another, each capped with snow. */
@@ -307,7 +307,6 @@ export default function mountain(d: Diorama, seed: string) {
       top: blend(stones[2]!, SNOW, 0.28),
       tall: d.between(1, 2.2),
       snow: SNOW,
-      faceted: true,
     });
   }
   for (let index = 0; index < 22; index++) {
