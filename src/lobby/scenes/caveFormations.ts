@@ -13,7 +13,6 @@ export interface Formation {
   profiles: readonly TunnelProfile[];
   sculpt: TunnelSculpt;
   archShapes: readonly ArchShape[];
-  faceted: boolean;
   sharpStrata: boolean;
   slabs: boolean;
   speleothems: number;
@@ -36,7 +35,6 @@ export const FORMATIONS: readonly Formation[] = [
     profiles: ["grotto", "dome", "arch"],
     sculpt: "scalloped",
     archShapes: ["vault", "lintel"],
-    faceted: false,
     sharpStrata: false,
     slabs: false,
     speleothems: 5,
@@ -60,7 +58,6 @@ export const FORMATIONS: readonly Formation[] = [
     profiles: ["terraced", "canyon", "arch"],
     sculpt: "organic",
     archShapes: ["lintel", "fissure"],
-    faceted: false,
     sharpStrata: true,
     slabs: true,
     speleothems: 2,
@@ -75,7 +72,7 @@ export const FORMATIONS: readonly Formation[] = [
     ground: "#5c3e2c",
     water: "#1c2e44",
   },
-  // Volcanic basalt rift: angular faceted crags, tall narrow fissures, dark glassy sheen.
+  // Volcanic basalt rift: angular crags, tall narrow fissures, dark glassy sheen.
   {
     wall: "basalt",
     floor: "basalt",
@@ -84,7 +81,6 @@ export const FORMATIONS: readonly Formation[] = [
     profiles: ["canyon", "dome", "arch"],
     sculpt: "craggy",
     archShapes: ["fissure", "vault"],
-    faceted: true,
     sharpStrata: false,
     slabs: false,
     speleothems: 2,
@@ -108,7 +104,6 @@ export const FORMATIONS: readonly Formation[] = [
     profiles: ["arch", "dome", "grotto"],
     sculpt: "organic",
     archShapes: ["vault", "fissure"],
-    faceted: false,
     sharpStrata: false,
     slabs: false,
     speleothems: 3,

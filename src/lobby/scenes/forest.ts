@@ -6,6 +6,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
+import { landmark } from "../diorama/landmarks";
 import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
@@ -241,10 +242,21 @@ function gladeRuins(
   });
   const ruinZ = d.between(-24, -18);
   const ruinX = trail(ruinZ) - stoneSide * d.between(4.2, 6.2);
-  const ruin = d.piece([ruinX, height(ruinX, ruinZ), ruinZ]);
-  ruin.body.rotation.y = stoneSide * 0.6;
-  placePart(ruin, landmarks, "ruinedPillar");
   d.feature = [stoneX, height(stoneX, stoneZ) + 2.2, stoneZ];
+  if (d.random() < 0.5) {
+    // A broken colonnade beside the trail, the trees grown up through it.
+    const z = d.between(-18, -14);
+    const x = trail(z) - stoneSide * d.between(2.5, 4);
+    landmark(d, "ancientRuins", {
+      at: [x, height(x, z) - 0.2, z],
+      tall: d.between(5, 6.5),
+      turn: d.between(-0.3, 0.3),
+    });
+  } else {
+    const ruin = d.piece([ruinX, height(ruinX, ruinZ), ruinZ]);
+    ruin.body.rotation.y = stoneSide * 0.6;
+    placePart(ruin, landmarks, "ruinedPillar");
+  }
 }
 
 export default function forest(d: Diorama, seed: string) {

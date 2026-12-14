@@ -22,6 +22,8 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from export_diorama import (
+    add_subsurf,
+    add_weathering,
     add_bevel,
     blend_srgb,
     bmesh_to_object,
@@ -153,12 +155,14 @@ def build_sea_stack():
                 bm.faces.new((rings[iz][k], rings[iz][kn], rings[iz + 1][kn], rings[iz + 1][k]))
         bm.faces.new(rings[-1])
 
+    stack = bmesh_to_object(bm, "sea_stack")
+    add_subsurf(stack, 2)
+    add_weathering(stack, strength=0.35, size=1.4)
     paint_mesh_object(
-        bmesh_to_object(bm, "sea_stack"),
+        stack,
         lambda p, n: blend_srgb(BASALT_DARK, STONE_GOTH, max(0, min(1, p.z / 14.0)) * 0.65),
         part="seaStack",
         batch="basalt",
-        smooth=False,
         ao_strength=0.35,
     )
 
