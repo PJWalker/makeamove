@@ -109,6 +109,18 @@ def add_subsurf(obj: bpy.types.Object, levels: int = 2):
     return obj
 
 
+def add_weathering(obj: bpy.types.Object, strength: float = 0.06, size: float = 0.35):
+    """Displaces the surface with cloud noise, so smoothed rock keeps knobs and hollows rather than reading as an egg."""
+    texture = bpy.data.textures.new(f"weathering_{obj.name}", "CLOUDS")
+    texture.noise_scale = size
+    texture.noise_depth = 2
+    mod = obj.modifiers.new("Weathering", "DISPLACE")
+    mod.texture = texture
+    mod.strength = strength
+    mod.mid_level = 0.5
+    return obj
+
+
 def add_bevel(obj: bpy.types.Object, width: float = 0.008, segments: int = 2):
     mod = obj.modifiers.new("Bevel", "BEVEL")
     mod.width = width

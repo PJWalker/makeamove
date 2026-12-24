@@ -1,0 +1,106 @@
+{
+  "out": "src/lobby/diorama/meshes/importedLandmarks.json",
+  "models": [
+    {
+      "part": "ruinedTowerTall",
+      "sketchfab": "f213359c6cbb4c29bf8880764faa0fb8",
+      "batch": "masonry",
+      "faces": 2000,
+      "height": 13,
+      "source": {
+        "title": "Pack of old towers in ruins",
+        "author": "JB3D",
+        "url": "https://sketchfab.com/3d-models/f213359c6cbb4c29bf8880764faa0fb8",
+        "licence": "CC-BY-4.0"
+      },
+      "objects": ["Object_3"],
+      "blend": true
+    },
+    {
+      "part": "ruinedTowerBroken",
+      "sketchfab": "f213359c6cbb4c29bf8880764faa0fb8",
+      "batch": "masonry",
+      "faces": 1600,
+      "height": 10,
+      "source": {
+        "title": "Pack of old towers in ruins",
+        "author": "JB3D",
+        "url": "https://sketchfab.com/3d-models/f213359c6cbb4c29bf8880764faa0fb8",
+        "licence": "CC-BY-4.0"
+      },
+      "objects": ["Object_2"],
+      "blend": true
+    },
+    {
+      "part": "hilltopCastle",
+      "sketchfab": "08a018e4e7b3486dbec7b0341be3aeb4",
+      "batch": "masonry",
+      "faces": 4000,
+      "height": 30,
+      "source": {
+        "title": "Fantastic castle",
+        "author": "lepkarepka",
+        "url": "https://sketchfab.com/3d-models/08a018e4e7b3486dbec7b0341be3aeb4",
+        "licence": "CC-BY-4.0"
+      }
+    },
+    {
+      "part": "quaysideTavern",
+      "sketchfab": "a06dfdc919334bfc95de720ad98f4295",
+      "batch": "bark",
+      "faces": 2500,
+      "height": 8,
+      "source": {
+        "title": "Medieval Tavern (2k vertices) - free game asset",
+        "author": "Andy Woodhead",
+        "url": "https://sketchfab.com/3d-models/a06dfdc919334bfc95de720ad98f4295",
+        "licence": "CC-BY-4.0"
+      },
+      "trimFloor": true
+    },
+    {
+      "part": "fortressGate",
+      "sketchfab": "80c81ec3d3ed41f3bf12aa9a9370d774",
+      "batch": "stone",
+      "faces": 2500,
+      "height": 11,
+      "source": {
+        "title": "Desert Fortress Gates",
+        "author": "Nicolai Kilstrup",
+        "url": "https://sketchfab.com/3d-models/80c81ec3d3ed41f3bf12aa9a9370d774",
+        "licence": "CC-BY-4.0"
+      },
+      "objects": ["Portal_03"],
+      "blend": true
+    },
+    {
+      "part": "ancientRuins",
+      "sketchfab": "c277e5acad5849bc913e76d3fdbf32a3",
+      "batch": "stone",
+      "faces": 2500,
+      "height": 6,
+      "source": {
+        "title": "Ancient Ruins (Modular)",
+        "author": "zacharykozak",
+        "url": "https://sketchfab.com/3d-models/c277e5acad5849bc913e76d3fdbf32a3",
+        "licence": "CC-BY-4.0"
+      },
+      "blend": true
+    },
+    {
+      "part": "caveRocks",
+      "sketchfab": "ea11069c86ce410d8c8e7423d87344de",
+      "batch": "basalt",
+      "faces": 2000,
+      "height": 3,
+      "objects": ["cliff", "pilar", "smallrock"],
+      "source": {
+        "title": "cave rocks",
+        "author": "DJMaesen",
+        "url": "https://sketchfab.com/3d-models/ea11069c86ce410d8c8e7423d87344de",
+        "licence": "CC-BY-4.0"
+      },
+      "blend": true
+    }
+  ]
+}

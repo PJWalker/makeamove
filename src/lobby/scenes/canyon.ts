@@ -6,6 +6,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Paint, Piece, Vec3 } from "../diorama/kit";
+import { landmark } from "../diorama/landmarks";
 import { placePart, placeTinted } from "../diorama/meshPack";
 import naturePack from "../diorama/meshes/naturePack.json";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
@@ -164,6 +165,23 @@ function dustMotes(
   }
 }
 
+/** What's left of those who lived here: two gate pylons astride the wash, ahead of the party. */
+function ruins(
+  d: Diorama,
+  { wash, height }: { wash: (z: number) => number; height: (x: number, z: number) => number },
+) {
+  const z = d.between(-21, -16);
+  const tall = d.between(7, 9.5);
+  for (const side of [-1, 1]) {
+    const x = wash(z) + side * d.between(3.6, 4.6);
+    landmark(d, "fortressGate", {
+      at: [x, height(x, z) - 0.4, z + d.between(-0.6, 0.6)],
+      tall: tall * d.between(0.8, 1),
+      turn: d.between(-0.2, 0.2),
+    });
+  }
+}
+
 export default function canyon(d: Diorama, seed: string) {
   const hour = d.pick(HOURS);
   const weather = pickWeather(d, {
@@ -293,6 +311,8 @@ export default function canyon(d: Diorama, seed: string) {
       scrub(piece, [0, 0, 0]);
     }
   }
+
+  ruins(d, { wash, height });
 
   // Warm sun shafts and weather effects.
   if (hour !== "night" && weather !== "storm" && weather !== "aurora" && weather !== "fireworks") {

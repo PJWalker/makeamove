@@ -5,6 +5,7 @@ import type { Diorama } from "../diorama/diorama";
 import { flame, TORCHLIGHT } from "../diorama/fire";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
+import { landmark } from "../diorama/landmarks";
 import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm } from "../diorama/noise";
@@ -162,11 +163,27 @@ export default function bridge(d: Diorama, seed: string) {
           colour: shade(cliffColour, d.between(-0.18, 0.14) + tier * 0.08),
           top: shade(cliffColour, 0.28),
           finish: tier % 2 === 0 ? "shale" : "stone",
-          faceted: true,
         });
       }
     }
   }
+  // A ruined tower on a stack of rock beside the far gatehouse, giving the chasm its scale.
+  const towerSide = d.random() < 0.5 ? -1 : 1;
+  const towerZ = d.between(-40, -34);
+  const towerX = span(towerZ) + towerSide * d.between(8, 11);
+  const stack = d.piece([towerX, -14, towerZ]);
+  rock(stack, {
+    size: 4.2,
+    tall: 2.4,
+    colour: cliffColour,
+    top: shade(cliffColour, 0.28),
+    finish: "shale",
+  });
+  landmark(d, d.pick(["ruinedTowerTall", "ruinedTowerBroken"] as const), {
+    at: [towerX, -14 + 4.2 * 2.4 * 1.2, towerZ],
+    tall: d.between(7, 10),
+    turn: d.between(0, Math.PI * 2),
+  });
   // Distant misty chasm piers & ruined spans deep below for atmospheric depth.
   for (const [pz, pxOff, py] of [
     [-16, -7.5, -6.5],

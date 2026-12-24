@@ -7,6 +7,7 @@ import { ground } from "../diorama/ground";
 import { blend, linear, placed, shade, spanning } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
 import { TORCHLIGHT } from "../diorama/fire";
+import { landmark } from "../diorama/landmarks";
 import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
@@ -96,7 +97,7 @@ function range(
     const bare = blend(shade(colour, -0.35), colour, row ** 0.7);
     return blend(bare, blend(shade(lit, -0.35), lit, row), snow);
   });
-  piece.solid(sheet, "own", { finish: "stone", faceted: true });
+  piece.solid(sheet, "own", { finish: "stone" });
 }
 
 /** A cairn of flat stones, piled one on another, each capped with snow. */
@@ -192,6 +193,42 @@ function valleyClouds(d: Diorama, ridge: (z: number) => number, cloudTint: Vec3)
   }
 }
 
+/**
+ * Where the ridge leads, just to `side` of it: a castle keeping the pass, or
+ * the towers of one long fallen. Returns the point to frame.
+ */
+function pass(
+  d: Diorama,
+  {
+    ridge,
+    height,
+    side,
+  }: { ridge: (z: number) => number; height: (x: number, z: number) => number; side: number },
+) {
+  const farZ = d.between(-36, -30);
+  const farX = ridge(farZ) + side * d.between(2.5, 4.5);
+  const turn = d.between(-0.6, 0.6);
+  if (d.random() < 0.5) {
+    return landmark(d, "hilltopCastle", {
+      at: [farX, height(farX, farZ) - 1.5, farZ],
+      tall: d.between(13, 18),
+      turn,
+    });
+  }
+  const nearZ = farZ + d.between(6, 9);
+  const nearX = ridge(nearZ) - side * d.between(3, 4.5);
+  landmark(d, "ruinedTowerBroken", {
+    at: [nearX, height(nearX, nearZ) - 0.4, nearZ],
+    tall: d.between(5.5, 7.5),
+    turn: d.between(0, Math.PI * 2),
+  });
+  return landmark(d, "ruinedTowerTall", {
+    at: [farX, height(farX, farZ) - 0.6, farZ],
+    tall: d.between(9, 12),
+    turn,
+  });
+}
+
 export default function mountain(d: Diorama, seed: string) {
   const hour = d.pick(HOURS);
   const weather = pickWeather(d, { clear: 0.5, mist: 0.25, rain: 0, storm: 0.25 });
@@ -270,7 +307,6 @@ export default function mountain(d: Diorama, seed: string) {
       top: blend(stones[2]!, SNOW, 0.28),
       tall: d.between(1, 2.2),
       snow: SNOW,
-      faceted: true,
     });
   }
   for (let index = 0; index < 22; index++) {
@@ -287,7 +323,6 @@ export default function mountain(d: Diorama, seed: string) {
   const cairnSide = d.random() < 0.5 ? -1 : 1;
   const cairnX = ridge(cairnZ) + cairnSide * 1.8;
   const marker = d.piece([cairnX, height(cairnX, cairnZ), cairnZ]);
-  d.feature = [cairnX, height(cairnX, cairnZ) + 1.4, cairnZ];
   const shrine = d.piece([
     cairnX + cairnSide * 1.35,
     height(cairnX + cairnSide * 1.35, cairnZ - 1.2) - 0.1,
@@ -324,6 +359,7 @@ export default function mountain(d: Diorama, seed: string) {
     },
   );
   flags(marker, [0, top + 1.35, 0], [poleAt[0], poleAt[1] + 2.5, poleAt[2]]);
+  d.feature = pass(d, { ridge, height, side: -cairnSide });
   // Snow blowing across the ridge on the wind (heavier in a storm).
   const wind: -1 | 1 = d.random() < 0.5 ? -1 : 1;
   if (weather === "storm") d.flashSun();

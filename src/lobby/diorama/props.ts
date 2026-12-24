@@ -148,7 +148,11 @@ export function snowCap(
   return cap;
 }
 
-/** A rock: a rounded or angular boulder (or flat-topped slab), flat underneath, lightening where it faces up. */
+/**
+ * A rock: a rounded, weathered boulder (or flat-topped slab), flat underneath,
+ * lightening where it faces up. Smooth-shaded and finely subdivided, so it
+ * reads as stone rather than as a low-poly model.
+ */
 export function rock(
   piece: Piece,
   {
@@ -159,7 +163,6 @@ export function rock(
     tall = 1,
     snow = false,
     finish = "stone",
-    faceted = false,
     slab = false,
   }: {
     at?: Vec3;
@@ -169,7 +172,6 @@ export function rock(
     tall?: number;
     snow?: Vec3 | boolean;
     finish?: Finish;
-    faceted?: boolean;
     slab?: boolean;
   } = {},
 ) {
@@ -178,12 +180,17 @@ export function rock(
     ? [1.15, 1.75, 1.05, 1.55]
     : [0.9, 1.4, 0.8, 1.2];
   const geometry = lumpy(
-    lumpy(icosahedron({ radius: 1, detail: faceted ? 2 : 3 }), slab ? 0.35 : 0.5, {
-      seed: d.roll(9999),
-      scale: d.between(1, 1.6),
-    }),
-    0.1,
-    { seed: d.roll(9999), scale: 4 },
+    lumpy(
+      lumpy(icosahedron({ radius: 1, detail: 4 }), slab ? 0.35 : 0.5, {
+        seed: d.roll(9999),
+        scale: d.between(1, 1.6),
+      }),
+      0.1,
+      { seed: d.roll(9999), scale: 4 },
+    ),
+    // Fine pitting and grain, so light breaks up over the surface.
+    0.025,
+    { seed: d.roll(9999), scale: 11 },
   );
   const topClip = slab ? 0.42 : 99;
   geometry.moved(([x, y, z]) => [x, Math.min(topClip, Math.max(-0.35, y)), z]);
@@ -205,7 +212,7 @@ export function rock(
         ),
       height * 0.25,
     ),
-    { finish, faceted },
+    { finish },
   );
   if (snow) {
     const cap = snowCap(shaped, {

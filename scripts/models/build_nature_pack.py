@@ -27,6 +27,8 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from export_diorama import (
+    add_subsurf,
+    add_weathering,
     blend_srgb,
     bmesh_to_object,
     clear_scene,
@@ -430,12 +432,12 @@ def build_sandstone_arch():
             base = blend_srgb(base, SAND_CAP, min(0.85, (n.z - 0.45) * 1.5))
         return base
 
+    add_subsurf(obj, 1)
     paint_mesh_object(
         obj,
         paint_arch,
         part="sandstoneArch",
         batch="stone",
-        smooth=False,
         ao_strength=0.40,
         cavity_strength=0.45,
     )
@@ -445,7 +447,7 @@ def build_hero_boulder():
     """Chiseled, stratified dark-fantasy hero boulder (~1.0 m radius, neutral tintable)."""
     bm = bmesh.new()
     add_sculpted_clump(bm, Vector((0.0, 0.0, 0.42)), (1.15, 0.92, 0.78), seed=4.2, segs=10, rings=7)
-    # Chisel crisp flat cleavage planes onto vertices for hand-painted rock facets.
+    # Strata ledges and a sheared side, smoothed over so it reads as weathered stone.
     for v in bm.verts:
         p = v.co
         # Horizontal strata ledge
@@ -456,6 +458,8 @@ def build_hero_boulder():
         if p.z < 0.0:
             p.z *= 0.45
     obj = bmesh_to_object(bm, "heroBoulder")
+    add_subsurf(obj, 2)
+    add_weathering(obj, strength=0.09, size=0.3)
     paint_mesh_object(
         obj,
         lambda p, n: shade_srgb(
@@ -464,7 +468,6 @@ def build_hero_boulder():
         ),
         part="heroBoulder",
         batch="stone",
-        smooth=False,
         ao_strength=0.36,
         cavity_strength=0.42,
     )

@@ -6,6 +6,7 @@ import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Finish, Piece, Vec3 } from "../diorama/kit";
+import { rockStacks } from "../diorama/landmarks";
 import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
@@ -178,7 +179,6 @@ function riverFall(
       colour: chuteRock,
       tall,
       finish: chuteFinish,
-      faceted: true,
     });
   }
   for (let splash = 0; splash < 6; splash++) {
@@ -239,7 +239,6 @@ function cavernWalls(
     profile: lava ? d.pick(["canyon", "dome"]) : d.pick(["grotto", "dome", "terraced"]),
     sculpt,
     finish: wallFinish,
-    faceted: lava,
   });
   for (let z = -8; z > FAR; z -= d.between(11, 15)) {
     arch(d.piece([side * 2, 0, z]), banded, {
@@ -296,7 +295,6 @@ function driftRafts(
       plate.solid(raft, glowAt, {
         size: [d.between(0.85, 1.35), d.between(0.14, 0.24), d.between(0.65, 1.2)],
         turn: [0, d.between(0, Math.PI * 2), 0],
-        faceted: true,
         finish: "basalt",
       });
       plate.glow(
@@ -400,7 +398,6 @@ export default function cavern(d: Diorama, seed: string) {
       top: lava ? linear("#5a2820") : walls[2],
       tall: d.between(0.35, 0.78),
       finish: wallFinish,
-      faceted: lava,
     });
   }
   driftRafts(d, { edge, side, fluid, bright, dark, lava });
@@ -438,12 +435,12 @@ export default function cavern(d: Diorama, seed: string) {
     }
   }
   riverFall(d, { edge, side, bright, dark, glow, walls, lava });
-  // Basalt columns stepping up along the ledge's edge and across the river.
+  // Basalt columns across the river, and on the ledge's edge well ahead, where they hide no one.
   const basalt = shade(walls[1] ?? walls[0]!, -0.2);
   for (let index = 0; index < 9; index++) {
-    const z = d.between(FAR * 0.7, 0);
-    const x =
-      index % 3 === 0 ? edge(z) + side * d.between(2, 8) : edge(z) - side * d.between(0.2, 0.8);
+    const across = index % 3 === 0;
+    const z = d.between(FAR * 0.7, across ? 0 : -11);
+    const x = across ? edge(z) + side * d.between(2, 8) : edge(z) - side * d.between(0.2, 0.8);
     const piece = d.piece([x, onLedge(x, z) ? height(x, z) : -1.1, z]);
     columns(piece, basalt);
   }
@@ -459,7 +456,6 @@ export default function cavern(d: Diorama, seed: string) {
         colour: walls[0] ?? walls[1]!,
         top: walls[2],
         finish: wallFinish,
-        faceted: lava,
       });
   }
   risingMotes(d, { edge, side, colour: linear(fluid.rising) });
@@ -473,6 +469,7 @@ export default function cavern(d: Diorama, seed: string) {
   } else {
     flushingFlock(d, { at: [side * 3, 8, -22], kind: "bats", count: 6 });
   }
+  rockStacks(d, (z) => [edge(z) + side * d.between(4, 9), -1.4, z], walls[1]!);
   // Monumental crystal-veined basalt obelisk & ruined pillar framing the chasm thirds.
   const obZ = d.between(-18, -12);
   const obX = edge(obZ) + side * d.between(3.2, 5.4);
@@ -480,7 +477,6 @@ export default function cavern(d: Diorama, seed: string) {
   ob.body.rotation.y = d.between(0, Math.PI * 2);
   ob.body.scale.set(1.35, 1.35, 1.35);
   placePart(ob, landmarks, "crystalObelisk");
-
   const spot = (z: number, across: number): Vec3 => {
     const at = z + d.between(-0.5, 0.5);
     const x = path(at) + across;

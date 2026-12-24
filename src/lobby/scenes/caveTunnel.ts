@@ -20,7 +20,6 @@ export interface Tunnel {
   profile?: TunnelProfile;
   sculpt?: TunnelSculpt;
   finish?: Finish;
-  faceted?: boolean;
   /** Optional jagged skylight opening in the roof (e.g. for a dragon's lair). */
   skylight?: { x: number; z: number; radius: number };
 }
@@ -129,7 +128,6 @@ export function tunnel(d: Diorama, colour: Paint, options: Tunnel) {
     profile = "arch",
     sculpt = "organic",
     finish = "stone",
-    faceted = false,
     skylight,
   } = options;
   const seed = d.roll(9999);
@@ -189,6 +187,6 @@ export function tunnel(d: Diorama, colour: Paint, options: Tunnel) {
 
   const shell = new Solid(positions, { indices }).computeNormals();
   const piece = d.piece([0, 0, 0], { ground: true });
-  piece.solid(shell, colour, { finish, faceted });
+  piece.solid(shell, colour, { finish });
   return piece;
 }

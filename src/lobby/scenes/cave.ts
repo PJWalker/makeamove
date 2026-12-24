@@ -226,7 +226,6 @@ function floorScatter(
         colour: rocks[1] ?? rocks[0]!,
         top: rocks[2],
         finish: formation.boulder,
-        faceted: formation.faceted,
         slab: formation.slabs && d.random() < 0.65,
       });
     } else {
@@ -271,7 +270,6 @@ function caveWalls(
     profile,
     sculpt: formation.sculpt,
     finish: formation.wall,
-    faceted: formation.faceted,
   });
   for (let index = 0, z = -7.5; z > FAR; z -= d.between(6.5, 10.5), index++) {
     const piece = d.piece([path(z), 0, z]);
