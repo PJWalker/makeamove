@@ -16,6 +16,8 @@ export interface View {
   dropFlash?: Graphics;
   /** A token's body, turned over and greyed when it's down. */
   pose?: Container;
+  /** How grey its body is, 0 to 1. */
+  grey?: number;
   /** How a token is posed as it moves, hovers or is struck; at rest if absent. */
   motion?: Pose;
   /** What only the GM sees: a wall, a lamp or area, an effect's outline. */

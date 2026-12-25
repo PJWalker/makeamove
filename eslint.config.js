@@ -930,4 +930,32 @@ export default defineConfig([
       "unicorn/no-process-exit": "off",
     },
   },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    // The one place that wraps three.js's own canvas texture.
+    ignores: ["src/scene/render/resizableTexture.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "three",
+              importNames: [
+                "CanvasTexture",
+                "DataTexture",
+                "FramebufferTexture",
+                "Texture",
+                "TextureLoader",
+                "VideoTexture",
+              ],
+              allowTypeImports: true,
+              message:
+                "three.js textures smear when their picture changes size. Use ResizableTexture (src/scene/render/resizableTexture.ts).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);

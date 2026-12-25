@@ -379,7 +379,6 @@ export default class SceneRenderer implements RenderState {
     const rising = this.three!.render(this.app, this.world, {
       views: this.elementLayer.tokenViews(),
       lighting: this.lightingLayer,
-      animated: moving,
       flatChanged,
     });
     if (animating) this.invalidate("presence");
