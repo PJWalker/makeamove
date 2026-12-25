@@ -135,7 +135,11 @@ export interface ToolContext {
   allElements(): readonly SceneElement[];
   element(id: string): SceneElement | null;
   selected(): SceneElement[];
-  hitTest(p: Point, includeLocked?: boolean, ignoreTool?: boolean): SceneElement | null;
+  hitTest(
+    p: Point,
+    includeLocked?: boolean,
+    pickable?: (element: SceneElement) => boolean,
+  ): SceneElement | null;
   pickable(element: SceneElement): boolean;
   toggleTarget(id: string): void;
   toWorld(clientX: number, clientY: number): Point;

@@ -50,7 +50,7 @@ function bindSceneDrops(
     return true;
   });
   context.canvas.sceneCharacterAt.set((x, y) => {
-    const hit = ctl.hitTest(ctl.toWorld(x, y), true, true);
+    const hit = ctl.hitTest(ctl.toWorld(x, y), true, () => true);
     if (hit?.type !== "token" || !hit.characterId) return null;
     const character = getCharacter(campaign, hit.characterId);
     const bounds = host.getBoundingClientRect();

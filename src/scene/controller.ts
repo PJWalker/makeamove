@@ -759,16 +759,15 @@ export default class SceneController implements ToolContext {
   /** Where a pointer at `p` really points: at the token that shows there, or else the ground. */
   pointed(p: Point): Point {
     const { elevations } = this.renderer;
-    const under = this.hitTest(p, true, true);
-    return under?.type === "token"
-      ? elevations.level(under, p)
+    const token = this.hitTest(p, true, (element) => element.type === "token");
+    return token?.type === "token" && this.renderer.tokenShown(token)
+      ? elevations.level(token, p)
       : elevations.under({ type: "token" }, p);
   }
 
-  /** Topmost element under p. Locked elements only count when asked. */
-  hitTest(p: Point, includeLocked = false, ignoreTool = false): SceneElement | null {
+  /** Topmost element under p, of those the tool can pick unless told otherwise. Locked elements only count when asked. */
+  hitTest(p: Point, includeLocked = false, pickable = this.picker()): SceneElement | null {
     const tolerance = 4 / this.renderer.camera.zoom;
-    const pickable = ignoreTool ? () => true : this.picker();
     const { elevations } = this.renderer;
     let top: TokenElement | null = null;
     for (let index = this.elements.length - 1; index >= 0; index--) {

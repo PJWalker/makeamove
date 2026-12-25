@@ -38,6 +38,7 @@ export function setup(els: object[]) {
     size: { width: 800, height: 600 },
     invalidate: () => {},
     setElements: () => {},
+    tokenShown: () => true,
     elements: [] as SceneElement[],
     heightsShown: false,
     heightsOf: () => null,
