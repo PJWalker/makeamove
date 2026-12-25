@@ -3,7 +3,8 @@
   .table {
     position: fixed;
     inset: 0;
-    overflow: hidden;
+    /* Clipped rather than hidden, so focusing something in a sidebar waiting off screen can't scroll the table. */
+    overflow: clip;
   }
   /*
    * Autohide: each edge's chrome slides out until only a sliver shows, and

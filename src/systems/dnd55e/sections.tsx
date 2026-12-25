@@ -174,7 +174,7 @@ export function VitalsSection({ c, d, editable }: SectionContext) {
         />
       </div>
       <div className="sheet-row">
-        <label className="stat-deb">
+        <label className="check-option">
           <input
             type="checkbox"
             checked={!!c.data["inspiration"]}

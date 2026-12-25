@@ -30,7 +30,13 @@
   .chat-input-body p.is-editor-empty:first-child::before {
     content: attr(data-placeholder);
     float: left;
-    height: 0;
+    width: 100%;
+    /* One line, taking no room from the text typed over it. */
+    height: 1lh;
+    margin-bottom: -1lh;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: #fff5;
     pointer-events: none;
   }

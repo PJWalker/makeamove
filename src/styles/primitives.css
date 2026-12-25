@@ -56,6 +56,17 @@
       color: #fff5;
     }
   }
+  /* Tick boxes keep their own size and look, not a text field's. */
+  input:is([type="checkbox"], [type="radio"]) {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-image: none;
+    box-shadow: none;
+  }
   /* A checkbox with its label beside it. */
   .check-option {
     display: flex;
@@ -65,12 +76,8 @@
     font-size: var(--text-md);
     cursor: pointer;
     input {
-      flex: none;
-      min-height: 0;
-      height: auto;
-      padding: 0;
-      box-shadow: none;
-      accent-color: var(--accent);
+      /* Centred on the label's first line. */
+      translate: 0 2px;
       cursor: inherit;
     }
   }
@@ -241,6 +248,10 @@
     gap: var(--space-3);
     padding-top: calc(var(--space-4) + 12px);
     background: var(--rule-ornate);
+    /* A legend sits on its fieldset's edge, over the rule; floated, it's laid out with the rest. */
+    > legend {
+      float: inline-start;
+    }
   }
   .form-heading,
   .sheet-heading {
@@ -288,9 +299,5 @@
   }
   .check[data-disabled] {
     opacity: var(--disabled-opacity);
-  }
-  .check input {
-    width: 16px;
-    height: 16px;
   }
 }

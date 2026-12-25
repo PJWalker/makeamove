@@ -9,6 +9,19 @@
     justify-items: center;
     gap: 2px;
   }
+  /* The palette has every action, so it stays in reach when the slots overflow. */
+  .hotbar-palette {
+    position: sticky;
+    right: 0;
+    flex: none;
+    z-index: 1;
+  }
+  .hotbar[data-full-width="true"] {
+    padding-inline-end: 0;
+  }
+  .hotbar[data-full-width="true"] .hotbar-palette:not(:hover) {
+    background: var(--surface-solid);
+  }
   .hotbar-slot[data-unavailable="true"] {
     opacity: 0.5;
   }

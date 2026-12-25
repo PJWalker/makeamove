@@ -37,7 +37,8 @@ const DRAG_THRESHOLD = 10;
 function Sidebar({ side, campaign }: { side: Side; campaign: Campaign }) {
   const context = useCampaign();
   const tabsId = useId();
-  const s = useQuery(context.panels.shownLayout)[side];
+  const layout = useQuery(context.panels.shownLayout);
+  const s = layout[side];
   const dragging = useQuery(context.panels.windowDragging);
   const target = useQuery(context.panels.dockTarget);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -48,7 +49,10 @@ function Sidebar({ side, campaign }: { side: Side; campaign: Campaign }) {
   return (
     <aside
       className="sidebar"
-      style={{ "--sidebar-user-w": `${s.width}px` }}
+      style={{
+        "--sidebar-user-w": `${s.width}px`,
+        "--other-tabs": layout[otherSide(side)].panels.length,
+      }}
       data-side={side}
       data-open={open}
       data-empty={empty}

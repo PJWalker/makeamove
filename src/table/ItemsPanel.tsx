@@ -491,7 +491,7 @@ function GearForm({
       </section>
       <section className="form-section">
         <h4 className="form-heading">Appearance and use</h4>
-        <label className="stat-deb">
+        <label className="check-option">
           <input
             type="checkbox"
             checked={draft.equippable}

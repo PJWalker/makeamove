@@ -200,6 +200,18 @@
     margin-right: var(--toolbar-menu-gap, var(--space-2));
   }
 
+  /* On a phone held sideways, height is what's short: the options share the tools' row and scroll. */
+  @media (max-height: 500px) and (min-width: 601px) {
+    .toolbar {
+      --toolbar-row-height: 44px;
+      flex-wrap: nowrap;
+    }
+    .toolbar-tools {
+      flex-shrink: 0;
+      max-width: 75%;
+    }
+  }
+
   /* On a phone the tools close up so they all fit across the screen. */
   @media (max-width: 600px) {
     .toolbar {

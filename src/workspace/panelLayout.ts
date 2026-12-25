@@ -33,6 +33,7 @@ import {
   resizeSide,
   detach,
   dock,
+  fitViewport,
   locate,
   normalise,
   oneSideIfCramped,
@@ -162,6 +163,11 @@ export class PanelLayout {
   /** Every change to the layout goes through here, so narrow windows show one sidebar at a time. */
   #commit(next: Layout) {
     this.layout.value = oneSideIfCramped(this.layout.value, next, innerWidth);
+  }
+
+  /** Call when the window's size changes, so shrinking it never leaves one sidebar over the other. */
+  fitViewport() {
+    this.#commit(fitViewport(this.layout.value, innerWidth));
   }
 
   /** Resize a side; pulling it very narrow snaps it shut, and widening it again reopens it. */

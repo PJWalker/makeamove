@@ -65,6 +65,12 @@
     opacity: var(--disabled-opacity);
     cursor: default;
   }
+  /* A phone is never wide enough for two. */
+  @media (max-width: 600px) {
+    .pane-toggle:disabled {
+      display: none;
+    }
+  }
 
   .panes-title {
     flex: 1;

@@ -67,8 +67,8 @@
     gap: var(--space-2);
     padding: var(--space-3) var(--space-2) var(--space-1) var(--space-4);
     background: linear-gradient(
-      oklch(from var(--surface) l c h / 0.92),
-      oklch(from var(--surface) l c h / 0.55)
+      oklch(from var(--surface) l c h / 0.98),
+      oklch(from var(--surface) l c h / 0.9)
     );
     /* A flourished gilt rule along the title bar's foot. */
     &::after {
@@ -132,7 +132,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    background: oklch(from var(--surface) l c h / 0.8);
+    background: oklch(from var(--surface) l c h / 0.98);
     > input {
       flex: 1;
     }

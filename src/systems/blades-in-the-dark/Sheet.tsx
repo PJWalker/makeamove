@@ -146,7 +146,7 @@ function TraumaSection({ sheet }: { sheet: ReturnType<typeof useSheet> }) {
       </h3>
       <div className="blades-toggles">
         {TRAUMAS.map(([id, name]) => (
-          <label key={id} className="stat-deb">
+          <label key={id} className="check-option">
             <input
               type="checkbox"
               checked={conditionIds.has(id)}
@@ -251,7 +251,7 @@ function HarmRecoverySection({ sheet }: { sheet: ReturnType<typeof useSheet> }) 
         {system.conditions.flatMap((condition) =>
           condition.id.startsWith("harm-")
             ? [
-                <label key={condition.id} className="stat-deb" title={condition.text}>
+                <label key={condition.id} className="check-option" title={condition.text}>
                   <input
                     type="checkbox"
                     checked={conditionIds.has(condition.id)}
@@ -285,7 +285,7 @@ function HarmRecoverySection({ sheet }: { sheet: ReturnType<typeof useSheet> }) 
             ["specialArmorUsed", "Special armor used"],
           ] as const
         ).map(([field, label]) => (
-          <label key={field} className="stat-deb">
+          <label key={field} className="check-option">
             <input
               type="checkbox"
               checked={Number(c.data[field] ?? 0) > 0}

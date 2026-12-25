@@ -47,6 +47,31 @@ lemma resolveCrampedOpen_ensures(previous: OpenPair, next: OpenPair, cramped: bo
 {
 }
 
+function isOverlapping(leftWidth: int, rightWidth: int, viewportWidth: int): bool
+{
+  (((leftWidth + rightWidth) + (2 * RAIL_W)) > viewportWidth)
+}
+
+lemma isOverlapping_ensures(leftWidth: int, rightWidth: int, viewportWidth: int)
+  ensures (isOverlapping(leftWidth, rightWidth, viewportWidth) <==> (((leftWidth + rightWidth) + (2 * RAIL_W)) > viewportWidth))
+{
+}
+
+function resolveOverlap(open: OpenPair, overlapping: bool): OpenPair
+{
+  if ((!(overlapping) || !(open.leftOpen)) || !(open.rightOpen)) then
+    open
+  else
+    OpenPair(false, true)
+}
+
+lemma resolveOverlap_ensures(open: OpenPair, overlapping: bool)
+  ensures (resolveOverlap(open, overlapping).rightOpen == open.rightOpen)
+  ensures (overlapping ==> !((resolveOverlap(open, overlapping).leftOpen && resolveOverlap(open, overlapping).rightOpen)))
+  ensures ((!(overlapping) || !(open.rightOpen)) ==> (resolveOverlap(open, overlapping) == open))
+{
+}
+
 function computeSideResize(input: ResizeInput): ResizeResult
 {
   if (input.targetWidth < SIDEBAR_SNAP_SHUT_W) then
