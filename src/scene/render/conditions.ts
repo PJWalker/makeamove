@@ -5,7 +5,7 @@ import { conditionContains, conditionLayout, hoverSpring } from "../conditionLay
 import { pointerToward, unionRect } from "../edgePin";
 import type { Point } from "../grid";
 import type { TokenMarks } from "../tokenMarks";
-import type { Transform } from "../types";
+import type { SceneElement } from "../types";
 import { reducedMotion } from "../../ui/transition";
 import { SdfText } from "./sdfText";
 import type { RenderState } from "./state";
@@ -58,7 +58,7 @@ export default class ConditionLayer {
   constructor(private readonly state: RenderState) {}
 
   /** Draw the pips; turn rings go in `turns`, under them. */
-  draw(turns: Graphics, pointer: Point | null, unseen: (t: Transform) => boolean) {
+  draw(turns: Graphics, pointer: Point | null, unseen: (element: SceneElement) => boolean) {
     const s = this.state;
     const now = performance.now();
     const still = reducedMotion.matches;
@@ -79,11 +79,11 @@ export default class ConditionLayer {
       (element) =>
         element.type === "token" &&
         !s.hidden.has(element.id) &&
-        !unseen(s.previews.get(element.id) ?? element),
+        !unseen(element),
     );
     const boxes = new Map(
       tokens.map((element) => {
-        const t = s.previews.get(element.id) ?? element;
+        const t = s.place(element);
         const c = toScreen(cam, t);
         return [
           element.id,
@@ -103,7 +103,7 @@ export default class ConditionLayer {
         element.id,
         element.type === "token" ? element.characterId : undefined,
       );
-      const t = s.previews.get(element.id) ?? element;
+      const t = s.place(element);
       const c = toScreen(cam, t);
       const half = (Math.max(t.w, t.h) * cam.zoom) / 2;
       if (marks.turn) turnTokens.push({ id: element.id, x: c.x, y: c.y, r: half + 5 });

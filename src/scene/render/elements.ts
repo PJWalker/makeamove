@@ -1,5 +1,6 @@
 import { ColorMatrixFilter } from "pixi.js";
 import type { Container } from "pixi.js";
+import { doorShows } from "../doorRules";
 import { downFrame } from "../downed";
 import type { DownTurn } from "../downed";
 import { kindOf } from "../tools";
@@ -8,10 +9,11 @@ import { LAYERS } from "../types";
 import type { Layer, PinElement, TokenElement } from "../types";
 import type { PinLook } from "../pins";
 import { reducedMotion } from "../../ui/transition";
-import { easeOut } from "../barChange";
+import { easeOut } from "../ease";
 import { buildView, contentKey } from "./elementViews";
 import { DESTROY_VIEW } from "./view";
 import type { View } from "./view";
+import { cellOf } from "./motions";
 import type { RenderState } from "./state";
 
 /** How opaque the GM sees what's hidden from players. */
@@ -43,8 +45,10 @@ export default class ElementLayer {
   private readonly greys = new Map<string, ColorMatrixFilter>();
   /** Each view's opacity as it fades, and the opacity it's settled at. */
   private readonly fades = new Map<string, Fade>();
-  /** Views of elements just hidden from this player, fading out before they go. */
-  private readonly leaving = new Map<string, { view: View; layer: Layer }>();
+  /** Views of elements just hidden from this player, or tokens taken off the scene, fading out before they go. */
+  private readonly leaving = new Map<string, { view: View; layer: Layer; shrinks: boolean }>();
+  /** Views moved from their elements' places at the last frame, to put back once they arrive. */
+  private travelling: ReadonlySet<string> = new Set();
   /** Elements to fade in or out at the next sync: just shown to this player, or just hidden. */
   private revealed: ReadonlySet<string> = new Set();
   private concealed: ReadonlySet<string> = new Set();
@@ -75,6 +79,11 @@ export default class ElementLayer {
     for (const view of this.views.values()) view.key = "";
   }
 
+  /** Whether an element is drawn now. */
+  shows(id: string): boolean {
+    return this.views.get(id)?.root.visible ?? false;
+  }
+
   /** The retained drawings used as portrait textures by the 3D scene. */
   tokenViews(): ReadonlyMap<string, View> {
     return new Map([...this.views].filter(([id]) => this.state.byId.get(id)?.type === "token"));
@@ -95,6 +104,8 @@ export default class ElementLayer {
     for (const [id, view] of this.views) {
       const element = s.byId.get(id);
       view.root.visible = !s.hidden.has(id) && !(element?.type === "token" && unseen(element));
+      if (view.door && element?.type === "wall")
+        view.door.visible = doorShows(showHelpers, true, element.known ?? "unfound");
       if (!view.helper || !element) continue;
       const kind = kindOf(element);
       view.helper.visible = showHelpers && (kind === "wall" || shown.has(kind));
@@ -171,16 +182,18 @@ export default class ElementLayer {
         // A new view isn't in a layer yet, so force a restack.
         this.order = "";
       }
-      view.apply(s.previews.get(element.id) ?? element);
+      view.apply(s.place(element));
       this.settle(element.id, element.hidden ? HIDDEN_ALPHA : 1, fresh);
     }
     this.previewed = new Set(s.previews.keys());
     for (const [id, view] of this.views) {
       if (seen.has(id)) continue;
       this.views.delete(id);
-      const layer = this.concealed.has(id) && this.layerOf(view);
+      // A token taken off the scene in sight shrinks away; what's hidden only fades.
+      const shrinks = view.pose !== undefined && view.root.visible && !this.concealed.has(id);
+      const layer = (shrinks || this.concealed.has(id)) && this.layerOf(view);
       if (layer) {
-        this.leaving.set(id, { view, layer });
+        this.leaving.set(id, { view, layer, shrinks });
         this.fadeTo(id, 0);
       } else {
         view.root.destroy(DESTROY_VIEW);
@@ -209,6 +222,24 @@ export default class ElementLayer {
     if (fresh && this.revealed.has(id)) this.fadeTo(id, opacity, 0);
     else if (fresh) this.fades.set(id, { from: opacity, to: opacity, start: -Infinity });
     else if (this.fades.get(id)?.to !== opacity) this.fadeTo(id, opacity);
+  }
+
+  /** Put what's `moving` where it is on its way, pose tokens, and swing doors. */
+  syncMotions(moving: ReadonlySet<string>) {
+    const s = this.state;
+    const now = performance.now();
+    for (const id of new Set([...moving, ...this.travelling])) {
+      const element = s.byId.get(id);
+      if (element) this.views.get(id)?.apply(s.place(element));
+    }
+    this.travelling = moving;
+    const cell = cellOf(s);
+    for (const [id, view] of this.views) {
+      if (!view.pose && !view.swing) continue;
+      const element = s.byId.get(id);
+      if (element?.type === "token") view.motion = s.motions.pose(element, now);
+      else if (element?.type === "wall") view.swing?.(s.motions.openness(element, now), cell);
+    }
   }
 
   /** Play out falls, fades and moving effects; whether they need more frames. */
@@ -243,6 +274,7 @@ export default class ElementLayer {
       }
       const progress = Math.min(1, (now - fade.start) / FADE_MS);
       view.root.alpha = fade.from + (fade.to - fade.from) * easeOut(progress);
+      if (this.leaving.get(id)?.shrinks) view.root.scale.set(1 - easeOut(progress));
       if (progress < 1) {
         animating = true;
         continue;

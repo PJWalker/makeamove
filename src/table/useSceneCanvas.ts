@@ -156,7 +156,9 @@ export function useFog(campaign: Campaign, controller: SceneController | null) {
     const ctl = controller;
     if (!ctl) return;
     const push = () => {
-      const explored = ctl.scene.exploredSights().map((points) => pairs(points));
+      const explored = new Map(
+        ctl.scene.exploredSights().map(([key, points]) => [key, pairs(points)] as const),
+      );
       ctl.renderer.setFog({ mode: ctl.scene.lighting().fog, explored }, campaign.isGm());
     };
     push();
@@ -256,7 +258,7 @@ export function useSceneController(
       ctl?.stop();
       setController(null);
       unbind?.();
-      renderer.setElements([]);
+      renderer.leaveScene();
       scene?.destroy();
     };
   }, [context, ready, sceneId, campaign, renderer, hostReference]);

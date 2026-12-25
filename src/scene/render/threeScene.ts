@@ -16,10 +16,12 @@ import {
   WebGLRenderer,
 } from "three";
 import type { Application, Container } from "pixi.js";
-import { easeOut } from "../barChange";
+import { easeOut } from "../ease";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
 import { reducedMotion } from "../../ui/transition";
+import { AT_REST } from "../tokenMotion";
+import { cellOf } from "./motions";
 import type { RenderState } from "./state";
 import type { View } from "./view";
 
@@ -212,7 +214,7 @@ export default class ThreeScene {
     token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
     const box = view.root.getLocalBounds();
-    const transform = s.previews.get(element.id) ?? element;
+    const transform = s.place(element);
     const key = tokenTextureKey(
       view,
       transform,
@@ -230,20 +232,24 @@ export default class ThreeScene {
       token.source = view.root;
     }
     const { zoom, x, y } = s.camera;
+    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
+    const cell = cellOf(s);
     const pxPerUnit = s.grid.size / s.grid.unit;
-    const height = token.height * pxPerUnit * zoom;
+    const height = (token.height * pxPerUnit + lift * cell) * zoom;
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
-    const cx = (view.root.x + box.x + box.width / 2) * zoom + x;
-    const cy = -((view.root.y + box.y + box.height / 2) * zoom + y);
+    const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
+    const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
     token.mesh.position.set(cx, cy, height + thickness);
-    token.mesh.scale.set(box.width * zoom, box.height * zoom, 1);
+    token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
+    token.mesh.rotation.z = -tilt;
+    token.mesh.material.opacity = alpha;
     token.mesh.renderOrder = order;
     token.mesh.visible = true;
     token.side.visible = !isPlainToken(element);
     token.side.position.set(cx, cy, height + thickness / 2);
-    token.side.scale.set(box.width * zoom, thickness, box.height * zoom);
+    token.side.scale.set(box.width * zoom * scale, thickness, box.height * zoom * scale);
     token.side.material.color.set(element.colour);
-    token.side.material.opacity = view.root.groupAlpha;
+    token.side.material.opacity = view.root.groupAlpha * alpha;
     token.side.renderOrder = order;
     return progress < 1 && token.from !== token.target;
   }
@@ -252,7 +258,7 @@ export default class ThreeScene {
   render(
     app: Application,
     world: Container,
-    drawing: { views: ReadonlyMap<string, View>; animated: boolean },
+    drawing: { views: ReadonlyMap<string, View>; animated: boolean; flatChanged: boolean },
   ): boolean {
     const { width, height } = this.state.size;
     if (width <= 0 || height <= 0) return false;
@@ -270,13 +276,15 @@ export default class ThreeScene {
       const order = index * 2 + 2;
       if ("roots" in pass) {
         let layer = this.layers[layerIndex];
+        const fresh = !layer;
         if (!layer) {
           layer = surface();
           this.layers.push(layer);
           this.scene.add(layer.mesh);
         }
         layerIndex++;
-        raster(app, pass.roots, layer);
+        // Hovering tokens alone leave the flat drawings as they were.
+        if (drawing.flatChanged || fresh) raster(app, pass.roots, layer);
         layer.mesh.position.set(width / 2, -height / 2, 0);
         layer.mesh.scale.set(width, height, 1);
         layer.mesh.renderOrder = order;
@@ -339,7 +347,7 @@ export default class ThreeScene {
       height,
       ...[...this.tokens.values()].flatMap((t) =>
         t.mesh.visible
-          ? [[t.mesh.position.toArray(), t.mesh.scale.toArray(), t.texture.version].join(":")]
+          ? [[t.mesh.position.toArray(), t.mesh.scale.toArray(), t.mesh.rotation.z, t.texture.version].join(":")]
           : [],
       ),
     ].join("|");

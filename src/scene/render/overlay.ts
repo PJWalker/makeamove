@@ -48,7 +48,7 @@ export class OverlayLayer {
     const cam = s.camera;
 
     for (const element of selected) {
-      const t = s.previews.get(element.id) ?? element;
+      const t = s.place(element);
       if ((element.type === "token" && !isPlainToken(element)) || element.type === "light") {
         const c = toScreen(cam, t);
         g.circle(c.x, c.y, (Math.min(t.w, t.h) / 2) * cam.zoom + 3);
@@ -78,7 +78,7 @@ export class OverlayLayer {
       g.fill(ACCENT).stroke({ color: INK, width: 1.5 });
     } else if (handles && selected.length === 1) {
       const element = selected[0]!;
-      const t = s.previews.get(element.id) ?? element;
+      const t = s.place(element);
       const points = screenCorners(t, cam);
       const knob = drawKnobStem(g, t, points, cam);
       for (const p of points) {

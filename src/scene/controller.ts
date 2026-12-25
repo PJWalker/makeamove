@@ -1069,10 +1069,10 @@ export default class SceneController implements ToolContext {
 
   /**
    * Change elements' properties as one undo step; text is resized to fit.
-   * Turning a door back into a wall forgets whether it was open.
+   * Turning a door back into a wall forgets whether it was open, and who knew of it.
    */
   setProps(ids: string[], patch: ElementPatch) {
-    const fixed = "door" in patch && patch.door === false ? { ...patch, open: undefined } : patch;
+    const fixed = "door" in patch && patch.door === false ? { ...patch, open: undefined, known: undefined } : patch;
     this.scene.update(
       ids.flatMap((id) => {
         const element = this.byId.get(id);

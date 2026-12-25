@@ -1,3 +1,5 @@
+import { easeInOut, easeOut, span, spring } from "./ease";
+
 /** How long a stat bar takes to play out a change in its value, in ms. */
 export const BAR_CHANGE_MS = 1500;
 
@@ -44,15 +46,6 @@ export interface BarChangeFrame {
   slot: number;
   done: boolean;
 }
-
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-const span = (t: number, from: number, to: number) => clamp01((t - from) / (to - from));
-/** Fast at first, settling gently: how changes on the scene play out. */
-export const easeOut = (p: number) => 1 - (1 - p) ** 3;
-const easeInOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
-/** Springs to 1 with a bounce past it. */
-const spring = (p: number) =>
-  p >= 1 ? 1 : 1 - Math.exp(-6 * p) * (Math.cos(11 * p) + 0.55 * Math.sin(11 * p));
 
 /** Where a bar is, `elapsed` ms into a change. */
 export function barChangeFrame(change: BarChange, elapsed: number): BarChangeFrame {
