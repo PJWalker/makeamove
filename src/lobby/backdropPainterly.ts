@@ -1292,7 +1292,6 @@ export default class PainterlyEffect extends PostEffect {
   private _canvas: RenderTexture | null = null;
   /** Previous-size canvas kept for 1 frame across resizes/DPR changes so strokes never reset. */
   private _staleCanvas: RenderTexture | null = null;
-  private _loadPass: HistoryLoadPass | null = null;
   private _guideDebug = false;
 
   private ensureCanvas(session: RenderSession): RenderTexture {
@@ -1346,10 +1345,11 @@ export default class PainterlyEffect extends PostEffect {
     }
   }
 
-  /** Releases persistent canvas textures when the stage is disposed. */
+  /**
+   * Releases persistent canvas textures when the stage is disposed. The passes
+   * belong to the render graph, which destroys them itself.
+   */
   dispose() {
-    this._loadPass?.destroy();
-    this._loadPass = null;
     this._staleCanvas?.destroy(true);
     this._staleCanvas = null;
     this._canvas?.destroy(true);
@@ -1507,11 +1507,12 @@ export default class PainterlyEffect extends PostEffect {
     const canvasNext = graph.createColor({ format: "rgba16float", label: "painterly:next" });
     const canvasStore = graph.importColor((session) => this.ensureCanvas(session));
 
-    this._loadPass = new HistoryLoadPass(io.renderer, canvasPrev, (session) => {
-      const current = this.ensureCanvas(session);
-      return this._staleCanvas ?? current;
-    });
-    graph.addPass(this._loadPass);
+    graph.addPass(
+      new HistoryLoadPass(io.renderer, canvasPrev, (session) => {
+        const current = this.ensureCanvas(session);
+        return this._staleCanvas ?? current;
+      }),
+    );
     graph.addPass(
       new FullscreenPass({
         renderer: io.renderer,
