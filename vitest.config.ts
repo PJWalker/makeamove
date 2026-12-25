@@ -6,7 +6,8 @@ export default defineConfig({
   plugins: macroPlugins(),
   test: {
     environment: "happy-dom",
-    pool: "vmThreads",
+    // Not vmThreads: every use of a global (such as Math) is slow there, which made the lobby scenes take 6 times as long.
+    pool: "threads",
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 15_000,
     exclude: [...configDefaults.exclude, "tests/**", ".claude/**"],

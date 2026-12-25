@@ -6,7 +6,8 @@
  * Each file is its own `lsc check`, so a failure doesn't stop the rest, and only
  * failing files' output is printed. A file's inputs are its .ts, the .ts files it
  * imports (transitively), its .dfy, its manifest line, the lockfile and Dafny's
- * version; when all of those match a run that passed, that run's result stands.
+ * version; when all of those match a run that passed, here or in the main checkout
+ * (for a worktree), that run's result stands.
  * GitHub CI (`$CI`) and `VERIFY_ALL=1` verify everything. `VERIFY_JOBS` sets how
  * many files are checked at once.
  */
@@ -97,9 +98,16 @@ function inputsKey(file: string): string | undefined {
   return hash.digest("hex");
 }
 
-function readCache(): Record<string, string> {
+/** The main checkout's folder, which is this one unless it's a worktree. */
+const mainCheckout = path.dirname(
+  execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    encoding: "utf8",
+  }).trim(),
+);
+
+function readCache(file: string): Record<string, string> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(CACHE, "utf8"));
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
     return typeof parsed === "object" && parsed !== null
       ? Object.fromEntries(
           Object.entries(parsed).filter(
@@ -117,11 +125,13 @@ async function check(file: string): Promise<Result> {
 }
 
 const useCache = process.env["CI"] === undefined && process.env["VERIFY_ALL"] === undefined;
-const cache = useCache ? readCache() : {};
+const caches = useCache
+  ? [CACHE, path.join(mainCheckout, CACHE)].map((file) => readCache(file))
+  : [];
 const keys = new Map(files.map((file) => [file, inputsKey(file)]));
 const toCheck = files.filter((file) => {
   const key = keys.get(file);
-  return key === undefined || cache[file] !== key;
+  return key === undefined || !caches.some((cache) => cache[file] === key);
 });
 
 const jobs = Number(process.env["VERIFY_JOBS"] ?? availableParallelism());
@@ -135,7 +145,8 @@ for (const result of failed) {
 const next: Record<string, string> = {};
 for (const file of files) {
   const key = keys.get(file);
-  const passed = results.find((result) => result.file === file)?.ok ?? cache[file] === key;
+  // A file that wasn't checked had already passed.
+  const passed = results.find((result) => result.file === file)?.ok ?? true;
   if (key !== undefined && passed) next[file] = key;
 }
 mkdirSync(path.dirname(CACHE), { recursive: true });
