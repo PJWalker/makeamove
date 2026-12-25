@@ -122,6 +122,7 @@ function SceneCanvas({ campaign, sceneId }: { campaign: Campaign; sceneId: strin
       <div
         ref={hostReference}
         className="scene-canvas"
+        aria-busy={sceneId !== null && !controller}
         data-drop={dropping}
         {...menuOpener}
         onDoubleClick={onDoubleClick}

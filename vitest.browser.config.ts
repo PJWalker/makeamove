@@ -2,6 +2,16 @@ import { configDefaults, defineConfig, mergeConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 import viteConfig from "./vite.config";
 
+/**
+ * CHROME_BIN points at a preinstalled Chromium (as in the cloud environment) when
+ * Playwright's own download isn't there. On a Mac, the canvas draws on the GPU, as it
+ * does for players: headless Chromium's software rendering takes twice the processor time.
+ */
+const launchOptions = {
+  ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {}),
+  args: process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu"] : [],
+};
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -46,18 +56,15 @@ export default mergeConfig(
     test: {
       include: ["tests/**/*.spec.ts"],
       exclude: configDefaults.exclude,
-      fileParallelism: false,
-      maxWorkers: 1,
+      setupFiles: ["./tests/setup.ts"],
+      // Each file has its own page.
+      maxWorkers: 5,
       expect: { poll: { timeout: 10_000, interval: 25 } },
       browser: {
         enabled: true,
         headless: true,
         locators: { exact: false },
-        // CHROME_BIN points at a preinstalled Chromium (as in the cloud environment)
-        // when Playwright's own download isn't there.
-        provider: playwright({
-          launchOptions: process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {},
-        }),
+        provider: playwright({ launchOptions }),
         instances: [{ browser: "chromium" }],
       },
     },

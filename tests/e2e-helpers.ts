@@ -13,6 +13,7 @@ export async function createCampaign(page: Page, name = "The Lost Barrows", syst
   if (systemId) await page.getByLabel("System").selectOption(systemId);
   await page.getByRole("button", { name: "Create Campaign" }).click();
   await expect(page.locator('[aria-label="Scene: The Opening Scene"]')).toBeVisible();
+  await expect(page.locator('.scene-canvas[aria-busy="false"]')).toBeVisible();
   // The table zooms in from the lobby; it takes clicks once that's over.
   await settled(page);
 }
