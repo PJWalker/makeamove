@@ -1,12 +1,15 @@
 import {
   AmbientLight,
-  CanvasTexture,
+  CustomBlending,
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
+  LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   OrthographicCamera,
   PCFShadowMap,
   PlaneGeometry,
@@ -15,19 +18,20 @@ import {
   SRGBColorSpace,
   WebGLRenderer,
 } from "three";
-import type { Application, Container } from "pixi.js";
+import type { Application, Bounds, Container, Rectangle } from "pixi.js";
 import { easeOut } from "../ease";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
 import { reducedMotion } from "../../ui/transition";
 import { AT_REST } from "../tokenMotion";
 import { cellOf } from "./motions";
+import ResizableTexture from "./resizableTexture";
 import type { RenderState } from "./state";
 import type { View } from "./view";
 
 interface Surface {
   canvas: HTMLCanvasElement;
-  texture: CanvasTexture;
+  texture: ResizableTexture;
   mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
 }
 
@@ -39,6 +43,8 @@ interface TokenSurface extends Surface {
   start: number;
   key: string;
   source: Container | null;
+  /** What its picture was drawn at, in px per map unit. */
+  resolution: number;
 }
 
 type Pass = { id: string; view: View } | { roots: Container[] };
@@ -50,7 +56,6 @@ const LOOK = {
   ambient: 1.5,
   radius: 0.5,
   segments: 48,
-  maxTextureResolution: 4,
   thickness: 0.05,
   cameraMargin: 1000,
   cameraDepth: 4,
@@ -59,7 +64,7 @@ const LOOK = {
 
 function surface(): Surface {
   const canvas = document.createElement("canvas");
-  const texture = new CanvasTexture(canvas);
+  const texture = new ResizableTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.generateMipmaps = false;
   const mesh = new Mesh(
@@ -87,6 +92,15 @@ function paint(s: Surface, source: HTMLCanvasElement) {
   s.texture.needsUpdate = true;
 }
 
+/**
+ * The part of the map a token's picture covers. Pixi cuts a picture's size down
+ * to whole units, which would shave its right and bottom edges, so this rounds
+ * out instead, with a unit's room for the edges to fade in.
+ */
+function pictureFrame(bounds: Bounds): Rectangle {
+  return bounds.rectangle.clone().ceil().pad(1);
+}
+
 function disposeSurface(s: Surface) {
   s.mesh.removeFromParent();
   s.mesh.geometry.dispose();
@@ -94,7 +108,17 @@ function disposeSurface(s: Surface) {
   s.texture.dispose();
 }
 
-function tokenTextureKey(view: View, transform: Transform, resolution: number): string {
+const PICTURE = {
+  /** The most px a token's picture is drawn at, per map unit. */
+  maxResolution: 4,
+  /** How long, in ms, the zoom holds still before pictures are redrawn to suit it. */
+  settleMs: 150,
+  /** How long, in ms, a frame may spend redrawing them, so many tokens don't stall it. */
+  budgetMs: 8,
+};
+
+/** What a token's picture shows: it's redrawn only when this changes, so whatever animates in it belongs here. */
+function tokenTextureKey(view: View, transform: Transform): string {
   return [
     view.key,
     view.revision,
@@ -105,10 +129,10 @@ function tokenTextureKey(view: View, transform: Transform, resolution: number): 
     view.pose?.scale.x,
     view.pose?.scale.y,
     view.pose?.rotation,
+    view.grey,
     view.dropHighlight?.visible,
     view.dropFlash?.visible,
     view.dropFlash?.alpha,
-    resolution,
   ].join(":");
 }
 
@@ -131,6 +155,11 @@ export default class ThreeScene {
   private readonly tokens = new Map<string, TokenSurface>();
   private readonly failed = new Set<string>();
   private shadowKey = "";
+  private zoom: number | null = null;
+  /** When this frame stops redrawing pictures to suit the zoom; null until it starts. */
+  private redrawUntil: number | null = null;
+  /** Running while the map zooms: until it's done, the GPU scales the pictures there are. */
+  private settling: ReturnType<typeof setTimeout> | null = null;
 
   private readonly state: RenderState;
 
@@ -164,7 +193,22 @@ export default class ThreeScene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Holds off redrawing pictures until the zoom has stayed put for a moment. */
+  private watchZoom() {
+    const { zoom } = this.state.camera;
+    if (zoom === this.zoom) return;
+    const first = this.zoom === null;
+    this.zoom = zoom;
+    if (first) return;
+    if (this.settling !== null) clearTimeout(this.settling);
+    this.settling = setTimeout(() => {
+      this.settling = null;
+      this.state.invalidate();
+    }, PICTURE.settleMs);
+  }
+
   destroy() {
+    if (this.settling !== null) clearTimeout(this.settling);
     for (const layer of this.layers) disposeSurface(layer);
     for (const token of this.tokens.values()) disposeToken(token);
     this.shadow.geometry.dispose();
@@ -177,7 +221,7 @@ export default class ThreeScene {
   private token(
     app: Application,
     element: TokenElement,
-    pass: { view: View; order: number; animated: boolean },
+    pass: { view: View; order: number },
   ): boolean {
     const { view, order } = pass;
     const s = this.state;
@@ -196,8 +240,16 @@ export default class ThreeScene {
         start: 0,
         key: "",
         source: null,
+        resolution: 0,
       };
       token.side.rotation.x = Math.PI / 2;
+      // Its colours are multiplied by their alpha, so scaling it with mipmaps doesn't darken its rim.
+      token.texture.premultiplyAlpha = true;
+      token.texture.generateMipmaps = true;
+      token.texture.minFilter = LinearMipmapLinearFilter;
+      token.mesh.material.blending = CustomBlending;
+      token.mesh.material.blendSrc = OneFactor;
+      token.mesh.material.blendDst = OneMinusSrcAlphaFactor;
       token.mesh.material.alphaTest = 0.02;
       token.mesh.material.shadowSide = DoubleSide;
       token.mesh.castShadow = true;
@@ -213,36 +265,45 @@ export default class ThreeScene {
     const progress = reducedMotion.matches ? 1 : Math.min(1, (now - token.start) / RISE_MS);
     token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
-    const box = view.root.getLocalBounds();
+    const box = pictureFrame(view.root.getLocalBounds());
     const transform = s.place(element);
-    const key = tokenTextureKey(
-      view,
-      transform,
-      Math.min(LOOK.maxTextureResolution, s.camera.zoom * devicePixelRatio),
-    );
-    if (token.source !== view.root || token.key !== key || pass.animated) {
+    const { zoom, x, y } = s.camera;
+    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
+    const cell = cellOf(s);
+    const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
+    const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
+    const key = tokenTextureKey(view, transform);
+    const resolution = Math.min(PICTURE.maxResolution, zoom * devicePixelRatio);
+    const onScreen =
+      Math.abs(cx - s.size.width / 2) < (s.size.width + box.width * zoom) / 2 &&
+      Math.abs(cy + s.size.height / 2) < (s.size.height + box.height * zoom) / 2;
+    const changed = token.source !== view.root || token.key !== key;
+    const blurred = this.settling === null && onScreen && token.resolution !== resolution;
+    // The frame's budget runs from its first redraw, so each frame gets at least one done.
+    if (blurred) this.redrawUntil ??= performance.now() + PICTURE.budgetMs;
+    const redraw = changed || (blurred && performance.now() < (this.redrawUntil ?? Infinity));
+    if (redraw) {
       const source = app.renderer.extract.canvas({
         target: view.root,
-        resolution: Math.min(LOOK.maxTextureResolution, s.camera.zoom * devicePixelRatio),
+        frame: box,
+        resolution,
       });
       if (!(source instanceof HTMLCanvasElement))
         throw new Error("The token texture is not a browser canvas.");
       paint(token, source);
       token.key = key;
       token.source = view.root;
+      token.resolution = resolution;
     }
-    const { zoom, x, y } = s.camera;
-    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
-    const cell = cellOf(s);
     const pxPerUnit = s.grid.size / s.grid.unit;
     const height = (token.height * pxPerUnit + lift * cell) * zoom;
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
-    const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
-    const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
     token.mesh.position.set(cx, cy, height + thickness);
     token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
     token.mesh.rotation.z = -tilt;
     token.mesh.material.opacity = alpha;
+    // Its colours are already multiplied by their alpha, so a fade has to dim them as well.
+    token.mesh.material.color.setRGB(alpha, alpha, alpha, SRGBColorSpace);
     token.mesh.renderOrder = order;
     token.mesh.visible = true;
     token.side.visible = !isPlainToken(element);
@@ -251,17 +312,19 @@ export default class ThreeScene {
     token.side.material.color.set(element.colour);
     token.side.material.opacity = view.root.groupAlpha * alpha;
     token.side.renderOrder = order;
-    return progress < 1 && token.from !== token.target;
+    return (blurred && !redraw) || (progress < 1 && token.from !== token.target);
   }
 
-  /** Draw on demand; returns whether a height change needs another frame. */
+  /** Draw on demand; returns whether a height change, or pictures left to redraw, need another frame. */
   render(
     app: Application,
     world: Container,
-    drawing: { views: ReadonlyMap<string, View>; animated: boolean; flatChanged: boolean },
+    drawing: { views: ReadonlyMap<string, View>; flatChanged: boolean },
   ): boolean {
     const { width, height } = this.state.size;
     if (width <= 0 || height <= 0) return false;
+    this.watchZoom();
+    this.redrawUntil = null;
     const passes = drawPasses(app, world, drawing.views);
     for (const layer of this.layers) layer.mesh.visible = false;
     for (const token of this.tokens.values()) {
@@ -294,9 +357,7 @@ export default class ThreeScene {
         const element = this.state.byId.get(pass.id);
         if (element?.type !== "token") continue;
         try {
-          moving =
-            this.token(app, element, { view: pass.view, order, animated: drawing.animated }) ||
-            moving;
+          moving = this.token(app, element, { view: pass.view, order }) || moving;
           if (firstToken < 0) firstToken = order;
         } catch (error) {
           if (!this.failed.has(pass.id)) {

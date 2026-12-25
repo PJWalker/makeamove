@@ -1,4 +1,5 @@
 import { expect, test } from "./browser-test";
+import { vi } from "vite-plus/test";
 import { createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import ElevationField from "../src/table/ElevationField";
@@ -41,58 +42,74 @@ test("token elevation commits on Enter and blur and reports invalid heights", as
   }
 });
 
-test("the 3D canvas keeps token footprints fixed and projects elevation-dependent shadows", async () => {
+const SIZE = { width: 500, height: 400 };
+const base = { rot: 0, z: "a0", locked: false, createdBy: "gm" };
+const floor: SceneElement = {
+  ...base,
+  id: "floor",
+  type: "shape",
+  layer: "map",
+  x: 250,
+  y: 200,
+  w: 500,
+  h: 400,
+  shape: "rect",
+  fill: "#ffffffff",
+  stroke: "#ffffff00",
+  width: 0,
+};
+const token: TokenElement = {
+  ...base,
+  id: "hero",
+  type: "token",
+  layer: "token",
+  x: 200,
+  y: 160,
+  w: 80,
+  h: 80,
+  colour: "#ff0000",
+  name: "Hero",
+  elevation: 0,
+};
+
+/** A scene on its own, without the app, whose pixels can be read. */
+async function mountScene() {
   const host = document.createElement("div");
-  host.style.cssText = "position:fixed;inset:0;width:500px;height:400px";
+  host.style.cssText = `position:fixed;inset:0;width:${SIZE.width}px;height:${SIZE.height}px`;
   document.body.append(host);
   const renderer = new SceneRenderer();
-  const base = { rot: 0, z: "a0", locked: false, createdBy: "gm" };
-  const floor: SceneElement = {
-    ...base,
-    id: "floor",
-    type: "shape",
-    layer: "map",
-    x: 250,
-    y: 200,
-    w: 500,
-    h: 400,
-    shape: "rect",
-    fill: "#ffffffff",
-    stroke: "#ffffff00",
-    width: 0,
+  await renderer.init(host);
+  renderer.setGrid({ ...DEFAULT_GRID, type: "none" });
+  return {
+    host,
+    renderer,
+    snapshot: () =>
+      new Promise<ImageData>((resolve) => {
+        renderer.invalidate();
+        requestAnimationFrame(() => {
+          const canvas = host.querySelector<HTMLCanvasElement>('canvas[data-scene-renderer="3d"]')!;
+          const copy = document.createElement("canvas");
+          copy.width = SIZE.width;
+          copy.height = SIZE.height;
+          const context = copy.getContext("2d")!;
+          context.drawImage(canvas, 0, 0, SIZE.width, SIZE.height);
+          resolve(context.getImageData(0, 0, SIZE.width, SIZE.height));
+        });
+      }),
+    close: () => {
+      renderer.destroy();
+      host.remove();
+    },
   };
-  const token: TokenElement = {
-    ...base,
-    id: "hero",
-    type: "token",
-    layer: "token",
-    x: 200,
-    y: 160,
-    w: 80,
-    h: 80,
-    colour: "#ff0000",
-    name: "Hero",
-    elevation: 0,
-  };
-  const snapshot = () =>
-    new Promise<ImageData>((resolve) => {
-      renderer.invalidate();
-      requestAnimationFrame(() => {
-        const canvas = host.querySelector<HTMLCanvasElement>('canvas[data-scene-renderer="3d"]')!;
-        const copy = document.createElement("canvas");
-        copy.width = 500;
-        copy.height = 400;
-        const context = copy.getContext("2d")!;
-        context.drawImage(canvas, 0, 0, 500, 400);
-        resolve(context.getImageData(0, 0, 500, 400));
-      });
-    });
-  const pixel = (image: ImageData, x: number, y: number) => [
-    ...image.data.slice((y * 500 + x) * 4, (y * 500 + x) * 4 + 4),
-  ];
+}
+
+const pixel = (image: ImageData, x: number, y: number) => [
+  ...image.data.slice((y * SIZE.width + x) * 4, (y * SIZE.width + x) * 4 + 4),
+];
+
+test("the 3D canvas keeps token footprints fixed and projects elevation-dependent shadows", async () => {
+  const { renderer, snapshot, close } = await mountScene();
   try {
-    await renderer.init(host);
-    renderer.setGrid({ ...DEFAULT_GRID, type: "none" });
     renderer.setElements([floor, token]);
     const ground = await snapshot();
     expect(pixel(ground, 185, 150)[0]).toBeGreaterThan(200);
@@ -106,11 +123,201 @@ test("the 3D canvas keeps token footprints fixed and projects elevation-dependen
     expect(pixel(raised, 185, 150)[1]).toBeLessThan(50);
 
     renderer.setElements([floor]);
+    // It shrinks away, rather than going at once.
+    await expect.poll(async () => pixel(await snapshot(), 185, 150)[1]).toBeGreaterThan(245);
     const removed = await snapshot();
-    expect(pixel(removed, 185, 150)[1]).toBeGreaterThan(245);
     expect(pixel(removed, 270, 210)[0]).toBeGreaterThan(245);
   } finally {
-    renderer.destroy();
-    host.remove();
+    close();
+  }
+});
+
+test("a token's picture fills its footprint while zooming, and is redrawn once the zoom settles", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const expectFilled = (image: ImageData, zoom: number) => {
+    const radius = (token.w / 2) * zoom;
+    for (let turn = 0; turn < 16; turn++) {
+      const angle = (turn / 16) * Math.PI * 2;
+      const redness = (distance: number) => {
+        const [red, green] = pixel(
+          image,
+          Math.round(SIZE.width / 2 + Math.cos(angle) * distance),
+          Math.round(SIZE.height / 2 + Math.sin(angle) * distance),
+        );
+        return red! - green!;
+      };
+      const where = `zoom ${zoom}, ${turn}/16 of the way round`;
+      expect(redness(radius * 0.85), `inside at ${where}`).toBeGreaterThan(200);
+      expect(redness(radius * 1.15), `outside at ${where}`).toBeLessThan(50);
+    }
+  };
+  try {
+    const draw = vi.spyOn(renderer.app.renderer.extract, "canvas");
+    const ground = { ...floor, x: token.x, y: token.y, w: 2000, h: 2000 };
+    renderer.setElements([ground, { ...token, name: "" }]);
+    for (const zooms of [
+      [1, 1.6, 2.3, 3],
+      [2.3, 1.6, 1, 0.6],
+    ]) {
+      draw.mockClear();
+      for (const zoom of zooms) {
+        // Keeps the token's centre in the middle of the canvas.
+        renderer.setCamera({
+          x: SIZE.width / 2 - token.x * zoom,
+          y: SIZE.height / 2 - token.y * zoom,
+          zoom,
+        });
+        expectFilled(await snapshot(), zoom);
+      }
+      const zoom = zooms.at(-1)!;
+      await expect
+        .poll(() => draw.mock.calls.at(-1)?.[0])
+        .toMatchObject({ resolution: zoom * devicePixelRatio });
+      expectFilled(await snapshot(), zoom);
+      // Settled: nothing more to draw.
+      const drawn = draw.mock.calls.length;
+      await snapshot();
+      expect(draw).toHaveBeenCalledTimes(drawn);
+      expect(drawn).toBeLessThan(zooms.length);
+    }
+  } finally {
+    close();
+  }
+});
+
+test("a see-through token lets what's under it show, without a glow", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  try {
+    renderer.setElements([{ ...floor, fill: "#000000ff" }, token]);
+    expect(pixel(await snapshot(), 185, 150)[0]).toBeGreaterThan(200);
+    renderer.setTokenMarks(() => ({
+      turn: false,
+      pips: [{ id: "invisible", name: "Invisible", colour: "#ffffff" }],
+    }));
+    const red = pixel(await snapshot(), 185, 150)[0];
+    expect(red).toBeGreaterThan(90);
+    expect(red).toBeLessThan(140);
+  } finally {
+    close();
+  }
+});
+
+test("a token moving while the map zooms is drawn where it's got to", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const start = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(start);
+  try {
+    const walker = { ...token, name: "", x: 150 };
+    const arrived = { ...walker, x: 350 };
+    const ground = { ...floor, w: 2000, h: 2000 };
+    renderer.setElements([ground, walker]);
+    await snapshot();
+    renderer.setElements([ground, arrived]);
+    const seen: number[] = [];
+    for (const [ms, zoom] of [
+      [150, 1.2],
+      [300, 0.9],
+      [450, 0.7],
+      [2000, 0.6],
+    ] as const) {
+      clock.mockReturnValue(start + ms);
+      renderer.setCamera({ x: 0, y: 0, zoom });
+      const image = await snapshot();
+      const at = renderer.place(arrived);
+      seen.push(at.x);
+      const redness = (dx: number) => {
+        const [red, green] = pixel(image, Math.round((at.x + dx) * zoom), Math.round(at.y * zoom));
+        return red! - green!;
+      };
+      for (const side of [-1, 1]) {
+        expect(redness(side * token.w * 0.4), `inside at ${ms} ms`).toBeGreaterThan(200);
+        expect(redness(side * token.w * 0.65), `outside at ${ms} ms`).toBeLessThan(50);
+      }
+    }
+    expect(seen[0]).toBeLessThan(seen[1]!);
+    expect(seen[1]).toBeLessThan(arrived.x);
+    expect(seen.at(-1)).toBe(arrived.x);
+  } finally {
+    clock.mockRestore();
+    close();
+  }
+});
+
+test("a token's picture isn't cut off at its right and bottom edges", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const zoom = 4;
+  // Its disc is drawn a little wider than the token, so its edges fall between whole map units.
+  const size = 70;
+  const radius = (size / 100) * 50.5 * zoom;
+  const centre = { x: SIZE.width / 2, y: SIZE.height / 2 };
+  try {
+    renderer.setElements([{ ...token, name: "", w: size, h: size }]);
+    renderer.setCamera({ x: centre.x - token.x * zoom, y: centre.y - token.y * zoom, zoom });
+    const image = await snapshot();
+    const isRed = (x: number, y: number) => pixel(image, x, y)[0]! > 128;
+    const reach = (dx: number, dy: number) => {
+      let distance = 0;
+      while (isRed(centre.x + dx * distance, centre.y + dy * distance)) distance++;
+      return distance;
+    };
+    for (const [side, dx, dy] of [
+      ["left", -1, 0],
+      ["top", 0, -1],
+      ["right", 1, 0],
+      ["bottom", 0, 1],
+    ] as const)
+      expect(Math.abs(reach(dx, dy) - radius), `${side} edge`).toBeLessThan(1.2);
+  } finally {
+    close();
+  }
+});
+
+test("the flat map keeps its shape when the canvas shrinks and grows", async () => {
+  const { host, renderer, snapshot, close } = await mountScene();
+  // A black square on the floor, nearer the left edge than the right.
+  const square: SceneElement = {
+    ...floor,
+    id: "square",
+    x: 100,
+    y: 100,
+    w: 60,
+    h: 60,
+    fill: "#000000ff",
+  };
+  try {
+    renderer.setElements([floor, square]);
+    await snapshot();
+    for (const [width, height] of [
+      [300, 240],
+      [500, 400],
+    ] as const) {
+      host.style.width = `${width}px`;
+      host.style.height = `${height}px`;
+      await expect.poll(() => renderer.size).toEqual({ width, height });
+      const image = await snapshot();
+      // The snapshot is stretched back to its full size.
+      const redAt = (x: number, y: number) =>
+        pixel(
+          image,
+          Math.round((x * SIZE.width) / width),
+          Math.round((y * SIZE.height) / height),
+        )[0];
+      for (const [x, y] of [
+        [75, 75],
+        [125, 75],
+        [75, 125],
+        [125, 125],
+      ] as const)
+        expect(redAt(x, y), `inside at ${width} wide`).toBeLessThan(50);
+      for (const [x, y] of [
+        [65, 100],
+        [135, 100],
+        [100, 65],
+        [100, 135],
+      ] as const)
+        expect(redAt(x, y), `outside at ${width} wide`).toBeGreaterThan(200);
+    }
+  } finally {
+    close();
   }
 });

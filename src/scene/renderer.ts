@@ -376,7 +376,6 @@ export default class SceneRenderer implements RenderState {
     this.dirty = { ...CLEAN };
     const rising = this.three!.render(this.app, this.world, {
       views: this.elementLayer.tokenViews(),
-      animated: moving,
       flatChanged,
     });
     if (animating) this.invalidate("presence");

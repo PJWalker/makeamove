@@ -333,6 +333,7 @@ export default class ElementLayer {
       if (!frame.done) animating = true;
       view.pose.rotation = Math.PI * frame.turn;
       view.pose.scale.set(frame.scale);
+      view.grey = frame.grey;
       let grey = this.greys.get(id);
       if (frame.grey > 0) {
         if (!grey) {
