@@ -222,8 +222,7 @@ export default class ThreeScene {
     const progress = reducedMotion.matches ? 1 : Math.min(1, (now - token.start) / RISE_MS);
     token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
-    const box = view.root.getLocalBounds();
-    const frame = pictureFrame(box);
+    const box = pictureFrame(view.root.getLocalBounds());
     const transform = s.previews.get(element.id) ?? element;
     const key = tokenTextureKey(
       view,
@@ -233,7 +232,7 @@ export default class ThreeScene {
     if (token.source !== view.root || token.key !== key || pass.animated) {
       const source = app.renderer.extract.canvas({
         target: view.root,
-        frame,
+        frame: box,
         resolution: Math.min(LOOK.maxTextureResolution, s.camera.zoom * devicePixelRatio),
       });
       if (!(source instanceof HTMLCanvasElement))
@@ -248,12 +247,8 @@ export default class ThreeScene {
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     const cx = (view.root.x + box.x + box.width / 2) * zoom + x;
     const cy = -((view.root.y + box.y + box.height / 2) * zoom + y);
-    token.mesh.position.set(
-      (view.root.x + frame.x + frame.width / 2) * zoom + x,
-      -((view.root.y + frame.y + frame.height / 2) * zoom + y),
-      height + thickness,
-    );
-    token.mesh.scale.set(frame.width * zoom, frame.height * zoom, 1);
+    token.mesh.position.set(cx, cy, height + thickness);
+    token.mesh.scale.set(box.width * zoom, box.height * zoom, 1);
     token.mesh.renderOrder = order;
     token.mesh.visible = true;
     token.side.visible = !isPlainToken(element);
