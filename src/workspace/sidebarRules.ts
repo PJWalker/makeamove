@@ -40,6 +40,27 @@ export function resolveCrampedOpen(previous: OpenPair, next: OpenPair, cramped: 
   return next;
 }
 
+/** Whether both sidebars open at once would lie over each other in a window this wide. */
+export function isOverlapping(
+  leftWidth: number,
+  rightWidth: number,
+  viewportWidth: number,
+): boolean {
+  //@ verify
+  //@ ensures \result <==> leftWidth + rightWidth + 2 * RAIL_W > viewportWidth
+  return leftWidth + rightWidth + 2 * RAIL_W > viewportWidth;
+}
+
+/** In a window that has shrunk until its open sidebars overlap, the left one shuts. */
+export function resolveOverlap(open: OpenPair, overlapping: boolean): OpenPair {
+  //@ verify
+  //@ ensures \result.rightOpen === open.rightOpen
+  //@ ensures overlapping ==> !(\result.leftOpen && \result.rightOpen)
+  //@ ensures !overlapping || !open.rightOpen ==> \result === open
+  if (!overlapping || !open.leftOpen || !open.rightOpen) return open;
+  return { leftOpen: false, rightOpen: true };
+}
+
 export interface ResizeInput {
   open: boolean;
   currentWidth: number;

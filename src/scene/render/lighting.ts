@@ -2,28 +2,39 @@ import { AlphaFilter, Color, Container, Graphics } from "pixi.js";
 import { visibleWorld } from "../camera";
 import { areaPolygon, fromLocal, shapeOutline } from "../geometry";
 import type { Point } from "../grid";
-import { Lamp } from "../lampShader";
-import type { Blocker } from "../lampShader";
 import type { EffectElement, SceneElement, WallElement } from "../types";
-import {
-  blocked,
-  blockingSegments,
-  segmentDistance,
-  lightReach,
-  sightSegments,
-  TOKEN_SHADE,
-  tokenBlocker,
-} from "../vision";
+import { blocked, blockingSegments, segmentDistance, lightReach, sightSegments } from "../vision";
 import type { Segment } from "../vision";
 import { reducedMotion } from "../../ui/transition";
 import { hashPhase } from "../tokenMotion";
 import type { RenderState } from "./state";
+import { SightMesh } from "./sightMesh";
 import { flat } from "./style";
 
 /** A scene's lighting: whether it's on, and how dark it is where no light reaches (0 to 1). */
 export interface Lighting {
   enabled: boolean;
   darkness: number;
+}
+
+/** A light as it shines now. */
+export interface LampLight {
+  id: string;
+  at: Point;
+  /** How high it is over the scene's floor, in world px. */
+  height: number;
+  /** Whether it's left to hang where it will, so it's carried by a token it's on. */
+  hangs: boolean;
+  /** How big the lamp itself is: how soft its shadows are. */
+  radius: number;
+  bright: number;
+  dim: number;
+  /** Red, green and blue, 0 to 1. */
+  colour: [number, number, number];
+  /** The walls in its reach. */
+  walls: Segment[];
+  /** How far through a flicker it is: 1 at full strength and reach. */
+  level: number;
 }
 
 /** Where the viewers see from, and the walls in the way. */
@@ -41,53 +52,63 @@ const REMEMBERED_SHADE = 0.6;
 /** The sizes of a glowing effect's nested rings, which soften its edge. */
 const GLOW_RINGS = Array.from({ length: 10 }, (_, index) => 1 - index * 0.05);
 
+/** The colour a light tints with: a see-through one tints less, towards white, which doesn't tint at all. */
+function shine(colour: string): LampLight["colour"] {
+  const c = new Color(colour);
+  const toWhite = (v: number) => 1 - c.alpha * (1 - v);
+  return [toWhite(c.red), toWhite(c.green), toWhite(c.blue)];
+}
+
 /**
- * Light and sight: each light's colour washed over what it lights, the
- * darkness where lights don't reach, and fog over what the viewers can't see.
+ * Light and sight: the lamps, for the 3D scene to light (lamps/lampLights.ts), the
+ * areas and effects that are lit or dark whatever the lamps do, and fog over
+ * what the viewers can't see.
  */
 export class LightingLayer {
-  /** Each light's colour, washed over what it lights, under the darkness. */
+  /** Glowing effects' colour, and over it the lamps', under the darkness. */
   readonly tintLayer = new Container();
-  /** Darkness where lights don't reach, with lights erased out of it. */
+  /** Darkness where lights don't reach, then areas of solid dark. */
   readonly lightLayer = new Container();
   /** Everything outside the viewers' sight, with what they see erased out of it. */
   readonly sightLayer = new Container();
-  private readonly lightG = new Graphics();
-  /** Each light's reach, erased from the darkness by the lamp shader. */
-  private readonly lampLayer = new Container();
-  private readonly lamps = new Map<string, Lamp>();
-  private readonly tints = new Map<string, Lamp>();
+  /** Marks where in the stack the 3D scene washes lamps' colours over what they light. */
+  readonly lampTint = new Container();
+  /**
+   * Areas of solid light, and glowing effects. The 3D scene draws the darkness
+   * in its place in the stack, with this and the lamps' light cut out of it.
+   */
+  readonly lit = new Graphics();
+  /** The lamps shining now. */
+  lamps: LampLight[] = [];
+  /** How dark it is where no light reaches, as this device sees it (0 to 1). */
+  dark = 0;
   /** The lights that flicker, with an offset so no two waver together. */
-  private flickering: { lamps: Lamp[]; phase: number }[] = [];
+  private flickering: { lamp: LampLight; phase: number }[] = [];
   /** Glowing effects' colour, washed over them. */
   private readonly glowTint = new Graphics();
-  /** Areas of solid light, and glowing effects, erased from the darkness. */
-  private readonly lightErase = new Graphics({ blendMode: "erase" });
   /** Areas of solid dark, over everything else. */
   private readonly lightDark = new Graphics();
   private readonly sightG = new Graphics();
-  private readonly sights = new Map<string, Lamp>();
+  private readonly sights = new Map<string, SightMesh>();
   /** Where the viewers see from and the walls in the way, for hiding tokens they can't see; null when they see everything. */
   sight: Sight | null = null;
   /** The part of the world drawn over: what's in view, and a margin round it. */
   box = { x: 0, y: 0, w: 0, h: 0 };
 
   constructor(private readonly state: RenderState) {
-    // Each draws dark over the view and erases what's lit or seen; a filter
-    // renders it apart, so the erasing only cuts its own darkness.
-    this.lightLayer.addChild(this.lightG, this.lampLayer, this.lightErase, this.lightDark);
-    this.lightLayer.filters = [new AlphaFilter()];
-    this.tintLayer.addChild(this.glowTint);
+    this.lightLayer.addChild(this.lit, this.lightDark);
+    this.tintLayer.addChild(this.glowTint, this.lampTint);
+    // Sight covers the view and erases what's seen; a filter renders it
+    // apart, so the erasing only cuts its own cover.
     this.sightLayer.addChild(this.sightG);
     this.sightLayer.filters = [new AlphaFilter()];
   }
 
   /**
-   * Darkness, with each light's reach erased out of it by the lamp shader
-   * (scene/lampShader.ts), its walls and tokens casting soft shadows; then,
-   * for a player, black over everything their tokens can't see, by the same
-   * shader with a lamp a pixel across; with fog of war, only dimmed, as what's
-   * remembered. The GM sees the darkness at half strength.
+   * Set out the lamps and how dark it is without them; then, for a player,
+   * black over everything their tokens can't see (sightMesh.ts); with fog of
+   * war, only dimmed, as what's remembered. The GM sees the darkness at half
+   * strength.
    */
   draw(lighting: Lighting, viewerIds: string[] | null, remembered: boolean) {
     const s = this.state;
@@ -119,8 +140,7 @@ export class LightingLayer {
           )
         : [];
 
-    const lg = this.lightG.clear();
-    const erase = this.lightErase.clear();
+    const erase = this.lit.clear();
     const dark = this.lightDark.clear();
     const glowTint = this.glowTint.clear();
     const strength = viewerIds ? 1 : 0.5;
@@ -130,19 +150,12 @@ export class LightingLayer {
     this.lightLayer.visible =
       enabled &&
       (darkness > 0 || areas.some((element) => element.type === "area" && element.tone === "dark"));
-    const lit = new Set<string>();
-    const tinted = new Set<string>();
+    this.dark = darkness * strength;
+    this.lamps = [];
     this.flickering = [];
     this.tintLayer.visible = enabled;
     if (enabled) {
-      lg.rect(box.x, box.y, box.w, box.h).fill({
-        color: 0x00_00_00,
-        alpha: darkness * strength,
-      });
       const walls = blockingSegments(placed, ajar);
-      const tokens = s.elements.flatMap((element) =>
-        element.type === "token" && !s.hidden.has(element.id) ? [s.place(element)] : [],
-      );
       for (const element of [...s.elements, ...s.motions.leaving()]) {
         if (element.type !== "light" || s.hidden.has(element.id)) continue;
         const t = s.place(element);
@@ -151,31 +164,20 @@ export class LightingLayer {
         const bright = element.bright * strengthNow;
         const dim = element.dim * strengthNow;
         const reach = lightReach(bright, dim);
-        // Tokens in reach cast short shadows; one the lamp sits on (a torch carried) casts none.
-        const blockers: Blocker[] = [];
-        for (const k of tokens) {
-          if (Math.hypot(k.x - t.x, k.y - t.y) >= reach + k.w) continue;
-          const b = tokenBlocker(centre, k, Math.min(k.w, k.h));
-          if (b) blockers.push({ ...b, strength: TOKEN_SHADE });
-        }
-        const state = {
+        const lamp: LampLight = {
+          id: element.id,
           at: centre,
+          height: s.elevations.heightOf(element),
+          hangs: element.elevation === undefined,
           radius: Math.min(t.w, t.h) / 2,
-          falloff: { bright, dim },
-          box: { x: t.x - reach, y: t.y - reach, w: reach * 2, h: reach * 2 },
+          bright,
+          dim,
+          colour: shine(element.colour),
           walls: walls.filter((w) => segmentDistance(centre, w) < reach),
-          blockers,
-          colour: ({ ...element, ...t } as typeof element).colour,
+          level: 1,
         };
-        const drawn: Lamp[] = [];
-        if (this.lightLayer.visible) {
-          lit.add(element.id);
-          drawn.push(this.lampFor(this.lamps, element.id, this.lampLayer));
-        }
-        tinted.add(element.id);
-        drawn.push(this.lampFor(this.tints, element.id, this.tintLayer, true));
-        for (const lamp of drawn) lamp.update(state);
-        if (element.flicker) this.flickering.push({ lamps: drawn, phase: hashPhase(element.id) });
+        this.lamps.push(lamp);
+        if (element.flicker) this.flickering.push({ lamp, phase: hashPhase(element.id) });
       }
       for (const element of this.lightLayer.visible ? areas : []) {
         if (element.type !== "area") continue;
@@ -185,11 +187,13 @@ export class LightingLayer {
       }
       for (const element of placed) {
         if (element.type !== "effect" || !element.glow || s.hidden.has(element.id)) continue;
-        this.glow(element, this.lightLayer.visible ? erase : null, glowTint);
+        const { x, y, w, h } = s.elevations.seen(element);
+        this.glow({ ...element, x, y, w, h }, this.lightLayer.visible ? erase : null, glowTint);
       }
     }
-    this.dropLamps(this.lamps, lit);
-    this.dropLamps(this.tints, tinted);
+    // Nothing to draw needs no texture drawn for it.
+    this.glowTint.visible = glowTint.bounds.isValid;
+    this.lightDark.visible = dark.bounds.isValid;
 
     const sg = this.sightG.clear();
     this.sightLayer.visible = Boolean(viewers?.length);
@@ -212,16 +216,19 @@ export class LightingLayer {
       for (const v of from) {
         seeing.add(v.id);
         // An eye a pixel across, so the edge of sight is smooth but sharp.
-        this.lampFor(this.sights, v.id, this.sightLayer).update({
+        this.sightOf(v.id).update({
           at: v.at,
           radius: 0.75 / s.camera.zoom,
-          falloff: null,
           box,
           walls: sightWalls,
         });
       }
     }
-    this.dropLamps(this.sights, seeing);
+    for (const [id, sight] of this.sights) {
+      if (seeing.has(id)) continue;
+      sight.destroy();
+      this.sights.delete(id);
+    }
   }
 
   /**
@@ -242,15 +249,15 @@ export class LightingLayer {
     }
   }
 
-  /** The lamp drawn for a light or a viewer, made the first time it's needed. */
-  private lampFor(lamps: Map<string, Lamp>, id: string, layer: Container, tint = false): Lamp {
-    let lamp = lamps.get(id);
-    if (!lamp) {
-      lamp = new Lamp(tint);
-      layer.addChild(lamp.mesh);
-      lamps.set(id, lamp);
+  /** The mesh drawn for a viewer, made the first time it's needed. */
+  private sightOf(id: string): SightMesh {
+    let sight = this.sights.get(id);
+    if (!sight) {
+      sight = new SightMesh();
+      this.sightLayer.addChild(sight.mesh);
+      this.sights.set(id, sight);
     }
-    return lamp;
+    return sight;
   }
 
   /**
@@ -261,24 +268,14 @@ export class LightingLayer {
   flicker(): boolean {
     if (this.flickering.length === 0 || reducedMotion.matches) return false;
     const t = performance.now() / 1000;
-    for (const { lamps, phase: p } of this.flickering) {
+    for (const { lamp, phase: p } of this.flickering) {
       const wave =
         0.5 * Math.sin(7.3 * t + p) +
         0.3 * Math.sin(13.7 * t + 2.1 * p) +
         0.2 * Math.sin(23.1 * t + 3.7 * p);
-      const n = Math.min(1, Math.max(0, 0.55 + 0.45 * wave));
-      for (const lamp of lamps) lamp.setFlicker(n);
+      lamp.level = Math.min(1, Math.max(0, 0.55 + 0.45 * wave));
     }
     return true;
-  }
-
-  /** Destroy the lamps not drawn this time. */
-  private dropLamps(lamps: Map<string, Lamp>, keep: Set<string>) {
-    for (const [id, lamp] of lamps) {
-      if (keep.has(id)) continue;
-      lamp.destroy();
-      lamps.delete(id);
-    }
   }
 
   /** Whether a place is in the viewers' sight (always true when they see everything). */

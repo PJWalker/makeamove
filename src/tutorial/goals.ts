@@ -10,8 +10,14 @@ import { evaluateGoal } from "./goalEval";
  * there.
  */
 
-/** The things the tutorial counts: each kind of scene element, chat messages, rolls and note pages. */
-export type Tally = SceneElement["type"] | "character-note" | "message" | "note" | "roll";
+/** The things the tutorial counts: each kind of scene element, maps with a height map, chat messages, rolls and note pages. */
+export type Tally =
+  | SceneElement["type"]
+  | "character-note"
+  | "message"
+  | "note"
+  | "relief"
+  | "roll";
 
 export type Goal =
   | { kind: "elevated"; piece: PieceKey }
@@ -38,6 +44,7 @@ export interface PieceState {
   y: number;
   locked: boolean;
   open: boolean;
+  /** The height it's been given, or -1 if it's at rest. */
   elevation?: number;
   /** How it moves: walking, flying and so on. */
   moveStyle?: string;

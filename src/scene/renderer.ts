@@ -1,5 +1,6 @@
 import { Application, Container, CullerPlugin, extensions } from "pixi.js";
 import type { LinkRef as LinkReference } from "../features/notes/links";
+import type { HeightField } from "../media/heights";
 import type { PeerBlobs } from "../media/images";
 import type { TokenStat } from "../systems/types";
 import type { Camera } from "./camera";
@@ -7,7 +8,6 @@ import { DEFAULT_GRID } from "./grid";
 import type { Grid, Point } from "./grid";
 import type { PresenceMark } from "./presence";
 import type { TokenMarks } from "./tokenMarks";
-import type { SelectKind } from "./tools";
 import { LAYERS } from "./types";
 import type { Layer, PinElement, SceneElement, TextLook, TokenElement, Transform } from "./types";
 import { pinLook } from "./pins";
@@ -20,6 +20,7 @@ import { loadSdfFonts } from "./render/sdfFont";
 import { measureSdfText } from "./render/sdfText";
 import { CANVAS_FONTS } from "./render/style";
 import ElementLayer from "./render/elements";
+import type { HelpersShown } from "./render/elements";
 import GridLayer from "./render/grid";
 import { Spectacle } from "./render/spectacle";
 import { stack } from "./fog";
@@ -28,6 +29,7 @@ import { FogOfWarLayer } from "./render/fogOfWar";
 import type { FogOfWar } from "./render/fogOfWar";
 import { LightingLayer } from "./render/lighting";
 import type { Lighting } from "./render/lighting";
+import { Elevations } from "./render/elevations";
 import { Motions } from "./render/motions";
 import { OverlayLayer } from "./render/overlay";
 import type { OverlayState } from "./render/overlay";
@@ -83,6 +85,7 @@ export default class SceneRenderer implements RenderState {
     Container
   >;
   readonly motions: Motions = new Motions(this);
+  readonly elevations: Elevations = new Elevations(this);
   /** Plays what happens on the scene: actions, items changing hands, conditions. */
   readonly spectacle: Spectacle = new Spectacle(this);
   private readonly gridLayer = new GridLayer();
@@ -104,8 +107,8 @@ export default class SceneRenderer implements RenderState {
   private frame = 0;
   /** Whether a scene's elements have been drawn, so what changes from here on is news. */
   private settled = false;
-  /** Whether the next frame is only for tokens hovering in place, which leaves the flat drawings alone. */
-  private hoverOnly = false;
+  /** Whether the next frame is only for tokens hovering in place or lamps flickering, which leaves the flat drawings alone. */
+  private flatsKept = false;
   /** Whether a condition is showing on a token, and so moving. */
   private lasting = false;
   private hoverTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
@@ -142,10 +145,15 @@ export default class SceneRenderer implements RenderState {
   draft: Draft | null = null;
   /** What's proposed for adding, shown until it's added or dropped, whatever gestures come and go: walls found on a map. */
   proposal: Draft | null = null;
+  /** Whether maps' heights show, tinted: while the GM works on them. */
+  heightsShown = false;
   /** Show the GM's walls and lights (only the GM sees them). */
   showHelpers = false;
-  /** The sorts of things whose GM helpers (lamps, areas, effect outlines) show: those the active tool can pick. */
-  helpersShown: ReadonlySet<SelectKind> = new Set();
+  /** Which of the GM's helpers show with the tool in use. */
+  helpersShown: HelpersShown = {
+    kinds: new Set(),
+    walls: { selecting: false, picksWalls: false, building: false },
+  };
   /** The scene's lighting: off, or how dark it is where no light reaches (0 to 1). */
   lighting: Lighting = { enabled: false, darkness: 0 };
   /**
@@ -269,7 +277,7 @@ export default class SceneRenderer implements RenderState {
 
   invalidate(...what: RenderPart[]) {
     for (const w of what) this.dirty[w] = true;
-    this.hoverOnly = false;
+    this.flatsKept = false;
     this.requestFrame();
   }
 
@@ -321,6 +329,20 @@ export default class SceneRenderer implements RenderState {
     this.invalidate("presence");
   }
 
+  heightsOf(mapId: string): HeightField | null {
+    return this.elementLayer.heightsOf(mapId);
+  }
+
+  /** How many times heights being painted have changed. */
+  heightsPainted = 0;
+
+  /** Show a map with heights being painted; null for its own. */
+  showHeights(mapId: string, field: HeightField | null) {
+    this.elementLayer.paintHeights(mapId, field);
+    this.heightsPainted++;
+    this.invalidate("elements");
+  }
+
   setGrid(grid: Grid) {
     this.grid = grid;
     this.gridLayer.reset();
@@ -333,8 +355,8 @@ export default class SceneRenderer implements RenderState {
     const d = this.dirty;
     if (d.elements) this.elementLayer.sync();
     else if (d.previews) this.elementLayer.syncPreviews();
-    const flatChanged = !this.hoverOnly;
-    this.hoverOnly = true;
+    const flatChanged = !this.flatsKept;
+    this.flatsKept = true;
     const motion = this.motions.settle(performance.now());
     this.elementLayer.syncMotions(motion.moving);
     if (motion.active) d.overlay = true;
@@ -345,6 +367,9 @@ export default class SceneRenderer implements RenderState {
       this.world.scale.set(this.camera.zoom);
       d.grid = d.overlay = true;
     }
+    const rising = this.elevations.settle(performance.now());
+    if (rising) Object.assign(d, { lighting: true, overlay: true });
+    if (flatChanged) this.elementLayer.syncElevations();
     this.elementLayer.track(this.app.renderer.resolution);
     if (d.elements || d.previews) d.overlay = true;
     if (d.grid) this.gridLayer.draw(this);
@@ -369,34 +394,41 @@ export default class SceneRenderer implements RenderState {
       this.conditions.draw(this.tokenLabels.bars, this.hoverPointer, unseen);
     }
     // Targets ride on tokens, so presence redraws with anything else.
+    const animating = this.presence.draw(
+      this.draft,
+      this.overlayState.rangeFrom,
+      this.overlayState.selected,
+    );
     const flickering = this.lightingLayer.flicker();
-    const animating =
-      this.presence.draw(this.draft, this.overlayState.rangeFrom, this.overlayState.selected) ||
-      flickering;
     this.dirty = { ...CLEAN };
-    const rising = this.three!.render(this.app, this.world, {
+    const redrawing = this.three!.render(this.app, this.world, {
       views: this.elementLayer.tokenViews(),
+      lighting: this.lightingLayer,
       flatChanged,
     });
     if (animating) this.invalidate("presence");
     if (this.conditions.animating) this.invalidate("overlay");
     if (this.tokenLabels.animating) this.invalidate("overlay");
     if (moving) this.invalidate();
-    if (rising) this.invalidate();
+    if (redrawing) this.invalidate();
+    if (rising) this.invalidate("lighting", "overlay");
     if (motion.active)
       this.invalidate("overlay", ...(motion.lighting ? ["lighting" as const] : []));
     if (effects && effects.playing) this.invalidate("presence");
+    if (flickering) this.requestFrame();
     this.keepHovering();
   }
 
   /** Keep drawing tokens that hover or bob, and conditions that show on a token, for as long as any do. */
   private keepHovering() {
-    clearTimeout(this.hoverTimer);
-    if (this.frame) return;
+    // A full frame is on its way, or this one's wait isn't over: lamps flicker quicker.
+    if (this.frame && !this.flatsKept) return;
+    if (this.hoverTimer !== undefined) return;
     const hovering = this.motions.restless((id) => this.elementLayer.shows(id));
     if (!hovering && !this.lasting) return;
     this.hoverTimer = globalThis.setTimeout(
       () => {
+        this.hoverTimer = undefined;
         if (this.lasting) this.invalidate("presence");
         else this.requestFrame();
       },

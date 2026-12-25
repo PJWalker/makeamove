@@ -3,11 +3,11 @@ import { fogPasses, fogShade, tokenShows } from "../fog";
 import type { FogCover, FogMode, FogPass } from "../fog";
 import { insidePolygon, shapeCovers, shapePolygon } from "../geometry";
 import type { Point } from "../grid";
-import { Lamp } from "../lampShader";
 import type { Box } from "../vision";
 import type { Sight } from "./lighting";
 import { UNSEEN } from "./lighting";
 import type { RenderState } from "./state";
+import { SightMesh } from "./sightMesh";
 import { flat } from "./style";
 
 /** A scene's fog of war: how it's revealed, and what its characters have seen. */
@@ -43,7 +43,7 @@ export class FogOfWarLayer {
     clearRevealed: this.clearRevealed,
     coverHidden: this.coverHidden,
   };
-  private readonly lamps: Lamp[] = [];
+  private readonly sights: SightMesh[] = [];
 
   constructor(private readonly state: RenderState) {
     // Rendered apart, so its erasing only cuts its own fog.
@@ -56,7 +56,7 @@ export class FogOfWarLayer {
     this.view.visible = passes.length > 0;
     this.view.removeChildren();
     if (!this.view.visible) {
-      this.setLamps(0);
+      this.setSights(0);
       return;
     }
     const s = this.state;
@@ -79,26 +79,25 @@ export class FogOfWarLayer {
       else coverHidden.poly(poly).fill({ color: UNSEEN, alpha: alpha * there });
     }
     const from = sight?.from ?? [];
-    this.setLamps(from.length);
+    this.setSights(from.length);
     for (const [index, at] of from.entries())
-      this.lamps[index]!.update({
+      this.sights[index]!.update({
         at,
         radius: 0.75 / s.camera.zoom,
-        falloff: null,
         box,
         walls: sight!.walls,
       });
     this.view.addChild(...passes.map((p) => this.passes[p]));
   }
 
-  /** Keep `n` sight lamps, one for each place the viewers see from. */
-  private setLamps(n: number) {
-    while (this.lamps.length < n) {
-      const lamp = new Lamp();
-      this.clearSight.addChild(lamp.mesh);
-      this.lamps.push(lamp);
+  /** Keep `n` sights, one for each place the viewers see from. */
+  private setSights(n: number) {
+    while (this.sights.length < n) {
+      const eye = new SightMesh();
+      this.clearSight.addChild(eye.mesh);
+      this.sights.push(eye);
     }
-    for (const lamp of this.lamps.splice(n)) lamp.destroy();
+    for (const eye of this.sights.splice(n)) eye.destroy();
   }
 
   /**

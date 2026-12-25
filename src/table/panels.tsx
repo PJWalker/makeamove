@@ -100,30 +100,17 @@ export function PaneToggle({ id }: { id: PanelId }) {
   return null;
 }
 
-/** Who's at the table, and who's online right now. */
-function Presence({ campaign }: { campaign: Campaign }) {
-  const members = useQuery(campaign.members, () => campaign.memberViews());
-  const me = useQuery(device).id;
-  const online = useQuery(campaign.online);
+/** Whether this device is syncing with other players' right now. */
+function ConnectionStatus({ campaign }: { campaign: Campaign }) {
   const peers = useQuery(campaign.peerCount);
-  const sorted = [...members].sort((a, b) => Number(b.id === me) - Number(a.id === me));
   return (
-    <div className="chat-presence">
-      <ul className="avatar-stack" aria-label="People in this campaign">
-        {sorted.map((m) => (
-          <li key={m.id}>
-            <Avatar id={m.id} name={m.name} online={m.id === me || online.has(m.id)} />
-          </li>
-        ))}
-      </ul>
-      <span
-        className="status"
-        title={peers ? "Syncing directly with other players" : "Waiting for other players"}
-      >
-        <span className="status-dot" aria-hidden="true" data-on={peers > 0} />{" "}
-        {peers ? `${peers} connected` : "Local only"}
-      </span>
-    </div>
+    <span
+      className="status"
+      title={peers ? "Syncing directly with other players" : "Waiting for other players"}
+    >
+      <span className="status-dot" aria-hidden="true" data-on={peers > 0} />{" "}
+      {peers ? `${peers} connected` : "Local only"}
+    </span>
   );
 }
 
@@ -135,7 +122,7 @@ function MemberList({ campaign }: { campaign: Campaign }) {
   useQuery(campaign.members, () => campaign.isGm());
   return (
     <div className="panel-scroll">
-      <Presence campaign={campaign} />
+      <ConnectionStatus campaign={campaign} />
       <ul className="member-list">
         {members.map((m) => (
           <MemberRow

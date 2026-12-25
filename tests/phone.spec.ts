@@ -50,21 +50,58 @@ test("on a phone, an open sidebar covers the screen beside its tab strip", async
   await expect(sidebar.getByRole("separator", { name: "Resize right sidebar" })).toBeHidden();
 });
 
-test("on a phone, the canvas tools fit one row, with options only for tools that have them", async ({
+test("on a phone, the toolbar keeps to Select, Pan and the tool in use, with the rest in a menu", async ({
   page,
 }) => {
   await onPhone(page, "Phone toolbar");
   const tools = page.getByRole("navigation", { name: "Canvas tools" });
-  const fits = () => tools.evaluate((el) => el.scrollWidth <= el.clientWidth);
-  expect(await fits()).toBe(true);
-  const options = page.locator(".toolbar-options");
+  const shown = () =>
+    tools.evaluate(
+      (el) =>
+        [...el.querySelectorAll("[data-tool]")].filter((tool) => tool.checkVisibility()).length,
+    );
+  expect(await shown()).toBe(2);
 
   await page.getByRole("button", { name: "Pan (H)" }).click();
-  await expect(options).toBeHidden();
   const oneRow = await bounds(page, ".toolbar");
-  const toolsRow = (await tools.boundingBox())!;
-  expect(oneRow.height).toBeCloseTo(toolsRow.height, 0);
+  expect(oneRow.height).toBeCloseTo((await tools.boundingBox())!.height, 0);
 
-  await page.getByRole("button", { name: "Select (V)" }).click();
-  await expect(options).toBeVisible();
+  await page.getByRole("button", { name: "More Tools" }).click();
+  await page.getByRole("menu", { name: "More tools" }).getByText("Draw").click();
+  await expect.poll(shown).toBe(3);
+  await expect(page.locator(".toolbar-options")).toBeVisible();
+  expect(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("on a phone, what Select picks up is in the Layers panel", async ({ page }) => {
+  await onPhone(page, "Phone select");
+  await expect(page.getByRole("toolbar", { name: "Selects" })).toBeHidden();
+  await page.getByRole("tab", { name: "Layers" }).click();
+  await expect(page.getByRole("toolbar", { name: "Selects" })).toBeVisible();
+});
+
+test("on a phone, Help fills the screen, and Escape closes it", async ({ page }) => {
+  await onPhone(page, "Phone help");
+  await page.getByRole("button", { name: "Campaign Menu" }).click();
+  await page.getByRole("menuitem", { name: /^Help/ }).click();
+  const help = page.getByRole("dialog", { name: "Help" });
+  await expect(help).toBeVisible();
+  await settled(page);
+  expect((await help.boundingBox())!.width).toBe(PHONE.width);
+  await expect.poll(() => help.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+});
+
+test("on a phone held sideways, an open panel is as tall as the screen", async ({ page }) => {
+  await onPhone(page, "Phone sideways", { width: 812, height: 375 });
+  await page.getByRole("tab", { name: "Notes" }).click();
+  await settled(page);
+  const panel = (await page
+    .getByRole("complementary", { name: "Right sidebar" })
+    .getByRole("tabpanel")
+    .boundingBox())!;
+  expect(panel.height).toBeCloseTo(375, 0);
+  // The toolbar stops where the panel starts.
+  expect((await bounds(page, ".toolbar")).right).toBeLessThanOrEqual(panel.x + 1);
 });

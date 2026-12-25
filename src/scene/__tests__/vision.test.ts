@@ -6,7 +6,6 @@ import {
   lightAlpha,
   lightReach,
   sightSegments,
-  tokenBlocker,
   wallEnds,
 } from "../vision";
 import type { SceneElement } from "../types";
@@ -163,23 +162,5 @@ describe("soft shadows", () => {
   it("sees through a gap between two walls", () => {
     const walls = blockingSegments([wall(50, -200, 50, -10), wall(50, 10, 50, 200)]);
     expect(hidden({ x: 150, y: 0 }, walls, 1)).toBeLessThan(0.1);
-  });
-});
-
-describe("tokenBlocker", () => {
-  it("stands across the token’s back edge, square to the light, and fades out past it", () => {
-    const b = tokenBlocker({ x: 0, y: 0 }, { x: 100, y: 0 }, 20)!;
-    expect(b.seg.a.x).toBeCloseTo(110);
-    expect(b.seg.b.x).toBeCloseTo(110);
-    expect(Math.abs(b.seg.a.y - b.seg.b.y)).toBeGreaterThan(14);
-    expect(b.fade[0]).toBeCloseTo(112);
-    expect(b.fade[1]).toBeCloseTo(136);
-    // Hides the lamp from behind the token, not from beside it.
-    expect(lampHidden({ x: 120, y: 0 }, { x: 0, y: 0 }, 5, b.seg)).toBeCloseTo(1);
-    expect(lampHidden({ x: 120, y: 30 }, { x: 0, y: 0 }, 5, b.seg)).toBe(0);
-  });
-
-  it("is null when the light is inside the token", () => {
-    expect(tokenBlocker({ x: 0, y: 0 }, { x: 5, y: 0 }, 20)).toBeNull();
   });
 });

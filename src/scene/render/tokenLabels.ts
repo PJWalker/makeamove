@@ -112,7 +112,7 @@ export default class TokenLabelLayer {
 
     for (const element of s.elements) {
       if (element.type !== "token" || s.hidden.has(element.id)) continue;
-      const t = s.place(element);
+      const t = s.elevations.seen(element);
       // Out of sight: no name or bars to give it away.
       if (unseen(element)) continue;
       const screenW = t.w * cam.zoom;

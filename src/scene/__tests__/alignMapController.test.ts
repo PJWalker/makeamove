@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { DEFAULT_GRID } from "../grid";
 import { setup, token } from "./controllerHarness";
 import type { Fire } from "./controllerHarness";
 
@@ -26,7 +27,7 @@ const drag = (fire: Fire, from: [number, number], to: [number, number]) => {
 describe("aligning a map to the grid", () => {
   it("makes a box drawn over one of the map's squares one grid square, on the grid", () => {
     const { c, renderer, scene, fire } = setup([alignedMap]);
-    renderer.grid = { type: "square", size: 70, offsetX: 0, offsetY: 0 };
+    renderer.grid = { ...DEFAULT_GRID, type: "square", size: 70, offsetX: 0, offsetY: 0 };
     c.alignMap("map");
     drag(fire, [60, 60], [10, 10]);
     // 50 px squares become 70 px, about the box's corner, which moves to the grid point (0, 0).
@@ -38,7 +39,7 @@ describe("aligning a map to the grid", () => {
 
   it("lines it up again from how it was when told the box covers more squares", () => {
     const { c, renderer, scene, fire } = setup([alignedMap]);
-    renderer.grid = { type: "square", size: 70, offsetX: 0, offsetY: 0 };
+    renderer.grid = { ...DEFAULT_GRID, type: "square", size: 70, offsetX: 0, offsetY: 0 };
     c.alignMap("map");
     drag(fire, [10, 10], [60, 60]);
     c.setAlignCells({ across: 2, down: 2 });
@@ -68,7 +69,7 @@ describe("aligning a map that changes meanwhile", () => {
   it("carries on after its own move, and stops after anything else moves the map", () => {
     const els: object[] = [alignedMap];
     const { c, renderer, fire, change } = setup(els);
-    renderer.grid = { type: "square", size: 70, offsetX: 0, offsetY: 0 };
+    renderer.grid = { ...DEFAULT_GRID, type: "square", size: 70, offsetX: 0, offsetY: 0 };
     c.alignMap("map");
     drag(fire, [60, 60], [10, 10]);
     els[0] = { ...alignedMap, ...c.aligning.value?.drawn?.placed };
@@ -82,7 +83,7 @@ describe("aligning a map that changes meanwhile", () => {
 
   it("stops on Escape while the box is being drawn, without moving the map", () => {
     const { c, renderer, scene, fire } = setup([alignedMap]);
-    renderer.grid = { type: "square", size: 70, offsetX: 0, offsetY: 0 };
+    renderer.grid = { ...DEFAULT_GRID, type: "square", size: 70, offsetX: 0, offsetY: 0 };
     c.alignMap("map");
     fire("pointerdown", 10, 10);
     fire("pointermove", 60, 60);
@@ -96,7 +97,7 @@ describe("aligning a map that changes meanwhile", () => {
 describe("stretching a map to fit the grid", () => {
   it("stretches a map slightly to fit a box over several squares each way", () => {
     const { c, renderer, scene, fire } = setup([alignedMap]);
-    renderer.grid = { type: "square", size: 70, offsetX: 0, offsetY: 0 };
+    renderer.grid = { ...DEFAULT_GRID, type: "square", size: 70, offsetX: 0, offsetY: 0 };
     c.alignMap("map");
     drag(fire, [10, 10], [160, 163]);
     c.setAlignCells({ across: 3, down: 3 });
@@ -107,7 +108,7 @@ describe("stretching a map to fit the grid", () => {
 
   it("stretches a map turned on its side along its own sides", () => {
     const { c, renderer, scene, fire } = setup([{ ...alignedMap, rot: Math.PI / 2 }]);
-    renderer.grid = { type: "square", size: 70, offsetX: 0, offsetY: 0 };
+    renderer.grid = { ...DEFAULT_GRID, type: "square", size: 70, offsetX: 0, offsetY: 0 };
     c.alignMap("map");
     drag(fire, [10, 10], [160, 163]);
     c.setAlignCells({ across: 3, down: 3 });
@@ -118,7 +119,7 @@ describe("stretching a map to fit the grid", () => {
 
   it("keeps a map's shape when fitting the box would stretch it much", () => {
     const { c, renderer, scene, fire } = setup([alignedMap]);
-    renderer.grid = { type: "square", size: 70, offsetX: 0, offsetY: 0 };
+    renderer.grid = { ...DEFAULT_GRID, type: "square", size: 70, offsetX: 0, offsetY: 0 };
     c.alignMap("map");
     drag(fire, [10, 10], [160, 170]);
     c.setAlignCells({ across: 3, down: 3 });

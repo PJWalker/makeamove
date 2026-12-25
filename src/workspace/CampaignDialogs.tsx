@@ -39,7 +39,7 @@ export function SettingsDialog({
   const myName = useQuery(campaign.members, () => campaign.members.get(me.id)?.get("name") ?? "");
   const colour = colourOf(me);
   return (
-    <Dialog dialogRef={dialogRef} title="Settings">
+    <Dialog dialogRef={dialogRef} page title="Settings">
       <section className="dialog-section form-layout">
         <h3 className="dialog-heading form-title">You</h3>
         <div className="dialog-subsection form-subsection">
@@ -244,7 +244,7 @@ const SHORTCUTS: [string, string][] = [
   ["H", "Pan"],
   ["P", "Draw"],
   ["R", "Shapes"],
-  ["T", "Text"],
+  ["X", "Text"],
   ["M", "Measure"],
   ["G", "Ping"],
   ["Space + drag", "Pan the map"],
@@ -261,22 +261,40 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl/⌘ + K", "Search moves, tools, scenes and commands"],
 ];
 
+/** What fingers do on the map, for touch screens. */
+const GESTURES: [string, string][] = [
+  ["Tap", "Select a token, or open a tab"],
+  ["Drag", "Move a token, or use the current tool"],
+  ["Two fingers", "Pan and zoom the map, whatever the tool"],
+  ["Touch and hold", "Open the menu for a token, tab or row"],
+];
+
+/** Keys or gestures, each with what it does. */
+function Controls({ heading, items }: { heading: string; items: [string, string][] }) {
+  return (
+    <section className="dialog-section">
+      <h3 className="dialog-heading">{heading}</h3>
+      <dl className="shortcuts">
+        {items.map(([control, action]) => (
+          <div key={control} className="shortcut">
+            <dt>
+              <kbd>{control}</kbd>
+            </dt>
+            <dd>{action}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function HelpDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
   return (
-    <Dialog dialogRef={dialogRef} title="Help">
-      <section className="dialog-section">
-        <h3 className="dialog-heading">Keyboard shortcuts</h3>
-        <dl className="shortcuts">
-          {SHORTCUTS.map(([key, action]) => (
-            <div key={key} className="shortcut">
-              <dt>
-                <kbd>{key}</kbd>
-              </dt>
-              <dd>{action}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+    <Dialog dialogRef={dialogRef} page title="Help">
+      {matchMedia("(pointer: coarse)").matches && (
+        <Controls heading="Touch gestures" items={GESTURES} />
+      )}
+      <Controls heading="Keyboard shortcuts" items={SHORTCUTS} />
       <section className="dialog-section">
         <h3 className="dialog-heading">Maps and tokens</h3>
         <p className="muted">

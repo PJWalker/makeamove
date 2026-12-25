@@ -224,20 +224,31 @@ function fromACorner(path: Corner[]): Corner[] {
 /** A setting's step, from 0. */
 const level = (v: number) => Math.min(DETECT_MAX, Math.max(DETECT_MIN, Math.round(v))) - DETECT_MIN;
 
+/** Which samples of a map are dark enough to be wall, without specks. */
+export function wallMask(
+  shades: Greyscale,
+  settings: DetectSettings,
+  samplesPerCell: number,
+): Uint8Array {
+  const darkness = level(settings.darkness);
+  const detail = level(settings.detail);
+  const threshold = otsu(shades) + (darkness - level(DEFAULT_DETECT.darkness)) * DARKNESS_STEP;
+  const mask = darkMask(shades, threshold);
+  despeckle(mask, shades, MIN_AREA[detail]! * samplesPerCell * samplesPerCell);
+  return mask;
+}
+
 /** The simplified outline of a map's walls, in samples. */
 export function outlinePaths(
   shades: Greyscale,
   settings: DetectSettings,
   samplesPerCell: number,
 ): Corner[][] {
-  const darkness = level(settings.darkness);
-  const detail = level(settings.detail);
-  const threshold = otsu(shades) + (darkness - level(DEFAULT_DETECT.darkness)) * DARKNESS_STEP;
-  const mask = darkMask(shades, threshold);
-  despeckle(mask, shades, MIN_AREA[detail]! * samplesPerCell * samplesPerCell);
+  const mask = wallMask(shades, settings, samplesPerCell);
+  const tolerance2 = TOLERANCE2[level(settings.detail)]!;
   return traceOutlines(mask, shades).map((path) => {
     const loop = fromACorner(path);
-    return simplifyPath(loop, TOLERANCE2[detail]!).map((k) => loop[k]!);
+    return simplifyPath(loop, tolerance2).map((k) => loop[k]!);
   });
 }
 

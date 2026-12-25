@@ -19,4 +19,22 @@
     flex: 1;
     min-width: 0;
   }
+  .layers-select {
+    display: none;
+  }
+  @media (max-width: 600px), (max-height: 500px) {
+    .layers-select {
+      display: grid;
+      gap: var(--space-1);
+      margin-bottom: var(--space-3);
+      & .tool-settings {
+        width: auto;
+        height: auto;
+      }
+      & .segmented {
+        width: 100%;
+        grid: auto-flow / repeat(auto-fit, minmax(44px, 1fr));
+      }
+    }
+  }
 }

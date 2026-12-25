@@ -46,17 +46,22 @@ export const startingScores = (system: GameSystem, methods: ScoreMethods, method
         ]),
       );
 
-export function scoresReady(
+/** What's wrong with a new character's scores, in words; empty when they're ready. */
+export function scoreProblems(
   system: GameSystem,
   methods: ScoreMethods,
   method: ScoreMethod,
   scores: Record<string, number>,
   rule?: ScoreRule,
-): boolean {
-  if (rule) return scoreRuleProblems(rule, system.stats, scores).length === 0;
-  if (method !== "buy" || !methods.pointBuy) return true;
+): string[] {
+  if (rule) return scoreRuleProblems(rule, system.stats, scores);
+  if (method !== "buy" || !methods.pointBuy) return [];
+  const { budget } = methods.pointBuy;
   const spent = pointsSpent(scores, methods.pointBuy);
-  return spent !== null && spent <= methods.pointBuy.budget;
+  if (spent === null) return ["Some scores can’t be bought with points."];
+  return spent <= budget
+    ? []
+    : [`Scores cost ${String(spent)} points, and you have ${String(budget)}.`];
 }
 
 export function creationResult(

@@ -84,7 +84,7 @@ export default class ConditionLayer {
     );
     const boxes = new Map(
       tokens.map((element) => {
-        const t = s.place(element);
+        const t = s.elevations.seen(element);
         const c = toScreen(cam, t);
         return [
           element.id,
@@ -104,7 +104,7 @@ export default class ConditionLayer {
         element.id,
         element.type === "token" ? element.characterId : undefined,
       );
-      const t = s.place(element);
+      const t = s.elevations.seen(element);
       const c = toScreen(cam, t);
       const half = (Math.max(t.w, t.h) * cam.zoom) / 2;
       if (marks.turn) turnTokens.push({ id: element.id, x: c.x, y: c.y, r: half + 5 });

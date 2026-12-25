@@ -9,6 +9,9 @@
     position: relative;
     min-width: 0;
     display: grid;
+    /* The hidden copy is often wider than what holds it, and mustn't make that scroll. */
+    overflow: clip;
+    overflow-clip-margin: 4px;
   }
   .segmented-measure {
     position: absolute;

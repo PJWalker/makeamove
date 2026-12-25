@@ -22,6 +22,8 @@ const SPLIT_MIN_W = 381;
 const LIST_MIN_W = 100;
 /** Room the detail keeps beside the list when the split is dragged. */
 const DETAIL_MIN_W = 160;
+/** Scrolled more than half under the title and back bars, the name counts as gone. */
+const NAME_VIEW: IntersectionObserverInit = { rootMargin: "-100px 0px 0px", threshold: 0.5 };
 export interface PaneLayout {
   key: string;
   listWidth: Store<number>;
@@ -60,6 +62,7 @@ export function TwoPane({
   list,
   detail,
   title,
+  listTitle,
   backLabel,
   onBack,
   resizeLabel,
@@ -72,12 +75,19 @@ export function TwoPane({
   detail: ReactNode;
   /** Named in the back bar. */
   title: string;
+  /**
+   * Named in the back bar instead while the detail's own name field
+   * (data-pane-name) is in view, so the name isn't there twice.
+   */
+  listTitle?: string;
   backLabel: string;
   onBack: () => void;
   resizeLabel: string;
 }) {
   const rootReference = useRef<HTMLDivElement>(null);
   const stopDragRef = useRef<(() => void) | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const [nameShown, setNameShown] = useState(false);
   const listId = useId();
   const [panelWidth, setPanelWidth] = useState(SPLIT_MIN_W);
   const mode = useQuery(layout.mode);
@@ -98,6 +108,21 @@ export function TwoPane({
       ro.disconnect();
     };
   }, [layout]);
+  // The name field comes and goes with what the detail shows, so look for it afresh each time.
+  useEffect(() => {
+    const name = detailRef.current?.querySelector("[data-pane-name]");
+    if (!listTitle || !name) {
+      setNameShown(false);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setNameShown(entry.isIntersecting);
+    }, NAME_VIEW);
+    observer.observe(name);
+    return () => {
+      observer.disconnect();
+    };
+  }, [listTitle, detail]);
   useLayoutEffect(() => () => stopDragRef.current?.(), [layout, mode]);
 
   function dragSplit(e: React.PointerEvent<HTMLDivElement>) {
@@ -208,7 +233,7 @@ export function TwoPane({
             layout.resetWidth();
           }}
         />
-        <div className="panes-detail">
+        <div className="panes-detail" ref={detailRef}>
           <div className="panes-back panel-bar">
             <button
               type="button"
@@ -218,7 +243,7 @@ export function TwoPane({
             >
               <IconBack />
             </button>
-            <span className="panes-title">{title}</span>
+            <span className="panes-title">{nameShown && listTitle ? listTitle : title}</span>
           </div>
           {detail}
         </div>

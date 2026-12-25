@@ -6,9 +6,10 @@ import type { SceneElement, Transform, WallElement } from "./types";
 /*
  * Line of sight and light (M12). Walls are segments that block sight;
  * an open door doesn't. Light and sight are worked out per pixel on the GPU
- * (scene/lampShader.ts): each lamp is one quad over its reach, and its
+ * (render/wallShade.ts): each lamp is one quad over its reach, and its
  * shader adds up how much of the lamp's disc each wall near it hides. The
- * same sums are here, for tests and for checking a token is in view.
+ * same sums are here, for tests and for checking a token is in view. Tokens
+ * don't block sight; the shadows they cast are render/lamps/'s.
  */
 
 export interface Segment {
@@ -167,43 +168,6 @@ export function lampHidden(p: Point, lamp: Point, radius: number, s: Segment): n
   const xa = ((ax * -dy + ay * dx) * distribution) / (da * r);
   const xb = ((bx * -dy + by * dx) * distribution) / (database * r);
   return Math.abs(discShare(xb) - discShare(xa));
-}
-
-/** How much of a token's width blocks light: creatures don't fill their space. */
-export const TOKEN_BODY = 0.7;
-/** How much of the light a token's shadow takes, at most. */
-export const TOKEN_SHADE = 0.85;
-
-/**
- * What a token at `c`, `size` across, blocks of a light at `from`: a segment
- * across its back edge (so its shadow doesn't darken the token itself), as
- * wide as its body seen from the light, and the distances from the light
- * over which its shadow fades out (0.6 to 1.8 of its size past its centre).
- * Null if the light is inside the token.
- */
-export function tokenBlocker(
-  from: Point,
-  c: Point,
-  size: number,
-): { seg: Segment; fade: [number, number] } | null {
-  const dx = c.x - from.x;
-  const dy = c.y - from.y;
-  const d = Math.hypot(dx, dy);
-  const r = (size / 2) * TOKEN_BODY;
-  if (d <= r) return null;
-  const ux = dx / d;
-  const uy = dy / d;
-  const back = size / 2;
-  const half = (r * (d + back)) / d;
-  const bx = c.x + ux * back;
-  const by = c.y + uy * back;
-  return {
-    seg: {
-      a: { x: bx + uy * half, y: by - ux * half },
-      b: { x: bx - uy * half, y: by + ux * half },
-    },
-    fade: [d + 0.6 * size, d + 1.8 * size],
-  };
 }
 
 /** A box in the world. */

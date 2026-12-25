@@ -27,6 +27,12 @@ const LIGHT_CURSORS: Record<LightPart, string> = {
   dim: "nwse-resize",
 };
 
+/** Where an element shows, without the rest of what it holds. */
+function whereSeen(c: ToolContext, element: SceneElement) {
+  const { x, y, w, h } = c.renderer.elevations.seen(element);
+  return { x, y, w, h };
+}
+
 /** The handle of the selection under a screen point, if any. */
 export function handleAt(c: ToolContext, screen: Point): Handle | null {
   const { selected, handles, group } = c.renderer.overlayState;
@@ -35,7 +41,7 @@ export function handleAt(c: ToolContext, screen: Point): Handle | null {
   const near = (p: Point) => Math.hypot(screen.x - p.x, screen.y - p.y) <= reach;
   if (group) return near(rotateHandlePosition(group, cam)) ? { kind: "rotate" } : null;
   if (!handles || selected.length !== 1) return null;
-  const element = selected[0]!;
+  const element = { ...selected[0]!, ...whereSeen(c, selected[0]!) };
   if (element.type === "light") {
     const under = lightHandles(element, cam).filter((h) => near(h.at));
     // The lamp's own handle can sit under a ring's when the light is small; the rings win.
@@ -71,7 +77,8 @@ function resize(c: ToolContext, element: SceneElement, corner: Corner): Gesture 
   return {
     kind: "resize",
     keepsHandles: true,
-    move(e, world) {
+    move(e, pointer) {
+      const world = c.renderer.elevations.level(element, pointer);
       let t: Transform;
       if (element.type === "token") {
         const raw = resizeFromCorner(element, corner, world, true);
@@ -95,7 +102,8 @@ function rotate(c: ToolContext, element: SceneElement): Gesture {
   return {
     kind: "rotate",
     keepsHandles: true,
-    move(e, world) {
+    move(e, pointer) {
+      const world = c.renderer.elevations.level(element, pointer);
       // Shift snaps to 15° steps.
       const rot = rotationTowards(element, world, e.shiftKey ? 15 : 0);
       c.renderer.previews.set(element.id, { ...element, rot });
@@ -144,7 +152,8 @@ function light(c: ToolContext, element: LightElement, part: LightPart): Gesture 
   return {
     kind: "light",
     keepsHandles: true,
-    move(e, world) {
+    move(e, pointer) {
+      const world = c.renderer.elevations.level(element, pointer);
       c.renderer.previews.set(
         element.id,
         dragLight(element, part, world, e.altKey, c.renderer.grid.size),

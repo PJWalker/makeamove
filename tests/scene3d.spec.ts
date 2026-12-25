@@ -4,6 +4,8 @@ import { createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import ElevationField from "../src/table/ElevationField";
 import SceneRenderer from "../src/scene/renderer";
+import { storeHeights } from "../src/media/heights";
+import { putBlob } from "../src/platform/blobs";
 import { DEFAULT_GRID } from "../src/scene/grid";
 import type { SceneElement, TokenElement } from "../src/scene/types";
 
@@ -107,24 +109,33 @@ const pixel = (image: ImageData, x: number, y: number) => [
   ...image.data.slice((y * SIZE.width + x) * 4, (y * SIZE.width + x) * 4 + 4),
 ];
 
-test("the 3D canvas keeps token footprints fixed and projects elevation-dependent shadows", async () => {
+test("the 3D canvas draws tokens whole and gives only those on the ground an overhead shadow", async () => {
   const { renderer, snapshot, close } = await mountScene();
   try {
     renderer.setElements([floor, token]);
     const ground = await snapshot();
-    expect(pixel(ground, 185, 150)[0]).toBeGreaterThan(200);
-    expect(pixel(ground, 185, 150)[1]).toBeLessThan(50);
+    // Beside the letter on it, which leans with it.
+    expect(pixel(ground, 175, 150)[0]).toBeGreaterThan(200);
+    expect(pixel(ground, 175, 150)[1]).toBeLessThan(50);
     expect(pixel(ground, 270, 210)[0]).toBeGreaterThan(245);
 
-    renderer.setElements([floor, { ...token, elevation: 10 }]);
-    await expect.poll(async () => pixel(await snapshot(), 270, 210)[0]).toBeLessThan(240);
+    const flying = { ...token, elevation: 10 };
+    renderer.setElements([floor, flying]);
+    await expect
+      .poll(async () => {
+        await snapshot();
+        return renderer.elevations.heightOf(flying);
+      })
+      .toBe(2 * DEFAULT_GRID.size);
     const raised = await snapshot();
-    expect(pixel(raised, 185, 150)[0]).toBeGreaterThan(200);
-    expect(pixel(raised, 185, 150)[1]).toBeLessThan(50);
+    // Where a shadow from overhead would fall.
+    expect(pixel(raised, 270, 210)[0]).toBeGreaterThan(245);
+    expect(pixel(raised, 175, 150)[0]).toBeGreaterThan(200);
+    expect(pixel(raised, 175, 150)[1]).toBeLessThan(50);
 
     renderer.setElements([floor]);
     // It shrinks away, rather than going at once.
-    await expect.poll(async () => pixel(await snapshot(), 185, 150)[1]).toBeGreaterThan(245);
+    await expect.poll(async () => pixel(await snapshot(), 175, 150)[1]).toBeGreaterThan(245);
     const removed = await snapshot();
     expect(pixel(removed, 270, 210)[0]).toBeGreaterThan(245);
   } finally {
@@ -317,6 +328,101 @@ test("the flat map keeps its shape when the canvas shrinks and grows", async () 
       ] as const)
         expect(redAt(x, y), `outside at ${width} wide`).toBeGreaterThan(200);
     }
+  } finally {
+    close();
+  }
+});
+
+test("a lamp casts each token's shadow away from it, and off the ground the shadow comes loose", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const lamp: SceneElement = {
+    ...base,
+    id: "lamp",
+    type: "light",
+    layer: "over",
+    x: 60,
+    y: 200,
+    w: 20,
+    h: 20,
+    bright: 500,
+    dim: 600,
+    colour: "#ffffff",
+  };
+  const figure = { ...token, x: 150, y: 200, w: 60, h: 60 };
+  const red = async (x: number, y: number) => pixel(await snapshot(), x, y)[0]!;
+  try {
+    renderer.setLighting({ enabled: true, darkness: 1 }, null, false);
+    renderer.setElements([floor, lamp, figure]);
+    // The lamp flares up as it's lit, and the token drops in.
+    await expect.poll(() => red(250, 60)).toBeGreaterThan(200);
+    const lit = await red(100, 200);
+    await expect.poll(() => red(188, 200)).toBeLessThan(lit - 70);
+    // Only behind the token: not beside it, nor past the shadow's end.
+    expect(await red(188, 260)).toBeGreaterThan(lit - 40);
+    expect(await red(320, 200)).toBeGreaterThan(lit - 40);
+    // The top of the token itself stays lit.
+    expect(await red(165, 200)).toBeGreaterThan(200);
+
+    // Raised, its shadow falls further off, clear of its foot.
+    renderer.setElements([floor, lamp, { ...figure, elevation: 4 }]);
+    await expect.poll(() => red(260, 200)).toBeLessThan(lit - 70);
+  } finally {
+    close();
+  }
+});
+
+test("a token on raised ground shows where the ground does, and rises and falls as it moves", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  // A map with a tall block over its right half, green where it's high and black where it's low.
+  const [width, height] = [400, 300];
+  const image = new OffscreenCanvas(width, height);
+  const context = image.getContext("2d")!;
+  context.fillStyle = "#000000";
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#00ff00";
+  context.fillRect(width / 2, 0, width / 2, height);
+  const hash = await putBlob(await image.convertToBlob({ type: "image/png" }));
+  const data = Uint8Array.from({ length: width * height }, (_, i) =>
+    i % width >= width / 2 ? 255 : 0,
+  );
+  const relief = await storeHeights({ width, height, data });
+  const map: SceneElement = {
+    ...base,
+    id: "map",
+    type: "map",
+    layer: "map",
+    image: { hash, mime: "image/png", width, height },
+    relief,
+    // Eight cells, so the block leans out as far as anything can.
+    peak: 40,
+    x: 250,
+    y: 200,
+    w: width,
+    h: height,
+  };
+  const red = (image: ImageData, x: number, y: number) => {
+    const [r, g] = pixel(image, Math.round(x), Math.round(y));
+    return r! > 150 && g! < 100;
+  };
+  const { elevation: _, ...grounded } = token;
+  const walker = { ...grounded, name: "", x: 120, y: 200, w: 40, h: 40 };
+  const high = { ...walker, x: 400 };
+  try {
+    renderer.setElements([map, walker]);
+    await expect.poll(async () => pixel(await snapshot(), 440, 200)[1]).toBeGreaterThan(150);
+    expect(red(await snapshot(), 120, 200)).toBe(true);
+    renderer.setElements([map, high]);
+    const middle = SIZE.width / 2;
+    const lean = 1 + 0.14;
+    // Its far edge is past where it would be on the floor, by the ground's lean.
+    await expect
+      .poll(async () => red(await snapshot(), middle + (high.x - middle) * lean + 15, 200))
+      .toBe(true);
+    expect(renderer.place(high).x).toBe(high.x);
+    renderer.setElements([map, walker]);
+    await expect.poll(async () => red(await snapshot(), 120, 200)).toBe(true);
+    // It sinks to the low ground, rather than dropping at once.
+    await expect.poll(() => renderer.elevations.heightOf(walker)).toBe(0);
   } finally {
     close();
   }

@@ -6,7 +6,6 @@ import {
   DoubleSide,
   LinearMipmapLinearFilter,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
@@ -19,37 +18,31 @@ import {
   WebGLRenderer,
 } from "three";
 import type { Application, Bounds, Container, Rectangle } from "pixi.js";
-import { easeOut } from "../ease";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
-import { reducedMotion } from "../../ui/transition";
+import { leanOf } from "../relief";
 import { AT_REST } from "../tokenMotion";
+import LampLights from "./lamps/lampLights";
+import type { LampOrders } from "./lamps/lampLights";
+import type { Figure } from "./lamps/figures";
+import type { LightingLayer } from "./lighting";
 import { cellOf } from "./motions";
-import ResizableTexture from "./resizableTexture";
+import drawPasses from "./passes";
 import type { RenderState } from "./state";
+import { disposeSurface, paint, raster, surface } from "./surface";
+import type { Surface } from "./surface";
 import type { View } from "./view";
-
-interface Surface {
-  canvas: HTMLCanvasElement;
-  texture: ResizableTexture;
-  mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
-}
 
 interface TokenSurface extends Surface {
   side: Mesh<CylinderGeometry, MeshStandardMaterial>;
-  height: number;
-  from: number;
-  target: number;
-  start: number;
   key: string;
   source: Container | null;
+  /** As lamps meet it, where it's drawn now. */
+  figure: Figure | null;
   /** What its picture was drawn at, in px per map unit. */
   resolution: number;
 }
 
-type Pass = { id: string; view: View } | { roots: Container[] };
-
-const RISE_MS = 200;
 const LOOK = {
   white: 0xff_ff_ff,
   shadowSize: 2048,
@@ -62,36 +55,6 @@ const LOOK = {
   lightSlope: 0.3,
 };
 
-function surface(): Surface {
-  const canvas = document.createElement("canvas");
-  const texture = new ResizableTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.generateMipmaps = false;
-  const mesh = new Mesh(
-    new PlaneGeometry(1, 1),
-    new MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  return { canvas, texture, mesh };
-}
-
-function paint(s: Surface, source: HTMLCanvasElement) {
-  if (s.canvas.width !== source.width || s.canvas.height !== source.height) {
-    s.canvas.width = source.width;
-    s.canvas.height = source.height;
-  }
-  const context = s.canvas.getContext("2d");
-  if (!context) throw new Error("The 3D scene's texture canvas is unavailable.");
-  context.clearRect(0, 0, s.canvas.width, s.canvas.height);
-  context.drawImage(source, 0, 0);
-  s.texture.needsUpdate = true;
-}
-
 /**
  * The part of the map a token's picture covers. Pixi cuts a picture's size down
  * to whole units, which would shave its right and bottom edges, so this rounds
@@ -99,13 +62,6 @@ function paint(s: Surface, source: HTMLCanvasElement) {
  */
 function pictureFrame(bounds: Bounds): Rectangle {
   return bounds.rectangle.clone().ceil().pad(1);
-}
-
-function disposeSurface(s: Surface) {
-  s.mesh.removeFromParent();
-  s.mesh.geometry.dispose();
-  s.mesh.material.dispose();
-  s.texture.dispose();
 }
 
 const PICTURE = {
@@ -137,7 +93,9 @@ function tokenTextureKey(view: View, transform: Transform): string {
 }
 
 /**
- * Three.js owns the visible canvas, geometry, camera and overhead shadows.
+ * Three.js owns the visible canvas, geometry, camera, lamps and shadows: soft
+ * ones from an overhead light under what's on the ground, and longer ones from
+ * each lamp (lamps/).
  * Retained Pixi drawings supply textures, keeping its exact fog/annotation
  * stack and existing hit coordinates. The orthographic camera never tilts:
  * elevation changes height and shadows, not the token's map footprint.
@@ -155,6 +113,9 @@ export default class ThreeScene {
   private readonly tokens = new Map<string, TokenSurface>();
   private readonly failed = new Set<string>();
   private shadowKey = "";
+  private readonly lamps = new LampLights();
+  /** What's lit whatever the lamps do. */
+  private readonly lit = surface();
   private zoom: number | null = null;
   /** When this frame stops redrawing pictures to suit the zoom; null until it starts. */
   private redrawUntil: number | null = null;
@@ -179,6 +140,8 @@ export default class ThreeScene {
       this.light.target,
       new AmbientLight(LOOK.white, LOOK.ambient),
       this.shadow,
+      this.lamps.wash,
+      this.lamps.dark,
     );
     this.renderer.domElement.dataset["sceneRenderer"] = "3d";
     this.renderer.domElement.setAttribute("aria-label", "Top-down 3D game canvas");
@@ -211,6 +174,8 @@ export default class ThreeScene {
     if (this.settling !== null) clearTimeout(this.settling);
     for (const layer of this.layers) disposeSurface(layer);
     for (const token of this.tokens.values()) disposeToken(token);
+    disposeSurface(this.lit);
+    this.lamps.dispose();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
     this.light.shadow.map?.dispose();
@@ -226,7 +191,6 @@ export default class ThreeScene {
     const { view, order } = pass;
     const s = this.state;
     let token = this.tokens.get(element.id);
-    const target = element.elevation ?? 0;
     if (!token) {
       token = {
         ...surface(),
@@ -234,12 +198,9 @@ export default class ThreeScene {
           new CylinderGeometry(LOOK.radius, LOOK.radius, 1, LOOK.segments, 1, true),
           new MeshStandardMaterial({ depthTest: false, depthWrite: false, transparent: true }),
         ),
-        height: target,
-        from: target,
-        target,
-        start: 0,
         key: "",
         source: null,
+        figure: null,
         resolution: 0,
       };
       token.side.rotation.x = Math.PI / 2;
@@ -252,23 +213,17 @@ export default class ThreeScene {
       token.mesh.material.blendDst = OneMinusSrcAlphaFactor;
       token.mesh.material.alphaTest = 0.02;
       token.mesh.material.shadowSide = DoubleSide;
-      token.mesh.castShadow = true;
       this.tokens.set(element.id, token);
       this.scene.add(token.mesh, token.side);
     }
-    const now = performance.now();
-    if (target !== token.target) {
-      token.from = token.height;
-      token.target = target;
-      token.start = now;
-    }
-    const progress = reducedMotion.matches ? 1 : Math.min(1, (now - token.start) / RISE_MS);
-    token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
     const box = pictureFrame(view.root.getLocalBounds());
     const transform = s.place(element);
     const { zoom, x, y } = s.camera;
-    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
+    const { lift, tilt, alpha, dx, dy, ...pose } = view.motion ?? AT_REST;
+    const high = s.elevations.heightOf(element);
+    // Nearer the eye, so bigger.
+    const scale = pose.scale * (1 + leanOf(high, s.elevations.slope));
     const cell = cellOf(s);
     const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
     const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
@@ -295,8 +250,9 @@ export default class ThreeScene {
       token.source = view.root;
       token.resolution = resolution;
     }
-    const pxPerUnit = s.grid.size / s.grid.unit;
-    const height = (token.height * pxPerUnit + lift * cell) * zoom;
+    // Only what stands on the ground has an overhead shadow, so it's drawn by a step's lift alone.
+    token.mesh.castShadow = !s.elevations.aloft(element);
+    const height = lift * cell * zoom;
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     token.mesh.position.set(cx, cy, height + thickness);
     token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
@@ -312,32 +268,48 @@ export default class ThreeScene {
     token.side.material.color.set(element.colour);
     token.side.material.opacity = view.root.groupAlpha * alpha;
     token.side.renderOrder = order;
-    return (blurred && !redraw) || (progress < 1 && token.from !== token.target);
+    token.figure = {
+      x: transform.x + dx * cell,
+      y: transform.y + dy * cell,
+      size: Math.min(transform.w, transform.h) * pose.scale,
+      base: high + lift * cell,
+      plane: high,
+      alpha: alpha * view.root.groupAlpha,
+      picture: token,
+    };
+    return blurred && !redraw;
   }
 
-  /** Draw on demand; returns whether a height change, or pictures left to redraw, need another frame. */
+  /** Draw on demand; returns whether pictures left to redraw need another frame. */
   render(
     app: Application,
     world: Container,
-    drawing: { views: ReadonlyMap<string, View>; flatChanged: boolean },
+    drawing: {
+      views: ReadonlyMap<string, View>;
+      lighting: LightingLayer;
+      flatChanged: boolean;
+    },
   ): boolean {
     const { width, height } = this.state.size;
     if (width <= 0 || height <= 0) return false;
     this.watchZoom();
     this.redrawUntil = null;
-    const passes = drawPasses(app, world, drawing.views);
+    const passes = drawPasses(app, world, drawing);
     for (const layer of this.layers) layer.mesh.visible = false;
     for (const token of this.tokens.values()) {
       token.mesh.visible = false;
       token.side.visible = false;
+      token.figure = null;
     }
+    const lampOrders: LampOrders = { dark: null, wash: null };
     let layerIndex = 0;
     let moving = false;
     let firstToken = -1;
     const seen = new Set<string>();
     for (const [index, pass] of passes.entries()) {
       const order = index * 2 + 2;
-      if ("roots" in pass) {
+      if ("lamps" in pass) lampOrders[pass.lamps] = order;
+      else if ("roots" in pass) {
         let layer = this.layers[layerIndex];
         const fresh = !layer;
         if (!layer) {
@@ -368,6 +340,7 @@ export default class ThreeScene {
           if (token) {
             token.mesh.visible = false;
             token.side.visible = false;
+            token.figure = null;
           }
         }
       }
@@ -403,6 +376,30 @@ export default class ThreeScene {
     this.shadow.scale.set(width, height, 1);
     this.shadow.visible = firstToken >= 0;
     this.shadow.renderOrder = firstToken - 1;
+    const { lighting } = drawing;
+    const lit = lampOrders.dark !== null && lighting.lit.bounds.isValid;
+    if (lit && drawing.flatChanged) raster(app, [lighting.lit], this.lit);
+    const { elevations, heightsPainted } = this.state;
+    this.lamps.draw(this.renderer, this.camera, {
+      ground: {
+        maps: elevations.grounds,
+        tallest: elevations.tallest,
+        slope: elevations.slope,
+        middle: elevations.middle(),
+        painted: heightsPainted,
+      },
+      size: this.state.size,
+      camera: this.state.camera,
+      cell: cellOf(this.state),
+      lamps: lighting.lamps,
+      // In the order they're drawn, so the one on top is the one that's lit.
+      figures: [...this.tokens.values()]
+        .toSorted((a, b) => a.mesh.renderOrder - b.mesh.renderOrder)
+        .flatMap((token) => token.figure ?? []),
+      dark: lighting.dark,
+      lit: lit ? this.lit.texture : null,
+      orders: lampOrders,
+    });
     const shadowKey = [
       width,
       height,
@@ -413,6 +410,7 @@ export default class ThreeScene {
                 t.mesh.position.toArray(),
                 t.mesh.scale.toArray(),
                 t.mesh.rotation.z,
+                t.mesh.castShadow,
                 t.texture.version,
               ].join(":"),
             ]
@@ -431,58 +429,4 @@ function disposeToken(token: TokenSurface) {
   token.side.removeFromParent();
   token.side.geometry.dispose();
   token.side.material.dispose();
-}
-
-/** Contiguous flat drawings stay together; a token splits the stack. */
-function drawPasses(app: Application, world: Container, views: ReadonlyMap<string, View>): Pass[] {
-  const byRoot = new Map([...views].map(([id, view]) => [view.root, { id, view }]));
-  const passes: Pass[] = [];
-  let roots: Container[] = [];
-  const add = (root: Container) => {
-    if (!root.visible) return;
-    const token = byRoot.get(root);
-    if (token) {
-      if (roots.length > 0) passes.push({ roots });
-      roots = [];
-      passes.push(token);
-    } else roots.push(root);
-  };
-  const strata = app.stage.children.flatMap((root) => (root === world ? world.children : [root]));
-  for (const stratum of strata) {
-    if (!stratum.visible) continue;
-    if (stratum.children.some((child) => byRoot.has(child))) {
-      for (const child of stratum.children) add(child);
-    } else add(stratum);
-  }
-  if (roots.length > 0) passes.push({ roots });
-  return passes;
-}
-
-/** Render one slice, restoring every visibility flag even on failure. */
-function raster(app: Application, roots: Container[], target: Surface) {
-  const included = new Set(roots);
-  const ancestors = new Set<Container>();
-  for (const root of roots) {
-    let { parent } = root;
-    while (parent) {
-      ancestors.add(parent);
-      ({ parent } = parent);
-    }
-  }
-  const saved = new Map<Container, boolean>();
-  const isolate = (root: Container) => {
-    if (included.has(root)) return;
-    for (const child of root.children) {
-      saved.set(child, child.visible);
-      child.visible &&= included.has(child) || ancestors.has(child);
-      if (child.visible) isolate(child);
-    }
-  };
-  try {
-    isolate(app.stage);
-    app.render();
-    paint(target, app.canvas);
-  } finally {
-    for (const [root, visible] of saved) root.visible = visible;
-  }
 }

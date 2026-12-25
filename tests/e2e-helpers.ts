@@ -84,9 +84,14 @@ export async function addRelationshipAtDepthThree(page: Page, name: string) {
 /**
  * Wait for view transitions and other animations to finish. A transition
  * counts from when it starts, before its update has run and anything animates.
+ * Animations driven by scrolling never finish, so they don't count.
  */
 export async function settled(page: Page) {
   await page.waitForFunction(
-    () => !inTransition() && document.documentElement.getAnimations({ subtree: true }).length === 0,
+    () =>
+      !inTransition() &&
+      document.documentElement
+        .getAnimations({ subtree: true })
+        .every((animation) => animation.timeline !== document.timeline),
   );
 }

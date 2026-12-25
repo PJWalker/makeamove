@@ -65,7 +65,7 @@ export function DungeonWorldNpcSheet(properties: SheetProperties) {
           kind: "counters",
           items: [
             { label: "HP", resource: "hp", max: "maxHp" },
-            { label: "Max HP", data: "maxHp", input: true },
+            { label: "Max HP", data: "maxHp", min: 1 },
           ],
         }}
       />
