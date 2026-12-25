@@ -2210,9 +2210,6 @@
     }
   },
   "src/scene/render/lighting.ts": {
-    "@typescript-eslint/class-methods-use-this": {
-      "count": 1
-    },
     "@typescript-eslint/no-magic-numbers": {
       "count": 16
     },

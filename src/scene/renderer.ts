@@ -427,12 +427,11 @@ export default class SceneRenderer implements RenderState {
 
   private readonly shown = (token: TokenElement) => this.tokenShown(token);
 
-  /** Lay sight and fog over raised ground, clear of the tokens shown over it, and draw what those stand over. */
+  /** Lay solid dark, sight and fog over raised ground, clear of the tokens shown over it, and draw what those stand over. */
   private layCovers() {
     const { resolution } = this.app.renderer;
-    if (this.lightingLayer.sightLayer.visible)
-      this.lightingLayer.sightCover.follow(this, resolution);
-    if (this.fogLayer.view.visible) this.fogLayer.laid.follow(this, resolution);
+    const { darkCover, sightCover } = this.lightingLayer;
+    for (const cover of [darkCover, sightCover, this.fogLayer.laid]) cover.follow(this, resolution);
     this.sightClearing.draw(this, this.shown);
     this.fogClearing.draw(this, this.shown);
     this.stems.draw(this.shown);

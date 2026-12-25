@@ -46,6 +46,7 @@ export default class ReliefCover {
   }
 
   follow(s: RenderState, resolution: number) {
+    if (!this.root.visible) return;
     const { grounds, slope, lift } = s.elevations;
     const raised = slope === 0 && lift === 0 ? [] : grounds;
     const changed = this.fit(raised);

@@ -10,7 +10,7 @@ import { hashPhase } from "../tokenMotion";
 import ReliefCover from "./reliefCover";
 import type { RenderState } from "./state";
 import { SightMesh } from "./sightMesh";
-import { flat } from "./style";
+import { flat, WHITE } from "./style";
 
 /** A scene's lighting: whether it's on, and how dark it is where no light reaches (0 to 1). */
 export interface Lighting {
@@ -61,6 +61,26 @@ function shine(colour: string): LampLight["colour"] {
 }
 
 /**
+ * A glowing effect: dim light through it, in its colour, at its strength
+ * (its colour's opacity), softening towards its edge in nested rings. Each is
+ * given with how much of the dark it lifts, and its colour.
+ */
+function glow(
+  element: EffectElement,
+  ring: (poly: number[], fill: { lift: number; tint: { color: number; alpha: number } }) => void,
+) {
+  const colour = new Color(element.colour);
+  const rings = GLOW_RINGS.length;
+  // Rings that together lift the dark by half (dim light) in the middle.
+  const lift = 1 - (1 - 0.5 * colour.alpha) ** (1 / rings);
+  const tint = { color: colour.toNumber(), alpha: (0.14 * colour.alpha) / rings };
+  for (const k of GLOW_RINGS) {
+    const outline = shapeOutline(element, element.w * k, element.h * k);
+    ring(flat(outline.map((p) => fromLocal(element, p))), { lift, tint });
+  }
+}
+
+/**
  * Light and sight: the lamps, for the 3D scene to light (lamps/lampLights.ts), the
  * areas and effects that are lit or dark whatever the lamps do, and fog over
  * what the viewers can't see.
@@ -90,6 +110,8 @@ export class LightingLayer {
   /** Areas of solid dark, over everything else. */
   private readonly lightDark = new Graphics();
   private readonly sightG = new Graphics();
+  /** Areas of solid dark, laid over raised ground. */
+  readonly darkCover = new ReliefCover(this.lightDark);
   /** The cover over what's out of sight, laid over raised ground. */
   readonly sightCover = new ReliefCover(this.sightLayer);
   private readonly sights = new Map<string, SightMesh>();
@@ -189,7 +211,9 @@ export class LightingLayer {
       for (const element of placed) {
         if (element.type !== "effect" || !element.glow || s.hidden.has(element.id)) continue;
         const { x, y, w, h } = s.elevations.seen(element);
-        this.glow({ ...element, x, y, w, h }, this.lightLayer.visible ? erase : null, glowTint);
+        glow({ ...element, x, y, w, h }, (poly, { tint }) => glowTint.poly(poly).fill(tint));
+        if (this.lightLayer.visible)
+          glow(element, (poly, { lift }) => erase.poly(poly).fill({ color: WHITE, alpha: lift }));
       }
     }
     // Nothing to draw needs no texture drawn for it.
@@ -229,24 +253,6 @@ export class LightingLayer {
       if (seeing.has(id)) continue;
       sight.destroy();
       this.sights.delete(id);
-    }
-  }
-
-  /**
-   * A glowing effect: dim light through it, in its colour, at its strength
-   * (its colour's opacity), softening towards its edge in nested rings.
-   */
-  private glow(element: EffectElement, erase: Graphics | null, tint: Graphics) {
-    const colour = new Color(element.colour);
-    const rings = GLOW_RINGS.length;
-    // Rings that together lift the dark by half (dim light) in the middle.
-    const lift = 1 - (1 - 0.5 * colour.alpha) ** (1 / rings);
-    for (const k of GLOW_RINGS) {
-      const poly = flat(
-        shapeOutline(element, element.w * k, element.h * k).map((p) => fromLocal(element, p)),
-      );
-      erase?.poly(poly).fill({ color: 0xff_ff_ff, alpha: lift });
-      tint.poly(poly).fill({ color: colour.toNumber(), alpha: (0.14 * colour.alpha) / rings });
     }
   }
 
