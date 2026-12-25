@@ -39,6 +39,12 @@ describe("line of sight", () => {
     expect(ends.b.y).toBeCloseTo(100);
   });
 
+  it("can’t be seen through where two walls meet", () => {
+    const walls = blockingSegments([wall(50, -210, 50, 0), wall(50, 0, 50, 70)]);
+    expect(blocked({ x: 0, y: 0 }, { x: 100, y: 0 }, walls)).toBe(true);
+    expect(blocked({ x: 15, y: -35 }, { x: 85, y: 35 }, walls)).toBe(true);
+  });
+
   it("stops at walls, but not at open doors", () => {
     const o = { x: 0, y: 0 };
     const walls = blockingSegments([wall(50, -200, 50, 200)]);

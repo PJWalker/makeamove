@@ -1,7 +1,7 @@
 import { fromLocal, shapePolygon } from "./geometry";
 import type { Point } from "./grid";
 import { distanceToSegment } from "./stroke";
-import type { SceneElement, Transform } from "./types";
+import type { SceneElement, Transform, WallElement } from "./types";
 
 /*
  * Line of sight and light (M12). Walls are segments that block sight;
@@ -44,20 +44,27 @@ export function wallEnds(element: {
   };
 }
 
-/** The segments that block sight: every wall but open doors. */
-export function blockingSegments(elements: readonly SceneElement[]): Segment[] {
-  return elements.flatMap((element) =>
-    element.type === "wall" && !(element.door && element.open) ? [wallEnds(element)] : [],
-  );
+/** What a door part way through swinging blocks, or null if it's at rest. */
+type Ajar = (door: WallElement) => Segment[] | null;
+
+/** The segments that block sight: every wall but open doors, and what's in the way of those swinging. */
+export function blockingSegments(
+  elements: readonly SceneElement[],
+  ajar: Ajar = () => null,
+): Segment[] {
+  return elements.flatMap((element) => {
+    if (element.type !== "wall") return [];
+    return ajar(element) ?? (element.door && element.open ? [] : [wallEnds(element)]);
+  });
 }
 
 /**
  * The segments that block sight but not light: walls, and the edges of
  * effects that obscure (fog), which can't be seen into, out of or through.
  */
-export function sightSegments(elements: readonly SceneElement[]): Segment[] {
+export function sightSegments(elements: readonly SceneElement[], ajar?: Ajar): Segment[] {
   return [
-    ...blockingSegments(elements),
+    ...blockingSegments(elements, ajar),
     ...elements.flatMap((element) => {
       if (element.type !== "effect" || !element.obscures) return [];
       const poly = shapePolygon(element);
@@ -66,12 +73,20 @@ export function sightSegments(elements: readonly SceneElement[]): Segment[] {
   ];
 }
 
-/** Whether anything in `segments` stands between a and b. */
+/** Twice the area, in square px, that a point and a line make when the point's as good as on it. */
+const ON_LINE = 1e-3;
+
+/** Whether anything in `segments` stands between a and b, ends included, so nothing's seen through where two walls meet. */
 export function blocked(a: Point, b: Point, segments: Segment[]): boolean {
   const cross = (o: Point, p: Point, q: Point) =>
     (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  // Which side of the line from a to b, where rounding counts as on it.
+  const side = (p: Point) => {
+    const across = cross(a, b, p);
+    return Math.abs(across) < ON_LINE ? 0 : across;
+  };
   return segments.some(
-    (s) => cross(a, b, s.a) * cross(a, b, s.b) < 0 && cross(s.a, s.b, a) * cross(s.a, s.b, b) < 0,
+    (s) => side(s.a) * side(s.b) <= 0 && cross(s.a, s.b, a) * cross(s.a, s.b, b) < 0,
   );
 }
 

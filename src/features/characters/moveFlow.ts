@@ -26,7 +26,7 @@ export function startMove(
   characterId: string,
   move: ActionDef,
   targets?: MoveTarget[],
-  initialChoice?: Pick<MoveChoice, "extra">,
+  { choice, area }: { choice?: Pick<MoveChoice, "extra">; area?: string } = {},
 ) {
   if (sessionMoveUsed(campaign, characterId, move)) return;
   batch(() => {
@@ -41,11 +41,12 @@ export function startMove(
         moveId: move.id,
         characterId,
         ...(targets ? { targets } : {}),
-        ...(initialChoice ? { choice: initialChoice } : {}),
+        ...(area ? { area } : {}),
+        ...(choice ? { choice } : {}),
       });
     else {
       campaign.moves.ask(null);
-      void makeMove(campaign, characterId, move, {}, targets);
+      void makeMove(campaign, characterId, move, {}, { targets, area });
     }
   });
 }
@@ -55,7 +56,7 @@ export function makeMove(
   characterId: string,
   move: ActionDef,
   choice: MoveChoice = {},
-  targets?: MoveTarget[],
+  { targets, area }: { targets?: MoveTarget[] | undefined; area?: string | undefined } = {},
 ) {
   const system = systemOf(campaign);
   const c = getCharacter(campaign, characterId);
@@ -91,6 +92,7 @@ export function makeMove(
       characterName: c.name,
       ...result,
       ...(result.targets?.length ? { targets: result.targets } : {}),
+      ...(area ? { area } : {}),
     },
     { id: device.value.id, name: myName(campaign) },
   );

@@ -13,8 +13,8 @@ import { flat } from "./style";
 /** A scene's fog of war: how it's revealed, and what its characters have seen. */
 export interface FogOfWar {
   mode: FogMode;
-  /** What characters have seen, each a polygon in the world. */
-  explored: Point[][];
+  /** What characters have seen, by the key of where from, each a polygon in the world. */
+  explored: ReadonlyMap<string, Point[]>;
 }
 
 /** How strongly the GM sees the fog, so they can tell what players see and still see under it. */
@@ -28,7 +28,7 @@ const GM_STRENGTH = 0.45;
  */
 export class FogOfWarLayer {
   readonly view = new Container();
-  fog: FogOfWar = { mode: "none", explored: [] };
+  fog: FogOfWar = { mode: "none", explored: new Map() };
   /** Whether this device sees under the fog (the GM's). */
   seeAll = false;
   private readonly cover = new Graphics();
@@ -66,12 +66,17 @@ export class FogOfWarLayer {
     const clearRevealed = this.clearRevealed.clear();
     const coverHidden = this.coverHidden.clear();
     cover.rect(box.x, box.y, box.w, box.h).fill({ color: UNSEEN, alpha });
-    for (const poly of explored) clearExplored.poly(flat(poly)).fill({ color: 0xff_ff_ff });
-    for (const element of s.elements) {
+    for (const [key, poly] of explored)
+      clearExplored
+        .poly(flat(poly))
+        .fill({ color: 0xff_ff_ff, alpha: s.motions.dissolved(`explored:${key}`) });
+    for (const element of [...s.elements, ...s.motions.leaving()]) {
       if (element.type !== "fog" || s.hidden.has(element.id)) continue;
       const poly = flat(shapePolygon({ ...element, ...s.previews.get(element.id) }));
-      if (element.force === "reveal") clearRevealed.poly(poly).fill({ color: 0xff_ff_ff });
-      else coverHidden.poly(poly).fill({ color: UNSEEN, alpha });
+      const there = s.motions.dissolved(element.id);
+      if (element.force === "reveal")
+        clearRevealed.poly(poly).fill({ color: 0xff_ff_ff, alpha: there });
+      else coverHidden.poly(poly).fill({ color: UNSEEN, alpha: alpha * there });
     }
     const from = sight?.from ?? [];
     this.setLamps(from.length);
@@ -130,7 +135,8 @@ export class FogOfWarLayer {
       cover: {
         hidden: fogShapes("hide"),
         revealed: fogShapes("reveal"),
-        explored: mode === "auto" && this.fog.explored.some((poly) => insidePolygon(poly, p)),
+        explored:
+          mode === "auto" && this.fog.explored.values().some((poly) => insidePolygon(poly, p)),
         inSight,
       },
     };

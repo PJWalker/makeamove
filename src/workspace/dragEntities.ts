@@ -6,6 +6,7 @@ import { linkLabel } from "../features/notes/targets";
 import { callKey } from "../kernel/commands";
 import type { EntityGraphic } from "../media/images";
 import type { TokenElement } from "../scene/types";
+import type { ItemInstance } from "../features/characters/types";
 import type { ItemDef } from "../systems/types";
 import type { CampaignContext } from "./campaignContext";
 import { pinToHotbar } from "./commands/campaign";
@@ -55,6 +56,21 @@ const canGive = (context: CampaignContext, characterId: string) => {
   const character = getCharacter(context.campaign, characterId);
   return !!character && canEdit(context.campaign, character);
 };
+
+/** Handing an item in someone's inventory to whoever it's dropped on. */
+export function giftOf(
+  context: CampaignContext,
+  from: string,
+  item: ItemInstance,
+  equip = false,
+): NonNullable<DragEntity["give"]> {
+  return {
+    kind: "item",
+    to: (characterId) => void context.execute(giveItem, { characterId, item, from, equip }),
+    canGive: (characterId) =>
+      characterId !== from && canGive(context, from) && canGive(context, characterId),
+  };
+}
 
 /** How a token looks, to carry over to the token it's dragged as. */
 const tokenLook = (token: TokenElement) => ({
@@ -178,20 +194,14 @@ export function actionEntity(context: CampaignContext, key: string, label: strin
   };
   const command = call?.command;
   if ((command === useItem || command === equipItem) && parameters.itemId) {
-    const item = getCharacter(
-      context.campaign,
-      actingCharacterId(context.campaign),
-    )?.inventory.find((entry) => entry.id === parameters.itemId);
-    if (item)
+    const me = getCharacter(context.campaign, actingCharacterId(context.campaign));
+    const item = me?.inventory.find((entry) => entry.id === parameters.itemId);
+    if (me && item)
       return {
         label,
         pin,
         token: { name: item.name, icon: item.icon ?? "bag", itemDefId: item.defId ?? item.id },
-        give: {
-          kind: "item",
-          to: (characterId) => void context.execute(giveItem, { characterId, item, equip: true }),
-          canGive: (characterId) => canGive(context, characterId),
-        },
+        give: giftOf(context, me.id, item, true),
       };
   }
   const target = linkTargetOf(command, parameters);

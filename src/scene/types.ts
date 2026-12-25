@@ -4,7 +4,9 @@ import type {
   EntityGraphic,
   EntityGraphicRef as EntityGraphicReference,
 } from "../media/images";
+import type { DoorKnown } from "./doorRules";
 import type { ElementLayer } from "./fog";
+import type { MoveStyle } from "./moveTime";
 
 /*
  * Scene elements as plain values. Each is stored as a Y.Map of these fields
@@ -88,6 +90,8 @@ export interface TokenElement extends Base {
   hideBars?: boolean;
   /** Height above the map, in the grid's distance units. Missing means ground level. */
   elevation?: number;
+  /** How it gets about, which decides how its moves play out. Missing means it walks. */
+  moveStyle?: MoveStyle;
 }
 
 /** A token is only drawn plain if it has an image to show. */
@@ -189,12 +193,14 @@ export interface TextElement extends Base, TextStyle {
 /**
  * A wall (M12): a segment along its length (w) through its centre, at its
  * rotation, that blocks sight and light. A door is a wall the GM can open.
- * Only the GM sees walls.
+ * Only the GM sees walls; players see the doors they know of.
  */
 export interface WallElement extends Base {
   type: "wall";
   door?: boolean;
   open?: boolean;
+  /** Whether players know a door is there, once found or as the GM chose (doorRules.ts). Missing means not found yet. */
+  known?: Exclude<DoorKnown, "unfound">;
 }
 
 /** A light (M12): bright light out to one radius, dim light out to another, in world px. Only the GM sees the lamp itself. */

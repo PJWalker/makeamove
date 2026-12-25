@@ -398,7 +398,6 @@ export default class SceneController implements ToolContext {
   // State
 
   private refresh() {
-    this.revision.value++;
     // Players never get what's hidden from them; the GM sees it faded.
     const all = this.scene.views();
     const hidden = new Set(
@@ -426,6 +425,8 @@ export default class SceneController implements ToolContext {
     }
     this.updateMapColour();
     this.checkAligning();
+    // Last, so whoever's watching reads the scene as it is now.
+    this.revision.value++;
   }
 
   /**
@@ -803,6 +804,9 @@ export default class SceneController implements ToolContext {
     this.renderer.invalidate("elements", "overlay");
   }
 
+  /** Item tokens this device has carried to where they were dropped, so they needn't be shown going there again. */
+  readonly carried = new Set<string>();
+
   /** Shrink a scene item token into its drop point before transferring it. */
   animateItemTokenDrop(id: string, clientX: number, clientY: number, complete: () => void) {
     const original = this.byId.get(id);
@@ -824,6 +828,7 @@ export default class SceneController implements ToolContext {
     const finish = () => {
       this.renderer.previews.delete(id);
       this.itemTokenDropFrame = 0;
+      this.carried.add(id);
       this.renderer.invalidate("previews", "overlay");
       complete();
     };
@@ -1069,10 +1074,13 @@ export default class SceneController implements ToolContext {
 
   /**
    * Change elements' properties as one undo step; text is resized to fit.
-   * Turning a door back into a wall forgets whether it was open.
+   * Turning a door back into a wall forgets whether it was open, and who knew of it.
    */
   setProps(ids: string[], patch: ElementPatch) {
-    const fixed = "door" in patch && patch.door === false ? { ...patch, open: undefined } : patch;
+    const fixed =
+      "door" in patch && patch.door === false
+        ? { ...patch, open: undefined, known: undefined }
+        : patch;
     this.scene.update(
       ids.flatMap((id) => {
         const element = this.byId.get(id);
