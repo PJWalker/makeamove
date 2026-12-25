@@ -95,7 +95,7 @@ function useSelectionBar(controller: SceneController) {
   if (sel.length > 0 && sel !== last) setLast(sel);
   const shown = tool === "select" && sel.length > 0 && !pressing;
   const els = sel.length > 0 ? sel : last;
-  const b = bounds(els);
+  const b = bounds(els.map((element) => controller.renderer.elevations.seen(element)));
 
   // Over the selection, or under it where there's no room above; inside the scene's open space.
   useLayoutEffect(() => {

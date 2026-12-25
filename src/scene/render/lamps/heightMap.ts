@@ -1,33 +1,43 @@
-import { Mesh, NearestFilter, Scene, ShaderMaterial, WebGLRenderTarget } from "three";
+import { Mesh, NearestFilter, Scene, ShaderMaterial, Vector2, WebGLRenderTarget } from "three";
 import type { OrthographicCamera, PlaneGeometry, WebGLRenderer } from "three";
-import { figureHeight } from "../../figure";
-import { FLAT, NUMBERS, OVER } from "./blending";
+import { FLAT, NUMBER_PAIRS, OVER } from "./blending";
+import { topOf } from "./figures";
 import type { Lit } from "./figures";
+import GroundHeights from "./groundHeights";
 
-/** How high what's drawn at each pixel stands: the floor, or the top of a token's figure. */
+/**
+ * How high what's drawn at each pixel stands: the ground, or the top of a
+ * token's figure. And how high it's drawn as being, which for a token is
+ * where its feet are.
+ */
 export default class HeightMap {
   readonly target = new WebGLRenderTarget(1, 1, {
-    ...NUMBERS,
+    ...NUMBER_PAIRS,
     minFilter: NearestFilter,
     magFilter: NearestFilter,
   });
   private readonly scene = new Scene();
+  private readonly grounds: GroundHeights;
   private readonly meshes: Mesh<PlaneGeometry, ShaderMaterial>[] = [];
 
   private readonly quad: PlaneGeometry;
 
   constructor(quad: PlaneGeometry) {
     this.quad = quad;
+    this.grounds = new GroundHeights(quad);
+    this.scene.add(this.grounds.group);
   }
 
-  draw(renderer: WebGLRenderer, camera: OrthographicCamera, { figures, cell }: Lit) {
+  draw(renderer: WebGLRenderer, camera: OrthographicCamera, lit: Lit) {
+    const { figures, cell } = lit;
+    this.grounds.follow(lit);
     while (this.meshes.length < figures.length) {
       const mesh = new Mesh(
         this.quad,
         new ShaderMaterial({
           ...FLAT,
           ...OVER,
-          uniforms: { map: { value: null }, uHeight: { value: 0 } },
+          uniforms: { map: { value: null }, uHeights: { value: new Vector2() } },
           vertexShader: /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -37,10 +47,10 @@ void main() {
           fragmentShader: /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D map;
-uniform float uHeight;
+uniform vec2 uHeights;
 void main() {
   float a = texture2D(map, vUv).a;
-  gl_FragColor = vec4(uHeight * a, 0.0, 0.0, a);
+  gl_FragColor = vec4(uHeights * a, 0.0, a);
 }`,
         }),
       );
@@ -57,7 +67,7 @@ void main() {
       mesh.scale.copy(picture.mesh.scale);
       mesh.renderOrder = index;
       mesh.material.uniforms["map"]!.value = picture.texture;
-      mesh.material.uniforms["uHeight"]!.value = figure.base + figureHeight(figure.size, cell);
+      mesh.material.uniforms["uHeights"]!.value.set(topOf(figure, cell), figure.plane);
     }
     renderer.setClearColor(0x00_00_00, 0);
     renderer.setRenderTarget(this.target);
@@ -66,6 +76,7 @@ void main() {
 
   dispose() {
     this.target.dispose();
+    this.grounds.dispose();
     for (const mesh of this.meshes) mesh.material.dispose();
   }
 }

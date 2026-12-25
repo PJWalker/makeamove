@@ -1,6 +1,6 @@
 import DistanceField from "./DistanceField";
 
-/** How high a token is, in scene units. */
+/** How high something is over the scene's floor, in scene units. */
 function ElevationField({
   value,
   unit,

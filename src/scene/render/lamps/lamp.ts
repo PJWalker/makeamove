@@ -1,12 +1,13 @@
 import { Mesh, ShaderMaterial, Vector2, Vector4, WebGLCubeRenderTarget } from "three";
 import type { PlaneGeometry, Texture } from "three";
 import { lampHeight } from "../../figure";
+import { leanOf } from "../../relief";
 import { lightReach } from "../../vision";
 import type { LampLight } from "../lighting";
 import { packWalls, WALL_NUMBERS } from "../wallShade";
 import { CUT, FLAT, NUMBERS, OVER } from "./blending";
 import type { LampView } from "./crowd";
-import { gap, radiusOf } from "./figures";
+import { gap, radiusOf, topOf } from "./figures";
 import type { Lit } from "./figures";
 import { lampFragment, quadVertex } from "./lampShader";
 
@@ -29,6 +30,8 @@ export default class Lamp {
     uNearest: { value: 0 },
     uHeights: { value: null as Texture | null },
     uPixels: { value: new Vector2(1, 1) },
+    uMiddle: { value: new Vector2() },
+    uSlope: { value: 0 },
   };
   readonly cut: Mesh<PlaneGeometry, ShaderMaterial>;
   readonly wash: Mesh<PlaneGeometry, ShaderMaterial>;
@@ -56,13 +59,18 @@ export default class Lamp {
     const { x: cx, y: cy, zoom } = scene.camera;
     const { at, bright, dim } = lamp;
     const reach = lightReach(bright, dim);
-    // A lamp on a token is carried: it's as high over the token's feet as others are over the
-    // floor, and shines round whoever carries it.
+    // A lamp on a token is carried, unless it's been put above or below them: it's as high over
+    // the token's feet as others are over the ground, and shines round whoever carries it.
     const carriers = new Set(
-      scene.figures.filter((f) => Math.hypot(f.x - at.x, f.y - at.y) <= radiusOf(f)),
+      scene.figures.filter(
+        (f) =>
+          Math.hypot(f.x - at.x, f.y - at.y) <= radiusOf(f) &&
+          (lamp.hangs || (lamp.height >= f.base && lamp.height <= topOf(f, scene.cell))),
+      ),
     );
-    const height =
-      lampHeight(scene.cell) + Math.max(0, ...[...carriers].map((figure) => figure.base));
+    const height = lamp.hangs
+      ? Math.max(lamp.height, ...[...carriers].map((f) => f.base + lampHeight(scene.cell)))
+      : lamp.height;
     const range = Math.hypot(reach, height);
     const near = scene.figures.filter(
       (f) =>
@@ -71,7 +79,13 @@ export default class Lamp {
         Math.hypot(f.x - at.x, f.y - at.y) - radiusOf(f) < reach,
     );
     const from = { x: at.x, y: at.y, height };
-    u.uBox.value.set(at.x - reach, at.y - reach, reach * 2, reach * 2);
+    // Room for what's lit to lean out on high ground, as far as it can.
+    const { middle, slope, tallest } = scene.ground;
+    const most = leanOf(Math.max(tallest, ...scene.figures.map((f) => f.plane)), slope);
+    const span = reach + most * (Math.hypot(at.x - middle.x, at.y - middle.y) + reach * 2);
+    u.uBox.value.set(at.x - span, at.y - span, span * 2, span * 2);
+    u.uMiddle.value.set(middle.x, middle.y);
+    u.uSlope.value = slope;
     u.uLamp.value.set(at.x, at.y, height, lamp.radius);
     u.uFalloff.value = [bright, dim, lamp.level];
     u.uColour.value = lamp.colour;
@@ -98,7 +112,7 @@ export default class Lamp {
     u.uDistances.value = this.views?.texture ?? null;
     for (const mesh of [this.cut, this.wash]) {
       mesh.position.set(at.x * zoom + cx, -(at.y * zoom + cy), 0);
-      mesh.scale.set(reach * 2 * zoom, reach * 2 * zoom, 1);
+      mesh.scale.set(span * 2 * zoom, span * 2 * zoom, 1);
     }
   }
 

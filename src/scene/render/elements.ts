@@ -55,6 +55,8 @@ export default class ElementLayer {
   /** Elements to fade in or out at the next sync: just shown to this player, or just hidden. */
   private revealed: ReadonlySet<string> = new Set();
   private concealed: ReadonlySet<string> = new Set();
+  /** Elements last drawn off their places, for being off the floor. */
+  private readonly leaning = new Set<string>();
   /** Heights being painted, by map. */
   private readonly heights = new Map<string, HeightField>();
   /** Whether a token's character is down. */
@@ -151,6 +153,27 @@ export default class ElementLayer {
     return animating;
   }
 
+  /** A map's heights as they're drawn now; null if it has none, or they haven't loaded. */
+  heightsOf(id: string): HeightField | null {
+    return this.views.get(id)?.relief?.field ?? null;
+  }
+
+  /** Put what's off the floor where its height makes it show. */
+  syncElevations() {
+    const s = this.state;
+    for (const [id, view] of this.views) {
+      const element = s.byId.get(id);
+      if (!element) continue;
+      const place = s.place(element);
+      const seen = s.elevations.seen(element);
+      if (seen === place && !this.leaning.has(id)) continue;
+      if (seen === place) this.leaning.delete(id);
+      else this.leaning.add(id);
+      // The 3D scene sizes a token itself, so its picture needn't be redrawn as it rises.
+      view.apply(element.type === "token" ? { ...place, x: seen.x, y: seen.y } : seen);
+    }
+  }
+
   /** Show a map with heights being painted; null for its own. */
   paintHeights(id: string, field: HeightField | null) {
     if (field) this.heights.set(id, field);
@@ -203,6 +226,7 @@ export default class ElementLayer {
     for (const [id, view] of this.views) {
       if (seen.has(id)) continue;
       this.views.delete(id);
+      this.leaning.delete(id);
       // A token taken off the scene in sight shrinks away; what's hidden only fades.
       const shrinks = view.pose !== undefined && view.root.visible && !this.concealed.has(id);
       const layer = (shrinks || this.concealed.has(id)) && this.layerOf(view);

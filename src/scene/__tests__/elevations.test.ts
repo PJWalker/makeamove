@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vite-plus/test";
+import type { HeightField } from "../../media/heights";
+import { DEFAULT_GRID } from "../grid";
+import { HIGHEST } from "../relief";
+import { Elevations } from "../render/elevations";
+import type { LightElement, MapElement, SceneElement, TokenElement } from "../types";
+
+const CELL = 70;
+const base = { rot: 0, z: "a0", locked: false, createdBy: "gm" };
+/** Ten cells across, its right half two cells (10 ft) higher than its left. */
+const map: MapElement = {
+  ...base,
+  id: "map",
+  type: "map",
+  layer: "map",
+  image: { hash: "m", mime: "image/png", width: 10, height: 10 },
+  peak: 10,
+  x: CELL * 5,
+  y: CELL * 5,
+  w: CELL * 10,
+  h: CELL * 10,
+};
+const WIDE = 100;
+const field: HeightField = {
+  width: WIDE,
+  height: WIDE,
+  data: Uint8Array.from({ length: WIDE * WIDE }, (_, i) => (i % WIDE >= WIDE / 2 ? HIGHEST : 0)),
+};
+const hero: TokenElement = {
+  ...base,
+  id: "hero",
+  type: "token",
+  layer: "token",
+  name: "Hero",
+  colour: "#ff0000",
+  x: CELL * 2,
+  y: CELL * 5,
+  w: CELL,
+  h: CELL,
+};
+const lamp: LightElement = {
+  ...base,
+  id: "lamp",
+  type: "light",
+  layer: "over",
+  x: CELL * 8,
+  y: CELL * 5,
+  w: 40,
+  h: 40,
+  bright: 300,
+  dim: 600,
+  colour: "#ffffff",
+};
+
+function sceneOf(...elements: SceneElement[]) {
+  const scene = {
+    grid: DEFAULT_GRID,
+    camera: { x: 0, y: 0, zoom: 1 },
+    size: { width: 400, height: 700 },
+    elements: [map, ...elements] as SceneElement[],
+    heightsShown: false,
+    place: (element: SceneElement) => element,
+    heightsOf: () => field,
+  };
+  const elevations = new Elevations(scene);
+  let now = 0;
+  const settle = () => {
+    now += 50;
+    return elevations.settle(now);
+  };
+  settle();
+  return { scene, elevations, settle };
+}
+
+describe("what's on the ground", () => {
+  it("rises with it as it moves, a little at a time", () => {
+    const { scene, elevations, settle } = sceneOf(hero);
+    expect(elevations.heightOf(hero)).toBe(0);
+    const climbed = { ...hero, x: CELL * 8 };
+    scene.elements = [map, climbed];
+    expect(settle()).toBe(true);
+    expect(elevations.heightOf(climbed)).toBeGreaterThan(0);
+    expect(elevations.heightOf(climbed)).toBeLessThan(CELL * 2);
+    for (let i = 0; i < 30; i++) settle();
+    expect(elevations.heightOf(climbed)).toBe(CELL * 2);
+    expect(elevations.reading(climbed)).toBe(10);
+  });
+
+  it("shows where the ground under it does", () => {
+    const climbed = { ...hero, x: CELL * 8 };
+    const { elevations } = sceneOf(climbed);
+    const seen = elevations.seen(climbed);
+    expect(seen.x).toBeGreaterThan(climbed.x);
+    // Dragged to where it shows, it's where it was.
+    const back = elevations.under(hero, seen);
+    expect(back.x).toBeCloseTo(climbed.x);
+    expect(back.y).toBeCloseTo(climbed.y);
+  });
+});
+
+it("a flying token keeps its own height over whatever ground is lower", () => {
+  const flying = { ...hero, elevation: 30 };
+  const over = { ...flying, id: "over", x: CELL * 8 };
+  const { elevations } = sceneOf(flying, over);
+  expect(elevations.heightOf(flying)).toBe(CELL * 6);
+  expect(elevations.heightOf(over)).toBe(CELL * 6);
+});
+
+it("a lamp hangs over the ground until it's given a height, which may be lower", () => {
+  const low = { ...lamp, id: "low", elevation: 12 };
+  const { elevations } = sceneOf(lamp, low);
+  expect(elevations.reading(lamp)).toBe(20);
+  expect(elevations.reading(low)).toBe(12);
+  // Put back to where it hangs, it has no height of its own again.
+  expect(elevations.elevationFor(low, 20)).toBeUndefined();
+  expect(elevations.elevationFor(lamp, 12)).toBe(12);
+});

@@ -29,6 +29,7 @@ import { FogOfWarLayer } from "./render/fogOfWar";
 import type { FogOfWar } from "./render/fogOfWar";
 import { LightingLayer } from "./render/lighting";
 import type { Lighting } from "./render/lighting";
+import { Elevations } from "./render/elevations";
 import { Motions } from "./render/motions";
 import { OverlayLayer } from "./render/overlay";
 import type { OverlayState } from "./render/overlay";
@@ -84,6 +85,7 @@ export default class SceneRenderer implements RenderState {
     Container
   >;
   readonly motions: Motions = new Motions(this);
+  readonly elevations: Elevations = new Elevations(this);
   /** Plays what happens on the scene: actions, items changing hands, conditions. */
   readonly spectacle: Spectacle = new Spectacle(this);
   private readonly gridLayer = new GridLayer();
@@ -324,9 +326,17 @@ export default class SceneRenderer implements RenderState {
     this.invalidate("presence");
   }
 
+  heightsOf(mapId: string): HeightField | null {
+    return this.elementLayer.heightsOf(mapId);
+  }
+
+  /** How many times heights being painted have changed. */
+  heightsPainted = 0;
+
   /** Show a map with heights being painted; null for its own. */
   showHeights(mapId: string, field: HeightField | null) {
     this.elementLayer.paintHeights(mapId, field);
+    this.heightsPainted++;
     this.invalidate("elements");
   }
 
@@ -354,6 +364,9 @@ export default class SceneRenderer implements RenderState {
       this.world.scale.set(this.camera.zoom);
       d.grid = d.overlay = true;
     }
+    const rising = this.elevations.settle(performance.now());
+    if (rising) d.lighting = d.overlay = true;
+    if (flatChanged) this.elementLayer.syncElevations();
     this.elementLayer.track(this.app.renderer.resolution);
     if (d.elements || d.previews) d.overlay = true;
     if (d.grid) this.gridLayer.draw(this);
@@ -385,7 +398,7 @@ export default class SceneRenderer implements RenderState {
     );
     const flickering = this.lightingLayer.flicker();
     this.dirty = { ...CLEAN };
-    const rising = this.three!.render(this.app, this.world, {
+    const redrawing = this.three!.render(this.app, this.world, {
       views: this.elementLayer.tokenViews(),
       lighting: this.lightingLayer,
       flatChanged,
@@ -394,7 +407,8 @@ export default class SceneRenderer implements RenderState {
     if (this.conditions.animating) this.invalidate("overlay");
     if (this.tokenLabels.animating) this.invalidate("overlay");
     if (moving) this.invalidate();
-    if (rising) this.invalidate();
+    if (redrawing) this.invalidate();
+    if (rising) this.invalidate("lighting", "overlay");
     if (motion.active)
       this.invalidate("overlay", ...(motion.lighting ? ["lighting" as const] : []));
     if (effects && effects.playing) this.invalidate("presence");

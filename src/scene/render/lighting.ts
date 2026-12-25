@@ -21,6 +21,10 @@ export interface Lighting {
 export interface LampLight {
   id: string;
   at: Point;
+  /** How high it is over the scene's floor, in world px. */
+  height: number;
+  /** Whether it's left to hang where it will, so it's carried by a token it's on. */
+  hangs: boolean;
   /** How big the lamp itself is: how soft its shadows are. */
   radius: number;
   bright: number;
@@ -163,6 +167,8 @@ export class LightingLayer {
         const lamp: LampLight = {
           id: element.id,
           at: centre,
+          height: s.elevations.heightOf(element),
+          hangs: element.elevation === undefined,
           radius: Math.min(t.w, t.h) / 2,
           bright,
           dim,
@@ -181,7 +187,8 @@ export class LightingLayer {
       }
       for (const element of placed) {
         if (element.type !== "effect" || !element.glow || s.hidden.has(element.id)) continue;
-        this.glow(element, this.lightLayer.visible ? erase : null, glowTint);
+        const { x, y, w, h } = s.elevations.seen(element);
+        this.glow({ ...element, x, y, w, h }, this.lightLayer.visible ? erase : null, glowTint);
       }
     }
     // Nothing to draw needs no texture drawn for it.

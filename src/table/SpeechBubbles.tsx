@@ -140,7 +140,7 @@ export default SpeechBubbles;
 function tokenRect(controller: SceneController, tokenId: string): DOMRect | null {
   const token = controller.allElements().find((element) => element.id === tokenId);
   if (!token) return null;
-  const b = bounds([controller.renderer.place(token)]);
+  const b = bounds([controller.renderer.elevations.seen(token)]);
   if (!b) return null;
   const host = controller.host.getBoundingClientRect();
   const cam = controller.renderer.camera;

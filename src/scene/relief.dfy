@@ -13,20 +13,68 @@ function JSFloorDiv(a: int, b: int): int
 
 function MathMinReal(a: real, b: real): real { if a <= b then a else b }
 
-function leanOf(height: real, zoom: real): real
-  requires (height >= (0 as real))
+function slopeOf(tallest: real, zoom: real): real
+  requires (tallest >= (0 as real))
   requires (zoom > (0 as real))
 {
-  MathMinReal(MAX_LEAN, ((height * zoom) / (CAMERA_HEIGHT as real)))
+  if ((tallest * zoom) <= (MAX_LEAN * (CAMERA_HEIGHT as real))) then
+    (zoom / (CAMERA_HEIGHT as real))
+  else
+    (MAX_LEAN / tallest)
 }
 
-lemma leanOf_ensures(height: real, zoom: real)
-  requires (height >= (0 as real))
+lemma slopeOf_ensures(tallest: real, zoom: real)
+  requires (tallest >= (0 as real))
   requires (zoom > (0 as real))
-  ensures ((0 as real) <= leanOf(height, zoom))
-  ensures (leanOf(height, zoom) <= MAX_LEAN)
-  ensures ((height == (0 as real)) ==> (leanOf(height, zoom) == (0 as real)))
+  ensures (slopeOf(tallest, zoom) > (0 as real))
+  ensures ((slopeOf(tallest, zoom) * tallest) <= MAX_LEAN)
 {
+}
+
+function leanOf(height: real, slope: real): real
+  requires (height >= (0 as real))
+  requires (slope >= (0 as real))
+{
+  MathMinReal(MAX_LEAN, (height * slope))
+}
+
+lemma leanOf_ensures(height: real, slope: real)
+  requires (height >= (0 as real))
+  requires (slope >= (0 as real))
+  ensures ((0 as real) <= leanOf(height, slope))
+  ensures (leanOf(height, slope) <= MAX_LEAN)
+  ensures ((height == (0 as real)) ==> (leanOf(height, slope) == (0 as real)))
+  ensures (((height * slope) <= MAX_LEAN) ==> (leanOf(height, slope) == (height * slope)))
+{
+}
+
+function heightBetween(a: real, b: real, part: real): real
+  requires ((0 as real) <= part)
+  requires (part <= (1 as real))
+{
+  (a + ((b - a) * part))
+}
+
+lemma ProductBounds(whole: real, part: real)
+  requires whole >= 0.0 && 0.0 <= part <= 1.0
+  ensures 0.0 <= whole * part <= whole
+{
+  assert whole * (1.0 - part) >= 0.0;
+  assert whole * (1.0 - part) == whole - whole * part;
+}
+
+lemma heightBetween_ensures(a: real, b: real, part: real)
+  requires ((0 as real) <= part)
+  requires (part <= (1 as real))
+  ensures ((a <= b) ==> ((a <= heightBetween(a, b, part)) && (heightBetween(a, b, part) <= b)))
+  ensures ((b <= a) ==> ((b <= heightBetween(a, b, part)) && (heightBetween(a, b, part) <= a)))
+{
+  if a <= b {
+    ProductBounds(b - a, part);
+  } else {
+    ProductBounds(a - b, part);
+    assert (b - a) * part == -((a - b) * part);
+  }
 }
 
 function leanOut(at: real, middle: real, lean: real): real
