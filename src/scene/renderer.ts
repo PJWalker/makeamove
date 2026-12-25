@@ -21,6 +21,7 @@ import { measureSdfText } from "./render/sdfText";
 import { CANVAS_FONTS } from "./render/style";
 import ElementLayer from "./render/elements";
 import GridLayer from "./render/grid";
+import { Spectacle } from "./render/spectacle";
 import { stack } from "./fog";
 import type { Stratum } from "./fog";
 import { FogOfWarLayer } from "./render/fogOfWar";
@@ -45,6 +46,8 @@ export interface PinTarget {
 
 /** How long between frames when tokens are only hovering in place, in ms. */
 const HOVER_FRAME_MS = 33;
+/** How long between frames when conditions are showing on tokens, in ms. */
+const LASTING_FRAME_MS = 50;
 
 // Skip drawing elements that are off screen.
 extensions.add(CullerPlugin);
@@ -80,6 +83,8 @@ export default class SceneRenderer implements RenderState {
     Container
   >;
   readonly motions: Motions = new Motions(this);
+  /** Plays what happens on the scene: actions, items changing hands, conditions. */
+  readonly spectacle: Spectacle = new Spectacle(this);
   private readonly gridLayer = new GridLayer();
   private readonly elementLayer = new ElementLayer(this, this.layers);
   private readonly lightingLayer = new LightingLayer(this);
@@ -101,6 +106,8 @@ export default class SceneRenderer implements RenderState {
   private settled = false;
   /** Whether the next frame is only for tokens hovering in place, which leaves the flat drawings alone. */
   private hoverOnly = false;
+  /** Whether a condition is showing on a token, and so moving. */
+  private lasting = false;
   private hoverTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
   /**
    * What needs redrawing. previews: only drag transforms moved, not the
@@ -191,6 +198,7 @@ export default class SceneRenderer implements RenderState {
       grid: this.gridLayer.view,
       tint: lighting.tintLayer,
       light: lighting.lightLayer,
+      effects: this.spectacle.view,
       sight: lighting.sightLayer,
       fog: this.fogLayer.view,
     };
@@ -214,6 +222,8 @@ export default class SceneRenderer implements RenderState {
     });
     this.resizeObserver.observe(host);
     // Images missing before peers connected get another go once they can be fetched.
+    this.spectacle.shown = (token) => this.tokenShown(token);
+    this.spectacle.clear = (p) => !this.unseen(p);
     this.stopFetcherWatch =
       this.peers?.onAvailable(() => {
         this.elementLayer.rebuildAll();
@@ -289,6 +299,7 @@ export default class SceneRenderer implements RenderState {
   /** Take the scene away, so the next one's elements are simply there, rather than arriving. */
   leaveScene() {
     this.motions.clear();
+    this.spectacle.clearAll();
     this.setElements([]);
     this.motions.clear();
     this.settled = false;
@@ -343,6 +354,8 @@ export default class SceneRenderer implements RenderState {
       (token) => !this.tokenShown(token),
     );
     this.syncPins();
+    const effects = flatChanged && this.spectacle.draw(performance.now());
+    if (effects) this.lasting = effects.lasting;
     if (d.overlay) {
       const unseen = (element: SceneElement) => this.unseenMoving(element);
       this.draftLayer.draw(this.draft, this.layers, this.camera.zoom);
@@ -368,16 +381,23 @@ export default class SceneRenderer implements RenderState {
     if (moving) this.invalidate();
     if (rising) this.invalidate();
     if (motion.active) this.invalidate("overlay", ...(motion.lighting ? ["lighting" as const] : []));
+    if (effects && effects.playing) this.invalidate("presence");
     this.keepHovering();
   }
 
-  /** Draw flying and swimming tokens a few times a second, for as long as any show. */
+  /** Keep drawing tokens that hover or bob, and conditions that show on a token, for as long as any do. */
   private keepHovering() {
     clearTimeout(this.hoverTimer);
-    if (this.frame || !this.motions.restless((id) => this.elementLayer.shows(id))) return;
-    this.hoverTimer = globalThis.setTimeout(() => {
-      this.requestFrame();
-    }, HOVER_FRAME_MS);
+    if (this.frame) return;
+    const hovering = this.motions.restless((id) => this.elementLayer.shows(id));
+    if (!hovering && !this.lasting) return;
+    this.hoverTimer = globalThis.setTimeout(
+      () => {
+        if (this.lasting) this.invalidate("presence");
+        else this.requestFrame();
+      },
+      this.lasting ? LASTING_FRAME_MS : HOVER_FRAME_MS,
+    );
   }
 
   /** The size text takes when drawn on the map, in world px. */
@@ -392,6 +412,7 @@ export default class SceneRenderer implements RenderState {
   /** What marks each token: a pip per condition, and a ring on the one whose turn it is. */
   setTokenMarks(marksFor: (tokenId: string, characterId?: string) => TokenMarks) {
     this.conditions.marksFor = marksFor;
+    this.spectacle.marksFor = marksFor;
     this.invalidate("overlay");
   }
 

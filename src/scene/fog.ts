@@ -132,11 +132,14 @@ export function tokenShows(mode: FogMode, t: TokenView): boolean {
 
 /**
  * What the scene is painted in, bottom to top: its element layers (see
- * types.ts LAYERS), with the grid, light, sight and fog between them.
+ * types.ts LAYERS), with the grid, light, effects (what actions look like),
+ * sight and fog between them. Effects shine in the dark, but stay under sight
+ * and fog, so they never give away what those hide.
  * Only the layer above the fog is ever seen over it.
  */
 export type Stratum =
   | "aboveFog"
+  | "effects"
   | "fog"
   | "grid"
   | "light"
@@ -153,13 +156,25 @@ export type ElementLayer = "aboveFog" | "map" | "over" | "token" | "under";
 /** The order the strata are painted in, bottom to top. */
 export function stack(): Stratum[] {
   //@ verify
-  return ["map", "grid", "under", "token", "over", "tint", "light", "sight", "fog", "aboveFog"];
+  return [
+    "map",
+    "grid",
+    "under",
+    "token",
+    "over",
+    "tint",
+    "light",
+    "effects",
+    "sight",
+    "fog",
+    "aboveFog",
+  ];
 }
 
 /** Where a stratum is painted: higher is on top. */
 export function height(s: Stratum): number {
   //@ verify
-  //@ ensures 0 <= \result && \result < 10
+  //@ ensures 0 <= \result && \result < 11
   //@ ensures stack()[\result] === s
   if (s === "map") return 0;
   if (s === "grid") return 1;
@@ -168,9 +183,24 @@ export function height(s: Stratum): number {
   if (s === "over") return 4;
   if (s === "tint") return 5;
   if (s === "light") return 6;
-  if (s === "sight") return 7;
-  if (s === "fog") return 8;
-  return 9;
+  if (s === "effects") return 7;
+  if (s === "sight") return 8;
+  if (s === "fog") return 9;
+  return 10;
+}
+
+/**
+ * Effects are painted over the dark, but under everything that hides places.
+ * @public A proof, not called.
+ */
+export function effectsHidden(): boolean {
+  //@ verify
+  //@ ensures \result
+  return (
+    height("effects") > height("light") &&
+    height("effects") < height("sight") &&
+    height("effects") < height("fog")
+  );
 }
 
 /** The stratum an element layer is painted in. */

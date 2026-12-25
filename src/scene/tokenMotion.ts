@@ -165,10 +165,13 @@ export function idlePose(style: MoveStyle, time: number, phase: number): Pose {
 export const restless = (style: MoveStyle | undefined) => style === "fly" || style === "swim";
 
 /** What can happen to a token where it stands. */
-export type Reaction = "arrive" | "cheer" | "crit" | "drop" | "flinch";
+export type Reaction = "arrive" | "cast" | "cheer" | "crit" | "dodge" | "drop" | "flinch" | "lunge";
 
 export const REACTION_MS: Record<Reaction, number> = {
   arrive: 520,
+  cast: 320,
+  dodge: 420,
+  lunge: 340,
   drop: 260,
   flinch: 420,
   crit: 700,
@@ -184,6 +187,20 @@ export function reactionPose(kind: Reaction, elapsed: number, away: Point = { x:
       const fall = span(p, 0, 0.55);
       const height = fall < 1 ? 1.6 * (1 - fall ** 2) : 0.28 * arch(span(p, 0.55, 1));
       return { ...AT_REST, ...lifted(height), alpha: span(p, 0, 0.25) };
+    }
+    case "lunge": {
+      // Quick in, slower back.
+      const reach = 0.42 * (p < 0.38 ? easeOut(p / 0.38) : 1 - easeInOut(span(p, 0.38, 1)));
+      return { ...AT_REST, dx: away.x * reach, dy: away.y * reach };
+    }
+    case "cast": {
+      // It leans back, then throws itself behind it.
+      const reach = 0.12 * Math.sin(p * Math.PI * 2);
+      return { ...AT_REST, dx: -away.x * reach, dy: -away.y * reach };
+    }
+    case "dodge": {
+      const aside = 0.3 * arch(p);
+      return { ...AT_REST, dx: away.x * aside, dy: away.y * aside };
     }
     case "drop": {
       return { ...AT_REST, scale: 1 - 0.07 * arch(p) };
