@@ -8,7 +8,6 @@ import Button from "../../ui/Button";
 import { Counter } from "../../workspace/sheetParts";
 import { giveItem, setData } from "../../workspace/commands/characters";
 import { useCampaign } from "../../workspace/campaignContext";
-import parseInputNumber from "../../lib/number";
 import { STRUGGLES, struggleOfEntry } from "./struggles";
 import type { Struggle } from "./struggles";
 import { addTreasureBoxes, wealthTierForBoxes, MAX_TREASURE_BOXES } from "./wealth";
@@ -50,6 +49,7 @@ function StruggleSection({
 }) {
   const context = useCampaign();
   const { track } = struggle;
+  const progress = Number(sheet.c.data["struggleProgress"] ?? track?.initial ?? 0);
   return (
     <section className="form-section sheet-section" aria-label="Current Struggle">
       <h3 className="sheet-heading">{struggle.name}</h3>
@@ -58,27 +58,19 @@ function StruggleSection({
         <p>{struggle.text}</p>
       </details>
       {track && (
-        <label className="field">
-          {track.name}
-          <input
-            type="number"
-            min={0}
-            max={track.max}
-            step={1}
-            value={Number(sheet.c.data["struggleProgress"] ?? track.initial ?? 0)}
-            disabled={!sheet.editable}
-            onChange={(event) => {
-              const value = parseInputNumber(event.currentTarget.value);
-              if (
-                value !== undefined &&
-                Number.isInteger(value) &&
-                value >= 0 &&
-                value <= track.max
-              )
-                context.execute(setData, { id: sheet.c.id, key: "struggleProgress", value });
-            }}
-          />
-        </label>
+        <Counter
+          label={track.name}
+          value={progress}
+          max={track.max}
+          disabled={!sheet.editable}
+          onChange={(by) =>
+            context.execute(setData, {
+              id: sheet.c.id,
+              key: "struggleProgress",
+              value: Math.max(0, Math.min(track.max, progress + by)),
+            })
+          }
+        />
       )}
       <CharacterText
         campaign={sheet.campaign}
@@ -155,7 +147,6 @@ export function DungeonWorld2Sheet(properties: SheetProperties) {
         section={{
           kind: "derived",
           items: [
-            { label: "Armor", value: "armor" },
             {
               label: "Damage",
               value: "damage",
@@ -290,7 +281,7 @@ export function DungeonWorld2NpcSheet(properties: SheetProperties) {
           kind: "counters",
           items: [
             { label: "HP", resource: "hp", max: "maxHp" },
-            { label: "Max HP", data: "maxHp", input: true },
+            { label: "Max HP", data: "maxHp", min: 1 },
             { label: "Armor", data: "armor" },
           ],
         }}

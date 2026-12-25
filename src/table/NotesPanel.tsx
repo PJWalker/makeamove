@@ -260,7 +260,14 @@ function NoteList({
             tree="note"
             folderCommands={noteFolders}
             showList={showList}
-            emptyContent={notes.length === 0 ? <p className="empty">No pages yet.</p> : null}
+            emptyContent={
+              notes.length === 0 ? (
+                <div className="empty">
+                  <p>No pages yet.</p>
+                  <Button onClick={() => context.execute(newPage, {})}>Write a Page</Button>
+                </div>
+              ) : null
+            }
           />
         )}
       </div>

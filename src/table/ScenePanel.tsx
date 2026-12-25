@@ -102,6 +102,7 @@ function SceneDetail({ campaign, active }: { campaign: Campaign; active: SceneVi
     <div className="panel-scroll scene-panel">
       <input
         className="title"
+        data-pane-name
         value={active.name}
         aria-label="Scene name"
         onChange={(e) =>
@@ -147,6 +148,7 @@ function ScenePanel({ campaign }: { campaign: Campaign }) {
       layout={scenesLayout}
       level={level}
       title={active?.name ?? "Scenes"}
+      listTitle="Scenes"
       backLabel="Back to the scene list"
       onBack={() => {
         go("list");
@@ -192,7 +194,18 @@ function ScenePanel({ campaign }: { campaign: Campaign }) {
           showList={() => show("list")}
           emptyContent={
             scenes.length === 0 && folders.length === 0 ? (
-              <p className="empty">No scenes yet.</p>
+              <div className="empty">
+                <p>No scenes yet.</p>
+                {can(context, newScene, {}) && (
+                  <Button
+                    onClick={() => {
+                      if (context.execute(newScene, {})) go("detail");
+                    }}
+                  >
+                    Make a Scene
+                  </Button>
+                )}
+              </div>
             ) : null
           }
         />

@@ -132,7 +132,9 @@ function usePaletteDomEffects(params: {
   }, [context]);
 
   useEffect(() => {
-    listRef.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
+    listRef.current
+      ?.querySelector(`#palette-${String(activeIndex)}`)
+      ?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, activeListLength]);
 
   useEffect(() => {

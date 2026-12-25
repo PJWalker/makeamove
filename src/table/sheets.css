@@ -34,6 +34,16 @@
     display: grid;
     gap: var(--space-2);
   }
+  .sheet-new[data-tried] [data-missing] .option-picker-trigger {
+    outline: 1px solid var(--danger);
+  }
+  .creation-problems ul {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    list-style: none;
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
   .sheet-head {
     display: flex;
     align-items: center;

@@ -363,6 +363,7 @@ export function CharacterName({ c, editable }: { c: CharacterView; editable: boo
   return (
     <input
       className="sheet-name"
+      data-pane-name
       aria-label="Name"
       value={c.name}
       disabled={!editable}
