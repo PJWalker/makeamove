@@ -62,6 +62,33 @@ export function closePopup(dialog: HTMLDialogElement | null | undefined, onClose
   });
 }
 
+/** How long a menu may take to close before its pop-up stops waiting for the focus. */
+const MENU_CLOSE_MS = 1000;
+
+/**
+ * A menu gives focus back to what opened it as it closes, after the pop-up it
+ * opened has already shown. Take it back once the menu is gone, so Escape
+ * closes the pop-up in front.
+ */
+function focusAfterMenu(dialog: HTMLDialogElement) {
+  const started = performance.now();
+  const wait = () => {
+    if (performance.now() - started > MENU_CLOSE_MS) return;
+    if (document.querySelector("[data-context-menu]")) {
+      requestAnimationFrame(wait);
+      return;
+    }
+    // The menu's own hand-back is a frame after it goes.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (dialog.open && !dialog.contains(document.activeElement))
+          dialog.focus({ preventScroll: true });
+      }),
+    );
+  };
+  requestAnimationFrame(wait);
+}
+
 /** Open a pop-up (or bring it forward if it's already open). */
 export function openPopup(dialog: HTMLDialogElement | null | undefined) {
   if (!dialog) return;
@@ -71,6 +98,7 @@ export function openPopup(dialog: HTMLDialogElement | null | undefined) {
     return;
   }
   const at = originRect();
+  if (document.querySelector("[data-context-menu]")) focusAfterMenu(dialog);
   showFromOrigin(dialog, () => {
     dialog.show();
     if (at) placeOver(dialog, at);
