@@ -1,5 +1,6 @@
 import { Application, Container, CullerPlugin, extensions } from "pixi.js";
 import type { LinkRef as LinkReference } from "../features/notes/links";
+import type { HeightField } from "../media/heights";
 import type { PeerBlobs } from "../media/images";
 import type { TokenStat } from "../systems/types";
 import type { Camera } from "./camera";
@@ -142,6 +143,8 @@ export default class SceneRenderer implements RenderState {
   draft: Draft | null = null;
   /** What's proposed for adding, shown until it's added or dropped, whatever gestures come and go: walls found on a map. */
   proposal: Draft | null = null;
+  /** Whether maps' heights show, tinted: while the GM works on them. */
+  heightsShown = false;
   /** Show the GM's walls and lights (only the GM sees them). */
   showHelpers = false;
   /** The sorts of things whose GM helpers (lamps, areas, effect outlines) show: those the active tool can pick. */
@@ -319,6 +322,12 @@ export default class SceneRenderer implements RenderState {
   setPresence(marks: PresenceMark[]) {
     this.presence.setMarks(marks);
     this.invalidate("presence");
+  }
+
+  /** Show a map with heights being painted; null for its own. */
+  showHeights(mapId: string, field: HeightField | null) {
+    this.elementLayer.paintHeights(mapId, field);
+    this.invalidate("elements");
   }
 
   setGrid(grid: Grid) {

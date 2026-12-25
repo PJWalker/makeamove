@@ -1,7 +1,6 @@
-import { useState } from "react";
-import CommitInput from "../ui/CommitInput";
+import DistanceField from "./DistanceField";
 
-/** Height in scene units; a committed edit is one undoable scene change. */
+/** How high a token is, in scene units. */
 function ElevationField({
   value,
   unit,
@@ -11,25 +10,10 @@ function ElevationField({
   unit: string;
   onCommit: (elevation: number) => void;
 }) {
-  const [error, setError] = useState(false);
   return (
-    <label className="selection-bar-number" data-tutorial="token-elevation">
-      Elevation ({unit})
-      <CommitInput
-        type="number"
-        min={0}
-        step="any"
-        value={String(value)}
-        aria-invalid={error}
-        onCommit={(text) => {
-          const elevation = Number(text);
-          const invalid = text === "" || !Number.isFinite(elevation) || elevation < 0;
-          setError(invalid);
-          if (!invalid) onCommit(elevation);
-        }}
-      />
-      {error && <span role="alert">Enter a finite, non-negative height.</span>}
-    </label>
+    <div data-tutorial="token-elevation">
+      <DistanceField label="Elevation" value={value} unit={unit} onCommit={onCommit} />
+    </div>
   );
 }
 

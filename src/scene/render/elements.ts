@@ -1,6 +1,7 @@
 import { ColorMatrixFilter } from "pixi.js";
 import type { Container } from "pixi.js";
 import { doorShows } from "../doorRules";
+import type { HeightField } from "../../media/heights";
 import { downFrame } from "../downed";
 import type { DownTurn } from "../downed";
 import { kindOf } from "../tools";
@@ -54,6 +55,8 @@ export default class ElementLayer {
   /** Elements to fade in or out at the next sync: just shown to this player, or just hidden. */
   private revealed: ReadonlySet<string> = new Set();
   private concealed: ReadonlySet<string> = new Set();
+  /** Heights being painted, by map. */
+  private readonly heights = new Map<string, HeightField>();
   /** Whether a token's character is down. */
   downed: (token: TokenElement) => boolean = () => false;
 
@@ -148,10 +151,17 @@ export default class ElementLayer {
     return animating;
   }
 
+  /** Show a map with heights being painted; null for its own. */
+  paintHeights(id: string, field: HeightField | null) {
+    if (field) this.heights.set(id, field);
+    else this.heights.delete(id);
+    this.views.get(id)?.relief?.paint(field);
+  }
+
   /** Let views that draw by what's on screen (maps) follow the camera. */
   track(resolution: number) {
     const s = this.state;
-    for (const view of this.views.values()) view.track?.(s.camera, s.size, resolution);
+    for (const view of this.views.values()) view.track?.(s, resolution);
   }
 
   sync() {
@@ -181,10 +191,12 @@ export default class ElementLayer {
           s.peers,
         );
         this.views.set(element.id, view);
+        view.relief?.paint(this.heights.get(element.id) ?? null);
         // A new view isn't in a layer yet, so force a restack.
         this.order = "";
       }
       view.apply(s.place(element));
+      if (element.type === "map") view.relief?.set(element);
       this.settle(element.id, element.hidden ? HIDDEN_ALPHA : 1, fresh);
     }
     this.previewed = new Set(s.previews.keys());
@@ -204,16 +216,20 @@ export default class ElementLayer {
     }
     this.revealed = new Set();
     this.concealed = new Set();
-    // Restack only when the order (or a layer) actually changed.
+    this.restack();
+  }
+
+  /** Put the views in their layers in order, only when the order (or a layer) actually changed. */
+  private restack() {
+    const s = this.state;
     const order = s.elements.map((e) => `${e.layer}:${e.id}`).join(",");
-    if (order !== this.order) {
-      this.order = order;
-      for (const layer of LAYERS) this.layers[layer].removeChildren();
-      for (const element of s.elements)
-        this.layers[element.layer].addChild(this.views.get(element.id)!.root);
-      // What's fading out stays in its layer until it's gone.
-      for (const { view, layer } of this.leaving.values()) this.layers[layer].addChild(view.root);
-    }
+    if (order === this.order) return;
+    this.order = order;
+    for (const layer of LAYERS) this.layers[layer].removeChildren();
+    for (const element of s.elements)
+      this.layers[element.layer].addChild(this.views.get(element.id)!.root);
+    // What's fading out stays in its layer until it's gone.
+    for (const { view, layer } of this.leaving.values()) this.layers[layer].addChild(view.root);
   }
 
   /**
@@ -334,17 +350,7 @@ export default class ElementLayer {
       view.pose.rotation = Math.PI * frame.turn;
       view.pose.scale.set(frame.scale);
       view.grey = frame.grey;
-      let grey = this.greys.get(id);
-      if (frame.grey > 0) {
-        if (!grey) {
-          grey = new ColorMatrixFilter();
-          grey.desaturate();
-          grey.brightness(0.85, true);
-          this.greys.set(id, grey);
-        }
-        grey.alpha = frame.grey;
-        if (view.pose.filters?.[0] !== grey) view.pose.filters = grey;
-      } else if (view.pose.filters?.length) view.pose.filters = null;
+      this.greyOut(id, view.pose, frame.grey);
     }
     for (const id of this.turns.keys()) {
       if (this.views.has(id)) continue;
@@ -353,6 +359,23 @@ export default class ElementLayer {
       this.greys.delete(id);
     }
     return animating;
+  }
+
+  /** Take the color out of a token, by `amount` from 0 to 1. */
+  private greyOut(id: string, pose: Container, amount: number) {
+    if (amount <= 0) {
+      if (pose.filters?.length) pose.filters = null;
+      return;
+    }
+    let grey = this.greys.get(id);
+    if (!grey) {
+      grey = new ColorMatrixFilter();
+      grey.desaturate();
+      grey.brightness(0.85, true);
+      this.greys.set(id, grey);
+    }
+    grey.alpha = amount;
+    if (pose.filters?.[0] !== grey) pose.filters = grey;
   }
 
   setDropHighlight(tokenId: string | null) {

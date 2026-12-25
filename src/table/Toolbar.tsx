@@ -23,6 +23,7 @@ import { selectTool } from "../workspace/commands/core";
 import { menuFor } from "../workspace/commands/views";
 import EffectSightToggles from "./effectOptions";
 import { EFFECT_OPTIONS, FOG_FORCE_OPTIONS, SHAPE_OPTIONS } from "./effectOptionsData";
+import HeightOptions from "./HeightOptions";
 import TextStyleFields from "./TextStyleFields";
 import { useDockStripLayout } from "./dockStrip";
 import SELECT_KINDS from "./selectKinds";
@@ -49,7 +50,9 @@ function inOrder(tools: typeof TOOLS, order: ToolId[]) {
   return [...tools].sort((a, b) => rank(a.id) - rank(b.id));
 }
 
-const TOOL_OPTIONS: Partial<Record<ToolId, "effect" | "fog" | "light" | "pen" | "select">> = {
+const TOOL_OPTIONS: Partial<
+  Record<ToolId, "effect" | "fog" | "height" | "light" | "pen" | "select">
+> = {
   select: "select",
   draw: "pen",
   shape: "pen",
@@ -57,6 +60,7 @@ const TOOL_OPTIONS: Partial<Record<ToolId, "effect" | "fog" | "light" | "pen" | 
   light: "light",
   effect: "effect",
   fog: "fog",
+  height: "height",
 };
 
 function useShownTool(activeTool: Store<ToolId>): ToolId {
@@ -144,6 +148,7 @@ function Toolbar({ isGm }: { isGm: boolean }) {
         {TOOL_OPTIONS[tool] === "light" && <LightOptions />}
         {TOOL_OPTIONS[tool] === "effect" && <EffectOptions />}
         {TOOL_OPTIONS[tool] === "fog" && <FogOptions />}
+        {TOOL_OPTIONS[tool] === "height" && <HeightOptions />}
       </div>
     </div>
   );

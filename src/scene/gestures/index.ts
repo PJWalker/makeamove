@@ -1,6 +1,7 @@
 import type { ToolId } from "../tools";
 import draw from "./draw";
 import effect from "./effect";
+import { height } from "./height";
 import light from "./light";
 import { fog } from "./fog";
 import { pan } from "./pan";
@@ -25,6 +26,7 @@ const TOOL_PRESS: Record<ToolId, ToolPress> = {
   wall,
   light,
   effect,
+  height,
   fog,
   pin,
 };

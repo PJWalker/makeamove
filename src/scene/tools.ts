@@ -2,6 +2,7 @@ import { store } from "../lib/store";
 import { choiceOf, listOf, settingsOver } from "../data/localDoc";
 import type { LocalDoc as LocalDocument, LocalValue } from "../data/localDoc";
 import { oneOf, isString } from "../lib/guards";
+import { LEVELS } from "./relief";
 import { EFFECTS, FOG_COLOURS, SHAPES, TEXT_FONTS } from "./types";
 import type {
   AreaTone,
@@ -25,6 +26,7 @@ export const TOOL_IDS = [
   "wall",
   "light",
   "effect",
+  "height",
   "fog",
   "pin",
 ] as const;
@@ -83,6 +85,22 @@ interface EffectSettings {
 interface FogToolSettings {
   force: FogForce;
   shape: ShapeKind;
+}
+
+/** What the Height tool paints with: its brush, or a shape to fill. */
+export type HeightPaint = ShapeKind | "brush";
+
+/** The range of the Height tool's brush, in grid cells across. */
+export const HEIGHT_BRUSH_RANGE = { min: 0.5, max: 8, step: 0.5 } as const;
+
+/** What the Height tool paints: how high, in LEVELS steps, with what, and its brush. */
+interface HeightToolSettings {
+  level: number;
+  paint: HeightPaint;
+  /** The brush's width, in grid cells. */
+  size: number;
+  /** Whether the brush fades towards its edge. */
+  soft: boolean;
 }
 
 /** An effect as it starts: in its own colour, with its own light and sight. */
@@ -145,6 +163,7 @@ export class SceneTools {
   readonly lightTool: LocalValue<LightToolMode>;
   readonly effectTool: LocalValue<EffectSettings>;
   readonly fogTool: LocalValue<FogToolSettings>;
+  readonly heightTool: LocalValue<HeightToolSettings>;
   /** The sorts of things the Select tool picks. Lights and effects are off until asked for. */
   readonly selectable: LocalValue<SelectKind[]>;
 
@@ -204,6 +223,19 @@ export class SceneTools {
       const known = Object.hasOwn(FOG_COLOURS, f.force) && SHAPES.some((s) => s.id === f.shape);
       return known ? f : fogRead(undefined);
     });
+    const heightRead = settingsOver<HeightToolSettings>(
+      { level: LEVELS, paint: "brush", size: 1, soft: false },
+      "height tool",
+    );
+    this.heightTool = local.value("heightTool", (v) => {
+      const h = heightRead(v);
+      const known =
+        (h.paint === "brush" || SHAPES.some((s) => s.id === h.paint)) &&
+        Number.isInteger(h.level) &&
+        h.level >= 0 &&
+        h.level <= LEVELS;
+      return known ? h : heightRead(undefined);
+    });
     this.selectable = local.value(
       "selectable",
       listOf(
@@ -220,6 +252,10 @@ export class SceneTools {
 
   setFogTool(patch: Partial<FogToolSettings>) {
     this.fogTool.value = { ...this.fogTool.value, ...patch };
+  }
+
+  setHeightTool(patch: Partial<HeightToolSettings>) {
+    this.heightTool.value = { ...this.heightTool.value, ...patch };
   }
 
   /**
