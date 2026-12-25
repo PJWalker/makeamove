@@ -1,14 +1,15 @@
 import { fromLocal, shapePolygon } from "./geometry";
 import type { Point } from "./grid";
 import { distanceToSegment } from "./stroke";
-import type { SceneElement, Transform } from "./types";
+import type { SceneElement, Transform, WallElement } from "./types";
 
 /*
  * Line of sight and light (M12). Walls are segments that block sight;
  * an open door doesn't. Light and sight are worked out per pixel on the GPU
- * (scene/lampShader.ts): each lamp is one quad over its reach, and its
+ * (render/wallShade.ts): each lamp is one quad over its reach, and its
  * shader adds up how much of the lamp's disc each wall near it hides. The
- * same sums are here, for tests and for checking a token is in view.
+ * same sums are here, for tests and for checking a token is in view. Tokens
+ * don't block sight; the shadows they cast are render/lamps/'s.
  */
 
 export interface Segment {
@@ -44,20 +45,27 @@ export function wallEnds(element: {
   };
 }
 
-/** The segments that block sight: every wall but open doors. */
-export function blockingSegments(elements: readonly SceneElement[]): Segment[] {
-  return elements.flatMap((element) =>
-    element.type === "wall" && !(element.door && element.open) ? [wallEnds(element)] : [],
-  );
+/** What a door part way through swinging blocks, or null if it's at rest. */
+type Ajar = (door: WallElement) => Segment[] | null;
+
+/** The segments that block sight: every wall but open doors, and what's in the way of those swinging. */
+export function blockingSegments(
+  elements: readonly SceneElement[],
+  ajar: Ajar = () => null,
+): Segment[] {
+  return elements.flatMap((element) => {
+    if (element.type !== "wall") return [];
+    return ajar(element) ?? (element.door && element.open ? [] : [wallEnds(element)]);
+  });
 }
 
 /**
  * The segments that block sight but not light: walls, and the edges of
  * effects that obscure (fog), which can't be seen into, out of or through.
  */
-export function sightSegments(elements: readonly SceneElement[]): Segment[] {
+export function sightSegments(elements: readonly SceneElement[], ajar?: Ajar): Segment[] {
   return [
-    ...blockingSegments(elements),
+    ...blockingSegments(elements, ajar),
     ...elements.flatMap((element) => {
       if (element.type !== "effect" || !element.obscures) return [];
       const poly = shapePolygon(element);
@@ -66,12 +74,20 @@ export function sightSegments(elements: readonly SceneElement[]): Segment[] {
   ];
 }
 
-/** Whether anything in `segments` stands between a and b. */
+/** Twice the area, in square px, that a point and a line make when the point's as good as on it. */
+const ON_LINE = 1e-3;
+
+/** Whether anything in `segments` stands between a and b, ends included, so nothing's seen through where two walls meet. */
 export function blocked(a: Point, b: Point, segments: Segment[]): boolean {
   const cross = (o: Point, p: Point, q: Point) =>
     (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  // Which side of the line from a to b, where rounding counts as on it.
+  const side = (p: Point) => {
+    const across = cross(a, b, p);
+    return Math.abs(across) < ON_LINE ? 0 : across;
+  };
   return segments.some(
-    (s) => cross(a, b, s.a) * cross(a, b, s.b) < 0 && cross(s.a, s.b, a) * cross(s.a, s.b, b) < 0,
+    (s) => side(s.a) * side(s.b) <= 0 && cross(s.a, s.b, a) * cross(s.a, s.b, b) < 0,
   );
 }
 
@@ -152,43 +168,6 @@ export function lampHidden(p: Point, lamp: Point, radius: number, s: Segment): n
   const xa = ((ax * -dy + ay * dx) * distribution) / (da * r);
   const xb = ((bx * -dy + by * dx) * distribution) / (database * r);
   return Math.abs(discShare(xb) - discShare(xa));
-}
-
-/** How much of a token's width blocks light: creatures don't fill their space. */
-export const TOKEN_BODY = 0.7;
-/** How much of the light a token's shadow takes, at most. */
-export const TOKEN_SHADE = 0.85;
-
-/**
- * What a token at `c`, `size` across, blocks of a light at `from`: a segment
- * across its back edge (so its shadow doesn't darken the token itself), as
- * wide as its body seen from the light, and the distances from the light
- * over which its shadow fades out (0.6 to 1.8 of its size past its centre).
- * Null if the light is inside the token.
- */
-export function tokenBlocker(
-  from: Point,
-  c: Point,
-  size: number,
-): { seg: Segment; fade: [number, number] } | null {
-  const dx = c.x - from.x;
-  const dy = c.y - from.y;
-  const d = Math.hypot(dx, dy);
-  const r = (size / 2) * TOKEN_BODY;
-  if (d <= r) return null;
-  const ux = dx / d;
-  const uy = dy / d;
-  const back = size / 2;
-  const half = (r * (d + back)) / d;
-  const bx = c.x + ux * back;
-  const by = c.y + uy * back;
-  return {
-    seg: {
-      a: { x: bx + uy * half, y: by - ux * half },
-      b: { x: bx - uy * half, y: by + ux * half },
-    },
-    fade: [d + 0.6 * size, d + 1.8 * size],
-  };
 }
 
 /** A box in the world. */

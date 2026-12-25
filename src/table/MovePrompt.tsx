@@ -311,7 +311,12 @@ function TargetStep({
       ...(t.distance === null ? {} : { distance: fmt(t.distance) }),
       ...(reach(t.distance) === "long" ? { long: true } : {}),
     }));
-    context.execute(startMove, { characterId, move: move.id, targets: picked });
+    context.execute(startMove, {
+      characterId,
+      move: move.id,
+      targets: picked,
+      area: context.canvas.placedArea.value ?? undefined,
+    });
   };
   const { area } = spec;
   const request = useQuery(context.canvas.areaRequest);

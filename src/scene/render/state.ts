@@ -2,6 +2,7 @@ import type { PeerBlobs } from "../../media/images";
 import type { Camera } from "../camera";
 import type { Grid } from "../grid";
 import type { SceneElement, Transform } from "../types";
+import type { Motions } from "./motions";
 
 /** The parts of the picture that can be marked for redrawing (see SceneRenderer.invalidate). */
 export type RenderPart =
@@ -25,6 +26,10 @@ export interface RenderState {
   readonly byId: ReadonlyMap<string, SceneElement>;
   /** Live transforms while dragging. */
   readonly previews: ReadonlyMap<string, Transform>;
+  /** Where an element is shown now: where it's being dragged, on its way there, or where it is. */
+  place(element: SceneElement): Transform;
+  /** What's moving, arriving and leaving. */
+  readonly motions: Motions;
   /** Whether maps' heights show, tinted: while the GM works on them. */
   readonly heightsShown: boolean;
   /** Elements hidden for now, such as text while it's edited. */

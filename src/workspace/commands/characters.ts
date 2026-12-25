@@ -41,6 +41,7 @@ import {
   startMove as beginMove,
   systemOf,
   toggleCondition as toggleCharacterCondition,
+  transferItem,
   updateItem as updateCharacterItem,
   viewCharacter,
 } from "../../features/characters/api";
@@ -606,6 +607,8 @@ export const startMove = command<{
   move: string;
   characterId?: string | undefined;
   targets?: MoveTarget[] | undefined;
+  /** The area it's aimed with: its shape's id on the scene. */
+  area?: string | undefined;
   extra?: number | undefined;
 }>({
   id: SLOT_COMMANDS.move,
@@ -613,6 +616,7 @@ export const startMove = command<{
     move: isString,
     characterId: optional(isString),
     targets: optional(arrayOf(isPlain<MoveTarget>)),
+    area: optional(isString),
     extra: optional(isNumber),
   }),
   kind: "move",
@@ -657,11 +661,14 @@ export const startMove = command<{
   },
   // Rolling posts to the chat, which isn't taken back.
   undoGroup: false,
-  run: (context, { move, characterId, targets, extra }) => {
+  run: (context, { move, characterId, targets, area, extra }) => {
     const id = actor(context, characterId);
     const m = moveFor(context, id, move);
     if (id && m)
-      beginMove(context.campaign, id, m, targets, extra === undefined ? undefined : { extra });
+      beginMove(context.campaign, id, m, targets, {
+        ...(extra === undefined ? {} : { choice: { extra } }),
+        ...(area ? { area } : {}),
+      });
   },
 });
 
@@ -672,6 +679,7 @@ export const makeMove = command<
     move: ActionDef;
     choice?: MoveChoice | undefined;
     targets?: MoveTarget[] | undefined;
+    area?: string | undefined;
   },
   ReturnType<typeof rollMove>
 >({
@@ -681,12 +689,13 @@ export const makeMove = command<
     move: isPlain<ActionDef>,
     choice: optional(isPlain<MoveChoice>),
     targets: optional(arrayOf(isPlain<MoveTarget>)),
+    area: optional(isString),
   }),
   title: (_, { move }) => move.name,
   available: (context, { characterId }) => editable(context, characterId),
   undoGroup: false,
-  run: ({ campaign }, { characterId, move, choice, targets }) =>
-    rollMove(campaign, characterId, move, choice, targets),
+  run: ({ campaign }, { characterId, move, choice, targets, area }) =>
+    rollMove(campaign, characterId, move, choice, { targets, area }),
 });
 
 /** A follow-up on a move's card: mark XP, take damage, roll damage. */
@@ -844,23 +853,35 @@ export const acquireItem = characterCommand<{ characterId: string; item: string 
   },
 });
 
-/** Give a character a copy of some gear: an item from someone else's inventory, or a library item as it stands. */
+/**
+ * Give a character some gear: an item out of someone's inventory (`from`),
+ * which leaves it, or a new copy of a library item.
+ */
 export const giveItem = command<{
   characterId: string;
   item: ItemDef;
+  from?: string | undefined;
   equip?: boolean | undefined;
 }>({
   id: "item.give",
-  params: objectOf({ characterId: isString, item: isPlain<ItemDef>, equip: optional(isBoolean) }),
+  params: objectOf({
+    characterId: isString,
+    item: isPlain<ItemDef>,
+    from: optional(isString),
+    equip: optional(isBoolean),
+  }),
   title: (_, { item }) => `Give ${item.name}`,
   aliases: ["give", "hand", "pass"],
-  permission: (context, { characterId }) => editable(context, characterId),
+  permission: (context, { characterId, from }) => {
+    const receives = editable(context, characterId);
+    return receives === true && from ? editable(context, from) : receives;
+  },
   sentence: {
     object: "required",
     preposition: "to",
     takes: ["character"],
     offers: (context, actorId, object) => {
-      if (object?.kind !== "character") return [];
+      if (object?.kind !== "character" || object.id === actorId) return [];
       const giver = getCharacter(context.campaign, actorId);
       const fromInventory = giver?.inventory ?? [];
       const fallbackItems = systemOf(context.campaign).items;
@@ -880,9 +901,10 @@ export const giveItem = command<{
             }));
       const [first] = options;
       if (!first) return [];
+      const from = fromInventory.length > 0 ? { from: actorId } : {};
       return [
         {
-          params: { characterId: object.id, item: first.value },
+          params: { characterId: object.id, item: first.value, ...from },
           title: "Give",
           detail: "Give an item",
           verb: { item: "" },
@@ -901,14 +923,16 @@ export const giveItem = command<{
             return {
               characterId: object.id,
               item: isObject<ItemDef>(chosen) ? chosen : first.value,
+              ...from,
             };
           },
         },
       ];
     },
   },
-  run: ({ campaign }, { characterId, item, equip }) => {
-    addItemTo(campaign, characterId, item, equip);
+  run: ({ campaign }, { characterId, item, from, equip }) => {
+    if (from) transferItem(campaign, { from, to: characterId }, item.id, equip);
+    else addItemTo(campaign, characterId, item, equip);
   },
 });
 

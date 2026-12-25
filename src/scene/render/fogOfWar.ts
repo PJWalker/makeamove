@@ -3,18 +3,18 @@ import { fogPasses, fogShade, tokenShows } from "../fog";
 import type { FogCover, FogMode, FogPass } from "../fog";
 import { insidePolygon, shapeCovers, shapePolygon } from "../geometry";
 import type { Point } from "../grid";
-import { Lamp } from "../lampShader";
 import type { Box } from "../vision";
 import type { Sight } from "./lighting";
 import { UNSEEN } from "./lighting";
 import type { RenderState } from "./state";
+import { SightMesh } from "./sightMesh";
 import { flat } from "./style";
 
 /** A scene's fog of war: how it's revealed, and what its characters have seen. */
 export interface FogOfWar {
   mode: FogMode;
-  /** What characters have seen, each a polygon in the world. */
-  explored: Point[][];
+  /** What characters have seen, by the key of where from, each a polygon in the world. */
+  explored: ReadonlyMap<string, Point[]>;
 }
 
 /** How strongly the GM sees the fog, so they can tell what players see and still see under it. */
@@ -28,7 +28,7 @@ const GM_STRENGTH = 0.45;
  */
 export class FogOfWarLayer {
   readonly view = new Container();
-  fog: FogOfWar = { mode: "none", explored: [] };
+  fog: FogOfWar = { mode: "none", explored: new Map() };
   /** Whether this device sees under the fog (the GM's). */
   seeAll = false;
   private readonly cover = new Graphics();
@@ -43,7 +43,7 @@ export class FogOfWarLayer {
     clearRevealed: this.clearRevealed,
     coverHidden: this.coverHidden,
   };
-  private readonly lamps: Lamp[] = [];
+  private readonly sights: SightMesh[] = [];
 
   constructor(private readonly state: RenderState) {
     // Rendered apart, so its erasing only cuts its own fog.
@@ -56,7 +56,7 @@ export class FogOfWarLayer {
     this.view.visible = passes.length > 0;
     this.view.removeChildren();
     if (!this.view.visible) {
-      this.setLamps(0);
+      this.setSights(0);
       return;
     }
     const s = this.state;
@@ -66,34 +66,38 @@ export class FogOfWarLayer {
     const clearRevealed = this.clearRevealed.clear();
     const coverHidden = this.coverHidden.clear();
     cover.rect(box.x, box.y, box.w, box.h).fill({ color: UNSEEN, alpha });
-    for (const poly of explored) clearExplored.poly(flat(poly)).fill({ color: 0xff_ff_ff });
-    for (const element of s.elements) {
+    for (const [key, poly] of explored)
+      clearExplored
+        .poly(flat(poly))
+        .fill({ color: 0xff_ff_ff, alpha: s.motions.dissolved(`explored:${key}`) });
+    for (const element of [...s.elements, ...s.motions.leaving()]) {
       if (element.type !== "fog" || s.hidden.has(element.id)) continue;
       const poly = flat(shapePolygon({ ...element, ...s.previews.get(element.id) }));
-      if (element.force === "reveal") clearRevealed.poly(poly).fill({ color: 0xff_ff_ff });
-      else coverHidden.poly(poly).fill({ color: UNSEEN, alpha });
+      const there = s.motions.dissolved(element.id);
+      if (element.force === "reveal")
+        clearRevealed.poly(poly).fill({ color: 0xff_ff_ff, alpha: there });
+      else coverHidden.poly(poly).fill({ color: UNSEEN, alpha: alpha * there });
     }
     const from = sight?.from ?? [];
-    this.setLamps(from.length);
+    this.setSights(from.length);
     for (const [index, at] of from.entries())
-      this.lamps[index]!.update({
+      this.sights[index]!.update({
         at,
         radius: 0.75 / s.camera.zoom,
-        falloff: null,
         box,
         walls: sight!.walls,
       });
     this.view.addChild(...passes.map((p) => this.passes[p]));
   }
 
-  /** Keep `n` sight lamps, one for each place the viewers see from. */
-  private setLamps(n: number) {
-    while (this.lamps.length < n) {
-      const lamp = new Lamp();
-      this.clearSight.addChild(lamp.mesh);
-      this.lamps.push(lamp);
+  /** Keep `n` sights, one for each place the viewers see from. */
+  private setSights(n: number) {
+    while (this.sights.length < n) {
+      const eye = new SightMesh();
+      this.clearSight.addChild(eye.mesh);
+      this.sights.push(eye);
     }
-    for (const lamp of this.lamps.splice(n)) lamp.destroy();
+    for (const eye of this.sights.splice(n)) eye.destroy();
   }
 
   /**
@@ -130,7 +134,8 @@ export class FogOfWarLayer {
       cover: {
         hidden: fogShapes("hide"),
         revealed: fogShapes("reveal"),
-        explored: mode === "auto" && this.fog.explored.some((poly) => insidePolygon(poly, p)),
+        explored:
+          mode === "auto" && this.fog.explored.values().some((poly) => insidePolygon(poly, p)),
         inSight,
       },
     };

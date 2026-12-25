@@ -123,8 +123,9 @@ test("the 3D canvas keeps token footprints fixed and projects elevation-dependen
     expect(pixel(raised, 185, 150)[1]).toBeLessThan(50);
 
     renderer.setElements([floor]);
+    // It shrinks away, rather than going at once.
+    await expect.poll(async () => pixel(await snapshot(), 185, 150)[1]).toBeGreaterThan(245);
     const removed = await snapshot();
-    expect(pixel(removed, 185, 150)[1]).toBeGreaterThan(245);
     expect(pixel(removed, 270, 210)[0]).toBeGreaterThan(245);
   } finally {
     close();
@@ -180,6 +181,64 @@ test("a token's picture fills its footprint while zooming, and is redrawn once t
       expect(drawn).toBeLessThan(zooms.length);
     }
   } finally {
+    close();
+  }
+});
+
+test("a see-through token lets what's under it show, without a glow", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  try {
+    renderer.setElements([{ ...floor, fill: "#000000ff" }, token]);
+    expect(pixel(await snapshot(), 185, 150)[0]).toBeGreaterThan(200);
+    renderer.setTokenMarks(() => ({
+      turn: false,
+      pips: [{ id: "invisible", name: "Invisible", colour: "#ffffff" }],
+    }));
+    const red = pixel(await snapshot(), 185, 150)[0];
+    expect(red).toBeGreaterThan(90);
+    expect(red).toBeLessThan(140);
+  } finally {
+    close();
+  }
+});
+
+test("a token moving while the map zooms is drawn where it's got to", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const start = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(start);
+  try {
+    const walker = { ...token, name: "", x: 150 };
+    const arrived = { ...walker, x: 350 };
+    const ground = { ...floor, w: 2000, h: 2000 };
+    renderer.setElements([ground, walker]);
+    await snapshot();
+    renderer.setElements([ground, arrived]);
+    const seen: number[] = [];
+    for (const [ms, zoom] of [
+      [150, 1.2],
+      [300, 0.9],
+      [450, 0.7],
+      [2000, 0.6],
+    ] as const) {
+      clock.mockReturnValue(start + ms);
+      renderer.setCamera({ x: 0, y: 0, zoom });
+      const image = await snapshot();
+      const at = renderer.place(arrived);
+      seen.push(at.x);
+      const redness = (dx: number) => {
+        const [red, green] = pixel(image, Math.round((at.x + dx) * zoom), Math.round(at.y * zoom));
+        return red! - green!;
+      };
+      for (const side of [-1, 1]) {
+        expect(redness(side * token.w * 0.4), `inside at ${ms} ms`).toBeGreaterThan(200);
+        expect(redness(side * token.w * 0.65), `outside at ${ms} ms`).toBeLessThan(50);
+      }
+    }
+    expect(seen[0]).toBeLessThan(seen[1]!);
+    expect(seen[1]).toBeLessThan(arrived.x);
+    expect(seen.at(-1)).toBe(arrived.x);
+  } finally {
+    clock.mockRestore();
     close();
   }
 });
@@ -258,6 +317,44 @@ test("the flat map keeps its shape when the canvas shrinks and grows", async () 
       ] as const)
         expect(redAt(x, y), `outside at ${width} wide`).toBeGreaterThan(200);
     }
+  } finally {
+    close();
+  }
+});
+
+test("a lamp casts each token's shadow away from it, and off the ground the shadow comes loose", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const lamp: SceneElement = {
+    ...base,
+    id: "lamp",
+    type: "light",
+    layer: "over",
+    x: 60,
+    y: 200,
+    w: 20,
+    h: 20,
+    bright: 500,
+    dim: 600,
+    colour: "#ffffff",
+  };
+  const figure = { ...token, x: 150, y: 200, w: 60, h: 60 };
+  const red = async (x: number, y: number) => pixel(await snapshot(), x, y)[0]!;
+  try {
+    renderer.setLighting({ enabled: true, darkness: 1 }, null, false);
+    renderer.setElements([floor, lamp, figure]);
+    // The lamp flares up as it's lit, and the token drops in.
+    await expect.poll(() => red(250, 60)).toBeGreaterThan(200);
+    const lit = await red(100, 200);
+    await expect.poll(() => red(188, 200)).toBeLessThan(lit - 70);
+    // Only behind the token: not beside it, nor past the shadow's end.
+    expect(await red(188, 260)).toBeGreaterThan(lit - 40);
+    expect(await red(320, 200)).toBeGreaterThan(lit - 40);
+    // The top of the token itself stays lit.
+    expect(await red(165, 200)).toBeGreaterThan(200);
+
+    // Raised, its shadow falls further off, clear of its foot.
+    renderer.setElements([floor, lamp, { ...figure, elevation: 4 }]);
+    await expect.poll(() => red(260, 200)).toBeLessThan(lit - 70);
   } finally {
     close();
   }

@@ -1,0 +1,57 @@
+import type { Point } from "../grid";
+import { segmentDistance } from "../vision";
+import type { Segment } from "../vision";
+
+/*
+ * How much of a lamp the walls hide, per pixel: `lampHidden` in
+ * scene/vision.ts, as shader code, for the lamps (lamps/lampShader.ts) and for
+ * sight (sightMesh.ts), whose eye is a lamp a pixel across.
+ */
+
+/** Most walls one lamp takes into account: the nearest, if there are more. */
+export const MAX_WALLS = 180;
+/** How many numbers a wall is to a shader: its two ends. */
+const WALL_SIZE = 4;
+/** How many numbers hold all the walls a lamp takes. */
+export const WALL_NUMBERS = MAX_WALLS * WALL_SIZE;
+
+/** `hidden(p, lamp, radius, wall)`: the share of a lamp that a wall hides from p. */
+export const WALL_SHADE_GLSL = /* glsl */ `
+float discShare(float t) {
+  float c = clamp(t, -1.0, 1.0);
+  return 0.5 + (c * sqrt(1.0 - c * c) + asin(c)) / 3.14159265;
+}
+
+float hidden(vec2 p, vec2 lamp, float radius, vec4 s) {
+  vec2 to = lamp - p;
+  float dist = length(to);
+  if (dist < 1e-6) return 0.0;
+  vec2 dir = to / dist;
+  vec2 a = s.xy - p;
+  vec2 b = s.zw - p;
+  float da = dot(a, dir);
+  float db = dot(b, dir);
+  float near = dist * 1e-4;
+  if (max(da, db) <= near || min(da, db) >= dist) return 0.0;
+  if (da < near) { a = mix(a, b, (near - da) / (db - da)); da = near; }
+  else if (db < near) { b = mix(a, b, (near - da) / (db - da)); db = near; }
+  if (da > dist) { a = mix(a, b, (dist - da) / (db - da)); da = dist; }
+  else if (db > dist) { b = mix(a, b, (dist - da) / (db - da)); db = dist; }
+  vec2 n = vec2(-dir.y, dir.x);
+  float r = max(radius, 1e-6);
+  return abs(discShare(dot(b, n) * dist / (db * r)) - discShare(dot(a, n) * dist / (da * r)));
+}
+`;
+
+/** Write the walls nearest a lamp into a shader's array of them. How many there are. */
+export function packWalls(into: Float32Array, at: Point, walls: Segment[]): number {
+  const nearest =
+    walls.length > MAX_WALLS
+      ? walls
+          .toSorted((a, b) => segmentDistance(at, a) - segmentDistance(at, b))
+          .slice(0, MAX_WALLS)
+      : walls;
+  for (const [index, { a, b }] of nearest.entries())
+    into.set([a.x, a.y, b.x, b.y], index * WALL_SIZE);
+  return nearest.length;
+}

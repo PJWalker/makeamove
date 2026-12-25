@@ -10,6 +10,8 @@ export interface AskRequest {
   moveId: string;
   characterId: string;
   targets?: MoveTarget[];
+  /** The area it's aimed with: its shape's id on the scene. */
+  area?: string;
   choice?: MoveChoiceExtra;
 }
 export interface TargetRequest {

@@ -33,6 +33,8 @@ export type Goal =
   | { kind: "opened"; piece: PieceKey }
   /** Nothing to do: the player reads, then presses Next. */
   | { kind: "read" }
+  /** Change how one of the dungeon's pieces moves. */
+  | { kind: "restyled"; piece: PieceKey }
   /** Pick a tool. */
   | { kind: "tool"; tool: ToolId };
 
@@ -43,6 +45,8 @@ export interface PieceState {
   locked: boolean;
   open: boolean;
   elevation?: number;
+  /** How it moves: walking, flying and so on. */
+  moveStyle?: string;
 }
 
 /**
@@ -78,17 +82,19 @@ function pieceSnapshot(goal: Goal, before: World, now: World) {
       beforeOpen: false,
       beforeLocked: false,
       beforeElevation: 0,
+      beforeStyle: "",
       hasNowPiece: false,
       nowX: 0,
       nowY: 0,
       nowOpen: false,
       nowLocked: false,
       nowElevation: 0,
+      nowStyle: "",
     };
   }
   const was = before.pieces[goal.piece];
   const is = now.pieces[goal.piece];
-  const empty = { x: 0, y: 0, open: false, locked: false, elevation: 0 };
+  const empty = { x: 0, y: 0, open: false, locked: false, elevation: 0, moveStyle: "" };
   const beforePiece = was ?? empty;
   const nowPiece = is ?? empty;
   return {
@@ -98,12 +104,14 @@ function pieceSnapshot(goal: Goal, before: World, now: World) {
     beforeOpen: beforePiece.open,
     beforeLocked: beforePiece.locked,
     beforeElevation: beforePiece.elevation ?? 0,
+    beforeStyle: beforePiece.moveStyle ?? "",
     hasNowPiece: is !== undefined,
     nowX: nowPiece.x,
     nowY: nowPiece.y,
     nowOpen: nowPiece.open,
     nowLocked: nowPiece.locked,
     nowElevation: nowPiece.elevation ?? 0,
+    nowStyle: nowPiece.moveStyle ?? "",
   };
 }
 

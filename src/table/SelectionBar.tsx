@@ -27,6 +27,7 @@ import { PinTargetField } from "./PinPicker";
 import TokenStats from "./TokenStats";
 import DetectMapFields from "./DetectMapFields";
 import AlignMapFields from "./AlignMapFields";
+import MovementField from "./MovementField";
 import { heightFields } from "./heightFields";
 import "./SelectionBar.css";
 
@@ -186,6 +187,7 @@ function buildSelectionFields(
   const { grid } = controller.renderer;
   const fields: ReactNode[] = heightFields(controller, one);
 
+  if (every(sel, "token")) fields.push(<MovementField key="movement" tokens={sel} set={set} />);
   if (one?.type === "token" && one.characterId)
     fields.push(<TokenStats key="stats" characterId={one.characterId} hidden={!!one.hideBars} />);
   if (every(sel, "effect")) {

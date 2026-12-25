@@ -1,5 +1,6 @@
 import { Color, Container, Graphics, Matrix, Sprite } from "pixi.js";
 import type { ColorSource } from "pixi.js";
+import { doorLeaves } from "../doorSwing";
 import { shapeOutline } from "../geometry";
 import { strokeOutline, hasRealPressure } from "../stroke";
 import { AREA_COLOURS, FOG_COLOURS, isPlainToken } from "../types";
@@ -44,7 +45,7 @@ export function contentKey(element: SceneElement): string {
       return `text:${element.text}:${element.colour}:${element.size}:${element.font}:${element.bold}:${element.italic}:${element.bw}:${element.bh}`;
     }
     case "wall": {
-      return `wall:${!!element.door}:${!!element.open}`;
+      return `wall:${!!element.door}`;
     }
     case "light": {
       return `light:${element.bright}:${element.dim}:${element.colour}`;
@@ -61,6 +62,34 @@ export function contentKey(element: SceneElement): string {
     case "effect": {
       return `effect:${element.effect}:${element.colour}:${element.shape}:${element.shape === "polygon" ? `${element.points.join(",")}:${element.bw}:${element.bh}` : ""}`;
     }
+  }
+}
+
+/** A door's colours: its planks, their edges, its handle, and the shade under it. */
+const DOOR = { plank: 0x8a_5a_2b, edge: 0x3b_24_10, iron: 0xd9_b0_60, shade: 0x00_00_00 };
+
+/** A door's leaves from above, swung `open` (0 to 1), in the door's own frame. */
+function drawDoor(g: Graphics, w: number, cell: number, open: number) {
+  g.clear();
+  const thick = Math.max(5, cell * 0.11);
+  for (const { hinge, tip } of doorLeaves(w, cell, open)) {
+    const at = (p: number) => ({
+      x: hinge.x + (tip.x - hinge.x) * p,
+      y: hinge.y + (tip.y - hinge.y) * p,
+    });
+    const line = (from: number, to: number, colour: number, width: number, alpha = 1) => {
+      const a = at(from);
+      const b = at(to);
+      g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ color: colour, width, alpha, cap: "butt" });
+    };
+    line(0, 1, DOOR.shade, thick * 1.9, 0.22);
+    line(0, 1, DOOR.edge, thick + 3);
+    line(0.03, 0.97, DOOR.plank, thick);
+    // Iron bands, and a ring to pull.
+    for (const band of [0.18, 0.62]) line(band, band + 0.05, DOOR.edge, thick);
+    const ring = at(0.86);
+    g.circle(ring.x, ring.y, thick * 0.3).fill(DOOR.iron);
+    g.circle(hinge.x, hinge.y, thick * 0.55).fill(DOOR.edge);
   }
 }
 
@@ -239,17 +268,32 @@ export function buildView(
     }
 
     case "wall": {
-      // Walls and lights are the GM's: players see only their effect.
+      // Walls and lights are the GM's: players see only their effect, and the doors they know of.
       const g = new Graphics();
+      const leaves = element.door ? new Graphics() : undefined;
+      if (leaves) root.addChild(leaves);
       root.addChild(g);
       let size = "";
+      let width = element.w;
+      let drawnDoor = "";
       return {
         root,
         key,
         helper: g,
+        ...(leaves && {
+          door: leaves,
+          swing: (open: number, cell: number) => {
+            const next = `${String(width)}:${String(open)}:${String(cell)}`;
+            if (next === drawnDoor) return;
+            drawnDoor = next;
+            g.alpha = 1 - 0.55 * open;
+            drawDoor(leaves, width, cell, open);
+          },
+        }),
         apply: (t) => {
           root.position.set(t.x, t.y);
           root.rotation = t.rot;
+          width = t.w;
           const next = `${t.w}`;
           if (next === size) return;
           size = next;
@@ -260,7 +304,7 @@ export function buildView(
             .stroke({
               color: colour,
               width: element.door ? 8 : 5,
-              alpha: element.door && element.open ? 0.4 : 0.9,
+              alpha: 0.9,
               cap: "round",
             })
             .circle(-t.w / 2, 0, 4)

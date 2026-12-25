@@ -57,4 +57,9 @@ src/lobby/slideshow.ts
 src/sync/nostrChunk.ts
 src/systems/triangle-agency/dice.ts
 src/systems/triangle-agency/boxTrack.ts
+src/scene/moveTime.ts
+src/scene/doorRules.ts
+src/scene/pairUp.ts
+src/scene/strikeRules.ts
+src/scene/figure.ts
 src/scene/relief.ts

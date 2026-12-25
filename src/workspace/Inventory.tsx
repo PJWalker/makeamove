@@ -15,7 +15,7 @@ import { inventoryKey } from "./entryKeys";
 import linkProxy from "./linkProxy";
 import { actionMenuItems } from "./actionMenu";
 import { dragEntity } from "./entityDrag";
-import { entity } from "./dragEntities";
+import { entity, giftOf } from "./dragEntities";
 import CampaignEntityGraphic from "./EntityGraphic";
 import { getEntityGraphic } from "./entityGraphics";
 import { useExtension } from "./systemExtensions";
@@ -23,7 +23,6 @@ import { useCampaign } from "./campaignContext";
 import {
   clearItemTrack,
   equipItem,
-  giveItem,
   itemUsable,
   markItemTrack,
   updateItem,
@@ -262,13 +261,11 @@ function Inventory({
                         graphic: getEntityGraphic(campaign, "item", index.id, index.icon),
                         entityRef: { kind: "item", id: index.id },
                       },
-                      give: {
-                        kind: "item" as const,
-                        to: (characterId: string) =>
-                          context.execute(giveItem, { characterId, item: index }),
-                      },
                     };
-                dragEntity(context.canvas, event, source);
+                dragEntity(context.canvas, event, {
+                  ...source,
+                  give: giftOf(context, c.id, index),
+                });
               }}
               menuItems={itemMenu(index)}
             >

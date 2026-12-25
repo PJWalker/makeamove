@@ -827,7 +827,7 @@
   },
   "src/features/characters/inventory.ts": {
     "@typescript-eslint/max-params": {
-      "count": 4
+      "count": 5
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -1754,7 +1754,7 @@
   },
   "src/scene/barChange.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 32
+      "count": 22
     },
     "no-implicit-coercion": {
       "count": 1
@@ -1805,12 +1805,22 @@
       "count": 17
     }
   },
+  "src/scene/doorSwing.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 3
+    }
+  },
   "src/scene/downed.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 13
+      "count": 9
     },
     "unicorn/no-array-callback-reference": {
       "count": 1
+    }
+  },
+  "src/scene/ease.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 10
     }
   },
   "src/scene/edgePin.ts": {
@@ -1823,7 +1833,7 @@
   },
   "src/scene/fog.ts": {
     "@typescript-eslint/no-magic-numbers": {
-      "count": 7
+      "count": 8
     }
   },
   "src/scene/geometry.ts": {
@@ -1982,35 +1992,17 @@
       "count": 7
     }
   },
-  "src/scene/lampShader.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 10
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 6
-    },
-    "@typescript-eslint/parameter-properties": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 10
-    },
-    "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "no-nested-ternary": {
-      "count": 1
-    },
-    "unicorn/no-new-buffer": {
-      "count": 1
-    }
-  },
   "src/scene/measure.ts": {
     "@typescript-eslint/no-magic-numbers": {
       "count": 4
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
+    }
+  },
+  "src/scene/moveTime.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 16
     }
   },
   "src/scene/newElements.ts": {
@@ -2022,6 +2014,14 @@
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
+    }
+  },
+  "src/scene/pairUp.ts": {
+    "@typescript-eslint/prefer-for-of": {
+      "count": 1
+    },
+    "unicorn/no-for-loop": {
+      "count": 2
     }
   },
   "src/scene/presence.ts": {
@@ -2041,12 +2041,26 @@
       "count": 1
     }
   },
+  "src/scene/render/conditionLooks.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 3
+    },
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 88
+    },
+    "default-case": {
+      "count": 1
+    }
+  },
   "src/scene/render/conditions.ts": {
     "@typescript-eslint/class-methods-use-this": {
-      "count": 1
+      "count": 2
     },
     "@typescript-eslint/max-params": {
       "count": 2
+    },
+    "@typescript-eslint/no-empty-function": {
+      "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 42
@@ -2118,13 +2132,16 @@
   },
   "src/scene/render/elementViews.ts": {
     "@typescript-eslint/max-params": {
-      "count": 2
+      "count": 4
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 21
+      "count": 33
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 27
+      "count": 26
+    },
+    "complexity": {
+      "count": 1
     },
     "consistent-return": {
       "count": 2
@@ -2139,12 +2156,15 @@
       "count": 1
     },
     "no-implicit-coercion": {
-      "count": 2
+      "count": 1
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 1
     }
   },
   "src/scene/render/elements.ts": {
     "@typescript-eslint/class-methods-use-this": {
-      "count": 1
+      "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 3
@@ -2154,9 +2174,6 @@
     },
     "@typescript-eslint/parameter-properties": {
       "count": 2
-    },
-    "complexity": {
-      "count": 1
     },
     "import/avoid-importing-barrel-files": {
       "count": 1
@@ -2194,13 +2211,10 @@
   },
   "src/scene/render/lighting.ts": {
     "@typescript-eslint/class-methods-use-this": {
-      "count": 3
-    },
-    "@typescript-eslint/max-params": {
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 19
+      "count": 16
     },
     "@typescript-eslint/parameter-properties": {
       "count": 1
@@ -2209,12 +2223,6 @@
       "count": 1
     },
     "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
-    "unicorn/prefer-code-point": {
-      "count": 1
-    },
-    "unicorn/prefer-math-trunc": {
       "count": 1
     }
   },
@@ -2226,6 +2234,17 @@
       "count": 7
     },
     "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/scene/render/motions.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 5
+    },
+    "@typescript-eslint/parameter-properties": {
+      "count": 1
+    },
+    "complexity": {
       "count": 1
     }
   },
@@ -2299,9 +2318,45 @@
       "count": 1
     }
   },
+  "src/scene/render/sightMesh.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/scene/render/spectacle.ts": {
+    "@typescript-eslint/class-methods-use-this": {
+      "count": 3
+    },
+    "@typescript-eslint/max-params": {
+      "count": 2
+    },
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 42
+    },
+    "@typescript-eslint/parameter-properties": {
+      "count": 1
+    },
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 1
+    },
+    "unicorn/no-array-callback-reference": {
+      "count": 1
+    }
+  },
   "src/scene/render/state.ts": {
     "@typescript-eslint/method-signature-style": {
-      "count": 2
+      "count": 3
+    }
+  },
+  "src/scene/render/strikes.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 3
+    },
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 173
     }
   },
   "src/scene/render/style.ts": {
@@ -2323,6 +2378,11 @@
       "count": 1
     },
     "promise/prefer-catch": {
+      "count": 1
+    }
+  },
+  "src/scene/render/threeScene.ts": {
+    "complexity": {
       "count": 1
     }
   },
@@ -2387,6 +2447,17 @@
       "count": 1
     }
   },
+  "src/scene/render/wakes.ts": {
+    "@typescript-eslint/max-params": {
+      "count": 3
+    },
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 54
+    },
+    "default-case": {
+      "count": 1
+    }
+  },
   "src/scene/renderer.ts": {
     "@typescript-eslint/class-methods-use-this": {
       "count": 2
@@ -2400,7 +2471,13 @@
     "@typescript-eslint/parameter-properties": {
       "count": 1
     },
+    "complexity": {
+      "count": 1
+    },
     "import/avoid-importing-barrel-files": {
+      "count": 1
+    },
+    "max-lines": {
       "count": 1
     },
     "no-implicit-coercion": {
@@ -2445,6 +2522,23 @@
       "count": 1
     }
   },
+  "src/scene/tokenMotion.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 62
+    },
+    "consistent-return": {
+      "count": 3
+    },
+    "default-case": {
+      "count": 3
+    },
+    "unicorn/prefer-code-point": {
+      "count": 1
+    },
+    "unicorn/prefer-math-trunc": {
+      "count": 1
+    }
+  },
   "src/scene/toolCursors.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
@@ -2477,7 +2571,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 17
+      "count": 15
     }
   },
   "src/scene/wallTrace.ts": {
@@ -3960,6 +4054,14 @@
       "count": 1
     }
   },
+  "src/table/sceneSpectacle.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/parameter-properties": {
+      "count": 2
+    }
+  },
   "src/table/useActingCharacter.ts": {
     "no-implicit-coercion": {
       "count": 1
@@ -4034,13 +4136,18 @@
       "count": 1
     },
     "consistent-return": {
-      "count": 10
+      "count": 11
     },
     "no-implicit-coercion": {
       "count": 1
     },
     "no-nested-ternary": {
       "count": 2
+    }
+  },
+  "src/table/visionFields.tsx": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
     }
   },
   "src/tutorial/__tests__/tutorial.test.ts": {
@@ -4922,7 +5029,7 @@
   },
   "src/workspace/dragEntities.ts": {
     "@typescript-eslint/max-params": {
-      "count": 1
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

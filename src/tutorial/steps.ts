@@ -20,6 +20,7 @@ export const UI_ANCHORS = [
   "new-note",
   "palette",
   "token-elevation",
+  "token-movement",
 ] as const;
 export type UiAnchor = (typeof UI_ANCHORS)[number];
 
@@ -60,6 +61,14 @@ export const STEPS: readonly Step[] = [
     text: "With the Hero selected, change Elevation in the selection bar and press Enter. The top-down map stays put while the token rises and its overhead shadow moves across the floor. Height uses the scene's distance units, is shared with everyone, and can be undone.",
     goal: { kind: "elevated", piece: "hero" },
     anchors: [{ ui: "token-elevation" }, { tool: "select" }],
+  },
+  {
+    id: "movement",
+    section: "Playing",
+    title: "Give the Hero Wings",
+    text: "Tokens can walk, jump, fly, swim, burrow or teleport. With the Hero still selected, set Movement to Fly in the selection bar. It hovers where it is, and when you move it everyone else sees it fly there.",
+    goal: { kind: "restyled", piece: "hero" },
+    anchors: [{ ui: "token-movement" }, { tool: "select" }],
   },
   {
     id: "palette",
@@ -177,7 +186,7 @@ export const STEPS: readonly Step[] = [
     id: "door",
     section: "Running the Game",
     title: "Open the Door",
-    text: "Walls and doors are the GM's – only you see them. With Select, click the door into the Treasure Room and choose Open.",
+    text: "Only you see walls. Players see a door once it's opened in front of them, unless you make it Secret. With Select, click the door into the Treasure Room and choose Open.",
     goal: { kind: "opened", piece: "door" },
     anchors: [{ tool: "select" }],
   },

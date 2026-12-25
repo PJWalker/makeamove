@@ -55,6 +55,7 @@ export { startMove, makeMove, applySuggestion } from "./moveFlow";
 export {
   addItem,
   updateItem,
+  transferItem,
   markArtifactTrack,
   clearArtifactTrack,
   spendItemUse,
