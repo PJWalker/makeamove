@@ -617,7 +617,8 @@ export type SheetCounter =
       label: string;
       data: string;
       max?: string;
-      /** A plain number field instead of − and + buttons. */ input?: boolean;
+      /** The lowest it goes, if not 0. */
+      min?: number;
     }
   | { label: string; resource: string; max?: string };
 

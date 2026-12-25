@@ -47,13 +47,21 @@
   }
   .dnd-prof {
     flex: none;
+    position: relative;
     inline-size: 12px;
     block-size: 12px;
+    min-height: 0;
     padding: 0;
     border: 1px solid var(--text-muted);
     border-radius: 50%;
     background: none;
     cursor: pointer;
+  }
+  /* A bigger target than the dot itself. */
+  .dnd-prof::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
   }
   .dnd-prof[data-rank="1"] {
     background: var(--accent);

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { batch, derived, store } from "../lib/store";
 import type { ReadonlyStore } from "../lib/store";
-import isPhone from "../ui/viewport";
+import { isSmallScreen } from "../ui/viewport";
 import type { LocalDoc as LocalDocument, LocalValue } from "../data/localDoc";
 import { dropLine, indexAmong } from "../ui/reorder";
 import { withTransition } from "../ui/transition";
@@ -33,6 +33,7 @@ import {
   resizeSide,
   detach,
   dock,
+  fitViewport,
   locate,
   normalise,
   oneSideIfCramped,
@@ -79,7 +80,7 @@ function whole<T extends Record<string, number | undefined>>(geometry: T): T {
 }
 
 function read(stored: unknown): Layout {
-  const l = normalise(stored ?? null, isPhone());
+  const l = normalise(stored ?? null, isSmallScreen());
   return {
     ...l,
     floating: l.floating.map((w) => ({ ...w, ...whole({ x: w.x, y: w.y, w: w.w, h: w.h }) })),
@@ -162,6 +163,11 @@ export class PanelLayout {
   /** Every change to the layout goes through here, so narrow windows show one sidebar at a time. */
   #commit(next: Layout) {
     this.layout.value = oneSideIfCramped(this.layout.value, next, innerWidth);
+  }
+
+  /** Call when the window's size changes, so shrinking it never leaves one sidebar over the other. */
+  fitViewport() {
+    this.#commit(fitViewport(this.layout.value, innerWidth));
   }
 
   /** Resize a side; pulling it very narrow snaps it shut, and widening it again reopens it. */

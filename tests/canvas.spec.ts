@@ -13,11 +13,19 @@ test("autohide reveals each edge within 8px and stays open over its panel", asyn
   await expect(table).toHaveAttribute("data-autohide", "true");
   await settled(page);
 
+  // A sidebar itself never takes the pointer, only the tabs and panel in it.
   const edges = [
-    { name: "left", selector: '.sidebar[data-side="left"]', x: 8, y: center.y, dx: 1, dy: 0 },
+    {
+      name: "left",
+      selector: '.sidebar[data-side="left"] > .sidebar-body',
+      x: 8,
+      y: center.y,
+      dx: 1,
+      dy: 0,
+    },
     {
       name: "right",
-      selector: '.sidebar[data-side="right"]',
+      selector: '.sidebar[data-side="right"] > .sidebar-body',
       x: innerWidth - 8,
       y: center.y,
       dx: -1,
@@ -29,6 +37,8 @@ test("autohide reveals each edge within 8px and stays open over its panel", asyn
   for (const edge of edges) {
     await page.mouse.move(edge.x + edge.dx, edge.y + edge.dy);
     await expect(table).toHaveAttribute("data-reveal", "");
+    // Put away, it lets the pointer through to the map.
+    expect(getComputedStyle(page.locator(edge.selector).element()).pointerEvents).toBe("none");
     await page.mouse.move(edge.x, edge.y);
     await expect(table).toHaveAttribute("data-reveal", edge.name);
     await settled(page);
@@ -72,7 +82,8 @@ test("tool settings stay visible and usable in both toolbar layouts", async ({ p
   await createCampaign(page, "Integrated toolbar test");
   const toolbar = page.locator(".toolbar");
   const select = page.getByRole("button", { name: "Select (V)" });
-  for (const width of [1920, 1280, 800, 390]) {
+  // Narrower, the toolbar puts most tools in a menu (phone.spec.ts).
+  for (const width of [1920, 1280, 800]) {
     await page.setViewportSize({ width, height: 800 });
     await select.click();
     await settled(page);
@@ -249,9 +260,8 @@ test("the hotbar shares edge-bar sizing and clears the sidebars when expanded", 
     hotbar.getByRole("button", { name: "Command Palette (Ctrl/Cmd+K)" }),
   ).toBeInViewport();
 
+  // Shrinking the window shut the left sidebar, so shutting the right leaves neither open.
   await page.getByRole("tab", { name: "Chat", exact: true }).press("Enter");
-  await settled(page);
-  await page.getByRole("tab", { name: "Characters", exact: true }).press("Enter");
   await settled(page);
   await expect(hotbar).toHaveAttribute("data-full-width", "false");
   await expect.poll(centre).toBe(195);

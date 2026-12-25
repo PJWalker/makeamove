@@ -30,6 +30,7 @@ function Dialog({
   contextMenu,
   windowIcon,
   dockId,
+  page = false,
   children,
 }: {
   dialogRef: RefObject<HTMLDialogElement | null>;
@@ -46,6 +47,8 @@ function Dialog({
   contextMenu?: ReturnType<typeof menuTrigger> | undefined;
   windowIcon?: Icon | undefined;
   dockId?: DockItemId | undefined;
+  /** A page of its own rather than a question about something: on a phone it fills the screen. */
+  page?: boolean;
   children: ReactNode;
 }) {
   const context = useCampaign();
@@ -92,6 +95,7 @@ function Dialog({
       tabIndex={-1}
       data-rolled={rolled}
       data-window-id={dockId}
+      data-page={page || undefined}
       style={windowStyle}
       onSubmit={(event) => {
         if (event.target.method !== "dialog") return;

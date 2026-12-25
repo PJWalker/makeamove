@@ -3216,9 +3216,6 @@
     "@typescript-eslint/max-params": {
       "count": 2
     },
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
@@ -3229,7 +3226,7 @@
       "count": 1
     },
     "no-implicit-coercion": {
-      "count": 4
+      "count": 2
     },
     "no-nested-ternary": {
       "count": 1
@@ -3851,10 +3848,10 @@
       "count": 2
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 3
+      "count": 1
     },
     "@typescript-eslint/no-shadow": {
-      "count": 5
+      "count": 4
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
@@ -4687,9 +4684,6 @@
     "@typescript-eslint/no-magic-numbers": {
       "count": 4
     },
-    "@typescript-eslint/no-shadow": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
@@ -4704,9 +4698,6 @@
     },
     "no-implicit-coercion": {
       "count": 3
-    },
-    "no-nested-ternary": {
-      "count": 1
     },
     "unicorn/no-array-callback-reference": {
       "count": 1

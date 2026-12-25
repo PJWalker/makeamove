@@ -4,6 +4,7 @@
     position: relative;
     z-index: 1;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     padding: var(--space-3);
     background: var(--surface-sunken);
@@ -62,15 +63,17 @@
   /* Two rows: the dice and visibility control, then the chips. */
   .dice-quick {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
   }
   .tray-row {
     display: flex;
     gap: 2px;
     & > .dice-pick {
+      /* Equal shares, but never narrower than the label: d100 needs more than d4. */
       flex: 1 1 0;
-      min-width: 0;
-      padding-inline: 0;
+      min-width: max-content;
+      padding-inline: 3px;
     }
   }
   /* Without stats, the +1 and −1 chips keep a button's size rather than filling the row. */

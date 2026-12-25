@@ -1,4 +1,8 @@
-import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from "react";
+import type {
+  PointerEvent as ReactPointerEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+} from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 // eslint-disable-next-line react-doctor/no-flush-sync -- View transitions need the rendered tool settings in their capture callback.
 import { flushSync } from "react-dom";
@@ -7,12 +11,11 @@ import type { Store } from "../lib/store";
 import { startReorder } from "../ui/reorder";
 import scrollSideways from "../ui/wheel";
 import { PEN_WIDTH_RANGE, SMART_SHAPES, PEN_LAYERS, penLayerFor } from "../scene/tools";
-import type { LightToolMode, ToolId } from "../scene/tools";
-import { AREA_COLOURS } from "../scene/types";
+import type { ToolId } from "../scene/tools";
 import Button from "../ui/Button";
 import ColourPicker from "../ui/ColourPicker";
-import { Segmented, ToggleGroup } from "../ui/Segmented";
-import { IconMenu, PROMINENT_ICON_SIZE } from "../ui/icons";
+import { Segmented } from "../ui/Segmented";
+import { IconMenu, IconMore, PROMINENT_ICON_SIZE } from "../ui/icons";
 import TOOLS from "../workspace/tools";
 import { ContextMenu } from "../ui/ContextMenu";
 import type { MenuItem } from "../ui/ContextMenu";
@@ -24,9 +27,10 @@ import { menuFor } from "../workspace/commands/views";
 import EffectSightToggles from "./effectOptions";
 import { EFFECT_OPTIONS, FOG_FORCE_OPTIONS, SHAPE_OPTIONS } from "./effectOptionsData";
 import HeightOptions from "./HeightOptions";
+import LightOptions from "./LightOptions";
 import TextStyleFields from "./TextStyleFields";
 import { useDockStripLayout } from "./dockStrip";
-import SELECT_KINDS from "./selectKinds";
+import SelectOptions from "./SelectOptions";
 
 function measureToolbar(toolbar: HTMLElement) {
   const strip = toolbar.querySelector<HTMLElement>(".toolbar-tools")!;
@@ -141,6 +145,7 @@ function Toolbar({ isGm }: { isGm: boolean }) {
             <Icon size={PROMINENT_ICON_SIZE} />
           </Button>
         ))}
+        <MoreTools tools={tools} active={tool} />
       </nav>
       <div className="toolbar-options">
         {TOOL_OPTIONS[tool] === "select" && <SelectOptions isGm={isGm} />}
@@ -154,35 +159,43 @@ function Toolbar({ isGm }: { isGm: boolean }) {
   );
 }
 
+/** A menu of the toolbar's, open or shut: where it is, what's in it, and the press that opened it. */
+interface OpenMenu {
+  x: number;
+  y: number;
+  items: MenuItem[];
+  press?: { x: number; y: number };
+}
+
 /**
- * The campaign menu, at the start of the tool strip: settings, help and the
- * way back to the campaign list. Opens on the press, like every menu, so
- * press, move to an item and release chooses it.
+ * A button in the tool strip that opens a menu below it. It opens on the
+ * press, like every menu, so press, move to an item and release chooses it.
  */
-function CampaignMenu() {
-  const context = useCampaign();
-  const [menu, setMenu] = useState<{
-    x: number;
-    y: number;
-    items: MenuItem[];
-    press?: { x: number; y: number };
-  } | null>(null);
-  // Built as it opens, like every menu, so its ticks show the table as it is now.
+function MenuButton({
+  label,
+  menuLabel,
+  className,
+  itemsFor,
+  children,
+}: {
+  label: string;
+  menuLabel: string;
+  className: string;
+  /** Built as it opens, like every menu, so its ticks show the table as it is now. */
+  itemsFor: () => MenuItem[];
+  children: ReactNode;
+}) {
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
   const openBelow = (element: HTMLElement, press?: { x: number; y: number }) => {
     const r = element.getBoundingClientRect();
-    setMenu({
-      x: r.left,
-      y: r.bottom + 6,
-      items: menuFor(context, { kind: "campaign" }),
-      ...(press ? { press } : {}),
-    });
+    setMenu({ x: r.left, y: r.bottom + 6, items: itemsFor(), ...(press ? { press } : {}) });
   };
   return (
     <>
       <Button
         variant="icon"
-        label="Campaign Menu"
-        className="toolbar-menu"
+        label={label}
+        className={className}
         pressed={!!menu}
         aria-haspopup="menu"
         aria-expanded={!!menu}
@@ -192,24 +205,21 @@ function CampaignMenu() {
             setMenu(null);
             return;
           }
-          openBelow(e.currentTarget as HTMLElement, {
-            x: e.clientX,
-            y: e.clientY,
-          });
+          openBelow(e.currentTarget as HTMLElement, { x: e.clientX, y: e.clientY });
         }}
         // From the keyboard: Enter or Space.
         onClick={(e: ReactMouseEvent) => {
           if (e.detail === 0 && !menu) openBelow(e.currentTarget as HTMLElement);
         }}
       >
-        <IconMenu size={PROMINENT_ICON_SIZE} />
+        {children}
       </Button>
       {/* Out of the strip, which would clip it. */}
       {menu &&
         createPortal(
           <ContextMenu
             {...menu}
-            label="Campaign menu"
+            label={menuLabel}
             onClose={() => {
               setMenu(null);
             }}
@@ -217,6 +227,51 @@ function CampaignMenu() {
           document.body,
         )}
     </>
+  );
+}
+
+/** The campaign menu, at the start of the tool strip: settings, help and the way back to the campaign list. */
+function CampaignMenu() {
+  const context = useCampaign();
+  return (
+    <MenuButton
+      label="Campaign Menu"
+      menuLabel="Campaign menu"
+      className="toolbar-menu"
+      itemsFor={() => menuFor(context, { kind: "campaign" })}
+    >
+      <IconMenu size={PROMINENT_ICON_SIZE} />
+    </MenuButton>
+  );
+}
+
+/** On a phone the strip shows only Select, Pan and the tool in use (Toolbar.css); the rest are in this menu. */
+function MoreTools({ tools, active }: { tools: typeof TOOLS; active: ToolId }) {
+  const context = useCampaign();
+  return (
+    <MenuButton
+      label="More Tools"
+      menuLabel="More tools"
+      className="toolbar-more"
+      itemsFor={() =>
+        tools.flatMap(({ id, label, Icon }) =>
+          id === "select" || id === "pan"
+            ? []
+            : [
+                {
+                  label,
+                  Icon,
+                  checked: id === active,
+                  onSelect: () => {
+                    context.execute(selectTool, { tool: id });
+                  },
+                },
+              ],
+        )
+      }
+    >
+      <IconMore size={PROMINENT_ICON_SIZE} />
+    </MenuButton>
   );
 }
 
@@ -319,55 +374,6 @@ function PenOptions({ tool, isGm }: { tool: ToolId; isGm: boolean }) {
   );
 }
 
-/** Which sorts of things the Select tool picks. */
-function SelectOptions({ isGm }: { isGm: boolean }) {
-  const context = useCampaign();
-  const kinds = useQuery(context.tools.selectable);
-  const options = SELECT_KINDS.filter((k) => isGm || !k.gmOnly);
-  const shown = new Set(options.map((k) => k.id));
-  return (
-    <fieldset className="tool-settings" aria-label="Select">
-      <ToggleGroup
-        label="Selects"
-        value={kinds}
-        options={options.map(({ id, label, Icon }) => ({
-          id,
-          label,
-          icon: <Icon size={22} />,
-        }))}
-        // Sorts not offered here (the GM's, for a player) stay as they were.
-        onChange={(next) => {
-          context.tools.selectable.set([...next, ...kinds.filter((k) => !shown.has(k))]);
-        }}
-      />
-    </fieldset>
-  );
-}
-
-const LIGHT_MODES: { id: LightToolMode; label: string }[] = [
-  { id: "lamp", label: "Lamp" },
-  { id: "light", label: "Area of light" },
-  { id: "dark", label: "Area of dark" },
-];
-
-/** What the Lights tool places. */
-function LightOptions() {
-  const context = useCampaign();
-  const mode = useQuery(context.tools.lightTool);
-  return (
-    <fieldset className="tool-settings" aria-label="Lights">
-      <Segmented
-        label="Place"
-        value={mode}
-        options={LIGHT_MODES.map((m) => ({ ...m, icon: <LightGlyph mode={m.id} /> }))}
-        onChange={(mode) => {
-          context.tools.lightTool.set(mode);
-        }}
-      />
-    </fieldset>
-  );
-}
-
 /** What the Effects tool puts down: the effect, its colour, light and sight, and the shape of its zone. */
 function EffectOptions() {
   const context = useCampaign();
@@ -431,41 +437,6 @@ function FogOptions() {
         }}
       />
     </fieldset>
-  );
-}
-
-const ink = (colour: string) => `var(--glyph-ink, ${colour})`;
-
-/**
- * A small picture of what the Lights tool places, for its button. Drawn in its
- * own colours, or the selected segment's ink when chosen (--glyph-ink, Segmented.css).
- */
-function LightGlyph({ mode }: { mode: LightToolMode }) {
-  if (mode === "lamp") {
-    return (
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <circle
-          cx="9"
-          cy="9"
-          r="7.5"
-          style={{ fill: "none", stroke: ink("#ffd27a") }}
-          strokeOpacity="0.5"
-          strokeWidth="1.5"
-        />
-        <circle cx="9" cy="9" r="3.5" style={{ fill: ink("#ffd27a") }} />
-      </svg>
-    );
-  }
-  const colour = AREA_COLOURS[mode];
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <polygon
-        points="2,5 11,2 16,10 9,16 3,12"
-        style={{ fill: ink(mode === "dark" ? "#000" : colour), stroke: ink(colour) }}
-        fillOpacity={mode === "dark" ? 0.6 : 0.35}
-        strokeWidth="1.5"
-      />
-    </svg>
   );
 }
 

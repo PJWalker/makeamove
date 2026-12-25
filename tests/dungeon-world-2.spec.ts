@@ -246,7 +246,8 @@ test("DW2 creation follows the selected class stat prompt", async ({ page }) => 
   await expect(scores.getByRole("combobox", { name: "CHA" })).toHaveValue("2");
   await scores.getByRole("combobox", { name: "CHA" }).selectOption("0");
   await expect(scores.getByRole("listitem")).toHaveText("CHA must be +2.");
-  await expect(creation.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
+  await creation.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(creation.locator(".creation-problems")).toContainText("CHA must be +2.");
   await scores.getByRole("combobox", { name: "CHA" }).selectOption("2");
   await scores.getByRole("combobox", { name: "DEX" }).selectOption("-1");
   await scores.getByRole("combobox", { name: "INT" }).selectOption("1");
@@ -463,7 +464,7 @@ test("DW2 advancement reveals a source-backed Struggle with its track", async ({
 
   const struggle = page.getByRole("region", { name: "Current Struggle" });
   await expect(struggle.getByRole("heading", { name: "Reformed" })).toBeVisible();
-  await expect(struggle.getByRole("spinbutton", { name: "Guilt" })).toHaveValue("2");
+  await expect(struggle.getByRole("textbox", { name: "Guilt" })).toHaveValue("2");
   await struggle.getByText("Struggle rules", { exact: true }).click();
   await expect(struggle.getByText(/Haunted \(\+-\)/)).toBeVisible();
   await struggle.getByRole("button", { name: "Resolve Struggle" }).click();
@@ -496,7 +497,7 @@ test("DW2 sheets reveal a Struggle dragged in from the Libraries", async ({ page
 
   const struggle = page.getByRole("region", { name: "Current Struggle" });
   await expect(struggle.getByRole("heading", { name: "Reformed" })).toBeVisible();
-  await expect(struggle.getByRole("spinbutton", { name: "Guilt" })).toHaveValue("2");
+  await expect(struggle.getByRole("textbox", { name: "Guilt" })).toHaveValue("2");
 });
 
 test("DW2 tracker buttons in chat change the selected character's numbers", async ({ page }) => {

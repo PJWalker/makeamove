@@ -138,12 +138,6 @@ function AbilitiesSection(
   );
 }
 
-/** Whose sheet this is, as the viewer sees it. */
-function ownership(mine: boolean, editable: boolean): string {
-  if (mine) return "Yours";
-  return editable ? "Editing as GM" : "View only";
-}
-
 /** A player character's sheet. */
 export function DndSheet({ campaign, system, c }: Properties) {
   const d = derive(c, system);
@@ -193,7 +187,9 @@ export function DndSheet({ campaign, system, c }: Properties) {
           ],
         }}
       />
-      <p className="muted sheet-owner">{ownership(c.owner === me, editable)}</p>
+      {c.owner !== me && (
+        <p className="muted sheet-owner">{editable ? "Editing as GM" : "View only"}</p>
+      )}
     </div>
   );
 }
@@ -233,21 +229,14 @@ export function DndNpcSheet({ campaign, system, c }: Properties) {
               context.execute(bumpResource, { id: c.id, resource: "hp", by, max: maxHp })
             }
           />
-          <label className="counter">
-            <span className="eyebrow">Max HP</span>
-            <input
-              className="stat-score"
-              type="number"
-              min={1}
-              value={maxHp}
-              disabled={!editable}
-              onChange={(e) => {
-                const value = parseInputNumber(e.currentTarget.value);
-                if (value !== undefined && value >= 1)
-                  context.execute(setData, { id: c.id, key: "maxHp", value: Math.floor(value) });
-              }}
-            />
-          </label>
+          <Counter
+            label="Max HP"
+            value={maxHp}
+            disabled={!editable}
+            onChange={(by) =>
+              context.execute(setData, { id: c.id, key: "maxHp", value: Math.max(1, maxHp + by) })
+            }
+          />
           <Counter
             label="Temp HP"
             value={number_(c.data["tempHp"])}

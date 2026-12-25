@@ -20,6 +20,16 @@ function anchorSelector(anchor: Anchor): string {
   return `[data-tutorial="${anchor.ui}"]`;
 }
 
+/** What an anchor points at, if it's showing. A tool put away on a phone is in the More Tools menu. */
+function findAnchor(anchor: Anchor): Element | undefined {
+  const selectors = [anchorSelector(anchor), ...("tool" in anchor ? [".toolbar-more"] : [])];
+  return (
+    selectors
+      .map((selector) => document.querySelector(selector))
+      .find((element) => element?.checkVisibility()) ?? undefined
+  );
+}
+
 /** How often to look again for what a step points at, as panels open and close. */
 const HIGHLIGHT_MS = 400;
 
@@ -28,8 +38,7 @@ function useHighlight(anchors: Step["anchors"]) {
   useEffect(() => {
     let marked: Element | null = null;
     const mark = () => {
-      const found =
-        (anchors ?? []).map((a) => document.querySelector(anchorSelector(a))).find(Boolean) ?? null;
+      const found = (anchors ?? []).map((anchor) => findAnchor(anchor)).find(Boolean) ?? null;
       if (found === marked) return;
       marked?.removeAttribute("data-tutorial-target");
       found?.setAttribute("data-tutorial-target", "");

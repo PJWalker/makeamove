@@ -9,6 +9,44 @@
     justify-items: center;
     gap: 2px;
   }
+  /* The palette has every action, so it stays in reach when the slots overflow. */
+  .hotbar-palette {
+    position: sticky;
+    right: 0;
+    flex: none;
+    z-index: 1;
+  }
+  .hotbar[data-full-width="true"] {
+    padding-inline-end: 0;
+  }
+  .hotbar[data-full-width="true"] .hotbar-palette:not(:hover) {
+    background: var(--surface-solid);
+  }
+  /* Slots under it fade out while there are more to scroll to. */
+  @supports (animation-timeline: scroll()) {
+    .hotbar[data-full-width="true"] .hotbar-palette {
+      overflow: visible;
+      &::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        right: 100%;
+        width: 48px;
+        background: linear-gradient(to left, var(--surface-solid), transparent);
+        opacity: 0;
+        pointer-events: none;
+        /* Without anything to scroll, the timeline and so the fade are off. */
+        animation: hotbar-more linear;
+        animation-timeline: scroll(nearest inline);
+      }
+    }
+  }
+  @keyframes hotbar-more {
+    from,
+    90% {
+      opacity: 1;
+    }
+  }
   .hotbar-slot[data-unavailable="true"] {
     opacity: 0.5;
   }

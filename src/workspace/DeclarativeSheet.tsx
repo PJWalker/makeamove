@@ -86,10 +86,8 @@ export function SheetFrame({
       data-move-drop={editable ? c.id : undefined}
     >
       {children}
-      {c.kind === "pc" && (
-        <p className="muted sheet-owner">
-          {c.owner === me ? "Yours" : editable ? "Editing as GM" : "View only"}
-        </p>
+      {c.kind === "pc" && c.owner !== me && (
+        <p className="muted sheet-owner">{editable ? "Editing as GM" : "View only"}</p>
       )}
     </div>
   );
@@ -344,32 +342,21 @@ function SheetNumber({
     );
   }
   const value = number_(c.data[item.data]);
-  if (item.input) {
-    return (
-      <label className="counter">
-        <span className="eyebrow">{item.label}</span>
-        <input
-          className="stat-score"
-          type="number"
-          min={1}
-          value={value}
-          disabled={!editable}
-          onChange={(e) => {
-            const value = parseInputNumber(e.currentTarget.value);
-            if (value !== undefined && value >= 1)
-              context.execute(setData, { id: c.id, key: item.data, value: Math.floor(value) });
-          }}
-        />
-      </label>
-    );
-  }
   return (
     <Counter
       label={item.label}
       value={value}
       max={max}
       disabled={!editable}
-      onChange={(by) => context.execute(bumpData, { id: c.id, key: item.data, by })}
+      onChange={(by) =>
+        item.min === undefined
+          ? context.execute(bumpData, { id: c.id, key: item.data, by })
+          : context.execute(setData, {
+              id: c.id,
+              key: item.data,
+              value: Math.max(item.min, value + by),
+            })
+      }
     />
   );
 }

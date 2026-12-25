@@ -9,6 +9,7 @@
     margin: 0;
     padding: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1px;
   }
   .list-row {
@@ -99,6 +100,7 @@
   /* A foldable group of rows: caret, optional icon, label, count. */
   .list-group {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0px;
   }
   .list-group > .list > .list-row {

@@ -384,6 +384,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .palette-list li.palette-heading {
+    padding-block: var(--space-2) 0;
+    cursor: default;
+  }
   .palette-list li.palette-empty {
     color: var(--text-muted);
     cursor: default;
