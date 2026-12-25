@@ -95,7 +95,25 @@ function ItemsPanel({ campaign }: { campaign: Campaign }) {
           New Move
         </Button>
       </PanelActions>
-      {entries.length === 0 && <p className="empty">No gear or moves yet.</p>}
+      {entries.length === 0 && (
+        <div className="empty">
+          <p>No gear or moves yet.</p>
+          <Button
+            onClick={() => {
+              setEditing({ kind: "gear", id: null });
+            }}
+          >
+            Make Some Gear
+          </Button>
+          <Button
+            onClick={() => {
+              setEditing({ kind: "move", id: null });
+            }}
+          >
+            Write a Move
+          </Button>
+        </div>
+      )}
       {gear.length > 0 && (
         <ListGroup label="Gear" count={gear.length} {...fold("gear")}>
           <List>
@@ -491,7 +509,7 @@ function GearForm({
       </section>
       <section className="form-section">
         <h4 className="form-heading">Appearance and use</h4>
-        <label className="stat-deb">
+        <label className="check-option">
           <input
             type="checkbox"
             checked={draft.equippable}

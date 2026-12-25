@@ -12,6 +12,7 @@ import {
   IconForward,
   IconGrid,
   IconGroup,
+  IconHeight,
   IconLayers,
   IconHidden,
   IconImage,
@@ -257,6 +258,9 @@ export const deleteSelection = selectionCommand(
   { available: (els) => !els.every((element) => element.locked) || "Locked" },
 );
 
+/** Whether an element is a map with a height map. */
+const hasHeights = (element: SceneElement) => element.type === "map" && Boolean(element.relief);
+
 /** The one selected element, if just one is selected and it `fits`. */
 const one = (
   context: CampaignContext,
@@ -331,16 +335,16 @@ export const useAsToken = oneElementCommand(
   (context, id) => open(context)?.controller.convert(id, "token"),
 );
 
-export const detectWalls = command<Selection | undefined>({
-  id: "map.detectWalls",
+export const detectMap = command<Selection | undefined>({
+  id: "map.detect",
   params: isSelectionOrNow,
-  title: "Detect Walls…",
+  title: "Detect Walls and Height…",
   icon: IconWall,
   section: "act",
   transact: false,
   available: (context, p) => {
     if (!one(context, p, (element) => element.type === "map")) return "Select one map";
-    return Boolean(open(context)?.controller.gm) || "Only the GM places walls";
+    return Boolean(open(context)?.controller.gm) || "Only the GM changes the map";
   },
   menu: {
     selection: (context, t) =>
@@ -350,9 +354,21 @@ export const detectWalls = command<Selection | undefined>({
   },
   run: (context, p) => {
     const map = one(context, p, (element) => element.type === "map");
-    if (map) open(context)?.controller.detectWalls(map.id);
+    if (map) open(context)?.controller.detectMap(map.id);
   },
 });
+
+export const clearHeight = selectionCommand(
+  "map.clearHeight",
+  { title: "Clear Height Map", icon: IconHeight },
+  "edit",
+  (context, ids) => open(context)?.controller.setProps(ids, { relief: undefined, peak: undefined }),
+  {
+    gm: true,
+    available: (els) => els.every((element) => hasHeights(element)) || "No height map",
+    offered: (els) => els.every((element) => hasHeights(element)),
+  },
+);
 
 export const useAsMap = oneElementCommand(
   "token.useAsMap",
@@ -457,7 +473,8 @@ export const selectionCommands = [
   tokenOptions,
   alignMapToGrid,
   useAsToken,
-  detectWalls,
+  detectMap,
+  clearHeight,
   useAsMap,
   bringToFront,
   bringForward,

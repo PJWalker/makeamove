@@ -213,6 +213,14 @@ export const IconWall = glyph(
   "wall",
   <path d="M2 3.5h9.2V8H2zm10.8 0H22V8h-9.2zM2 9.5h4V14H2zm5.6 0h8.8V14H7.6zm10.4 0h4V14h-4zM2 15.5h9.2V20H2zm10.8 0H22V20h-9.2z" />,
 );
+/** Mountains, the nearer one capped with snow. */
+export const IconHeight = glyph(
+  "height",
+  <>
+    <path {...faint} d="M13.8 10.2 16.5 6 23 20h-4.4z" />
+    <path fillRule="evenodd" d="M1 20 9.5 3.5 18 20zM9.5 7 7.2 11.4l2.3 1.6 2.3-1.6z" />
+  </>,
+);
 /** A lantern. */
 export const IconLight = glyph("light", (reference) => (
   <>
@@ -897,6 +905,14 @@ export const IconClose = glyph(
 export const IconMenu = glyph(
   "menu",
   <path {...line} strokeWidth="2.5" d="M4 6h16M4 12h16M4 18h16" />,
+);
+export const IconMore = glyph(
+  "more",
+  <g fill="currentColor">
+    <circle cx="5" cy="12" r="2.2" />
+    <circle cx="12" cy="12" r="2.2" />
+    <circle cx="19" cy="12" r="2.2" />
+  </g>,
 );
 export const IconExpand = glyph("expand", <path {...line} strokeWidth="2.5" d="M5 9l7 7 7-7" />);
 const pane = <rect {...line} x="3" y="4" width="18" height="16" />;

@@ -5,6 +5,7 @@ import { openPopup } from "../ui/popup";
 import { HelpDialog, SettingsDialog } from "../workspace/CampaignDialogs";
 import { useCampaign } from "../workspace/campaignContext";
 import { useQuery } from "../ui/useQuery";
+import isPhone from "../ui/viewport";
 import type { Confirmation } from "../workspace/tableState";
 import ConfirmDialog from "./ConfirmDialog";
 import { RelationshipsDialog } from "./Relationships";
@@ -22,12 +23,16 @@ function CampaignDialogHost({ campaign }: { campaign: Campaign }) {
         const want = context.canvas.dialogRequest.value;
         if (!want) return;
         context.canvas.dialogRequest.set(null);
-        const dialog = {
+        const dialogs = {
           settings: settingsReference,
           help: helpReference,
           relationships: relationshipsReference,
-        }[want].current;
-        openPopup(dialog);
+        };
+        // On a phone each fills the screen, so a new one takes the last one's place.
+        if (isPhone())
+          for (const other of Object.values(dialogs))
+            if (other !== dialogs[want]) other.current?.close();
+        openPopup(dialogs[want].current);
       }),
     [context],
   );

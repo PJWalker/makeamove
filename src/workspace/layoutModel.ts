@@ -20,7 +20,9 @@ import {
   computeKeyedSideWidth,
   computeSideResize,
   isCramped,
+  isOverlapping,
   resolveCrampedOpen,
+  resolveOverlap,
   SIDEBAR_DEFAULT_W as DEFAULT_SIDEBAR_W,
   SIDEBAR_MIN_W as MIN_SIDEBAR_W,
 } from "./sidebarRules";
@@ -312,6 +314,15 @@ export function oneSideIfCramped(previous: Layout, next: Layout, viewportWidth: 
     right:
       open.rightOpen === next.right.open ? next.right : { ...next.right, open: open.rightOpen },
   };
+}
+
+/** The layout for a window that has just been resized: sidebars that would overlap take turns. */
+export function fitViewport(l: Layout, viewportWidth: number): Layout {
+  const open = resolveOverlap(
+    { leftOpen: l.left.open, rightOpen: l.right.open },
+    isOverlapping(l.left.width, l.right.width, viewportWidth),
+  );
+  return open.leftOpen === l.left.open ? l : setOpen(l, "left", open.leftOpen);
 }
 
 /** Resize a side; pulling it very narrow snaps it shut, and widening it again reopens it. */

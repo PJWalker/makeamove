@@ -54,7 +54,7 @@ function bindSceneDrops(
     if (hit?.type !== "token" || !hit.characterId) return null;
     const character = getCharacter(campaign, hit.characterId);
     const bounds = host.getBoundingClientRect();
-    const screen = toScreen(ctl.renderer.camera, hit);
+    const screen = toScreen(ctl.renderer.camera, ctl.renderer.elevations.seen(hit));
     return {
       characterId: hit.characterId,
       tokenId: hit.id,

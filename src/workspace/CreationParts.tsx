@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-
 import { getCharacter, systemOf } from "../features/characters/api";
 import {
   ruleScoreValues,
@@ -47,12 +46,14 @@ export function ChoiceField({
   value,
   onChange,
   blockedStats = [],
+  missing = false,
 }: {
   system: GameSystem;
   choice: ChoiceDef;
   value: Picked;
   onChange: (p: Picked) => void;
   blockedStats?: string[];
+  missing?: boolean; // It has to be chosen, and hasn't been.
 }) {
   const option = choice.options.find((o) => o.id === value.option);
   const boost = option?.boost;
@@ -60,7 +61,7 @@ export function ChoiceField({
   const statName = (id: string) => system.stats.find((s) => s.id === id)?.abbr ?? id;
   const blockedStatSet = new Set(blockedStats);
   return (
-    <div className="field creation-choice">
+    <div className="field creation-choice" data-missing={missing || undefined}>
       <OptionPicker
         label={choice.label}
         options={choice.options}

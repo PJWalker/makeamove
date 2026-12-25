@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { ReactNode, RefObject } from "react";
 import Avatar from "../ui/Avatar";
 import { PROMINENT_ICON_SIZE } from "../ui/icons";
@@ -277,41 +278,57 @@ interface ListRowModel {
   icon: ReactNode;
   title: ReactNode;
   detail?: string;
+  /** What this row and the ones after it share, named once above them. */
+  heading?: string;
   trailing?: ReactNode;
   unavailable?: boolean;
   handleClick: () => void;
   triggers?: ReturnType<PaletteState["rowTriggers"]>;
 }
 
+/** Rows in a row with the same detail (a character's name, say) give it up to one heading above them. */
+function shareDetails(rows: ListRowModel[]): ListRowModel[] {
+  return rows.map((row, index) => {
+    const { detail, ...rest } = row;
+    const sameAs = (other: ListRowModel | undefined) =>
+      detail !== undefined && !row.unavailable && !other?.unavailable && other?.detail === detail;
+    const first = !sameAs(rows[index - 1]);
+    if (first && !sameAs(rows[index + 1])) return row;
+    return first && detail ? { ...rest, heading: detail } : rest;
+  });
+}
+
 function buildRows(p: PaletteState): { rows: ListRowModel[]; emptyText: string } {
   if (p.focus === "verb") {
     return {
       emptyText: p.queries.verb ? "No matches." : "Nothing recent yet. Start typing.",
-      rows: p.verbResults.map((action, index) => {
-        const off = action.available !== true;
-        return {
-          key: action.id,
-          icon: action.icon ? <action.icon size={PROMINENT_ICON_SIZE} /> : null,
-          title: (
-            <>
-              <span>{action.title}</span>
-              {action.args?.map((arg) => (
-                <span key={arg.key} className="palette-arg-hint">
-                  {arg.label}
-                  {arg.required ? "" : "?"}
-                </span>
-              ))}
-            </>
-          ),
-          detail: action.available === true ? (action.detail ?? action.source) : action.available,
-          trailing: action.hint ? <kbd>{action.hint}</kbd> : null,
-          unavailable: off,
-          handleClick: () => {
-            p.chooseAction(action);
-          },
-          triggers: p.rowTriggers(action, index),
-        };
-      }),
+      rows: shareDetails(
+        p.verbResults.map((action, index) => {
+          const off = action.available !== true;
+          return {
+            key: action.id,
+            icon: action.icon ? <action.icon size={PROMINENT_ICON_SIZE} /> : null,
+            title: (
+              <>
+                <span>{action.title}</span>
+                {action.args?.map((arg) => (
+                  <span key={arg.key} className="palette-arg-hint">
+                    {arg.label}
+                    {arg.required ? "" : "?"}
+                  </span>
+                ))}
+              </>
+            ),
+            detail: action.available === true ? (action.detail ?? action.source) : action.available,
+            trailing: action.hint ? <kbd>{action.hint}</kbd> : null,
+            unavailable: off,
+            handleClick: () => {
+              p.chooseAction(action);
+            },
+            triggers: p.rowTriggers(action, index),
+          };
+        }),
+      ),
     };
   }
 
@@ -363,29 +380,35 @@ function PaletteList({
   return (
     <ul id="palette-list" className="palette-list" role="listbox" ref={listRef}>
       {rows.map((row, index) => (
-        // Options are chosen by keyboard through the dialog's onKeyDown.
-        // eslint-disable-next-line jsx-a11y/click-events-have-key-events
-        <li
-          key={row.key}
-          id={`palette-${String(index)}`}
-          role="option"
-          aria-selected={index === p.activeIndex}
-          aria-disabled={row.unavailable}
-          data-active={index === p.activeIndex}
-          data-unavailable={row.unavailable}
-          onPointerMove={() => {
-            if (p.activeIndex !== index) p.setCursor(index);
-          }}
-          onClick={row.handleClick}
-          {...row.triggers}
-        >
-          <span className="palette-icon">{row.icon}</span>
-          <span className="palette-text">
-            <span className="palette-title">{row.title}</span>
-            {row.detail && <span className="palette-detail">{row.detail}</span>}
-          </span>
-          {row.trailing}
-        </li>
+        <Fragment key={row.key}>
+          {row.heading && (
+            <li className="palette-heading eyebrow" aria-hidden="true">
+              {row.heading}
+            </li>
+          )}
+          {/* Options are chosen by keyboard through the dialog's onKeyDown. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+          <li
+            id={`palette-${String(index)}`}
+            role="option"
+            aria-selected={index === p.activeIndex}
+            aria-disabled={row.unavailable}
+            data-active={index === p.activeIndex}
+            data-unavailable={row.unavailable}
+            onPointerMove={() => {
+              if (p.activeIndex !== index) p.setCursor(index);
+            }}
+            onClick={row.handleClick}
+            {...row.triggers}
+          >
+            <span className="palette-icon">{row.icon}</span>
+            <span className="palette-text">
+              <span className="palette-title">{row.title}</span>
+              {row.detail && <span className="palette-detail">{row.detail}</span>}
+            </span>
+            {row.trailing}
+          </li>
+        </Fragment>
       ))}
       {rows.length === 0 && (
         <li className="palette-empty" role="presentation">

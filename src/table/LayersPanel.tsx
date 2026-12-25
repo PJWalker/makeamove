@@ -14,6 +14,7 @@ import { startReorder } from "../ui/reorder";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";
 import SELECT_KINDS from "./selectKinds";
+import SelectOptions from "./SelectOptions";
 
 /*
  * What's on the open scene, layer by layer from the top down: pick things
@@ -187,6 +188,11 @@ function LayersList({ controller, gm }: { controller: SceneController; gm: boole
 
   return (
     <div className="panel-scroll layers-panel" ref={listRef}>
+      {/* On a phone, where the toolbar has no room for it. */}
+      <div className="layers-select">
+        <span className="eyebrow">What Select picks up</span>
+        <SelectOptions isGm={gm} />
+      </div>
       {sections.map(({ layer, rows }) => {
         spots.set(`layer:${layer}`, { layer });
         return (

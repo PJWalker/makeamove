@@ -105,7 +105,7 @@ function useTextEditor(controller: SceneController, request: TextRequest, onDone
   const element = existing?.type === "text" ? existing : null;
   const look = element ?? controller.newTextLook("");
   const scale = (element ? element.w / element.bw : 1) * cam.zoom;
-  const at = toScreen(cam, element ?? request.at);
+  const at = toScreen(cam, element ? controller.renderer.elevations.seen(element) : request.at);
   const host = controller.host.getBoundingClientRect();
   const colour = cssColour(look.colour);
   // What it held when the editor opened, kept as edits arrive.

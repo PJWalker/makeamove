@@ -553,7 +553,7 @@ export function RelationshipsDialog({
     return people.filter((p) => linked.has(p.id));
   }, [people, edges]);
   return (
-    <Dialog dialogRef={dialogRef} title="Relationships">
+    <Dialog dialogRef={dialogRef} page title="Relationships">
       {shown.length > 0 ? (
         <RelationshipWeb
           people={shown}

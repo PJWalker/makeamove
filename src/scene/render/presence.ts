@@ -114,7 +114,7 @@ export default class PresenceLayer {
       for (const id of m.targets) {
         const element = byId.get(id);
         if (element?.type !== "token") continue;
-        const t = s.place(element);
+        const t = s.elevations.seen(element);
         const n = rings.get(id) ?? 0;
         rings.set(id, n + 1);
         const c = toScreen(cam, t);
@@ -135,7 +135,7 @@ export default class PresenceLayer {
         if (m.self && from && fromElement.id !== id) {
           this.label(
             `target:${id}`,
-            formatDistance(s.grid, tokenDistance(s.grid, from, t)),
+            formatDistance(s.grid, tokenDistance(s.grid, from, s.place(element))),
             c.x + r * 0.72 + 6,
             c.y + r * 0.72 - 4,
             m.colour,

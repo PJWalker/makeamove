@@ -148,24 +148,13 @@ export function VitalsSection({ c, d, editable }: SectionContext) {
             })
           }
         />
-        <label className="counter">
-          <span className="eyebrow">
-            XP{level < 20 && <span className="muted"> / {v["xpNext"]}</span>}
-          </span>
-          <input
-            type="number"
-            min={0}
-            value={xp}
-            disabled={!editable}
-            onChange={(e) =>
-              context.execute(setData, {
-                id: c.id,
-                key: "xp",
-                value: Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)),
-              })
-            }
-          />
-        </label>
+        <Counter
+          label="XP"
+          value={xp}
+          max={level < 20 ? v["xpNext"] : undefined}
+          disabled={!editable}
+          onChange={(by) => context.execute(bumpData, { id: c.id, key: "xp", by })}
+        />
         <Counter
           label="GP"
           value={number_(c.data["gp"])}
@@ -174,7 +163,7 @@ export function VitalsSection({ c, d, editable }: SectionContext) {
         />
       </div>
       <div className="sheet-row">
-        <label className="stat-deb">
+        <label className="check-option">
           <input
             type="checkbox"
             checked={!!c.data["inspiration"]}

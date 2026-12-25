@@ -17,6 +17,21 @@
     pointer-events: auto;
     view-transition-name: tutorial-guide;
   }
+  /*
+   * On a phone it fits between the two tab strips. An open sidebar fills the
+   * screen, so there it rises clear of the chat's dice and message box, and
+   * stays under the panel's title and buttons.
+   */
+  @media (max-width: 600px) {
+    .tutorial-guide {
+      left: 56px;
+      right: 56px;
+      width: auto;
+    }
+    .table:has(.sidebar[data-open="true"]) .tutorial-guide {
+      bottom: 200px;
+    }
+  }
   .tutorial-guide-head {
     display: flex;
     align-items: center;

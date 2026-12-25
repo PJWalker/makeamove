@@ -24,7 +24,7 @@ import {
   creationResult,
   emptyPick,
   scoreMethods,
-  scoresReady,
+  scoreProblems,
   startingScores,
 } from "../workspace/creationModel";
 import type { ScoreMethod } from "../workspace/creationModel";
@@ -78,6 +78,7 @@ function CharactersPanel({ campaign }: { campaign: Campaign }) {
       layout={charactersLayout}
       level={level}
       title={creating ? "New character" : (selected?.name ?? "Characters")}
+      listTitle="Characters"
       backLabel="Back to the character list"
       onBack={() => {
         go("list");
@@ -240,7 +241,16 @@ function CharacterList({
         showList={showList}
         emptyContent={
           characters.length === 0 && folders.length === 0 ? (
-            <p className="empty-inline">No characters yet.</p>
+            <div className="empty">
+              <p>No characters yet.</p>
+              <Button
+                onClick={() => {
+                  onNew();
+                }}
+              >
+                Create a Character
+              </Button>
+            </div>
           ) : null
         }
       />
@@ -424,7 +434,9 @@ function relationshipOf({ to, text, depth }: RelationshipDraft) {
   return to ? { to, label: text, depth: Number(depth) } : undefined;
 }
 
-/** What a new character's current picks imply: its data, the choices on offer, and whether they're complete. */
+/** What a new character's current picks imply: its data, the choices on offer, and what's still missing. */
+const LIST = new Intl.ListFormat("en-AU");
+
 function deriveCreation({
   system,
   kind,
@@ -465,9 +477,9 @@ function deriveCreation({
       kind === "pc" && existingPcs.length > 0 ? creation?.startingRelationship : undefined,
     scoreRule: creation?.classScoreRules?.[String(choiceData[CLASS_FIELD] ?? "")],
     hints: creation?.hints?.(data) ?? {},
-    ready:
-      !creation?.requireAllCreationChoicesAtCreate ||
-      choices.every((choice) => choice.optional || !!picks[choice.id]?.option),
+    missing: creation?.requireAllCreationChoicesAtCreate
+      ? choices.filter((choice) => !choice.optional && !picks[choice.id]?.option)
+      : [],
   };
 }
 
@@ -540,7 +552,8 @@ function NewCharacter({
     startingRelationship,
     scoreRule,
     hints,
-    ready,
+    problems,
+    tried,
     classChoice,
     otherChoices,
     scores,
@@ -554,9 +567,10 @@ function NewCharacter({
   return (
     <form
       className="sheet-new"
+      data-tried={tried || undefined}
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        submit(event.currentTarget);
       }}
     >
       <KindField kind={kind} onChange={setKind} />
@@ -609,11 +623,20 @@ function NewCharacter({
         </>
       )}
       <FolderField folders={folders} value={folder} onChange={setFolder} />
+      <output className="creation-problems">
+        {problems.length > 0 && (
+          <ul>
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        )}
+      </output>
       <div className="form-actions">
         <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={!ready}>
+        <Button variant="primary" type="submit">
           Create
         </Button>
       </div>
@@ -654,14 +677,22 @@ function useNewCharacter(
     startingRelationship,
     scoreRule,
     hints,
-    ready: creationReady,
+    missing: missingChoices,
   } = deriveCreation({ system, kind, picks, existingCharacters });
-  const ready =
-    kind === "npc" ||
-    !creation ||
-    (creationReady &&
-      scoresReady(system, creation.scores, method, scores, scoreRule) &&
-      (!startingRelationship || !!relationship.to));
+  // What stops it being made, in words. Shown once Create is pressed, and kept current from then on.
+  const problems =
+    kind === "npc" || !creation
+      ? []
+      : [
+          ...(missingChoices.length > 0
+            ? [`Still to choose: ${LIST.format(missingChoices.map((choice) => choice.label))}.`]
+            : []),
+          ...scoreProblems(system, creation.scores, method, scores, scoreRule),
+          ...(startingRelationship && !relationship.to
+            ? ["Choose a PC for the relationship."]
+            : []),
+        ];
+  const [tried, setTried] = useState(false);
   const classChoice = choices.find((choice) => choice.field === CLASS_FIELD);
   const otherChoices = choices.filter((choice) => choice !== classChoice);
   const choiceField = (choice: ChoiceDef) => (
@@ -670,14 +701,22 @@ function useNewCharacter(
       system={system}
       choice={choice}
       value={picks[choice.id] ?? emptyPick()}
+      missing={missingChoices.includes(choice)}
       note={repeat?.field === choice.field ? repeat.note : undefined}
       onChange={(p) => {
         setPicks({ ...picks, [choice.id]: p });
       }}
     />
   );
-  const submit = () => {
-    if (!ready) return;
+  const submit = (form: HTMLFormElement) => {
+    if (problems.length > 0) {
+      setTried(true);
+      // Go to the first choice still to make.
+      const first = form.querySelector<HTMLElement>("[data-missing] button");
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: "center" });
+      return;
+    }
     if (kind === "npc") context.execute(newNpc, { name, folder: folder || undefined });
     else {
       context.execute(newCharacter, {
@@ -707,7 +746,8 @@ function useNewCharacter(
     startingRelationship,
     scoreRule,
     hints,
-    ready,
+    problems: tried ? problems : [],
+    tried,
     classChoice,
     otherChoices,
     scores,

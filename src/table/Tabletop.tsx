@@ -74,6 +74,17 @@ function Tabletop({ campaign }: { campaign: Campaign }) {
     [],
   );
 
+  useEffect(() => {
+    const fit = () => {
+      context.panels.fitViewport();
+    };
+    fit();
+    globalThis.addEventListener("resize", fit);
+    return () => {
+      globalThis.removeEventListener("resize", fit);
+    };
+  }, [context]);
+
   // Every command's shortcuts, built-in and the player's own.
   useCommandKeys(context);
 

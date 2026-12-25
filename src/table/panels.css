@@ -16,22 +16,6 @@
     color: var(--text-muted);
   }
 
-  /* Who's at the table, under the chat title */
-  .chat-presence {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-1) var(--space-4) var(--space-3);
-  }
-  .avatar-stack {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   .avatar[data-online="false"] {
     opacity: 0.4;
   }
@@ -67,8 +51,8 @@
     gap: var(--space-2);
     padding: var(--space-3) var(--space-2) var(--space-1) var(--space-4);
     background: linear-gradient(
-      oklch(from var(--surface) l c h / 0.92),
-      oklch(from var(--surface) l c h / 0.55)
+      oklch(from var(--surface) l c h / 0.98),
+      oklch(from var(--surface) l c h / 0.9)
     );
     /* A flourished gilt rule along the title bar's foot. */
     &::after {
@@ -132,7 +116,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    background: oklch(from var(--surface) l c h / 0.8);
+    background: oklch(from var(--surface) l c h / 0.98);
     > input {
       flex: 1;
     }
@@ -184,7 +168,7 @@
     flex: 1;
     min-width: 0;
   }
-  .panel-actions[data-compact] {
+  .panel-actions[data-compact="all"] {
     min-width: auto;
   }
   .panel-actions-row {
@@ -193,10 +177,12 @@
     align-items: center;
     gap: var(--space-1);
   }
-  .panel-actions[data-compact] .btn-label {
+  .panel-actions[data-compact="all"] .btn-label,
+  .panel-actions[data-compact="some"] .btn-ghost .btn-label {
     display: none;
   }
-  .panel-actions[data-compact] .btn:has(> .btn-label) {
+  .panel-actions[data-compact="all"] .btn:has(> .btn-label),
+  .panel-actions[data-compact="some"] .btn-ghost:has(> .btn-label) {
     min-width: var(--control-height);
     padding-inline: var(--space-1);
   }
@@ -213,6 +199,9 @@
     scroll-padding-top: var(--header-inset, 0px);
   }
 
+  .panel-scroll > .status {
+    margin-bottom: var(--space-3);
+  }
   .member-list {
     display: grid;
     gap: var(--space-2);

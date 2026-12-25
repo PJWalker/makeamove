@@ -412,7 +412,7 @@ export class Spectacle {
         this.g,
         wake,
         {
-          toScreen: (p) => toScreen(this.state.camera, p),
+          toScreen: (p) => toScreen(this.state.camera, this.state.elevations.seenAt(token, p)),
           clear: this.clear,
           u: this.u(),
           r: this.radius(id),
@@ -470,6 +470,6 @@ export class Spectacle {
   private at(anchor: Anchor): Point | undefined {
     if (!isString(anchor)) return toScreen(this.state.camera, anchor);
     const token = this.token(anchor);
-    return token && toScreen(this.state.camera, this.state.place(token));
+    return token && toScreen(this.state.camera, this.state.elevations.seen(token));
   }
 }
