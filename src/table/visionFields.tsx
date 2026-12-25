@@ -56,12 +56,16 @@ export function wallFields(
       />,
       <Segmented
         key="known"
-        label="Players See It"
+        label="What Players See"
         value={sharedKnown(sel) ?? ("" as DoorKnown)}
         options={[
-          { id: "unfound", label: "Once Opened", title: "Once it opens in their sight" },
-          { id: "known", label: "Always" },
-          { id: "secret", label: "Never" },
+          {
+            id: "unfound",
+            label: "Shown Once Opened",
+            title: "Players see it once it opens in their sight",
+          },
+          { id: "known", label: "Shown", title: "Players see it, open or closed" },
+          { id: "secret", label: "Secret", title: "Players never see it" },
         ]}
         onChange={(known) => {
           set({ known: known === "unfound" ? undefined : known });

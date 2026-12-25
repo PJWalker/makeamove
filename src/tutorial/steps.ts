@@ -186,7 +186,7 @@ export const STEPS: readonly Step[] = [
     id: "door",
     section: "Running the Game",
     title: "Open the Door",
-    text: "Only you see walls. Players see a door once it's opened in front of them, unless you set Players See It to Never. With Select, click the door into the Treasure Room and choose Open.",
+    text: "Only you see walls. Players see a door once it's opened in front of them, unless you make it Secret. With Select, click the door into the Treasure Room and choose Open.",
     goal: { kind: "opened", piece: "door" },
     anchors: [{ tool: "select" }],
   },

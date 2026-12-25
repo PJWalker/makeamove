@@ -398,7 +398,6 @@ export default class SceneController implements ToolContext {
   // State
 
   private refresh() {
-    this.revision.value++;
     // Players never get what's hidden from them; the GM sees it faded.
     const all = this.scene.views();
     const hidden = new Set(
@@ -426,6 +425,8 @@ export default class SceneController implements ToolContext {
     }
     this.updateMapColour();
     this.checkAligning();
+    // Last, so whoever's watching reads the scene as it is now.
+    this.revision.value++;
   }
 
   /**
@@ -803,10 +804,10 @@ export default class SceneController implements ToolContext {
     this.renderer.invalidate("elements", "overlay");
   }
 
-  /** Shrink a scene item token into its drop point before transferring it. */
   /** Item tokens this device has carried to where they were dropped, so they needn't be shown going there again. */
   readonly carried = new Set<string>();
 
+  /** Shrink a scene item token into its drop point before transferring it. */
   animateItemTokenDrop(id: string, clientX: number, clientY: number, complete: () => void) {
     const original = this.byId.get(id);
     if (original?.type !== "token") {

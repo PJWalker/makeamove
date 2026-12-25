@@ -73,12 +73,20 @@ export function sightSegments(elements: readonly SceneElement[], ajar?: Ajar): S
   ];
 }
 
-/** Whether anything in `segments` stands between a and b. */
+/** Twice the area, in square px, that a point and a line make when the point's as good as on it. */
+const ON_LINE = 1e-3;
+
+/** Whether anything in `segments` stands between a and b, ends included, so nothing's seen through where two walls meet. */
 export function blocked(a: Point, b: Point, segments: Segment[]): boolean {
   const cross = (o: Point, p: Point, q: Point) =>
     (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  // Which side of the line from a to b, where rounding counts as on it.
+  const side = (p: Point) => {
+    const across = cross(a, b, p);
+    return Math.abs(across) < ON_LINE ? 0 : across;
+  };
   return segments.some(
-    (s) => cross(a, b, s.a) * cross(a, b, s.b) < 0 && cross(s.a, s.b, a) * cross(s.a, s.b, b) < 0,
+    (s) => side(s.a) * side(s.b) <= 0 && cross(s.a, s.b, a) * cross(s.a, s.b, b) < 0,
   );
 }
 

@@ -177,7 +177,10 @@ export default function drawConditionLook(g: Graphics, look: ConditionLook, on: 
     case "invisible": {
       // The token itself is drawn see-through; this is only a shimmer round it.
       const angle = time * 1.3;
-      g.arc(at.x, at.y, r * 1.05, angle, angle + 1.4).stroke({
+      const round = r * 1.05;
+      // Started where it begins, or it's joined to whatever was drawn before it.
+      g.moveTo(at.x + round * Math.cos(angle), at.y + round * Math.sin(angle));
+      g.arc(at.x, at.y, round, angle, angle + 1.4).stroke({
         color: 0xff_ff_ff,
         width: 2,
         alpha: 0.5,
