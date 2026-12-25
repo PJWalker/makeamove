@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-import "fake-indexeddb/auto";
 import dw from "../dungeon-world";
 import { checkSystem, defineSystem, getSystem, listSystems, NO_SYSTEM_ID } from "..";
 import { Campaign, createCampaign } from "../../campaign/campaign";

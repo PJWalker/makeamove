@@ -5,9 +5,8 @@ import { macroPlugins } from "./vite.config";
 export default defineConfig({
   plugins: macroPlugins(),
   test: {
-    environment: "happy-dom",
+    environment: "./vitest.environment.ts",
     pool: "vmThreads",
-    setupFiles: ["./vitest.setup.ts"],
     testTimeout: 15_000,
     exclude: [...configDefaults.exclude, "tests/**", ".claude/**"],
     // Its ES modules import each other without file extensions, which only a bundler resolves.

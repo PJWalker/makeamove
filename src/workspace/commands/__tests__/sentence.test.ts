@@ -1,5 +1,3 @@
-// eslint-disable-next-line import/no-unassigned-import -- Campaigns need IndexedDB, which Node lacks.
-import "fake-indexeddb/auto";
 import { afterEach, expect, it } from "vite-plus/test";
 
 import { Campaign, createCampaign } from "../../../campaign/campaign";
