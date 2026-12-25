@@ -293,8 +293,7 @@ export default class SceneController implements ToolContext {
           this.tools.selectable,
         ],
         () => {
-          // The GM's lamps, areas and effect outlines show wherever they can be picked.
-          this.renderer.helpersShown = new Set(this.tools.pickingKinds());
+          this.syncHelpers();
           const keep = this.selection.value.filter((id) => {
             const element = this.byId.get(id);
             return element && this.pickable(element);
@@ -672,6 +671,19 @@ export default class SceneController implements ToolContext {
   }
 
   // Hit testing
+
+  /** Show the GM's lamps, areas and outlines wherever they can be picked, and walls where wallRules.ts says. */
+  private syncHelpers() {
+    const picking = this.tools.pickingKinds();
+    this.renderer.helpersShown = {
+      kinds: new Set(picking),
+      walls: {
+        selecting: this.selecting(),
+        picksWalls: picking.includes("wall"),
+        building: this.tools.activeTool.value === "wall",
+      },
+    };
+  }
 
   /** Whether the tool in use selects. */
   private selecting(): boolean {

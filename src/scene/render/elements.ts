@@ -6,6 +6,8 @@ import { downFrame } from "../downed";
 import type { DownTurn } from "../downed";
 import { kindOf } from "../tools";
 import type { SelectKind } from "../tools";
+import { wallShows } from "../wallRules";
+import type { WallMode } from "../wallRules";
 import { LAYERS } from "../types";
 import type { Layer, PinElement, TokenElement } from "../types";
 import type { PinLook } from "../pins";
@@ -33,6 +35,12 @@ interface Fade {
 
 /** How solid a pin is drawn, by how it looks to this viewer. */
 const PIN_ALPHA: Record<PinLook, number> = { open: 1, secret: 0.6, broken: 0.35, hidden: 0 };
+
+/** Which of the GM's helpers show: the sorts the tool in use can pick (lamps, areas, effect outlines), and what it does with walls. */
+export interface HelpersShown {
+  kinds: ReadonlySet<SelectKind>;
+  walls: WallMode;
+}
 
 /** The scene's elements: a view per element, kept in its layer and in order. */
 export default class ElementLayer {
@@ -99,14 +107,10 @@ export default class ElementLayer {
   /**
    * Hide what's hidden for now (text being edited), tokens this device can't
    * see (`unseen`: out of sight or under fog), and the GM's helpers from
-   * everyone else: walls always show to the GM, lamps, areas, effect and fog
-   * outlines only while they can be picked (`shown`).
+   * everyone else: lamps, areas, effect and fog outlines show to the GM only
+   * while they can be picked (`shown.kinds`), walls as wallRules.ts says.
    */
-  syncHidden(
-    showHelpers: boolean,
-    shown: ReadonlySet<SelectKind>,
-    unseen: (token: TokenElement) => boolean,
-  ) {
+  syncHidden(showHelpers: boolean, shown: HelpersShown, unseen: (token: TokenElement) => boolean) {
     const s = this.state;
     for (const [id, view] of this.views) {
       const element = s.byId.get(id);
@@ -114,8 +118,10 @@ export default class ElementLayer {
       if (view.door && element?.type === "wall")
         view.door.visible = doorShows(showHelpers, true, element.known ?? "unfound");
       if (!view.helper || !element) continue;
-      const kind = kindOf(element);
-      view.helper.visible = showHelpers && (kind === "wall" || shown.has(kind));
+      view.helper.visible =
+        element.type === "wall"
+          ? wallShows({ gm: showHelpers, door: element.door === true, ...shown.walls })
+          : showHelpers && shown.kinds.has(kindOf(element));
     }
   }
 
