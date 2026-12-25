@@ -6,7 +6,7 @@ import SceneController from "../scene/controller";
 import type { PinRequest, TextRequest } from "../scene/gestures/types";
 import SceneRenderer from "../scene/renderer";
 import { SceneDoc as SceneDocument } from "../scene/sceneDoc";
-import { doorsLearned } from "../scene/doorSight";
+import doorsLearned from "../scene/doorSight";
 import { newSights } from "../scene/explore";
 import { pairs } from "../scene/geometry";
 import type { Point } from "../scene/grid";

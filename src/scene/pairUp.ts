@@ -14,13 +14,15 @@ function firstFree(losses: string[], key: string, taken: number[]): number {
   for (let at = 0; at < losses.length; at++) {
     //@ invariant 0 <= at && at <= losses.length
     //@ decreases losses.length - at
+    // `taken` holds the few items that change hands at once.
+    // eslint-disable-next-line react-doctor/js-set-map-lookups
     if (losses[at] === key && !taken.includes(at)) return at;
   }
   return -1;
 }
 
 /** For each of `gains`, which of `losses` it came from, or -1 if none. */
-export function pairUp(gains: string[], losses: string[]): number[] {
+export default function pairUp(gains: string[], losses: string[]): number[] {
   //@ verify
   //@ ensures \result.length === gains.length
   //@ ensures forall(i: nat, i < \result.length ==> \result[i] >= -1 && \result[i] < losses.length)

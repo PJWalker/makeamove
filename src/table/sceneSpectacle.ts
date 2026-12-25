@@ -9,7 +9,7 @@ import { visibilityOf } from "../features/chat/types";
 import type { ChatMessage, MoveMessage, MoveTarget } from "../features/chat/types";
 import type SceneController from "../scene/controller";
 import type { Point } from "../scene/grid";
-import { pairUp } from "../scene/pairUp";
+import pairUp from "../scene/pairUp";
 import type { Strike } from "../scene/render/spectacle";
 import { landingOf, toneOf } from "../scene/strikeRules";
 import type { TokenElement } from "../scene/types";
@@ -32,11 +32,12 @@ const MAX_ITEMS = 3;
 const MATCH_MS = 300;
 const HEALING = "healing";
 
-const isToken = (element: { type: string }): element is TokenElement => element.type === "token";
+const tokensIn = (controller: SceneController): TokenElement[] =>
+  controller.allElements().filter((element) => element.type === "token");
 
 /** The tokens of a target: the one aimed at or, for cards that name a character, theirs. */
 function tokensOf(controller: SceneController, target: MoveTarget): TokenElement[] {
-  const tokens = controller.allElements().filter(isToken);
+  const tokens = tokensIn(controller);
   const aimedAt = tokens.filter((t) => t.id === target.id);
   if (aimedAt.length > 0) return aimedAt;
   return tokens.filter((t) => t.characterId !== undefined && t.characterId === target.characterId);
@@ -44,10 +45,9 @@ function tokensOf(controller: SceneController, target: MoveTarget): TokenElement
 
 /** A character's token to show things at: one this device is shown. */
 const tokenFor = (controller: SceneController, characterId: string): TokenElement | undefined =>
-  controller
-    .allElements()
-    .filter(isToken)
-    .find((t) => t.characterId === characterId && controller.renderer.tokenShown(t));
+  tokensIn(controller).find(
+    (t) => t.characterId === characterId && controller.renderer.tokenShown(t),
+  );
 
 /** A move, as it lands on each of its targets. */
 function strikesOf(campaign: Campaign, controller: SceneController, m: MoveMessage): Strike[] {
@@ -58,7 +58,7 @@ function strikesOf(campaign: Campaign, controller: SceneController, m: MoveMessa
     harms: damage !== undefined,
     resisted: m.save !== undefined || (m.targets?.some((t) => t.against !== undefined) ?? false),
   });
-  const results = systemOf(campaign).results;
+  const { results } = systemOf(campaign);
   const actor = tokenFor(controller, m.characterId)?.id;
   return (m.targets ?? []).flatMap((target) => {
     const result = target.result ?? m.result;
@@ -135,6 +135,12 @@ function playAnswer(
   }
 }
 
+/** Who a card is aimed at. */
+function targetsOf(m: ChatMessage): MoveTarget[] {
+  if (m.kind === "move") return m.targets ?? [];
+  return m.kind === "roll" ? (m.damage?.targets ?? []) : [];
+}
+
 /** Saves answered, and damage and healing applied, from now on. */
 function bindAnswers(campaign: Campaign, controller: SceneController): () => void {
   let known = new Set(campaign.messageState.keys());
@@ -142,15 +148,16 @@ function bindAnswers(campaign: Campaign, controller: SceneController): () => voi
     const now = new Set(campaign.messageState.keys());
     const fresh = [...now].filter((key) => !known.has(key));
     known = now;
-    if (fresh.length > MAX_AT_ONCE) return;
+    if (fresh.length === 0 || fresh.length > MAX_AT_ONCE) return;
+    const messages = new Map(campaign.chat.messages.value.map((m) => [m.id, m]));
     for (const key of fresh) {
       const at = key.indexOf("/");
       const field = key.slice(at + 1);
-      const m = campaign.chat.messages.value.find((message) => message.id === key.slice(0, at));
+      const m = messages.get(key.slice(0, at));
       if (!m || visibilityOf(m, campaign.device.value.id, campaign.isGm()) !== "full") continue;
-      const targets =
-        (m.kind === "move" ? m.targets : m.kind === "roll" && m.damage?.targets) || [];
-      const target = targets.find((t) => [saveField(t.id), appliedField(t.id)].includes(field));
+      const target = targetsOf(m).find((t) =>
+        [saveField(t.id), appliedField(t.id)].includes(field),
+      );
       if (target) playAnswer(controller, { m, target }, { field, value: campaign.messageState.get(key) }); // prettier-ignore
     }
   });
@@ -176,7 +183,7 @@ const passingOf = (c: CharacterView, item: ItemInstance): Passing => ({
 /** What was in one inventory and isn't in the other. */
 const without = (a: CharacterView, b: CharacterView): Passing[] => {
   const kept = new Set(b.inventory.map((item) => item.id));
-  return a.inventory.filter((item) => !kept.has(item.id)).map((item) => passingOf(a, item));
+  return a.inventory.flatMap((item) => (kept.has(item.id) ? [] : [passingOf(a, item)]));
 };
 
 /** Items changing hands, and picked up from the map. */
@@ -213,11 +220,9 @@ class ItemWatch {
   }
 
   private readTokens() {
-    const items = this.controller
-      .allElements()
-      .flatMap((element) =>
-        isToken(element) && element.itemDefId !== undefined ? [[element.id, element] as const] : [],
-      );
+    const items = tokensIn(this.controller).flatMap((token) =>
+      token.itemDefId === undefined ? [] : [[token.id, token] as const],
+    );
     return new Map(items);
   }
 
@@ -266,8 +271,10 @@ class ItemWatch {
       this.gains = [];
       this.losses = [];
       if (gains.length > MAX_ITEMS) return;
-      const keys = (items: Passing[]) => items.map((item) => item.key);
-      const from = pairUp(keys(gains), keys(losses));
+      const from = pairUp(
+        gains.map((item) => item.key),
+        losses.map((item) => item.key),
+      );
       for (const [i, gain] of gains.entries()) this.pass(gain, losses[from[i]!]);
     }, MATCH_MS);
   }
@@ -275,9 +282,8 @@ class ItemWatch {
   /** Show an item reaching a character. What NPCs have between them is the GM's to know. */
   private pass(gain: Passing, loss: Passing | undefined) {
     if (loss?.carried) return;
-    const isPc = (id: string | undefined) => this.characters.get(id ?? "")?.kind === "pc";
-    const ends = [gain.characterId, loss?.characterId];
-    if (!this.campaign.isGm() && !ends.some(isPc)) return;
+    const ends = [gain, loss].map((end) => this.characters.get(end?.characterId ?? "")?.kind);
+    if (!this.campaign.isGm() && !ends.includes("pc")) return;
     const to = tokenFor(this.controller, gain.characterId!);
     if (!to) return;
     const giver = loss?.characterId ? tokenFor(this.controller, loss.characterId) : undefined;

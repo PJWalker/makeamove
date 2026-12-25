@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite } from "pixi.js";
 import type { Texture } from "pixi.js";
+import { isString } from "../../lib/guards";
 import { reducedMotion } from "../../ui/transition";
 import { toScreen } from "../camera";
 import { conditionLook } from "../conditionLooks";
@@ -7,13 +8,13 @@ import type { ConditionLook } from "../conditionLooks";
 import { arch, easeInOut, easeOut, mix, span } from "../ease";
 import { fromLocal, shapeOutline } from "../geometry";
 import type { Point } from "../grid";
+import { hashPhase } from "../tokenMotion";
 import { lookOf } from "../strikeLooks";
 import type { StrikeLook } from "../strikeLooks";
 import type { Landing, Tone } from "../strikeRules";
 import type { ShapeGeometry, TokenElement, Transform } from "../types";
 import type { TokenMarks } from "../tokenMarks";
-import { drawConditionLook } from "./conditionLooks";
-import { hashPhase } from "./lighting";
+import drawConditionLook from "./conditionLooks";
 import { cellOf } from "./motions";
 import type { RenderState } from "./state";
 import { drawCheer, drawFlight, drawImpact, drawShield, glow, ripple, scatter } from "./strikes";
@@ -215,14 +216,14 @@ export class Spectacle {
     this.play({
       start: performance.now(),
       ms: ITEM_MS,
-      tokens: [from, to].filter((a) => typeof a === "string"),
+      tokens: [from, to].filter(isString),
       draw: (p) => {
         sprite ??= this.icon(texture);
         this.drawItem(sprite, from, to, p);
       },
       end: () => {
         sprite?.destroy();
-        if (typeof to === "string") this.state.motions.react(to, "drop");
+        if (isString(to)) this.state.motions.react(to, "drop");
       },
     });
   }
@@ -250,7 +251,7 @@ export class Spectacle {
       .stroke({ color: 0xf0_c2_4b, width: 2, alpha });
     sprite.visible = true;
     sprite.position.set(x, y);
-    sprite.width = sprite.height = size * 0.85;
+    sprite.setSize(size * 0.85);
     sprite.alpha = alpha;
     sprite.rotation = 0.25 * Math.sin(p * Math.PI * 2);
   }
@@ -452,7 +453,7 @@ export class Spectacle {
 
   private showing(id: string): boolean {
     const token = this.token(id);
-    return !!token && !this.state.hidden.has(id) && this.shown(token);
+    return token !== undefined && !this.state.hidden.has(id) && this.shown(token);
   }
 
   /** A cell, in screen px. */
@@ -467,7 +468,7 @@ export class Spectacle {
 
   /** Where an anchor is on screen; nowhere if its token has gone. */
   private at(anchor: Anchor): Point | undefined {
-    if (typeof anchor !== "string") return toScreen(this.state.camera, anchor);
+    if (!isString(anchor)) return toScreen(this.state.camera, anchor);
     const token = this.token(anchor);
     return token && toScreen(this.state.camera, this.state.place(token));
   }

@@ -16,6 +16,7 @@ import {
 } from "../vision";
 import type { Segment } from "../vision";
 import { reducedMotion } from "../../ui/transition";
+import { hashPhase } from "../tokenMotion";
 import type { RenderState } from "./state";
 import { flat } from "./style";
 
@@ -39,13 +40,6 @@ const REMEMBERED_SHADE = 0.6;
 
 /** The sizes of a glowing effect's nested rings, which soften its edge. */
 const GLOW_RINGS = Array.from({ length: 10 }, (_, index) => 1 - index * 0.05);
-
-/** An angle from an id, so each flickering light keeps its own rhythm. */
-export function hashPhase(id: string): number {
-  let h = 0;
-  for (let index = 0; index < id.length; index++) h = (h * 31 + id.charCodeAt(index)) | 0;
-  return ((h >>> 0) % 6283) / 1000;
-}
 
 /**
  * Light and sight: each light's colour washed over what it lights, the

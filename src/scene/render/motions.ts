@@ -1,6 +1,6 @@
 import { reducedMotion } from "../../ui/transition";
 import { cellOr } from "../grid";
-import type { Point } from "../grid";
+import type { Grid, Point } from "../grid";
 import { DOOR_MS, swingingSegments, swungTo } from "../doorSwing";
 import type { Swing } from "../doorSwing";
 import { easeOut, span, spring } from "../ease";
@@ -11,6 +11,7 @@ import {
   glide,
   glidePlace,
   glidePose,
+  hashPhase,
   idlePose,
   REACTION_MS,
   reactionPose,
@@ -20,14 +21,12 @@ import {
 import type { Glide, Pose, Reaction } from "../tokenMotion";
 import type { SceneElement, Transform, WallElement } from "../types";
 import type { Segment } from "../vision";
-import type { RenderState } from "./state";
-import { hashPhase } from "./lighting";
 
 /** The size of a cell on a scene without a grid, in px. */
 const NO_GRID_CELL = 70;
 
 /** A cell of the scene's grid, in world px, or a usual one where it has none. */
-export const cellOf = (s: Pick<RenderState, "grid">) => cellOr(s.grid, NO_GRID_CELL);
+export const cellOf = (s: { readonly grid: Grid }) => cellOr(s.grid, NO_GRID_CELL);
 
 /** How long lamps and fog take to come and go, in ms. */
 const FADE_MS = 600;
@@ -51,6 +50,14 @@ export interface FollowOptions {
 const styleOf = (element: SceneElement): MoveStyle =>
   element.type === "token" ? (element.moveStyle ?? "walk") : "walk";
 
+/** What motions need of the renderer; kept apart from RenderState, which holds them. */
+interface MovingScene {
+  readonly grid: Grid;
+  readonly elements: readonly SceneElement[];
+  readonly byId: ReadonlyMap<string, SceneElement>;
+  invalidate: (what: "overlay") => void;
+}
+
 /**
  * What's moving on the scene: tokens (and the lamps they carry) on their way
  * from where they were to where they are now, and tokens arriving, flinching
@@ -68,7 +75,7 @@ export class Motions {
   /** The places explored so far; null until the scene's have loaded. */
   private explored: ReadonlySet<string> | null = null;
 
-  constructor(private readonly state: RenderState) {}
+  constructor(private readonly state: MovingScene) {}
 
   /**
    * Play what's changed between two states of the scene: `before` is what was

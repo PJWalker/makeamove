@@ -7,8 +7,6 @@ import { toScreen } from "../scene/camera";
 import { HANDLE_SIZE, ROTATE_HANDLE_GAP } from "../scene/render/handles";
 import { PEN_WIDTH_RANGE, PEN_LAYERS } from "../scene/tools";
 import type { SmartShapes, PenLayer } from "../scene/tools";
-import type { MoveStyle } from "../scene/moveTime";
-import { MOVE_STYLES } from "../scene/tokenMotion";
 import alignToGrid from "../scene/gridAlign";
 import { drawingInk, nearShape, shapeElement, shapeName } from "../scene/smartShapes";
 import { isPlainToken, sharedTextStyle } from "../scene/types";
@@ -37,6 +35,7 @@ import TokenStats from "./TokenStats";
 import DetectWallsFields from "./DetectWallsFields";
 import AlignMapFields from "./AlignMapFields";
 import ElevationField from "./ElevationField";
+import MovementField from "./MovementField";
 import "./SelectionBar.css";
 
 /** Each shape's picture, as an icon for a button. */
@@ -197,16 +196,7 @@ function buildSelectionFields(
 
   if (one?.type === "token")
     fields.push(<SelectionElevation key={one.id} controller={controller} token={one} />);
-  if (every(sel, "token"))
-    fields.push(
-      <MovementField
-        key="movement"
-        value={sharedMoveStyle(sel)}
-        onChange={(moveStyle) => {
-          set({ moveStyle: moveStyle === "walk" ? undefined : moveStyle });
-        }}
-      />,
-    );
+  if (every(sel, "token")) fields.push(<MovementField key="movement" tokens={sel} set={set} />);
   if (one?.type === "token" && one.characterId)
     fields.push(<TokenStats key="stats" characterId={one.characterId} hidden={!!one.hideBars} />);
   if (every(sel, "effect")) {
@@ -387,42 +377,6 @@ function buildSelectionFields(
       />,
     );
   return fields;
-}
-
-/** How these tokens move, if they all move the same way. */
-function sharedMoveStyle(tokens: readonly TokenElement[]): MoveStyle | undefined {
-  const style = tokens[0]?.moveStyle ?? "walk";
-  return tokens.every((t) => (t.moveStyle ?? "walk") === style) ? style : undefined;
-}
-
-/** How tokens get about, which is how their moves look: walking, flying and so on. */
-function MovementField({
-  value,
-  onChange,
-}: {
-  value: MoveStyle | undefined;
-  onChange: (style: MoveStyle) => void;
-}) {
-  return (
-    <label className="selection-bar-number" data-tutorial="token-movement">
-      Movement
-      <select
-        className="input"
-        value={value ?? ""}
-        onChange={(e) => {
-          const style = MOVE_STYLES.find((s) => s.id === e.currentTarget.value);
-          if (style) onChange(style.id);
-        }}
-      >
-        {!value && <option value="">Mixed</option>}
-        {MOVE_STYLES.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 }
 
 function SelectionElevation({

@@ -102,10 +102,11 @@ function mark(
           alpha: 0.9 * fade,
         });
       }
-      return;
+      break;
     }
     case "teleport": {
       // Drawn at its ends alone.
+      break;
     }
   }
 }

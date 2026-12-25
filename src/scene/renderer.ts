@@ -459,9 +459,10 @@ export default class SceneRenderer implements RenderState {
    * through always does, any other only if it isn't out of sight or under fog.
    */
   tokenShown(token: TokenElement): boolean {
+    const own = this.viewers?.includes(token.id) ?? false;
     return this.places(token).every((t) =>
       this.fogLayer.showsToken(t, {
-        own: this.viewers?.includes(token.id) ?? false,
+        own,
         inSight: this.lightingLayer.inSight(t),
         vision: this.lightingLayer.sight !== null,
       }),

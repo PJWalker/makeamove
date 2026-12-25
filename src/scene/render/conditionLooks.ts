@@ -35,7 +35,7 @@ function heart(g: Graphics, { x, y }: Point, s: number, alpha: number) {
 }
 
 /** Draw how a condition shows on a token, at `time` in seconds. */
-export function drawConditionLook(g: Graphics, look: ConditionLook, on: On, time: number) {
+export default function drawConditionLook(g: Graphics, look: ConditionLook, on: On, time: number) {
   const { at, r } = on;
   switch (look) {
     case "poisoned": {

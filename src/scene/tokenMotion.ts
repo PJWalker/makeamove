@@ -149,6 +149,13 @@ export function glidePose(g: Glide, now: number): Pose {
   }
 }
 
+/** An angle from an id, so each flickering light keeps its own rhythm. */
+export function hashPhase(id: string): number {
+  let h = 0;
+  for (let index = 0; index < id.length; index++) h = (h * 31 + id.charCodeAt(index)) | 0;
+  return ((h >>> 0) % 6283) / 1000;
+}
+
 /** How a token looks where it stands, at `time` in seconds: flyers hover and swimmers bob. */
 export function idlePose(style: MoveStyle, time: number, phase: number): Pose {
   if (style === "fly") return { ...AT_REST, ...lifted(HOVER + 0.1 * Math.sin(time * 2 + phase)) };
@@ -178,8 +185,10 @@ export const REACTION_MS: Record<Reaction, number> = {
   cheer: 700,
 };
 
+const RIGHT: Point = { x: 1, y: 0 };
+
 /** How a token looks `elapsed` ms into a reaction; `away` is the way it's knocked, if it is. */
-export function reactionPose(kind: Reaction, elapsed: number, away: Point = { x: 1, y: 0 }): Pose {
+export function reactionPose(kind: Reaction, elapsed: number, away: Point = RIGHT): Pose {
   const p = clamp01(elapsed / REACTION_MS[kind]);
   switch (kind) {
     case "arrive": {

@@ -16,7 +16,7 @@ interface Seeing {
 }
 
 /** The doors players come to know of, now: those open where they can see them (doorRules.ts). */
-export function doorsLearned(
+export default function doorsLearned(
   elements: readonly SceneElement[],
   { pcs, fog, vision }: Seeing,
 ): string[] {

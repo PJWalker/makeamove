@@ -57,7 +57,7 @@ export function transferItem(
   receiver.set(id, {
     ...item,
     id,
-    equipped: equip && !!item.equippable,
+    equipped: equip && item.equippable === true,
     order: orderAfter(receiver.values()),
   });
 }
