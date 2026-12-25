@@ -104,6 +104,10 @@ it("a flying token keeps its own height over whatever ground is lower", () => {
   const { elevations } = sceneOf(flying, over);
   expect(elevations.heightOf(flying)).toBe(CELL * 6);
   expect(elevations.heightOf(over)).toBe(CELL * 6);
+  expect(elevations.aloft(over)).toBe(true);
+  // Lower than the ground is on it.
+  expect(elevations.aloft({ ...over, elevation: 5 })).toBe(false);
+  expect(elevations.aloft({ ...hero, x: CELL * 8 })).toBe(false);
 });
 
 it("a lamp hangs over the ground until it's given a height, which may be lower", () => {

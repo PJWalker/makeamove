@@ -109,7 +109,7 @@ const pixel = (image: ImageData, x: number, y: number) => [
   ...image.data.slice((y * SIZE.width + x) * 4, (y * SIZE.width + x) * 4 + 4),
 ];
 
-test("the 3D canvas draws tokens whole and projects elevation-dependent shadows", async () => {
+test("the 3D canvas draws tokens whole and gives only those on the ground an overhead shadow", async () => {
   const { renderer, snapshot, close } = await mountScene();
   try {
     renderer.setElements([floor, token]);
@@ -119,9 +119,17 @@ test("the 3D canvas draws tokens whole and projects elevation-dependent shadows"
     expect(pixel(ground, 175, 150)[1]).toBeLessThan(50);
     expect(pixel(ground, 270, 210)[0]).toBeGreaterThan(245);
 
-    renderer.setElements([floor, { ...token, elevation: 10 }]);
-    await expect.poll(async () => pixel(await snapshot(), 270, 210)[0]).toBeLessThan(240);
+    const flying = { ...token, elevation: 10 };
+    renderer.setElements([floor, flying]);
+    await expect
+      .poll(async () => {
+        await snapshot();
+        return renderer.elevations.heightOf(flying);
+      })
+      .toBe(2 * DEFAULT_GRID.size);
     const raised = await snapshot();
+    // Where a shadow from overhead would fall.
+    expect(pixel(raised, 270, 210)[0]).toBeGreaterThan(245);
     expect(pixel(raised, 175, 150)[0]).toBeGreaterThan(200);
     expect(pixel(raised, 175, 150)[1]).toBeLessThan(50);
 

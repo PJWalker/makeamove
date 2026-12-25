@@ -94,7 +94,8 @@ function tokenTextureKey(view: View, transform: Transform): string {
 
 /**
  * Three.js owns the visible canvas, geometry, camera, lamps and shadows: soft
- * ones from an overhead light always, and longer ones from each lamp (lamps/).
+ * ones from an overhead light under what's on the ground, and longer ones from
+ * each lamp (lamps/).
  * Retained Pixi drawings supply textures, keeping its exact fog/annotation
  * stack and existing hit coordinates. The orthographic camera never tilts:
  * elevation changes height and shadows, not the token's map footprint.
@@ -212,7 +213,6 @@ export default class ThreeScene {
       token.mesh.material.blendDst = OneMinusSrcAlphaFactor;
       token.mesh.material.alphaTest = 0.02;
       token.mesh.material.shadowSide = DoubleSide;
-      token.mesh.castShadow = true;
       this.tokens.set(element.id, token);
       this.scene.add(token.mesh, token.side);
     }
@@ -250,9 +250,9 @@ export default class ThreeScene {
       token.source = view.root;
       token.resolution = resolution;
     }
-    // The overhead shadow falls on the ground, so it's drawn by how far off that the token is.
-    const over = Math.max(0, high - s.elevations.groundAt(transform));
-    const height = (over + lift * cell) * zoom;
+    // Only what stands on the ground has an overhead shadow, so it's drawn by a step's lift alone.
+    token.mesh.castShadow = !s.elevations.aloft(element);
+    const height = lift * cell * zoom;
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     token.mesh.position.set(cx, cy, height + thickness);
     token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
@@ -410,6 +410,7 @@ export default class ThreeScene {
                 t.mesh.position.toArray(),
                 t.mesh.scale.toArray(),
                 t.mesh.rotation.z,
+                t.mesh.castShadow,
                 t.texture.version,
               ].join(":"),
             ]

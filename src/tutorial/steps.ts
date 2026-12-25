@@ -58,7 +58,7 @@ export const STEPS: readonly Step[] = [
     id: "elevation",
     section: "Playing",
     title: "Lift the Hero",
-    text: "With the Hero selected, change Elevation in the selection bar and press Enter. It rises off the floor, and its shadow comes away from it. It stays at that height as it moves. At 0, it's back on the ground.",
+    text: "With the Hero selected, change Elevation in the selection bar and press Enter. It rises off the floor, and its shadow from the torch comes away from it. It stays at that height as it moves. At 0, it's back on the ground.",
     goal: { kind: "elevated", piece: "hero" },
     anchors: [{ ui: "token-elevation" }, { tool: "select" }],
   },

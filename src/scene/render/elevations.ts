@@ -145,6 +145,12 @@ export class Elevations {
     return this.heights.get(element.id) ?? this.targetOf(element, this.state.place(element));
   }
 
+  /** Whether an element is held off the ground beneath it, rather than standing on it. */
+  aloft(element: SceneElement): boolean {
+    const at = this.state.place(element);
+    return this.targetOf(element, at) > this.groundAt(at);
+  }
+
   /** How high an element is, in the grid's units, as the user reads it. */
   reading(element: SceneElement): number {
     return this.toUnits(this.targetOf(element, this.state.place(element)));
