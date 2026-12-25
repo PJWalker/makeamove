@@ -104,8 +104,8 @@ export default class SceneRenderer implements RenderState {
   private frame = 0;
   /** Whether a scene's elements have been drawn, so what changes from here on is news. */
   private settled = false;
-  /** Whether the next frame is only for tokens hovering in place, which leaves the flat drawings alone. */
-  private hoverOnly = false;
+  /** Whether the next frame is only for tokens hovering in place or lamps flickering, which leaves the flat drawings alone. */
+  private flatsKept = false;
   /** Whether a condition is showing on a token, and so moving. */
   private lasting = false;
   private hoverTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
@@ -269,7 +269,7 @@ export default class SceneRenderer implements RenderState {
 
   invalidate(...what: RenderPart[]) {
     for (const w of what) this.dirty[w] = true;
-    this.hoverOnly = false;
+    this.flatsKept = false;
     this.requestFrame();
   }
 
@@ -333,8 +333,8 @@ export default class SceneRenderer implements RenderState {
     const d = this.dirty;
     if (d.elements) this.elementLayer.sync();
     else if (d.previews) this.elementLayer.syncPreviews();
-    const flatChanged = !this.hoverOnly;
-    this.hoverOnly = true;
+    const flatChanged = !this.flatsKept;
+    this.flatsKept = true;
     const motion = this.motions.settle(performance.now());
     this.elementLayer.syncMotions(motion.moving);
     if (motion.active) d.overlay = true;
@@ -369,13 +369,16 @@ export default class SceneRenderer implements RenderState {
       this.conditions.draw(this.tokenLabels.bars, this.hoverPointer, unseen);
     }
     // Targets ride on tokens, so presence redraws with anything else.
+    const animating = this.presence.draw(
+      this.draft,
+      this.overlayState.rangeFrom,
+      this.overlayState.selected,
+    );
     const flickering = this.lightingLayer.flicker();
-    const animating =
-      this.presence.draw(this.draft, this.overlayState.rangeFrom, this.overlayState.selected) ||
-      flickering;
     this.dirty = { ...CLEAN };
     const rising = this.three!.render(this.app, this.world, {
       views: this.elementLayer.tokenViews(),
+      lighting: this.lightingLayer,
       flatChanged,
     });
     if (animating) this.invalidate("presence");
@@ -386,17 +389,20 @@ export default class SceneRenderer implements RenderState {
     if (motion.active)
       this.invalidate("overlay", ...(motion.lighting ? ["lighting" as const] : []));
     if (effects && effects.playing) this.invalidate("presence");
+    if (flickering) this.requestFrame();
     this.keepHovering();
   }
 
   /** Keep drawing tokens that hover or bob, and conditions that show on a token, for as long as any do. */
   private keepHovering() {
-    clearTimeout(this.hoverTimer);
-    if (this.frame) return;
+    // A full frame is on its way, or this one's wait isn't over: lamps flicker quicker.
+    if (this.frame && !this.flatsKept) return;
+    if (this.hoverTimer !== undefined) return;
     const hovering = this.motions.restless((id) => this.elementLayer.shows(id));
     if (!hovering && !this.lasting) return;
     this.hoverTimer = globalThis.setTimeout(
       () => {
+        this.hoverTimer = undefined;
         if (this.lasting) this.invalidate("presence");
         else this.requestFrame();
       },

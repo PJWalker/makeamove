@@ -321,3 +321,41 @@ test("the flat map keeps its shape when the canvas shrinks and grows", async () 
     close();
   }
 });
+
+test("a lamp casts each token's shadow away from it, and off the ground the shadow comes loose", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const lamp: SceneElement = {
+    ...base,
+    id: "lamp",
+    type: "light",
+    layer: "over",
+    x: 60,
+    y: 200,
+    w: 20,
+    h: 20,
+    bright: 500,
+    dim: 600,
+    colour: "#ffffff",
+  };
+  const figure = { ...token, x: 150, y: 200, w: 60, h: 60 };
+  const red = async (x: number, y: number) => pixel(await snapshot(), x, y)[0]!;
+  try {
+    renderer.setLighting({ enabled: true, darkness: 1 }, null, false);
+    renderer.setElements([floor, lamp, figure]);
+    // The lamp flares up as it's lit, and the token drops in.
+    await expect.poll(() => red(250, 60)).toBeGreaterThan(200);
+    const lit = await red(100, 200);
+    await expect.poll(() => red(188, 200)).toBeLessThan(lit - 70);
+    // Only behind the token: not beside it, nor past the shadow's end.
+    expect(await red(188, 260)).toBeGreaterThan(lit - 40);
+    expect(await red(320, 200)).toBeGreaterThan(lit - 40);
+    // The top of the token itself stays lit.
+    expect(await red(165, 200)).toBeGreaterThan(200);
+
+    // Raised, its shadow falls further off, clear of its foot.
+    renderer.setElements([floor, lamp, { ...figure, elevation: 4 }]);
+    await expect.poll(() => red(260, 200)).toBeLessThan(lit - 70);
+  } finally {
+    close();
+  }
+});
