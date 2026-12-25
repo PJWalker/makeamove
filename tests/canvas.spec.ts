@@ -72,7 +72,8 @@ test("tool settings stay visible and usable in both toolbar layouts", async ({ p
   await createCampaign(page, "Integrated toolbar test");
   const toolbar = page.locator(".toolbar");
   const select = page.getByRole("button", { name: "Select (V)" });
-  for (const width of [1920, 1280, 800, 390]) {
+  // Narrower, the toolbar puts most tools in a menu (phone.spec.ts).
+  for (const width of [1920, 1280, 800]) {
     await page.setViewportSize({ width, height: 800 });
     await select.click();
     await settled(page);

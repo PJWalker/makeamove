@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { batch, derived, store } from "../lib/store";
 import type { ReadonlyStore } from "../lib/store";
-import isPhone from "../ui/viewport";
+import { isSmallScreen } from "../ui/viewport";
 import type { LocalDoc as LocalDocument, LocalValue } from "../data/localDoc";
 import { dropLine, indexAmong } from "../ui/reorder";
 import { withTransition } from "../ui/transition";
@@ -80,7 +80,7 @@ function whole<T extends Record<string, number | undefined>>(geometry: T): T {
 }
 
 function read(stored: unknown): Layout {
-  const l = normalise(stored ?? null, isPhone());
+  const l = normalise(stored ?? null, isSmallScreen());
   return {
     ...l,
     floating: l.floating.map((w) => ({ ...w, ...whole({ x: w.x, y: w.y, w: w.w, h: w.h }) })),

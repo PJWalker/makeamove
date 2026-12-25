@@ -898,6 +898,14 @@ export const IconMenu = glyph(
   "menu",
   <path {...line} strokeWidth="2.5" d="M4 6h16M4 12h16M4 18h16" />,
 );
+export const IconMore = glyph(
+  "more",
+  <g fill="currentColor">
+    <circle cx="5" cy="12" r="2.2" />
+    <circle cx="12" cy="12" r="2.2" />
+    <circle cx="19" cy="12" r="2.2" />
+  </g>,
+);
 export const IconExpand = glyph("expand", <path {...line} strokeWidth="2.5" d="M5 9l7 7 7-7" />);
 const pane = <rect {...line} x="3" y="4" width="18" height="16" />;
 /** Two panes side by side, and one pane at a time. */

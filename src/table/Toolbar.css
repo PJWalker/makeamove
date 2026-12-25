@@ -212,19 +212,25 @@
     }
   }
 
-  /* On a phone the tools close up so they all fit across the screen. */
-  @media (max-width: 600px) {
+  .toolbar .toolbar-more {
+    display: none;
+  }
+  /*
+   * On a phone there's room for a few full-sized buttons: Select, Pan, the tool
+   * in use, and More Tools for the rest. What Select picks is in the Layers panel.
+   */
+  @media (max-width: 600px), (max-height: 500px) {
     .toolbar {
-      --toolbar-row-height: 44px;
-      --toolbar-menu-gap: 0px;
+      --toolbar-row-height: 48px;
       padding-inline: var(--space-1);
     }
-    .toolbar-tools > .btn-icon {
-      width: 27px;
-      & svg {
-        width: 24px;
-        height: 24px;
-      }
+    .toolbar .toolbar-more {
+      display: inline-flex;
+    }
+    .toolbar-tools
+      > [data-tool]:not([data-tool="select"], [data-tool="pan"], [aria-pressed="true"]),
+    .toolbar .toolbar-options:has(> .select-options) {
+      display: none;
     }
   }
 }

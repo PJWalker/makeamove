@@ -463,6 +463,10 @@ function RailTab({
       ) : (
         <EntityTabIcon campaign={campaign} record={record} size={PROMINENT_ICON_SIZE} />
       )}
+      {/* Shown where there's no pointer to hover for a tooltip (Sidebar.css). */}
+      <span className="rail-label" aria-hidden="true">
+        {label}
+      </span>
     </Button>
   );
 }
