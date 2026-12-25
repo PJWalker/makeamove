@@ -135,15 +135,7 @@ const SELECT_KINDS = new Set([
   "fog",
   "pin",
 ]);
-const SELECTABLE_DEFAULT: SelectKind[] = [
-  "token",
-  "map",
-  "drawing",
-  "shape",
-  "text",
-  "wall",
-  "pin",
-];
+const SELECTABLE_DEFAULT: SelectKind[] = ["token", "map", "drawing", "shape", "text", "pin"];
 
 /**
  * The scene tools on this device: which is in use (for this session only),
@@ -164,7 +156,7 @@ export class SceneTools {
   readonly effectTool: LocalValue<EffectSettings>;
   readonly fogTool: LocalValue<FogToolSettings>;
   readonly heightTool: LocalValue<HeightToolSettings>;
-  /** The sorts of things the Select tool picks. Lights and effects are off until asked for. */
+  /** The sorts of things the Select tool picks. The GM's walls, lights, effects and fog are off until asked for; doors are always picked. */
   readonly selectable: LocalValue<SelectKind[]>;
 
   constructor(local: LocalDocument) {

@@ -2,6 +2,18 @@
 
 datatype WallSight = WallSight(gm: bool, door: bool, selecting: bool, picksWalls: bool, building: bool)
 
+function wallPicks(s: WallSight, anySort: bool): bool
+{
+  ((s.gm && anySort) && (s.door || s.picksWalls))
+}
+
+lemma wallPicks_ensures(s: WallSight, anySort: bool)
+  ensures (!(s.gm) ==> !(wallPicks(s, anySort)))
+  ensures (!(s.door) ==> !(s.picksWalls) ==> !(wallPicks(s, anySort)))
+  ensures (s.selecting ==> !(s.building) ==> anySort ==> (wallPicks(s, anySort) == wallShows(s)))
+{
+}
+
 function wallShows(s: WallSight): bool
 {
   (s.gm && ((s.door || s.building) || (s.selecting && s.picksWalls)))
