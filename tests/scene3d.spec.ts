@@ -80,6 +80,7 @@ async function mountScene() {
   await renderer.init(host);
   renderer.setGrid({ ...DEFAULT_GRID, type: "none" });
   return {
+    host,
     renderer,
     snapshot: () =>
       new Promise<ImageData>((resolve) => {
@@ -188,6 +189,56 @@ test("a token's picture isn't cut off at its right and bottom edges", async () =
       ["bottom", 0, 1],
     ] as const)
       expect(Math.abs(reach(dx, dy) - radius), `${side} edge`).toBeLessThan(1.2);
+  } finally {
+    close();
+  }
+});
+
+test("the flat map keeps its shape when the canvas shrinks and grows", async () => {
+  const { host, renderer, snapshot, close } = await mountScene();
+  // A black square on the floor, nearer the left edge than the right.
+  const square: SceneElement = {
+    ...floor,
+    id: "square",
+    x: 100,
+    y: 100,
+    w: 60,
+    h: 60,
+    fill: "#000000ff",
+  };
+  try {
+    renderer.setElements([floor, square]);
+    await snapshot();
+    for (const [width, height] of [
+      [300, 240],
+      [500, 400],
+    ] as const) {
+      host.style.width = `${width}px`;
+      host.style.height = `${height}px`;
+      await expect.poll(() => renderer.size).toEqual({ width, height });
+      const image = await snapshot();
+      // The snapshot is stretched back to its full size.
+      const redAt = (x: number, y: number) =>
+        pixel(
+          image,
+          Math.round((x * SIZE.width) / width),
+          Math.round((y * SIZE.height) / height),
+        )[0];
+      for (const [x, y] of [
+        [75, 75],
+        [125, 75],
+        [75, 125],
+        [125, 125],
+      ] as const)
+        expect(redAt(x, y), `inside at ${width} wide`).toBeLessThan(50);
+      for (const [x, y] of [
+        [65, 100],
+        [135, 100],
+        [100, 65],
+        [100, 135],
+      ] as const)
+        expect(redAt(x, y), `outside at ${width} wide`).toBeGreaterThan(200);
+    }
   } finally {
     close();
   }
