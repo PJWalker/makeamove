@@ -9,6 +9,7 @@
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": ["@svgr/plugin-jsx", "@swc/core"],
   "entry": [
+    "tests/setup.ts",
     "scripts/icons/studio.ts",
     "scripts/bench/mapScene.ts",
     "mockups/mockups.js",

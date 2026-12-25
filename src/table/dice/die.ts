@@ -211,9 +211,15 @@ export class Die {
         resolve();
       };
       this.motion = { stop };
-      let shown = false;
+      let firstDrawn: number | undefined;
+      let playing = false;
       const tick = (now: number) => {
         start ??= now;
+        // However long its first frame took to reach the screen (the renderer may have just started), the motion plays out from there.
+        if (firstDrawn !== undefined && !playing) {
+          start += now - firstDrawn;
+          playing = true;
+        }
         const ms = now - start;
         if (!this.alive) {
           stop();
@@ -222,6 +228,8 @@ export class Die {
         if (ms >= delay) {
           const { pose, done } = track(ms);
           if (done) {
+            // Lowered from where its motion ends, however many frames were dropped on the way.
+            this.place(pose);
             stop();
             return;
           }
@@ -229,9 +237,7 @@ export class Die {
           this.place(pose);
           if (ms >= tumbling) this.flick(ms - tumbling);
           this.draw(pose.rotation);
-          // However long its first frame took to draw (the renderer may have just started), the motion plays out from there.
-          if (!shown) start += performance.now() - now;
-          shown = true;
+          firstDrawn ??= now;
         }
         frame = requestAnimationFrame(tick);
       };

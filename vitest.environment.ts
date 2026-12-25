@@ -27,9 +27,9 @@ const happyDom = builtinEnvironments["happy-dom"];
 export default {
   ...happyDom,
   name: "browser",
-  async setupVM(options) {
-    const vm = await happyDom.setupVM!(options);
-    Object.assign(vm.getVmContext(), {
+  async setup(global, options) {
+    const environment = await happyDom.setup(global, options);
+    Object.assign(global, {
       CompressionStream,
       DecompressionStream,
       indexedDB: new IDBFactory(),
@@ -45,6 +45,6 @@ export default {
       IDBTransaction,
       IDBVersionChangeEvent,
     });
-    return vm;
+    return environment;
   },
 } satisfies Environment;
