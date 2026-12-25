@@ -220,7 +220,7 @@
       padding-inline: var(--space-1);
     }
     .toolbar-tools > .btn-icon {
-      width: 27px;
+      width: 26px;
       & svg {
         width: 24px;
         height: 24px;
