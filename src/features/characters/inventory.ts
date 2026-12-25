@@ -1,5 +1,6 @@
 import { generateKeyBetween } from "fractional-indexing";
 import type { Campaign } from "../../campaign/campaign";
+import { newId } from "../../lib/ids";
 import type { ItemDef } from "../../systems/types";
 import type { ItemInstance } from "./types";
 import { clearArtifactProgress, stepArtifactTrack } from "./artifactTrack";
@@ -24,18 +25,41 @@ function inventoryOf(campaign: Campaign, characterId: string) {
   return m.get("inventory");
 }
 
+/** The order that puts an item after all of `items`. */
+function orderAfter(items: ItemInstance[]) {
+  const last = items.map((item) => item.order).sort().at(-1); // prettier-ignore
+  return generateKeyBetween(last ?? null, null);
+}
+
 export function addItem(campaign: Campaign, characterId: string, def: ItemDef, equip = false) {
   const inv = inventoryOf(campaign, characterId);
   if (!inv) return;
-  const last =
-    inv
-      .values()
-      .map((index) => index.order)
-      .sort()
-      .at(-1) ?? null;
-  const item = instanceOf(def, generateKeyBetween(last, null));
+  const item = instanceOf(def, orderAfter(inv.values()));
   if (equip && item.equippable) item.equipped = true;
   inv.set(item.id, item);
+}
+
+/** Hand an item over as it is, uses spent and all: it leaves `from`, and `to` has it. */
+export function transferItem(
+  campaign: Campaign,
+  { from, to }: { from: string; to: string },
+  itemId: string,
+  equip = false,
+) {
+  if (from === to) return;
+  const giver = inventoryOf(campaign, from);
+  const receiver = inventoryOf(campaign, to);
+  const item = giver?.get(itemId);
+  if (!giver || !receiver || !item) return;
+  // Copies of one template carry gear with the same ids.
+  const id = receiver.get(itemId) ? newId() : itemId;
+  giver.delete(itemId);
+  receiver.set(id, {
+    ...item,
+    id,
+    equipped: equip && item.equippable === true,
+    order: orderAfter(receiver.values()),
+  });
 }
 
 /** Items are replaced whole, so edit a copy: concurrent edits to one item keep the last writer's. */

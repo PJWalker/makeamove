@@ -6,6 +6,7 @@ import type { EntityGraphic, EntityGraphicRef as EntityGraphicReference } from "
 import { isLink } from "../features/notes/links";
 import { DEFAULT_GRID } from "./grid";
 import { FOG_MODES } from "./fog";
+import { MOVE_STYLES } from "./tokenMotion";
 import { EFFECTS, LAYERS, SHAPES, TEXT_FONTS, TOKEN_STYLES } from "./types";
 import type { SceneElement } from "./types";
 
@@ -49,7 +50,11 @@ const shapeKind = lww(oneOf(...SHAPES.map((s) => s.id))).or("rect");
 
 /** The fields each kind of element has, beside its place and size. See types.ts for what they mean. */
 const elementCases = {
-  map: { image: lww(isBlobReference) },
+  map: {
+    image: lww(isBlobReference),
+    relief: lww(isBlobReference),
+    peak: lww((v): v is number => isNumber(v) && v >= 0),
+  },
   token: {
     image: lww(isBlobReference),
     graphic: lww(isObject<EntityGraphic>),
@@ -62,7 +67,7 @@ const elementCases = {
     characterId: lww(isString),
     hideName: lww(isBoolean),
     hideBars: lww(isBoolean),
-    elevation: lww(isNumber),
+    moveStyle: lww(oneOf(...MOVE_STYLES.map((m) => m.id))),
   },
   drawing: { ...outline, colour, width: number_(4) },
   shape: {
@@ -83,7 +88,11 @@ const elementCases = {
     bold: lww(isBoolean).or(true),
     italic: lww(isBoolean).or(false),
   },
-  wall: { door: lww(isBoolean), open: lww(isBoolean) },
+  wall: {
+    door: lww(isBoolean),
+    open: lww(isBoolean),
+    known: lww(oneOf("known", "secret")),
+  },
   light: { bright: number_(0), dim: number_(0), colour, flicker: lww(isBoolean) },
   area: { ...outline, tone: lww(oneOf("light", "dark")).or("light") },
   pin: { link: lww(isLink) },
@@ -114,6 +123,7 @@ export const sceneElement = variant(
     group: lww(isString),
     name: lww(isString),
     hidden: lww(isBoolean),
+    elevation: lww(isNumber),
   },
   elementCases,
 );
@@ -124,7 +134,7 @@ export const sceneElement = variant(
  * version (or a build part way through a change) may have left it.
  */
 function invalidElevation(m: Item<typeof sceneElement>): Invalid | undefined {
-  if (m.tag === "token" && m.y.has("elevation")) {
+  if (m.y.has("elevation")) {
     // The collection parser checks raw data before field reading can discard it.
     // eslint-disable-next-line data/no-raw-yjs
     const elevation = m.y.get("elevation");

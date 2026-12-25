@@ -10,7 +10,7 @@ datatype FogShade = clear | remembered | unseen
 
 datatype TokenView = TokenView(own: bool, vision: bool, cover: FogCover)
 
-datatype Stratum = aboveFog | fog | grid | light | map_ | over | sight | tint | token | under
+datatype Stratum = aboveFog | effects | fog | grid | light | map_ | over | sight | tint | token | under
 
 datatype ElementLayer = aboveFog | map_ | over | token | under
 
@@ -126,7 +126,7 @@ lemma tokenShows_ensures(mode: FogMode, t: TokenView)
 
 function stack(): seq<Stratum>
 {
-  [Stratum.map_, Stratum.grid, Stratum.under, Stratum.token, Stratum.over, Stratum.tint, Stratum.light, Stratum.sight, Stratum.fog, Stratum.aboveFog]
+  [Stratum.map_, Stratum.grid, Stratum.under, Stratum.token, Stratum.over, Stratum.tint, Stratum.light, Stratum.effects, Stratum.sight, Stratum.fog, Stratum.aboveFog]
 }
 
 function height(s: Stratum): int
@@ -152,19 +152,32 @@ function height(s: Stratum): int
               if s.light? then
                 6
               else
-                if s.sight? then
+                if s.effects? then
                   7
                 else
-                  if s.fog? then
+                  if s.sight? then
                     8
                   else
-                    9
+                    if s.fog? then
+                      9
+                    else
+                      10
 }
 
 lemma height_ensures(s: Stratum)
   ensures (0 <= height(s))
-  ensures (height(s) < 10)
+  ensures (height(s) < 11)
   ensures (stack()[height(s)] == s)
+{
+}
+
+function effectsHidden(): bool
+{
+  (((height(Stratum.effects) > height(Stratum.light)) && (height(Stratum.effects) < height(Stratum.sight))) && (height(Stratum.effects) < height(Stratum.fog)))
+}
+
+lemma effectsHidden_ensures()
+  ensures effectsHidden()
 {
 }
 

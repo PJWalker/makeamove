@@ -109,12 +109,12 @@ export default class PresenceLayer {
     const { byId } = s;
     const rings = new Map<string, number>();
     const fromElement = rangeFrom ? byId.get(rangeFrom) : undefined;
-    const from = fromElement && (s.previews.get(fromElement.id) ?? fromElement);
+    const from = fromElement && s.place(fromElement);
     for (const m of this.marks) {
       for (const id of m.targets) {
         const element = byId.get(id);
         if (element?.type !== "token") continue;
-        const t = s.previews.get(id) ?? element;
+        const t = s.elevations.seen(element);
         const n = rings.get(id) ?? 0;
         rings.set(id, n + 1);
         const c = toScreen(cam, t);
@@ -135,7 +135,7 @@ export default class PresenceLayer {
         if (m.self && from && fromElement.id !== id) {
           this.label(
             `target:${id}`,
-            formatDistance(s.grid, tokenDistance(s.grid, from, t)),
+            formatDistance(s.grid, tokenDistance(s.grid, from, s.place(element))),
             c.x + r * 0.72 + 6,
             c.y + r * 0.72 - 4,
             m.colour,

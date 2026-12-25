@@ -1,0 +1,146 @@
+import type { Container } from "pixi.js";
+import { knownHeights, loadHeights } from "../../media/heights";
+import type { HeightField } from "../../media/heights";
+import type { PeerBlobs } from "../../media/images";
+import type { Camera } from "../camera";
+import { peakOf } from "../heightField";
+import { leanOf } from "../relief";
+import type { MapElement, Transform } from "../types";
+import { ReliefFilter } from "./reliefFilter";
+import type { ReliefPlace } from "./reliefFilter";
+import type { RenderState } from "./state";
+
+const HALF = 0.5;
+
+/** What a map's heights are drawn from. */
+type Relief = Pick<MapElement, "elevation" | "peak" | "relief">;
+
+/** From a place on screen (x, y, 1) to how far across a map drawn as `t` it is, 0 to 1, and how far down. */
+export function onMap(t: Transform, camera: Camera): Pick<ReliefPlace, "across" | "down"> {
+  const { zoom } = camera;
+  const cos = Math.cos(t.rot);
+  const sin = Math.sin(t.rot);
+  // From the map's middle, in the world, back along its own two sides.
+  const x0 = camera.x / zoom + t.x;
+  const y0 = camera.y / zoom + t.y;
+  return {
+    across: [cos / (zoom * t.w), sin / (zoom * t.w), HALF - (cos * x0 + sin * y0) / t.w],
+    down: [-sin / (zoom * t.h), cos / (zoom * t.h), HALF - (cos * y0 - sin * x0) / t.h],
+  };
+}
+
+/** Where a map drawn as `t`, its lowest ground `base` world px up, is on screen, for finding its heights from there. */
+export function reliefPlace(
+  { t, field, peak, base }: { t: Transform; field: { width: number }; peak: number; base: number },
+  state: Pick<RenderState, "camera" | "grid" | "heightsShown" | "size"> & {
+    elevations: { slope: number };
+  },
+  resolution: number,
+): ReliefPlace {
+  const { camera, grid, size, heightsShown, elevations } = state;
+  const { zoom } = camera;
+  const tall = (peak * grid.size) / grid.unit;
+  const lean = (height: number) => leanOf(height, elevations.slope);
+  return {
+    ...onMap(t, camera),
+    middle: { x: size.width / 2, y: size.height / 2 },
+    // `t` has already leaned with the lowest ground, so this is the rest of the way.
+    lean: (1 + lean(base + tall)) / (1 + lean(base)) - 1,
+    peak: tall * zoom,
+    sample: (t.w / field.width) * zoom,
+    resolution,
+    tinted: heightsShown,
+  };
+}
+
+/** A map's height map as it's drawn: fetched, or shown as it's painted, over the map in `root`. */
+export default class ReliefView {
+  private readonly root: Container;
+  private readonly peers: PeerBlobs | null;
+  private readonly invalidate: () => void;
+  private map: Relief = {};
+  private own: HeightField | null = null;
+  private painting: HeightField | null = null;
+  private filter: ReliefFilter | null = null;
+  /** What the map is drawn through now: the filter, or nothing while it's flat. */
+  private applied: ReliefFilter | null = null;
+  /** The size the filter's heights are, and whether they've changed since they were last drawn. */
+  private drawn: HeightField | null = null;
+  private stale = false;
+
+  constructor(root: Container, peers: PeerBlobs | null, invalidate: () => void) {
+    this.root = root;
+    this.peers = peers;
+    this.invalidate = invalidate;
+    root.once("destroyed", () => {
+      this.filter?.free();
+      this.filter = null;
+    });
+  }
+
+  /** Follow the map's own height map. */
+  set(map: Relief) {
+    const { relief } = map;
+    const changed = relief?.hash !== this.map.relief?.hash;
+    this.map = map;
+    if (!changed) return;
+    this.own = relief ? knownHeights(relief.hash) : null;
+    if (relief && !this.own) void this.load(relief);
+  }
+
+  private async load(relief: NonNullable<MapElement["relief"]>) {
+    try {
+      const field = await loadHeights(relief, this.peers);
+      if (this.root.destroyed || this.map.relief?.hash !== relief.hash) return;
+      this.own = field;
+      this.invalidate();
+    } catch (error) {
+      console.error(`Couldn't read height map ${relief.hash}`, error);
+    }
+  }
+
+  /** The heights it's drawn with, if they're here. */
+  get field(): HeightField | null {
+    return this.painting ?? this.own;
+  }
+
+  /** Show heights being painted instead of the map's own; null to stop. The same ones may come again, changed. */
+  paint(field: HeightField | null) {
+    this.painting = field;
+    this.stale = true;
+  }
+
+  /** Draw the map, placed at `t`, with its heights as seen by the camera now. */
+  track(t: Transform, state: RenderState, resolution: number) {
+    const { field } = this;
+    const peak = peakOf(this.map, state.grid);
+    if (!field || (peak === 0 && !state.heightsShown)) {
+      this.apply(null);
+      return;
+    }
+    const filter = this.filterFor(field);
+    const base = ((this.map.elevation ?? 0) * state.grid.size) / state.grid.unit;
+    filter.follow(reliefPlace({ t, field, peak, base }, state, resolution));
+    this.apply(filter);
+  }
+
+  private apply(filter: ReliefFilter | null) {
+    if (filter === this.applied) return;
+    this.applied = filter;
+    this.root.filters = filter;
+  }
+
+  private filterFor(field: HeightField): ReliefFilter {
+    const { drawn } = this;
+    if (this.filter && drawn?.width === field.width && drawn.height === field.height) {
+      if (this.stale || drawn !== field) this.filter.repaint(field);
+    } else {
+      this.apply(null);
+      this.filter?.free();
+      this.filter = new ReliefFilter(field);
+    }
+    this.drawn = field;
+    this.stale = false;
+    return this.filter;
+  }
+}

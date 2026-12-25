@@ -274,7 +274,7 @@ export function prepareDungeonWorld2Journey(
   for (const character of affected)
     setConditionState(campaign, character.id, conditionByCharacter[character.id]!, "marked");
   const extra = pace === "quick" ? -1 : pace === "regular" ? 1 : 2;
-  startMove(campaign, leaderId, move, undefined, { extra });
+  startMove(campaign, leaderId, move, undefined, { choice: { extra } });
   return true;
 }
 

@@ -134,9 +134,9 @@ export class SceneDoc {
 
   // Fog of war
 
-  /** What characters have seen, each a polygon in the world, flat [x, y, …]. */
-  exploredSights(): number[][] {
-    return this.explored.views().map(([, points]) => points);
+  /** What characters have seen, by the key of where from, each a polygon in the world, flat [x, y, …]. */
+  exploredSights(): [string, number[]][] {
+    return this.explored.views();
   }
 
   /**
@@ -154,6 +154,13 @@ export class SceneDoc {
   forgetExplored() {
     this.doc.transact(() => {
       this.explored.clear();
+    });
+  }
+
+  /** Let players know of doors they've seen open. Untracked, so undo never makes them forget. */
+  learnDoors(ids: readonly string[]) {
+    this.doc.transact(() => {
+      for (const id of ids) this.elements.get(id)?.patchCase({ known: "known" });
     });
   }
 

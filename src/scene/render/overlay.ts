@@ -25,6 +25,9 @@ function screenCorners(t: Transform, cam: Camera): Point[] {
   return corners(t).map((p) => toScreen(cam, p));
 }
 
+/** Just where something is and its size, without the rest of what it holds. */
+const where = ({ x, y, w, h }: Transform) => ({ x, y, w, h });
+
 /** Draw the stem from the middle of a frame's top edge to its rotate knob; returns where the knob is. */
 function drawKnobStem(g: Graphics, t: Transform, points: Point[], cam: Camera): Point {
   const [tl, tr] = points as [Point, Point];
@@ -48,7 +51,7 @@ export class OverlayLayer {
     const cam = s.camera;
 
     for (const element of selected) {
-      const t = s.previews.get(element.id) ?? element;
+      const t = s.elevations.seen(element);
       if ((element.type === "token" && !isPlainToken(element)) || element.type === "light") {
         const c = toScreen(cam, t);
         g.circle(c.x, c.y, (Math.min(t.w, t.h) / 2) * cam.zoom + 3);
@@ -65,7 +68,11 @@ export class OverlayLayer {
     const selectedElement = selected.length === 1 ? selected[0]! : undefined;
     if (handles && selectedElement?.type === "light") {
       const element = selectedElement;
-      const light = { ...element, ...s.previews.get(element.id) } as typeof element;
+      const light = {
+        ...element,
+        ...s.previews.get(element.id),
+        ...where(s.elevations.seen(element)),
+      } as typeof element;
       const c = toScreen(cam, light);
       for (const r of [light.bright, light.dim]) {
         g.circle(c.x, c.y, r * cam.zoom).stroke({
@@ -78,7 +85,7 @@ export class OverlayLayer {
       g.fill(ACCENT).stroke({ color: INK, width: 1.5 });
     } else if (handles && selected.length === 1) {
       const element = selected[0]!;
-      const t = s.previews.get(element.id) ?? element;
+      const t = s.elevations.seen(element);
       const points = screenCorners(t, cam);
       const knob = drawKnobStem(g, t, points, cam);
       for (const p of points) {

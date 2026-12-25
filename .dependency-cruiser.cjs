@@ -191,7 +191,13 @@ module.exports = {
       comment:
         "three.js draws the 3D dice and scene canvas; only the dice, lobby and scene renderer use it.",
       severity: "error",
-      from: { pathNot: ["^src/(table/dice|lobby)/", "^src/scene/render/threeScene\\.ts$", TESTS] },
+      from: {
+        pathNot: [
+          "^src/(table/dice|lobby)/",
+          "^src/scene/render/((threeScene|surface|resizableTexture)\\.ts$|lamps/)",
+          TESTS,
+        ],
+      },
       to: { path: "node_modules/three/" },
     },
     {

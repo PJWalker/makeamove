@@ -44,8 +44,10 @@ import type {
 import TOOL_PRESS from "./gestures";
 import PolygonDraft from "./gestures/polygon";
 import alignBox from "./gestures/align";
-import { WallDetector } from "./wallDetection";
+import HeightPainter from "./heightPainter";
+import { MapDetector } from "./mapDetection";
 import { pinch } from "./gestures/pan";
+import { showBrush } from "./gestures/height";
 import { hoverCursor } from "./gestures/select";
 import { dragShape, placementPlan } from "./gestures/shape";
 import { fitPatch, newTextLook, putText } from "./gestures/text";
@@ -140,8 +142,11 @@ export default class SceneController implements ToolContext {
   /** The corners of a polygon (a shape, or an area of solid light or dark) being placed, a click at a time. */
   readonly polygon: PolygonDraft = new PolygonDraft(this);
 
-  /** Walls being found on a map, for the GM to tune before adding them. */
-  readonly wallDetection: WallDetector = new WallDetector(this);
+  /** Changes maps' height maps. */
+  readonly heights: HeightPainter = new HeightPainter(this);
+
+  /** Walls and heights being found on a map, for the GM to tune before adding them. */
+  readonly mapDetection: MapDetector = new MapDetector(this);
 
   /** Whether this device is the GM's: only the GM sees and edits walls and lights. */
   gm = false;
@@ -149,6 +154,7 @@ export default class SceneController implements ToolContext {
   setGm(gm: boolean) {
     if (this.gm === gm) return;
     this.gm = gm;
+    this.showHeights();
     // What's hidden from players comes and goes with it.
     this.refresh();
   }
@@ -245,7 +251,7 @@ export default class SceneController implements ToolContext {
       this.renderer.setGrid(this.scene.grid());
       this.renderer.invalidate("overlay");
       // Walls being found snap to the grid.
-      if (this.wallDetection.state.value) void this.wallDetection.refresh();
+      if (this.mapDetection.state.value) void this.mapDetection.refresh();
     };
     // A selected pin that goes out of sight, or whose target goes, drops out of the selection.
     this.renderer.onPinsHidden = (ids) => {
@@ -258,14 +264,17 @@ export default class SceneController implements ToolContext {
       },
       this.scene.elements.observe(refresh),
       this.scene.settings.observe(regrid),
+      // Heights show tinted while the GM works on them.
+      watch([this.tools.activeTool, this.mapDetection.state], () => {
+        this.showHeights();
+      }),
       watch([this.selection], () => {
         const open = this.openGroup.value;
         if (open && !this.selected().some((element) => element.group === open))
           this.openGroup.value = null;
-        const detecting = this.wallDetection.state.value;
+        const detecting = this.mapDetection.state.value;
         const sel = this.selection.value;
-        if (detecting && (sel.length !== 1 || sel[0] !== detecting.mapId))
-          this.wallDetection.stop();
+        if (detecting && (sel.length !== 1 || sel[0] !== detecting.mapId)) this.mapDetection.stop();
         const aligning = this.aligning.value;
         if (aligning && (sel.length !== 1 || sel[0] !== aligning.mapId)) this.stopAligning();
         this.selectedElements.value = this.selected();
@@ -280,6 +289,7 @@ export default class SceneController implements ToolContext {
           this.tools.shapeTool,
           this.tools.effectTool,
           this.tools.fogTool,
+          this.tools.heightTool,
           this.tools.selectable,
         ],
         () => {
@@ -289,7 +299,7 @@ export default class SceneController implements ToolContext {
             return element && this.pickable(element);
           });
           if (keep.length !== this.selection.value.length) this.selection.value = keep;
-          if (this.tools.activeTool.value !== "select") this.wallDetection.stop();
+          if (this.tools.activeTool.value !== "select") this.mapDetection.stop();
           if (this.tools.activeTool.value !== "select") this.stopAligning();
           this.cancelGesture();
           this.updateCursor();
@@ -334,6 +344,7 @@ export default class SceneController implements ToolContext {
     }
     regrid();
     this.refresh();
+    this.showHeights();
     this.restoreCamera();
     this.camera.value = this.renderer.camera;
     this.renderer.onCameraChange = (cam) => {
@@ -369,6 +380,7 @@ export default class SceneController implements ToolContext {
       this.hover = null;
       this.renderer.setHoverToken(null);
       this.hoveredToken.value = null;
+      if (!this.gesture && this.brushing()) this.hideBrush();
       this.updateOverlay();
     });
     listen(
@@ -382,7 +394,7 @@ export default class SceneController implements ToolContext {
 
   stop() {
     this.cancelGesture();
-    this.wallDetection.stop();
+    this.mapDetection.stop();
     this.stopAligning();
     cancelAnimationFrame(this.itemTokenDropFrame);
     this.itemTokenDropFrame = 0;
@@ -396,8 +408,13 @@ export default class SceneController implements ToolContext {
 
   // State
 
+  private showHeights() {
+    const working = this.tools.activeTool.value === "height" && this.gm;
+    this.renderer.heightsShown = working || this.mapDetection.state.value !== null;
+    this.renderer.invalidate("elements");
+  }
+
   private refresh() {
-    this.revision.value++;
     // Players never get what's hidden from them; the GM sees it faded.
     const all = this.scene.views();
     const hidden = new Set(
@@ -413,7 +430,7 @@ export default class SceneController implements ToolContext {
     this.hiddenFromMe = hidden;
     this.byId = new Map(this.elements.map((e) => [e.id, e]));
     this.renderer.setElements(this.elements, fade);
-    void this.wallDetection.follow();
+    void this.mapDetection.follow();
     const targets = this.targets.value.filter((id) => this.byId.get(id)?.type === "token");
     if (targets.length !== this.targets.value.length) this.setTargets(targets);
     const sel = this.selection.value.filter((id) => this.byId.has(id));
@@ -425,6 +442,8 @@ export default class SceneController implements ToolContext {
     }
     this.updateMapColour();
     this.checkAligning();
+    // Last, so whoever's watching reads the scene as it is now.
+    this.revision.value++;
   }
 
   /**
@@ -706,7 +725,9 @@ export default class SceneController implements ToolContext {
       if (!element) continue;
       if (element.locked && !includeLocked) continue;
       if (!pickable(element) || this.hiddenPin(element)) continue;
-      if (hits(element, p, tolerance)) return element;
+      const seen = this.renderer.elevations.seen(element);
+      if (hits({ ...element, x: seen.x, y: seen.y, w: seen.w, h: seen.h }, p, tolerance))
+        return element;
     }
     return null;
   }
@@ -785,6 +806,7 @@ export default class SceneController implements ToolContext {
     }
     if (this.selecting() && !this.spaceHeld) this.updateCursor(hoverCursor(this, world, screen));
     this.polygon.preview(world, e);
+    if (this.brushing()) showBrush(this, world);
   }
 
   private onPointerUp(e: PointerEvent, cancelled = false) {
@@ -815,6 +837,9 @@ export default class SceneController implements ToolContext {
     this.renderer.invalidate("elements", "overlay");
   }
 
+  /** Item tokens this device has carried to where they were dropped, so they needn't be shown going there again. */
+  readonly carried = new Set<string>();
+
   /** Shrink a scene item token into its drop point before transferring it. */
   animateItemTokenDrop(id: string, clientX: number, clientY: number, complete: () => void) {
     const original = this.byId.get(id);
@@ -825,7 +850,7 @@ export default class SceneController implements ToolContext {
     const current = this.renderer.previews.get(id) ?? original;
     cancelAnimationFrame(this.itemTokenDropFrame);
     const from = transformOf(current);
-    const point = this.toWorld(clientX, clientY);
+    const point = this.renderer.elevations.under(original, this.toWorld(clientX, clientY));
     const to = {
       ...from,
       x: point.x,
@@ -836,6 +861,7 @@ export default class SceneController implements ToolContext {
     const finish = () => {
       this.renderer.previews.delete(id);
       this.itemTokenDropFrame = 0;
+      this.carried.add(id);
       this.renderer.invalidate("previews", "overlay");
       complete();
     };
@@ -865,13 +891,33 @@ export default class SceneController implements ToolContext {
   cancelGesture(e?: PointerEvent) {
     this.polygon.cancel();
     const g = this.gesture;
-    if (!g) return;
+    if (!g) {
+      this.hideBrush();
+      return;
+    }
     g.cancel?.(e);
     this.gesture = null;
     this.renderer.previews.clear();
     this.renderer.draft = null;
     this.renderer.invalidate("elements", "overlay");
     this.updateCursor();
+  }
+
+  /** Whether the Height tool's brush is in use. */
+  private brushing(): boolean {
+    return (
+      this.gm &&
+      !this.spaceHeld &&
+      this.tools.activeTool.value === "height" &&
+      this.tools.heightTool.value.paint === "brush"
+    );
+  }
+
+  /** Take away the ring that shows where the Height tool's brush is. */
+  private hideBrush() {
+    if (!this.renderer.draft) return;
+    this.renderer.draft = null;
+    this.renderer.invalidate("overlay");
   }
 
   private onWheel(e: WheelEvent) {
@@ -930,7 +976,7 @@ export default class SceneController implements ToolContext {
         return true;
       }
       case "Escape": {
-        this.wallDetection.stop();
+        this.mapDetection.stop();
         if (this.aligning.value) {
           this.cancelGesture();
           this.stopAligning();
@@ -1081,16 +1127,26 @@ export default class SceneController implements ToolContext {
 
   /**
    * Change elements' properties as one undo step; text is resized to fit.
-   * Turning a door back into a wall forgets whether it was open.
+   * Turning a door back into a wall forgets whether it was open, and who knew of it.
    */
   setProps(ids: string[], patch: ElementPatch) {
-    const fixed = "door" in patch && patch.door === false ? { ...patch, open: undefined } : patch;
+    const fixed =
+      "door" in patch && patch.door === false
+        ? { ...patch, open: undefined, known: undefined }
+        : patch;
     this.scene.update(
       ids.flatMap((id) => {
         const element = this.byId.get(id);
         return element ? [[id, fitPatch(this, element, fixed)] as [string, ElementPatch]] : [];
       }),
     );
+  }
+
+  /** Put an element at a height over the scene's floor, in the grid's units; back at rest if that's where it is. */
+  setHeight(id: string, height: number) {
+    const element = this.byId.get(id);
+    if (!element) return;
+    this.setProps([id], { elevation: this.renderer.elevations.elevationFor(element, height) });
   }
 
   /** Show elements with changed properties without changing them yet; null to stop. */
@@ -1104,13 +1160,13 @@ export default class SceneController implements ToolContext {
     this.renderer.invalidate("previews");
   }
 
-  /** Start finding the walls on map `id`, to tune and then add. */
-  detectWalls(id: string) {
+  /** Start finding the walls and heights on map `id`, to tune and then add. */
+  detectMap(id: string) {
     this.cancelGesture();
     this.tools.activeTool.value = "select";
     this.selection.value = [id];
     this.stopAligning();
-    void this.wallDetection.start(id);
+    void this.mapDetection.start(id);
   }
 
   /** Start lining map `id` up with the grid: a drag over some of its cells then sizes and places it. */
@@ -1118,7 +1174,7 @@ export default class SceneController implements ToolContext {
     this.cancelGesture();
     this.tools.activeTool.value = "select";
     this.selection.value = [id];
-    this.wallDetection.stop();
+    this.mapDetection.stop();
     this.aligning.value = { mapId: id };
     this.updateCursor();
   }
@@ -1283,7 +1339,9 @@ export default class SceneController implements ToolContext {
 
   /** Put down a pin leading to `link`, its point at `at`, and select it. */
   addPin(at: Point, link: LinkReference) {
-    const id = this.scene.add(newPin(this.renderer.grid, at, link))[0]!;
+    const id = this.scene.add(
+      newPin(this.renderer.grid, this.renderer.elevations.under({ type: "pin" }, at), link),
+    )[0]!;
     this.selection.value = [id];
     return id;
   }
@@ -1293,7 +1351,9 @@ export default class SceneController implements ToolContext {
     spec: Omit<TokenSpec, "colour" | "style"> & { colour?: string; style?: TokenStyle },
   ) {
     const look = this.newTokenLook(Boolean(spec.image) || spec.graphic?.kind === "image", spec);
-    const id = this.scene.add(newToken(this.renderer.grid, at, { ...spec, ...look }))[0]!;
+    const { grid, elevations } = this.renderer;
+    const on = elevations.under({ type: "token" }, at);
+    const id = this.scene.add(newToken(grid, on, { ...spec, ...look }))[0]!;
     this.tools.activeTool.value = "select";
     this.selection.value = [id];
     return id;

@@ -1,6 +1,7 @@
 import type { Store } from "../../lib/store";
 import type { Rect } from "../camera";
 import type { Point } from "../grid";
+import type HeightPainter from "../heightPainter";
 import type { Presence } from "../presence";
 import type SceneRenderer from "../renderer";
 import type { SceneDoc as SceneDocument } from "../sceneDoc";
@@ -24,6 +25,7 @@ export interface Gesture {
   readonly kind:
     | "align"
     | "draw"
+    | "height"
     | "light"
     | "marquee"
     | "move"
@@ -118,6 +120,8 @@ export interface ToolContext {
   readonly placing: Store<Placement | null>;
   /** A polygon (a shape, or an area of solid light or dark) being placed, a click at a time. */
   readonly polygon: PolygonPlacer;
+  /** Changes maps' height maps. */
+  readonly heights: HeightPainter;
   readonly onTextRequest: ((request: TextRequest) => void) | null;
   /** Leave an element undrawn until the returned function is called. */
   hide(id: string): () => void;
