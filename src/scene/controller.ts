@@ -34,7 +34,9 @@ import type SceneRenderer from "./renderer";
 import type { ElementPatch, SceneDoc as SceneDocument } from "./sceneDoc";
 import type { Arrangement } from "./stacking";
 import { toolCursor } from "./toolCursors";
-import { GM_KINDS, kindOf } from "./tools";
+import { GM_KINDS, kindOf, TOOL_KINDS } from "./tools";
+import { wallPicks } from "./wallRules";
+import type { WallMode } from "./wallRules";
 import type { SceneTools } from "./tools";
 import type {
   NewElement,
@@ -732,14 +734,18 @@ export default class SceneController implements ToolContext {
 
   /** Show the GM's lamps, areas and outlines wherever they can be picked, and walls where wallRules.ts says. */
   private syncHelpers() {
-    const picking = this.tools.pickingKinds();
     this.renderer.helpersShown = {
-      kinds: new Set(picking),
-      walls: {
-        selecting: this.selecting(),
-        picksWalls: picking.includes("wall"),
-        building: this.tools.activeTool.value === "wall",
-      },
+      kinds: new Set(this.tools.pickingKinds()),
+      walls: this.wallMode(),
+    };
+  }
+
+  /** What the tool in use does with walls. */
+  private wallMode(): WallMode {
+    return {
+      selecting: this.selecting(),
+      picksWalls: this.tools.pickingKinds().includes("wall"),
+      building: this.tools.activeTool.value === "wall",
     };
   }
 
@@ -751,8 +757,8 @@ export default class SceneController implements ToolContext {
   /**
    * Whether an element can be picked with the tool in use: the sorts the
    * Select tool's options turn on, or in the Lights or Effects tool what it
-   * makes. Only the GM picks walls, lights and effects, and no one picks a
-   * pin hidden from them.
+   * makes. Only the GM picks walls (doors whatever the options; see
+   * wallRules.ts), lights and effects, and no one picks a pin hidden from them.
    */
   pickable(element: SceneElement): boolean {
     return this.picker()(element);
@@ -761,7 +767,11 @@ export default class SceneController implements ToolContext {
   /** `pickable`, with the active tool's kinds looked up once, for testing many elements. */
   private picker(): (element: SceneElement) => boolean {
     const kinds = this.tools.pickingKinds();
+    const mode = this.wallMode();
+    const anySort = TOOL_KINDS[this.tools.activeTool.value] === undefined;
     return (element) => {
+      if (element.type === "wall")
+        return wallPicks({ gm: this.gm, door: element.door === true, ...mode }, anySort);
       const kind = kindOf(element);
       return (
         !this.hiddenPin(element) && (this.gm || !GM_KINDS.includes(kind)) && kinds.includes(kind)
