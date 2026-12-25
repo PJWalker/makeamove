@@ -1,12 +1,14 @@
 import {
   AmbientLight,
-  CanvasTexture,
+  CustomBlending,
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
+  LinearMipmapLinearFilter,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   OrthographicCamera,
   PCFShadowMap,
   PlaneGeometry,
@@ -15,7 +17,7 @@ import {
   SRGBColorSpace,
   WebGLRenderer,
 } from "three";
-import type { Application, Container } from "pixi.js";
+import type { Application, Bounds, Container, Rectangle } from "pixi.js";
 import { easeOut } from "../ease";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
@@ -26,14 +28,11 @@ import type { LampOrders } from "./lamps/lampLights";
 import type { Figure } from "./lamps/figures";
 import type { LightingLayer } from "./lighting";
 import { cellOf } from "./motions";
+import drawPasses from "./passes";
 import type { RenderState } from "./state";
+import { disposeSurface, paint, raster, surface } from "./surface";
+import type { Surface } from "./surface";
 import type { View } from "./view";
-
-interface Surface {
-  canvas: HTMLCanvasElement;
-  texture: CanvasTexture;
-  mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
-}
 
 interface TokenSurface extends Surface {
   side: Mesh<CylinderGeometry, MeshStandardMaterial>;
@@ -45,10 +44,9 @@ interface TokenSurface extends Surface {
   source: Container | null;
   /** As lamps meet it, where it's drawn now. */
   figure: Figure | null;
+  /** What its picture was drawn at, in px per map unit. */
+  resolution: number;
 }
-
-/** Something drawn in the stack: a token, the lamps (their colours, or the darkness they light), or flat drawings. */
-type Pass = { id: string; view: View } | { lamps: "dark" | "wash" } | { roots: Container[] };
 
 const RISE_MS = 200;
 const LOOK = {
@@ -57,51 +55,32 @@ const LOOK = {
   ambient: 1.5,
   radius: 0.5,
   segments: 48,
-  maxTextureResolution: 4,
   thickness: 0.05,
   cameraMargin: 1000,
   cameraDepth: 4,
   lightSlope: 0.3,
 };
 
-function surface(): Surface {
-  const canvas = document.createElement("canvas");
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.generateMipmaps = false;
-  const mesh = new Mesh(
-    new PlaneGeometry(1, 1),
-    new MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  return { canvas, texture, mesh };
+/**
+ * The part of the map a token's picture covers. Pixi cuts a picture's size down
+ * to whole units, which would shave its right and bottom edges, so this rounds
+ * out instead, with a unit's room for the edges to fade in.
+ */
+function pictureFrame(bounds: Bounds): Rectangle {
+  return bounds.rectangle.clone().ceil().pad(1);
 }
 
-function paint(s: Surface, source: HTMLCanvasElement) {
-  if (s.canvas.width !== source.width || s.canvas.height !== source.height) {
-    s.canvas.width = source.width;
-    s.canvas.height = source.height;
-  }
-  const context = s.canvas.getContext("2d");
-  if (!context) throw new Error("The 3D scene's texture canvas is unavailable.");
-  context.clearRect(0, 0, s.canvas.width, s.canvas.height);
-  context.drawImage(source, 0, 0);
-  s.texture.needsUpdate = true;
-}
+const PICTURE = {
+  /** The most px a token's picture is drawn at, per map unit. */
+  maxResolution: 4,
+  /** How long, in ms, the zoom holds still before pictures are redrawn to suit it. */
+  settleMs: 150,
+  /** How long, in ms, a frame may spend redrawing them, so many tokens don't stall it. */
+  budgetMs: 8,
+};
 
-function disposeSurface(s: Surface) {
-  s.mesh.removeFromParent();
-  s.mesh.geometry.dispose();
-  s.mesh.material.dispose();
-  s.texture.dispose();
-}
-
-function tokenTextureKey(view: View, transform: Transform, resolution: number): string {
+/** What a token's picture shows: it's redrawn only when this changes, so whatever animates in it belongs here. */
+function tokenTextureKey(view: View, transform: Transform): string {
   return [
     view.key,
     view.revision,
@@ -112,10 +91,10 @@ function tokenTextureKey(view: View, transform: Transform, resolution: number): 
     view.pose?.scale.x,
     view.pose?.scale.y,
     view.pose?.rotation,
+    view.grey,
     view.dropHighlight?.visible,
     view.dropFlash?.visible,
     view.dropFlash?.alpha,
-    resolution,
   ].join(":");
 }
 
@@ -142,6 +121,11 @@ export default class ThreeScene {
   private readonly lamps = new LampLights();
   /** What's lit whatever the lamps do. */
   private readonly lit = surface();
+  private zoom: number | null = null;
+  /** When this frame stops redrawing pictures to suit the zoom; null until it starts. */
+  private redrawUntil: number | null = null;
+  /** Running while the map zooms: until it's done, the GPU scales the pictures there are. */
+  private settling: ReturnType<typeof setTimeout> | null = null;
 
   private readonly state: RenderState;
 
@@ -177,7 +161,22 @@ export default class ThreeScene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Holds off redrawing pictures until the zoom has stayed put for a moment. */
+  private watchZoom() {
+    const { zoom } = this.state.camera;
+    if (zoom === this.zoom) return;
+    const first = this.zoom === null;
+    this.zoom = zoom;
+    if (first) return;
+    if (this.settling !== null) clearTimeout(this.settling);
+    this.settling = setTimeout(() => {
+      this.settling = null;
+      this.state.invalidate();
+    }, PICTURE.settleMs);
+  }
+
   destroy() {
+    if (this.settling !== null) clearTimeout(this.settling);
     for (const layer of this.layers) disposeSurface(layer);
     for (const token of this.tokens.values()) disposeToken(token);
     disposeSurface(this.lit);
@@ -192,7 +191,7 @@ export default class ThreeScene {
   private token(
     app: Application,
     element: TokenElement,
-    pass: { view: View; order: number; animated: boolean },
+    pass: { view: View; order: number },
   ): boolean {
     const { view, order } = pass;
     const s = this.state;
@@ -212,8 +211,16 @@ export default class ThreeScene {
         key: "",
         source: null,
         figure: null,
+        resolution: 0,
       };
       token.side.rotation.x = Math.PI / 2;
+      // Its colours are multiplied by their alpha, so scaling it with mipmaps doesn't darken its rim.
+      token.texture.premultiplyAlpha = true;
+      token.texture.generateMipmaps = true;
+      token.texture.minFilter = LinearMipmapLinearFilter;
+      token.mesh.material.blending = CustomBlending;
+      token.mesh.material.blendSrc = OneFactor;
+      token.mesh.material.blendDst = OneMinusSrcAlphaFactor;
       token.mesh.material.alphaTest = 0.02;
       token.mesh.material.shadowSide = DoubleSide;
       token.mesh.castShadow = true;
@@ -229,36 +236,45 @@ export default class ThreeScene {
     const progress = reducedMotion.matches ? 1 : Math.min(1, (now - token.start) / RISE_MS);
     token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
-    const box = view.root.getLocalBounds();
+    const box = pictureFrame(view.root.getLocalBounds());
     const transform = s.place(element);
-    const key = tokenTextureKey(
-      view,
-      transform,
-      Math.min(LOOK.maxTextureResolution, s.camera.zoom * devicePixelRatio),
-    );
-    if (token.source !== view.root || token.key !== key || pass.animated) {
+    const { zoom, x, y } = s.camera;
+    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
+    const cell = cellOf(s);
+    const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
+    const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
+    const key = tokenTextureKey(view, transform);
+    const resolution = Math.min(PICTURE.maxResolution, zoom * devicePixelRatio);
+    const onScreen =
+      Math.abs(cx - s.size.width / 2) < (s.size.width + box.width * zoom) / 2 &&
+      Math.abs(cy + s.size.height / 2) < (s.size.height + box.height * zoom) / 2;
+    const changed = token.source !== view.root || token.key !== key;
+    const blurred = this.settling === null && onScreen && token.resolution !== resolution;
+    // The frame's budget runs from its first redraw, so each frame gets at least one done.
+    if (blurred) this.redrawUntil ??= performance.now() + PICTURE.budgetMs;
+    const redraw = changed || (blurred && performance.now() < (this.redrawUntil ?? Infinity));
+    if (redraw) {
       const source = app.renderer.extract.canvas({
         target: view.root,
-        resolution: Math.min(LOOK.maxTextureResolution, s.camera.zoom * devicePixelRatio),
+        frame: box,
+        resolution,
       });
       if (!(source instanceof HTMLCanvasElement))
         throw new Error("The token texture is not a browser canvas.");
       paint(token, source);
       token.key = key;
       token.source = view.root;
+      token.resolution = resolution;
     }
-    const { zoom, x, y } = s.camera;
-    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
-    const cell = cellOf(s);
     const pxPerUnit = s.grid.size / s.grid.unit;
     const height = (token.height * pxPerUnit + lift * cell) * zoom;
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
-    const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
-    const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
     token.mesh.position.set(cx, cy, height + thickness);
     token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
     token.mesh.rotation.z = -tilt;
     token.mesh.material.opacity = alpha;
+    // Its colours are already multiplied by their alpha, so a fade has to dim them as well.
+    token.mesh.material.color.setRGB(alpha, alpha, alpha, SRGBColorSpace);
     token.mesh.renderOrder = order;
     token.mesh.visible = true;
     token.side.visible = !isPlainToken(element);
@@ -275,22 +291,23 @@ export default class ThreeScene {
       alpha: alpha * view.root.groupAlpha,
       picture: token,
     };
-    return progress < 1 && token.from !== token.target;
+    return (blurred && !redraw) || (progress < 1 && token.from !== token.target);
   }
 
-  /** Draw on demand; returns whether a height change needs another frame. */
+  /** Draw on demand; returns whether a height change, or pictures left to redraw, need another frame. */
   render(
     app: Application,
     world: Container,
     drawing: {
       views: ReadonlyMap<string, View>;
       lighting: LightingLayer;
-      animated: boolean;
       flatChanged: boolean;
     },
   ): boolean {
     const { width, height } = this.state.size;
     if (width <= 0 || height <= 0) return false;
+    this.watchZoom();
+    this.redrawUntil = null;
     const passes = drawPasses(app, world, drawing);
     for (const layer of this.layers) layer.mesh.visible = false;
     for (const token of this.tokens.values()) {
@@ -326,9 +343,7 @@ export default class ThreeScene {
         const element = this.state.byId.get(pass.id);
         if (element?.type !== "token") continue;
         try {
-          moving =
-            this.token(app, element, { view: pass.view, order, animated: drawing.animated }) ||
-            moving;
+          moving = this.token(app, element, { view: pass.view, order }) || moving;
           if (firstToken < 0) firstToken = order;
         } catch (error) {
           if (!this.failed.has(pass.id)) {
@@ -418,66 +433,4 @@ function disposeToken(token: TokenSurface) {
   token.side.removeFromParent();
   token.side.geometry.dispose();
   token.side.material.dispose();
-}
-
-/** Contiguous flat drawings stay together; a token, or the lamps, splits the stack. */
-function drawPasses(
-  app: Application,
-  world: Container,
-  { views, lighting }: { views: ReadonlyMap<string, View>; lighting: LightingLayer },
-): Pass[] {
-  const own = new Map<Container, Pass>([
-    ...[...views].map(([id, view]) => [view.root, { id, view }] as const),
-    [lighting.lampTint, { lamps: "wash" }],
-    [lighting.lit, { lamps: "dark" }],
-  ]);
-  const passes: Pass[] = [];
-  let roots: Container[] = [];
-  const add = (root: Container) => {
-    if (!root.visible) return;
-    const pass = own.get(root);
-    if (pass) {
-      if (roots.length > 0) passes.push({ roots });
-      roots = [];
-      passes.push(pass);
-    } else roots.push(root);
-  };
-  const strata = app.stage.children.flatMap((root) => (root === world ? world.children : [root]));
-  for (const stratum of strata) {
-    if (!stratum.visible) continue;
-    if (stratum.children.some((child) => own.has(child))) {
-      for (const child of stratum.children) add(child);
-    } else add(stratum);
-  }
-  if (roots.length > 0) passes.push({ roots });
-  return passes;
-}
-
-/** Render one slice, restoring every visibility flag even on failure. */
-function raster(app: Application, roots: Container[], target: Surface) {
-  const included = new Set(roots);
-  const ancestors = new Set<Container>();
-  for (const root of roots) {
-    let { parent } = root;
-    while (parent) {
-      ancestors.add(parent);
-      ({ parent } = parent);
-    }
-  }
-  const saved = new Map<Container, boolean>();
-  const isolate = (root: Container) => {
-    if (included.has(root)) return;
-    for (const child of root.children) {
-      saved.set(child, child.visible);
-      child.visible &&= included.has(child) || ancestors.has(child);
-      if (child.visible) isolate(child);
-    }
-  };
-  try {
-    isolate(app.stage);
-    app.render();
-    paint(target, app.canvas);
-  } finally {
-    for (const [root, visible] of saved) root.visible = visible;
-  }
 }
