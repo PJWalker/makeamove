@@ -70,9 +70,10 @@
     display: flex;
     gap: 2px;
     & > .dice-pick {
+      /* Equal shares, but never narrower than the label: d100 needs more than d4. */
       flex: 1 1 0;
-      min-width: 0;
-      padding-inline: 0;
+      min-width: max-content;
+      padding-inline: 3px;
     }
   }
   /* Without stats, the +1 and −1 chips keep a button's size rather than filling the row. */

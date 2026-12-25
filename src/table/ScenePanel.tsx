@@ -192,7 +192,7 @@ function ScenePanel({ campaign }: { campaign: Campaign }) {
           showList={() => show("list")}
           emptyContent={
             scenes.length === 0 && folders.length === 0 ? (
-              <p className="empty-inline">No scenes yet.</p>
+              <p className="empty">No scenes yet.</p>
             ) : null
           }
         />

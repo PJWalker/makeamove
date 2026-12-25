@@ -240,7 +240,7 @@ function CharacterList({
         showList={showList}
         emptyContent={
           characters.length === 0 && folders.length === 0 ? (
-            <p className="empty-inline">No characters yet.</p>
+            <p className="empty">No characters yet.</p>
           ) : null
         }
       />

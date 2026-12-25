@@ -260,7 +260,7 @@ function NoteList({
             tree="note"
             folderCommands={noteFolders}
             showList={showList}
-            emptyContent={notes.length === 0 ? <p className="empty-inline">No pages yet.</p> : null}
+            emptyContent={notes.length === 0 ? <p className="empty">No pages yet.</p> : null}
           />
         )}
       </div>
