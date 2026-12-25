@@ -19,8 +19,10 @@ import { readSceneCamera, saveSceneCamera } from "./cameraMemory";
 import { clipboardHtml } from "./clipboard";
 import { bounds, hits, intersects } from "./geometry";
 import { membersOf, regroup, withGroups } from "./groups";
-import { cellOr, snapPoint, gridPitch } from "./grid";
+import { cellOr, cellMove, snapPoint, gridPitch } from "./grid";
 import type { Point, Grid } from "./grid";
+import gridStep from "./gridMove";
+import type { Direction } from "./gridMove";
 import { guessCells } from "./alignMap";
 import type { Box, Cells, Frame } from "./alignMap";
 import { fitBox, fitImageGrid } from "./gridFit";
@@ -62,12 +64,16 @@ const SAME_PLACE = 0.5;
 /** How many cells a paste moves over at most to come off copies already there. */
 const MAX_PASTE_NUDGES = 100;
 
-/** Which way each arrow key nudges the selection. */
-const ARROW_NUDGES: Record<string, Point> = {
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
+/** Which way each key moves the selection, by key position, so WASD is the same cluster on any keyboard layout. */
+const MOVE_KEYS: Partial<Record<string, Direction>> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  KeyW: "up",
+  KeyS: "down",
+  KeyA: "left",
+  KeyD: "right",
 };
 
 /** Just the place, size and rotation of `t`, without the rest of what it holds. */
@@ -931,22 +937,6 @@ export default class SceneController implements ToolContext {
         } else this.selection.value = [];
         return true;
       }
-      case "ArrowUp":
-      case "ArrowDown":
-      case "ArrowLeft":
-      case "ArrowRight": {
-        const step = e.shiftKey ? cellOr(this.renderer.grid, 10) : 1;
-        const nudge = ARROW_NUDGES[e.key]!;
-        const sel = this.selected().filter((element) => !element.locked);
-        if (sel.length === 0) return false;
-        this.scene.update(
-          sel.map((element) => [
-            element.id,
-            { x: element.x + nudge.x * step, y: element.y + nudge.y * step },
-          ]),
-        );
-        return true;
-      }
       case "=":
       case "+": {
         this.zoomBy(1.25);
@@ -958,6 +948,9 @@ export default class SceneController implements ToolContext {
         return true;
       }
     }
+    // Arrows on a number pad are only known by what they type.
+    const direction = MOVE_KEYS[e.code] ?? MOVE_KEYS[e.key];
+    if (direction && !e.altKey) return this.moveSelected(direction, e.shiftKey);
     // By key position, so Shift + digit works on any keyboard layout.
     if (e.shiftKey && e.code === "Digit0") {
       this.zoomTo(1);
@@ -980,6 +973,22 @@ export default class SceneController implements ToolContext {
   }
 
   // Edits, for menus and shortcuts
+
+  /** Move what's selected, all but locked elements, by one cell, or by a pixel if `fine`; false if there's nothing to move. */
+  private moveSelected(direction: Direction, fine: boolean): boolean {
+    const moving = this.selected().filter((element) => !element.locked);
+    const [first] = moving;
+    if (!first) return false;
+    // Everything takes the first one's step, so what's selected keeps its arrangement.
+    const { halfCells, rows } = gridStep(direction, false, 0);
+    const by = fine
+      ? { x: halfCells / 2, y: rows }
+      : cellMove(this.renderer.grid, first, direction);
+    this.scene.update(
+      moving.map((element) => [element.id, { x: element.x + by.x, y: element.y + by.y }]),
+    );
+    return true;
+  }
 
   remove(ids: string[]) {
     const removable = ids.filter((id) => this.byId.get(id)?.locked === false);

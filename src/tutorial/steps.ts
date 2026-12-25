@@ -54,6 +54,14 @@ export const STEPS: readonly Step[] = [
     anchors: [{ tool: "select" }],
   },
   {
+    id: "move-keys",
+    section: "Playing",
+    title: "Walk the Hero",
+    text: "With the Hero still selected, press W, A, S or D, or the arrow keys. Each press moves it one square. If you hold Shift, it moves by a pixel instead.",
+    goal: { kind: "moved", piece: "hero" },
+    anchors: [{ tool: "select" }],
+  },
+  {
     id: "elevation",
     section: "Playing",
     title: "Lift the Hero",

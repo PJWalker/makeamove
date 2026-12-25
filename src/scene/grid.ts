@@ -5,6 +5,9 @@
  * tokens of the same size.
  */
 
+import gridStep from "./gridMove";
+import type { Direction } from "./gridMove";
+
 export type GridType = "hex" | "none" | "square";
 
 /**
@@ -123,6 +126,14 @@ export function gridPitch(grid: Grid): { w: number; h: number } | null {
   if (grid.type === "none") return null;
   if (grid.type === "square") return { w: grid.size, h: grid.size };
   return { w: grid.size, h: hexRadius(grid.size) * HEX_ROW_STEP };
+}
+
+/** How far something at `from` goes to move one cell in a direction; without a grid, as far as a default cell. */
+export function cellMove(grid: Grid, from: Point, direction: Direction): Point {
+  const hex = grid.type === "hex";
+  const { halfCells, rows } = gridStep(direction, hex, hex ? hexAt(grid, from).r : 0);
+  const cell = gridPitch(grid) ?? { w: DEFAULT_GRID.size, h: DEFAULT_GRID.size };
+  return { x: (halfCells * cell.w) / 2, y: rows * cell.h };
 }
 
 /** The grid point nearest p: a square's corner, or a hex's centre. */
