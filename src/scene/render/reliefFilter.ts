@@ -1,0 +1,297 @@
+import {
+  BufferImageSource,
+  defaultFilterVert,
+  Filter,
+  GlProgram,
+  GpuProgram,
+  UniformGroup,
+} from "pixi.js";
+import { heightPixels } from "../../media/heights";
+import type { HeightField } from "../../media/heights";
+
+/*
+ * Draws a map with its height map (scene/relief.ts), per pixel, over the map
+ * as it's drawn flat, so it works the same for a whole image and for tiles.
+ *
+ * For each place on screen it looks from the highest ground down for the
+ * first part of the map tall enough to show there (`traceBack` in relief.ts,
+ * which this mirrors). High ground also shades itself, and what's beside it,
+ * lit from the top left as tokens are.
+ */
+
+// Numbers for the shaders, as they're written there.
+
+/** Most heights tried between the highest ground and the lowest; fewer where the lean is short. */
+const STEPS = "32";
+/** Halvings that then pin down where the ground meets the line of sight. */
+const REFINES = "4";
+/** Samples taken towards the light to see if anything shadows a place. */
+const SHADOW_STEPS = "12";
+/** How dark shadows are, and how strongly slopes are shaded. */
+const SHADOW = "0.38";
+const SHADING = "0.22";
+/** How far shadows reach, as a share of how tall what casts them is. */
+const REACH = "0.7";
+/** How strongly heights show, in gold, while they're being worked on. */
+const TINT = "0.6";
+
+const glFragment = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vTextureCoord;
+out vec4 finalColor;
+uniform sampler2D uTexture;
+uniform sampler2D uHeights;
+uniform vec4 uInputSize;
+uniform vec4 uInputClamp;
+uniform vec4 uOutputFrame;
+// Screen px to where on the height map: across, then down.
+uniform vec4 uAcross;
+uniform vec4 uDown;
+// The middle of the view, how far the highest ground leans out, and whether heights show
+uniform vec4 uView;
+// How tall the highest ground is, and how big a height sample is, in screen px; device px to each screen px
+uniform vec4 uScale;
+
+float heightAt(vec2 p) {
+  vec2 at = vec2(dot(uAcross.xyz, vec3(p, 1.0)), dot(uDown.xyz, vec3(p, 1.0)));
+  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return 0.0;
+  return textureLod(uHeights, at, 0.0).r;
+}
+
+vec2 traceBack(vec2 at, float height) {
+  return uView.xy + (at - uView.xy) / (1.0 + uView.z * height);
+}
+
+void main() {
+  vec2 screen = vTextureCoord * uInputSize.xy + uOutputFrame.xy;
+  vec2 ground = screen;
+  float reach = distance(screen, traceBack(screen, 1.0)) * uScale.z;
+  if (reach > 0.25) {
+    float steps = clamp(ceil(reach), 4.0, ${STEPS}.0);
+    float above = 1.0;
+    float below = 0.0;
+    for (int i = 0; i <= ${STEPS}; i++) {
+      float h = max(0.0, 1.0 - float(i) / steps);
+      if (heightAt(traceBack(screen, h)) >= h) { below = h; break; }
+      above = h;
+    }
+    if (below < 1.0 && above > below) {
+      for (int i = 0; i < ${REFINES}; i++) {
+        float h = 0.5 * (above + below);
+        if (heightAt(traceBack(screen, h)) >= h) below = h; else above = h;
+      }
+    }
+    ground = traceBack(screen, below);
+  }
+  vec4 colour = textureLod(uTexture, clamp((ground - uOutputFrame.xy) * uInputSize.zw, uInputClamp.xy, uInputClamp.zw), 0.0);
+
+  float here = heightAt(ground);
+  float e = max(1.0, uScale.y);
+  vec2 slope = vec2(
+    heightAt(ground + vec2(e, 0.0)) - heightAt(ground - vec2(e, 0.0)),
+    heightAt(ground + vec2(0.0, e)) - heightAt(ground - vec2(0.0, e))
+  ) * uScale.x / (2.0 * e);
+  float facing = dot(slope, vec2(0.7071));
+  float light = 1.0 + ${SHADING} * facing / (1.0 + abs(facing));
+  // Each pixel starts its samples at its own offset, so shadows fade without bands.
+  float offset = fract(52.9829189 * fract(dot(floor(screen * uScale.z), vec2(0.06711056, 0.00583715))));
+  float shadow = 0.0;
+  for (int i = 1; i <= ${SHADOW_STEPS}; i++) {
+    float t = (float(i) - offset) / ${SHADOW_STEPS}.0;
+    float over = heightAt(ground - vec2(0.7071) * uScale.x * ${REACH} * t) - here - t;
+    shadow = max(shadow, clamp(over * 5.0, 0.0, 1.0) * (1.0 - 0.5 * t));
+  }
+  colour.rgb *= light * (1.0 - ${SHADOW} * shadow);
+  colour.rgb = mix(colour.rgb, vec3(0.94, 0.73, 0.23) * colour.a, ${TINT} * uView.w * here);
+  finalColor = vec4(min(colour.rgb, vec3(colour.a)), colour.a);
+}
+`;
+
+const wgsl = /* wgsl */ `
+struct GlobalFilterUniforms {
+  uInputSize: vec4<f32>,
+  uInputPixel: vec4<f32>,
+  uInputClamp: vec4<f32>,
+  uOutputFrame: vec4<f32>,
+  uGlobalFrame: vec4<f32>,
+  uOutputTexture: vec4<f32>,
+}
+struct ReliefUniforms {
+  uAcross: vec4<f32>,
+  uDown: vec4<f32>,
+  uView: vec4<f32>,
+  uScale: vec4<f32>,
+}
+@group(0) @binding(0) var<uniform> gfu: GlobalFilterUniforms;
+@group(0) @binding(1) var uTexture: texture_2d<f32>;
+@group(0) @binding(2) var uSampler: sampler;
+@group(1) @binding(0) var<uniform> relief: ReliefUniforms;
+@group(1) @binding(1) var uHeights: texture_2d<f32>;
+@group(1) @binding(2) var uHeightsSampler: sampler;
+
+struct VertexOutput {
+  @builtin(position) position: vec4<f32>,
+  @location(0) uv: vec2<f32>,
+}
+
+@vertex
+fn mainVertex(@location(0) aPosition: vec2<f32>) -> VertexOutput {
+  var position = aPosition * gfu.uOutputFrame.zw + gfu.uOutputFrame.xy;
+  position.x = position.x * (2.0 / gfu.uOutputTexture.x) - 1.0;
+  position.y = position.y * (2.0 * gfu.uOutputTexture.z / gfu.uOutputTexture.y) - gfu.uOutputTexture.z;
+  return VertexOutput(vec4<f32>(position, 0.0, 1.0), aPosition * (gfu.uOutputFrame.zw * gfu.uInputSize.zw));
+}
+
+fn heightAt(p: vec2<f32>) -> f32 {
+  let at = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(p, 1.0)), dot(relief.uDown.xyz, vec3<f32>(p, 1.0)));
+  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) { return 0.0; }
+  return textureSampleLevel(uHeights, uHeightsSampler, at, 0.0).r;
+}
+
+fn traceBack(at: vec2<f32>, height: f32) -> vec2<f32> {
+  return relief.uView.xy + (at - relief.uView.xy) / (1.0 + relief.uView.z * height);
+}
+
+@fragment
+fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+  let screen = uv * gfu.uInputSize.xy + gfu.uOutputFrame.xy;
+  let scale = relief.uScale;
+  var ground = screen;
+  let reach = distance(screen, traceBack(screen, 1.0)) * scale.z;
+  if (reach > 0.25) {
+    let steps = clamp(ceil(reach), 4.0, ${STEPS}.0);
+    var above = 1.0;
+    var below = 0.0;
+    for (var i = 0; i <= ${STEPS}; i++) {
+      let h = max(0.0, 1.0 - f32(i) / steps);
+      if (heightAt(traceBack(screen, h)) >= h) { below = h; break; }
+      above = h;
+    }
+    if (below < 1.0 && above > below) {
+      for (var i = 0; i < ${REFINES}; i++) {
+        let h = 0.5 * (above + below);
+        if (heightAt(traceBack(screen, h)) >= h) { below = h; } else { above = h; }
+      }
+    }
+    ground = traceBack(screen, below);
+  }
+  let at = clamp((ground - gfu.uOutputFrame.xy) * gfu.uInputSize.zw, gfu.uInputClamp.xy, gfu.uInputClamp.zw);
+  let colour = textureSampleLevel(uTexture, uSampler, at, 0.0);
+
+  let here = heightAt(ground);
+  let e = max(1.0, scale.y);
+  let slope = vec2<f32>(
+    heightAt(ground + vec2<f32>(e, 0.0)) - heightAt(ground - vec2<f32>(e, 0.0)),
+    heightAt(ground + vec2<f32>(0.0, e)) - heightAt(ground - vec2<f32>(0.0, e))
+  ) * scale.x / (2.0 * e);
+  let facing = dot(slope, vec2<f32>(0.7071));
+  let light = 1.0 + ${SHADING} * facing / (1.0 + abs(facing));
+  // Each pixel starts its samples at its own offset, so shadows fade without bands.
+  let offset = fract(52.9829189 * fract(dot(floor(screen * scale.z), vec2<f32>(0.06711056, 0.00583715))));
+  var shadow = 0.0;
+  for (var i = 1; i <= ${SHADOW_STEPS}; i++) {
+    let t = (f32(i) - offset) / ${SHADOW_STEPS}.0;
+    let over = heightAt(ground - vec2<f32>(0.7071) * scale.x * ${REACH} * t) - here - t;
+    shadow = max(shadow, clamp(over * 5.0, 0.0, 1.0) * (1.0 - 0.5 * t));
+  }
+  let shaded = colour.rgb * light * (1.0 - ${SHADOW} * shadow);
+  let tinted = mix(shaded, vec3<f32>(0.94, 0.73, 0.23) * colour.a, ${TINT} * relief.uView.w * here);
+  return vec4<f32>(min(tinted, vec3<f32>(colour.a)), colour.a);
+}
+`;
+
+/** How many numbers a vec4 holds. */
+const VEC4 = 4;
+const vec4 = () => new Float32Array(VEC4);
+const asUniform = (value: Float32Array) => ({ value, type: "vec4<f32>" as const });
+
+let programs: { glProgram: GlProgram; gpuProgram: GpuProgram } | null = null;
+
+/** Where a map and its heights are on screen. */
+export interface ReliefPlace {
+  /** From a place on screen (x, y, 1) to how far across the height map it is, 0 to 1, and how far down. */
+  across: [number, number, number];
+  down: [number, number, number];
+  /** The middle of the view, in screen px. */
+  middle: { x: number; y: number };
+  /** How far the highest ground leans out (leanOf in relief.ts). */
+  lean: number;
+  /** How tall the highest ground is, in screen px. */
+  peak: number;
+  /** How big a height sample is, in screen px. */
+  sample: number;
+  /** Device px to each screen px. */
+  resolution: number;
+  /** Whether the heights themselves show, tinted. */
+  tinted: boolean;
+}
+
+/** A map drawn with its heights: see above. */
+export class ReliefFilter extends Filter {
+  private readonly heights: BufferImageSource;
+  private readonly pixels: Uint8Array;
+  /** What the place's uniforms hold, by reference. */
+  private readonly at: Record<"across" | "down" | "scale" | "view", Float32Array>;
+  private readonly place: UniformGroup;
+
+  constructor(field: HeightField) {
+    programs ??= {
+      glProgram: GlProgram.from({
+        vertex: defaultFilterVert,
+        fragment: glFragment,
+        name: "relief",
+      }),
+      gpuProgram: GpuProgram.from({
+        vertex: { source: wgsl, entryPoint: "mainVertex" },
+        fragment: { source: wgsl, entryPoint: "mainFragment" },
+        name: "relief",
+      }),
+    };
+    const pixels = new Uint8Array(heightPixels(field));
+    const heights = new BufferImageSource({
+      resource: pixels,
+      width: field.width,
+      height: field.height,
+      format: "rgba8unorm",
+      scaleMode: "linear",
+      addressMode: "clamp-to-edge",
+    });
+    const at = { across: vec4(), down: vec4(), view: vec4(), scale: vec4() };
+    const place = new UniformGroup({
+      uAcross: asUniform(at.across),
+      uDown: asUniform(at.down),
+      uView: asUniform(at.view),
+      uScale: asUniform(at.scale),
+    });
+    super({
+      ...programs,
+      resources: { relief: place, uHeights: heights, uHeightsSampler: heights.style },
+      resolution: "inherit",
+      antialias: "inherit",
+    });
+    this.heights = heights;
+    this.pixels = pixels;
+    this.at = at;
+    this.place = place;
+  }
+
+  /** Take on other heights, of the same size as those it was made with. */
+  repaint(field: HeightField) {
+    this.pixels.set(heightPixels(field));
+    this.heights.update();
+  }
+
+  /** Follow the map to where it is on screen now. */
+  follow(p: ReliefPlace) {
+    this.at.across.set(p.across);
+    this.at.down.set(p.down);
+    this.at.view.set([p.middle.x, p.middle.y, p.lean, p.tinted ? 1 : 0]);
+    this.at.scale.set([p.peak, p.sample, p.resolution, 0]);
+    this.place.update();
+  }
+
+  free() {
+    this.destroy();
+    this.heights.destroy();
+  }
+}

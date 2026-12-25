@@ -1,3 +1,4 @@
+import type { BlobReference } from "../media/images";
 import { DEFAULT_GRID } from "../scene/grid";
 import type { SceneLighting } from "../scene/sceneDoc";
 import type { NewElement } from "../scene/types";
@@ -13,6 +14,9 @@ import type { NewElement } from "../scene/types";
  *   │  🔥   ──┤door  gap
  *   │     ┌──┤ $   │
  *   └─────┘  └─────┘   5
+ *   ┌─────────┐        6
+ *   │ cellar  │          a map image, with no walls or heights
+ *   └─────────┘       12
  */
 
 const CELL = DEFAULT_GRID.size;
@@ -141,6 +145,31 @@ export const DECOR: readonly NewElement[] = [
   wall([9, 5], [9, 3]),
   wall([9, 2], [9, 0]),
 ];
+
+/** Where the cellar's map goes: cells from the left and top, then across and down. */
+const CELLAR = { left: 0, top: 6, across: 9, down: 6 };
+
+/** The cellar: a picture of a map, for finding walls and heights on. */
+export function cellar(image: BlobReference): NewElement[] {
+  const { left, top, across, down } = CELLAR;
+  const w = across * CELL;
+  const h = down * CELL;
+  const place = { ...at(left + across / 2, top + down / 2), w, h, rot: 0 };
+  return [
+    { type: "map", layer: "map", image, ...place },
+    // Lit throughout, so all of it shows.
+    {
+      type: "area",
+      layer: "over",
+      tone: "light",
+      points: [-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2],
+      bw: w,
+      bh: h,
+      ...place,
+      locked: true,
+    },
+  ];
+}
 
 /** Dark where the torch doesn't reach, so lights and doors show what they do. */
 export const LIGHTING: SceneLighting = { enabled: true, darkness: 0.6, vision: false, fog: "none" };

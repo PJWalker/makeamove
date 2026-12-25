@@ -53,8 +53,12 @@ export function worldOf(context: CampaignContext, progress: TutorialProgress): W
   const scene = tutorialScene(context, progress);
   if (scene) {
     const elements = { ...NO_ELEMENTS };
-    for (const element of scene.views()) elements[element.type]++;
-    Object.assign(tally, elements);
+    let relief = 0;
+    for (const element of scene.views()) {
+      elements[element.type]++;
+      if (element.type === "map" && element.relief) relief++;
+    }
+    Object.assign(tally, elements, { relief });
     for (const key of PIECE_KEYS) {
       const id = progress.pieces[key];
       const element = id === undefined ? null : scene.get(id);

@@ -53,6 +53,10 @@ interface Base extends Transform {
 export interface MapElement extends Base {
   type: "map";
   image: BlobReference;
+  /** Its height map (media/heights.ts), if it has one: how high each part of it is, up to its peak. */
+  relief?: BlobReference;
+  /** How tall the highest ground of its height map is, in the grid's distance units. */
+  peak?: number;
 }
 
 /**

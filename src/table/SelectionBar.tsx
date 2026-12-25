@@ -10,14 +10,7 @@ import type { SmartShapes, PenLayer } from "../scene/tools";
 import alignToGrid from "../scene/gridAlign";
 import { drawingInk, nearShape, shapeElement, shapeName } from "../scene/smartShapes";
 import { isPlainToken, sharedTextStyle } from "../scene/types";
-import type {
-  EffectKind,
-  SceneElement,
-  ShapeKind,
-  TextStyle,
-  FogForce,
-  TokenElement,
-} from "../scene/types";
+import type { EffectKind, SceneElement, ShapeKind, TextStyle, FogForce } from "../scene/types";
 import ColourPicker from "../ui/ColourPicker";
 import Button from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
@@ -32,9 +25,9 @@ import EffectSightToggles from "./effectOptions";
 import { lightFields, wallFields } from "./visionFields";
 import { PinTargetField } from "./PinPicker";
 import TokenStats from "./TokenStats";
-import DetectWallsFields from "./DetectWallsFields";
+import DetectMapFields from "./DetectMapFields";
 import AlignMapFields from "./AlignMapFields";
-import ElevationField from "./ElevationField";
+import { heightFields } from "./heightFields";
 import "./SelectionBar.css";
 
 /** Each shape's picture, as an icon for a button. */
@@ -155,11 +148,11 @@ function Fields({
   sel: readonly SceneElement[];
   onTokenOptions: (id: string, from: Element) => void;
 }) {
-  const detecting = useQuery(controller.wallDetection.state);
+  const detecting = useQuery(controller.mapDetection.state);
   const aligning = useQuery(controller.aligning);
   const fields = useSelectionFields(controller, sel, onTokenOptions);
   if (detecting && sel.length === 1 && sel[0]!.id === detecting.mapId)
-    return <DetectWallsFields detector={controller.wallDetection} detection={detecting} />;
+    return <DetectMapFields detector={controller.mapDetection} detection={detecting} />;
   if (aligning && sel.length === 1 && sel[0]!.id === aligning.mapId)
     return <AlignMapFields controller={controller} alignment={aligning} />;
   return fields;
@@ -191,10 +184,8 @@ function buildSelectionFields(
   };
   const one = sel.length === 1 ? first : null;
   const { grid } = controller.renderer;
-  const fields: ReactNode[] = [];
+  const fields: ReactNode[] = heightFields(controller, one);
 
-  if (one?.type === "token")
-    fields.push(<SelectionElevation key={one.id} controller={controller} token={one} />);
   if (one?.type === "token" && one.characterId)
     fields.push(<TokenStats key="stats" characterId={one.characterId} hidden={!!one.hideBars} />);
   if (every(sel, "effect")) {
@@ -375,24 +366,6 @@ function buildSelectionFields(
       />,
     );
   return fields;
-}
-
-function SelectionElevation({
-  controller,
-  token,
-}: {
-  controller: SceneController;
-  token: TokenElement;
-}) {
-  return (
-    <ElevationField
-      value={token.elevation ?? 0}
-      unit={controller.renderer.grid.unitName}
-      onCommit={(elevation) => {
-        controller.setProps([token.id], { elevation });
-      }}
-    />
-  );
 }
 
 /**

@@ -10,8 +10,14 @@ import { evaluateGoal } from "./goalEval";
  * there.
  */
 
-/** The things the tutorial counts: each kind of scene element, chat messages, rolls and note pages. */
-export type Tally = SceneElement["type"] | "character-note" | "message" | "note" | "roll";
+/** The things the tutorial counts: each kind of scene element, maps with a height map, chat messages, rolls and note pages. */
+export type Tally =
+  | SceneElement["type"]
+  | "character-note"
+  | "message"
+  | "note"
+  | "relief"
+  | "roll";
 
 export type Goal =
   | { kind: "elevated"; piece: PieceKey }

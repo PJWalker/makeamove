@@ -1,5 +1,6 @@
 import { ColorMatrixFilter } from "pixi.js";
 import type { Container } from "pixi.js";
+import type { HeightField } from "../../media/heights";
 import { downFrame } from "../downed";
 import type { DownTurn } from "../downed";
 import { kindOf } from "../tools";
@@ -48,6 +49,8 @@ export default class ElementLayer {
   /** Elements to fade in or out at the next sync: just shown to this player, or just hidden. */
   private revealed: ReadonlySet<string> = new Set();
   private concealed: ReadonlySet<string> = new Set();
+  /** Heights being painted, by map. */
+  private readonly heights = new Map<string, HeightField>();
   /** Whether a token's character is down. */
   downed: (token: TokenElement) => boolean = () => false;
 
@@ -135,10 +138,17 @@ export default class ElementLayer {
     return animating;
   }
 
+  /** Show a map with heights being painted; null for its own. */
+  paintHeights(id: string, field: HeightField | null) {
+    if (field) this.heights.set(id, field);
+    else this.heights.delete(id);
+    this.views.get(id)?.relief?.paint(field);
+  }
+
   /** Let views that draw by what's on screen (maps) follow the camera. */
   track(resolution: number) {
     const s = this.state;
-    for (const view of this.views.values()) view.track?.(s.camera, s.size, resolution);
+    for (const view of this.views.values()) view.track?.(s, resolution);
   }
 
   sync() {
@@ -168,10 +178,12 @@ export default class ElementLayer {
           s.peers,
         );
         this.views.set(element.id, view);
+        view.relief?.paint(this.heights.get(element.id) ?? null);
         // A new view isn't in a layer yet, so force a restack.
         this.order = "";
       }
       view.apply(s.previews.get(element.id) ?? element);
+      if (element.type === "map") view.relief?.set(element);
       this.settle(element.id, element.hidden ? HIDDEN_ALPHA : 1, fresh);
     }
     this.previewed = new Set(s.previews.keys());
