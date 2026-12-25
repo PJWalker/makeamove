@@ -62,7 +62,7 @@ function evaluateGoal(kind: GoalKind, s: GoalSnapshot): bool
             elevationChanged(s)
           else
             if kind.tilted? then
-              (s.nowTilted && !(s.beforeTilted))
+              (s.nowTilted != s.beforeTilted)
             else
               if kind.restyled? then
                 styleChanged(s)
@@ -84,7 +84,7 @@ lemma evaluateGoal_ensures(kind: GoalKind, s: GoalSnapshot)
   ensures (kind.moved? ==> (evaluateGoal(kind, s) <==> ((s.hasBeforePiece && s.hasNowPiece) && ((s.beforeX != s.nowX) || (s.beforeY != s.nowY)))))
   ensures (kind.elevated? ==> (evaluateGoal(kind, s) <==> ((s.hasBeforePiece && s.hasNowPiece) && (s.nowElevation != s.beforeElevation))))
   ensures (kind.restyled? ==> (evaluateGoal(kind, s) <==> ((s.hasBeforePiece && s.hasNowPiece) && (s.nowStyle != s.beforeStyle))))
-  ensures (kind.tilted? ==> (evaluateGoal(kind, s) <==> (s.nowTilted && !(s.beforeTilted))))
+  ensures (kind.tilted? ==> (evaluateGoal(kind, s) <==> (s.nowTilted != s.beforeTilted)))
   ensures (kind.opened_? ==> (evaluateGoal(kind, s) <==> ((s.hasNowPiece && s.nowOpen) && !((s.hasBeforePiece && s.beforeOpen)))))
   ensures (kind.locked? ==> (evaluateGoal(kind, s) <==> ((s.hasNowPiece && s.nowLocked) && !((s.hasBeforePiece && s.beforeLocked)))))
   ensures ((!kind.tool?) ==> (s.beforeTilted == s.nowTilted) ==> (s.hasBeforeTally == s.hasNowTally) ==> (s.beforeTally == s.nowTally) ==> (s.hasBeforePiece == s.hasNowPiece) ==> (s.beforeX == s.nowX) ==> (s.beforeY == s.nowY) ==> (s.beforeElevation == s.nowElevation) ==> (s.beforeStyle == s.nowStyle) ==> (s.beforeOpen == s.nowOpen) ==> (s.beforeLocked == s.nowLocked) ==> !(evaluateGoal(kind, s)))
