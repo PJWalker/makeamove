@@ -3,7 +3,6 @@ import { toScreen, zoomDown } from "../camera";
 import type { TokenElement } from "../types";
 import type { RenderState } from "./state";
 import { INK, WHITE } from "./style";
-import { onScreen } from "./view";
 
 /** How big the ring on the ground is, as a share of the token. */
 const RING = 0.6;
@@ -37,7 +36,6 @@ export default class Stems {
     const g = this.view.clear();
     this.view.visible = elevations.lift > 0;
     if (!this.view.visible) return;
-    onScreen(g, camera);
     for (const element of s.elements) {
       if (element.type !== "token" || s.hidden.has(element.id)) continue;
       if (!elevations.aloft(element) || !shown(element)) continue;

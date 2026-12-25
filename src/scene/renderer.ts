@@ -204,14 +204,12 @@ export default class SceneRenderer implements RenderState {
     this.three.resize(host.clientWidth, host.clientHeight);
     host.append(this.three.renderer.domElement);
     const lighting = this.lightingLayer;
-    const effects = new Container();
-    effects.addChild(this.stems.view, this.spectacle.view);
     const strata: Record<Stratum, Container> = {
       ...this.layers,
       grid: this.gridLayer.view,
       tint: lighting.tintLayer,
       light: lighting.lightLayer,
-      effects,
+      effects: this.spectacle.view,
       sight: this.sightClearing.view,
       fog: this.fogClearing.view,
     };
@@ -219,6 +217,8 @@ export default class SceneRenderer implements RenderState {
     this.world.addChild(...stack().map((s) => strata[s]));
     this.app.stage.addChild(
       this.world,
+      // Only tokens this device is shown have one, so nothing has to cover it.
+      this.stems.view,
       this.tokenLabels.bars,
       this.tokenLabels.barText,
       this.tokenLabels.names,
