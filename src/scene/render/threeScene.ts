@@ -21,6 +21,10 @@ import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
 import { reducedMotion } from "../../ui/transition";
 import { AT_REST } from "../tokenMotion";
+import LampLights from "./lamps/lampLights";
+import type { LampOrders } from "./lamps/lampLights";
+import type { Figure } from "./lamps/figures";
+import type { LightingLayer } from "./lighting";
 import { cellOf } from "./motions";
 import type { RenderState } from "./state";
 import type { View } from "./view";
@@ -39,9 +43,12 @@ interface TokenSurface extends Surface {
   start: number;
   key: string;
   source: Container | null;
+  /** As lamps meet it, where it's drawn now. */
+  figure: Figure | null;
 }
 
-type Pass = { id: string; view: View } | { roots: Container[] };
+/** Something drawn in the stack: a token, the lamps (their colours, or the darkness they light), or flat drawings. */
+type Pass = { id: string; view: View } | { lamps: "dark" | "wash" } | { roots: Container[] };
 
 const RISE_MS = 200;
 const LOOK = {
@@ -113,7 +120,8 @@ function tokenTextureKey(view: View, transform: Transform, resolution: number): 
 }
 
 /**
- * Three.js owns the visible canvas, geometry, camera and overhead shadows.
+ * Three.js owns the visible canvas, geometry, camera, lamps and shadows: soft
+ * ones from an overhead light always, and longer ones from each lamp (lamps/).
  * Retained Pixi drawings supply textures, keeping its exact fog/annotation
  * stack and existing hit coordinates. The orthographic camera never tilts:
  * elevation changes height and shadows, not the token's map footprint.
@@ -131,6 +139,9 @@ export default class ThreeScene {
   private readonly tokens = new Map<string, TokenSurface>();
   private readonly failed = new Set<string>();
   private shadowKey = "";
+  private readonly lamps = new LampLights();
+  /** What's lit whatever the lamps do. */
+  private readonly lit = surface();
 
   private readonly state: RenderState;
 
@@ -150,6 +161,8 @@ export default class ThreeScene {
       this.light.target,
       new AmbientLight(LOOK.white, LOOK.ambient),
       this.shadow,
+      this.lamps.wash,
+      this.lamps.dark,
     );
     this.renderer.domElement.dataset["sceneRenderer"] = "3d";
     this.renderer.domElement.setAttribute("aria-label", "Top-down 3D game canvas");
@@ -167,6 +180,8 @@ export default class ThreeScene {
   destroy() {
     for (const layer of this.layers) disposeSurface(layer);
     for (const token of this.tokens.values()) disposeToken(token);
+    disposeSurface(this.lit);
+    this.lamps.dispose();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
     this.light.shadow.map?.dispose();
@@ -196,6 +211,7 @@ export default class ThreeScene {
         start: 0,
         key: "",
         source: null,
+        figure: null,
       };
       token.side.rotation.x = Math.PI / 2;
       token.mesh.material.alphaTest = 0.02;
@@ -251,6 +267,14 @@ export default class ThreeScene {
     token.side.material.color.set(element.colour);
     token.side.material.opacity = view.root.groupAlpha * alpha;
     token.side.renderOrder = order;
+    token.figure = {
+      x: view.root.x + dx * cell,
+      y: view.root.y + dy * cell,
+      size: Math.min(transform.w, transform.h) * scale,
+      base: height / zoom,
+      alpha: alpha * view.root.groupAlpha,
+      picture: token,
+    };
     return progress < 1 && token.from !== token.target;
   }
 
@@ -258,23 +282,31 @@ export default class ThreeScene {
   render(
     app: Application,
     world: Container,
-    drawing: { views: ReadonlyMap<string, View>; animated: boolean; flatChanged: boolean },
+    drawing: {
+      views: ReadonlyMap<string, View>;
+      lighting: LightingLayer;
+      animated: boolean;
+      flatChanged: boolean;
+    },
   ): boolean {
     const { width, height } = this.state.size;
     if (width <= 0 || height <= 0) return false;
-    const passes = drawPasses(app, world, drawing.views);
+    const passes = drawPasses(app, world, drawing);
     for (const layer of this.layers) layer.mesh.visible = false;
     for (const token of this.tokens.values()) {
       token.mesh.visible = false;
       token.side.visible = false;
+      token.figure = null;
     }
+    const lampOrders: LampOrders = { dark: null, wash: null };
     let layerIndex = 0;
     let moving = false;
     let firstToken = -1;
     const seen = new Set<string>();
     for (const [index, pass] of passes.entries()) {
       const order = index * 2 + 2;
-      if ("roots" in pass) {
+      if ("lamps" in pass) lampOrders[pass.lamps] = order;
+      else if ("roots" in pass) {
         let layer = this.layers[layerIndex];
         const fresh = !layer;
         if (!layer) {
@@ -307,6 +339,7 @@ export default class ThreeScene {
           if (token) {
             token.mesh.visible = false;
             token.side.visible = false;
+            token.figure = null;
           }
         }
       }
@@ -342,6 +375,21 @@ export default class ThreeScene {
     this.shadow.scale.set(width, height, 1);
     this.shadow.visible = firstToken >= 0;
     this.shadow.renderOrder = firstToken - 1;
+    const { lighting } = drawing;
+    const lit = lampOrders.dark !== null && lighting.lit.bounds.isValid;
+    if (lit && drawing.flatChanged) raster(app, [lighting.lit], this.lit);
+    this.lamps.draw(this.renderer, this.camera, {
+      camera: this.state.camera,
+      cell: cellOf(this.state),
+      lamps: lighting.lamps,
+      // In the order they're drawn, so the one on top is the one that's lit.
+      figures: [...this.tokens.values()]
+        .toSorted((a, b) => a.mesh.renderOrder - b.mesh.renderOrder)
+        .flatMap((token) => token.figure ?? []),
+      dark: lighting.dark,
+      lit: lit ? this.lit.texture : null,
+      orders: lampOrders,
+    });
     const shadowKey = [
       width,
       height,
@@ -372,24 +420,32 @@ function disposeToken(token: TokenSurface) {
   token.side.material.dispose();
 }
 
-/** Contiguous flat drawings stay together; a token splits the stack. */
-function drawPasses(app: Application, world: Container, views: ReadonlyMap<string, View>): Pass[] {
-  const byRoot = new Map([...views].map(([id, view]) => [view.root, { id, view }]));
+/** Contiguous flat drawings stay together; a token, or the lamps, splits the stack. */
+function drawPasses(
+  app: Application,
+  world: Container,
+  { views, lighting }: { views: ReadonlyMap<string, View>; lighting: LightingLayer },
+): Pass[] {
+  const own = new Map<Container, Pass>([
+    ...[...views].map(([id, view]) => [view.root, { id, view }] as const),
+    [lighting.lampTint, { lamps: "wash" }],
+    [lighting.lit, { lamps: "dark" }],
+  ]);
   const passes: Pass[] = [];
   let roots: Container[] = [];
   const add = (root: Container) => {
     if (!root.visible) return;
-    const token = byRoot.get(root);
-    if (token) {
+    const pass = own.get(root);
+    if (pass) {
       if (roots.length > 0) passes.push({ roots });
       roots = [];
-      passes.push(token);
+      passes.push(pass);
     } else roots.push(root);
   };
   const strata = app.stage.children.flatMap((root) => (root === world ? world.children : [root]));
   for (const stratum of strata) {
     if (!stratum.visible) continue;
-    if (stratum.children.some((child) => byRoot.has(child))) {
+    if (stratum.children.some((child) => own.has(child))) {
       for (const child of stratum.children) add(child);
     } else add(stratum);
   }

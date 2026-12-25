@@ -61,3 +61,4 @@ src/scene/moveTime.ts
 src/scene/doorRules.ts
 src/scene/pairUp.ts
 src/scene/strikeRules.ts
+src/scene/figure.ts
