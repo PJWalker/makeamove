@@ -317,10 +317,7 @@ export default class SceneRenderer implements RenderState {
       this.presence.draw(this.draft, this.overlayState.rangeFrom, this.overlayState.selected) ||
       flickering;
     this.dirty = { ...CLEAN };
-    const rising = this.three!.render(this.app, this.world, {
-      views: this.elementLayer.tokenViews(),
-      animated: moving,
-    });
+    const rising = this.three!.render(this.app, this.world, this.elementLayer.tokenViews());
     if (animating) this.invalidate("presence");
     if (this.conditions.animating) this.invalidate("overlay");
     if (this.tokenLabels.animating) this.invalidate("overlay");

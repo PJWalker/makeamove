@@ -179,27 +179,7 @@ export default defineConfig([
       "@typescript-eslint/no-redeclare": "error",
       "@typescript-eslint/no-redundant-type-constituents": "error",
       "@typescript-eslint/no-require-imports": "error",
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "three",
-              importNames: [
-                "CanvasTexture",
-                "DataTexture",
-                "FramebufferTexture",
-                "Texture",
-                "TextureLoader",
-                "VideoTexture",
-              ],
-              allowTypeImports: true,
-              message:
-                "three.js textures smear when their picture changes size. Use ResizableTexture (src/scene/render/resizableTexture.ts).",
-            },
-          ],
-        },
-      ],
+      "@typescript-eslint/no-restricted-imports": "error",
       "@typescript-eslint/no-restricted-types": "error",
       "@typescript-eslint/no-shadow": "error",
       "@typescript-eslint/no-this-alias": "error",
@@ -951,8 +931,31 @@ export default defineConfig([
     },
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
     // The one place that wraps three.js's own canvas texture.
-    files: ["src/scene/render/resizableTexture.ts"],
-    rules: { "@typescript-eslint/no-restricted-imports": "off" },
+    ignores: ["src/scene/render/resizableTexture.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "three",
+              importNames: [
+                "CanvasTexture",
+                "DataTexture",
+                "FramebufferTexture",
+                "Texture",
+                "TextureLoader",
+                "VideoTexture",
+              ],
+              allowTypeImports: true,
+              message:
+                "three.js textures smear when their picture changes size. Use ResizableTexture (src/scene/render/resizableTexture.ts).",
+            },
+          ],
+        },
+      ],
+    },
   },
 ]);

@@ -1,4 +1,5 @@
 import { expect, test } from "./browser-test";
+import { vi } from "vite-plus/test";
 import { createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import ElevationField from "../src/table/ElevationField";
@@ -130,35 +131,53 @@ test("the 3D canvas keeps token footprints fixed and projects elevation-dependen
   }
 });
 
-test("a token's picture fills its footprint at every step of a zoom in and out", async () => {
+test("a token's picture fills its footprint while zooming, and is redrawn once the zoom settles", async () => {
   const { renderer, snapshot, close } = await mountScene();
-  // Keeps the token's centre in the middle of the canvas.
-  const zoomTo = (zoom: number) => {
-    renderer.setCamera({
-      x: SIZE.width / 2 - token.x * zoom,
-      y: SIZE.height / 2 - token.y * zoom,
-      zoom,
-    });
+  const expectFilled = (image: ImageData, zoom: number) => {
+    const radius = (token.w / 2) * zoom;
+    for (let turn = 0; turn < 16; turn++) {
+      const angle = (turn / 16) * Math.PI * 2;
+      const redness = (distance: number) => {
+        const [red, green] = pixel(
+          image,
+          Math.round(SIZE.width / 2 + Math.cos(angle) * distance),
+          Math.round(SIZE.height / 2 + Math.sin(angle) * distance),
+        );
+        return red! - green!;
+      };
+      const where = `zoom ${zoom}, ${turn}/16 of the way round`;
+      expect(redness(radius * 0.85), `inside at ${where}`).toBeGreaterThan(200);
+      expect(redness(radius * 1.15), `outside at ${where}`).toBeLessThan(50);
+    }
   };
   try {
-    renderer.setElements([{ ...token, name: "" }]);
-    for (const zoom of [1, 1.6, 2.3, 3, 2.3, 1.6, 1, 0.6]) {
-      zoomTo(zoom);
-      const image = await snapshot();
-      const radius = (token.w / 2) * zoom;
-      for (let turn = 0; turn < 16; turn++) {
-        const angle = (turn / 16) * Math.PI * 2;
-        const redAt = (distance: number) =>
-          pixel(
-            image,
-            Math.round(SIZE.width / 2 + Math.cos(angle) * distance),
-            Math.round(SIZE.height / 2 + Math.sin(angle) * distance),
-          )[0];
-        const where = `zoom ${zoom}, ${turn}/16 of the way round`;
-        // Red up to its edge, and none of it past its edge (where its shadow may fall).
-        expect(redAt(radius * 0.85), `inside at ${where}`).toBeGreaterThan(200);
-        expect(redAt(radius * 1.1), `outside at ${where}`).toBeLessThan(50);
+    const draw = vi.spyOn(renderer.app.renderer.extract, "canvas");
+    const ground = { ...floor, x: token.x, y: token.y, w: 2000, h: 2000 };
+    renderer.setElements([ground, { ...token, name: "" }]);
+    for (const zooms of [
+      [1, 1.6, 2.3, 3],
+      [2.3, 1.6, 1, 0.6],
+    ]) {
+      draw.mockClear();
+      for (const zoom of zooms) {
+        // Keeps the token's centre in the middle of the canvas.
+        renderer.setCamera({
+          x: SIZE.width / 2 - token.x * zoom,
+          y: SIZE.height / 2 - token.y * zoom,
+          zoom,
+        });
+        expectFilled(await snapshot(), zoom);
       }
+      const zoom = zooms.at(-1)!;
+      await expect
+        .poll(() => draw.mock.calls.at(-1)?.[0])
+        .toMatchObject({ resolution: zoom * devicePixelRatio });
+      expectFilled(await snapshot(), zoom);
+      // Settled: nothing more to draw.
+      const drawn = draw.mock.calls.length;
+      await snapshot();
+      expect(draw).toHaveBeenCalledTimes(drawn);
+      expect(drawn).toBeLessThan(zooms.length);
     }
   } finally {
     close();
