@@ -58,6 +58,13 @@ float heightAt(vec2 p) {
   return textureLod(uHeights, at, 0.0).r;
 }
 
+// How much of a place on screen is on the map as it lies flat: high ground doesn't lean past the map's edge.
+float onMap(vec2 p) {
+  vec2 at = vec2(dot(uAcross.xyz, vec3(p, 1.0)), dot(uDown.xyz, vec3(p, 1.0)));
+  vec2 inside = min(at, 1.0 - at) / vec2(length(uAcross.xy), length(uDown.xy)) * uScale.z + 1.0;
+  return clamp(min(inside.x, inside.y), 0.0, 1.0);
+}
+
 vec2 traceBack(vec2 at, float height) {
   return uView.xy + (at - uView.xy) / (1.0 + uView.z * height);
 }
@@ -103,7 +110,7 @@ void main() {
   }
   colour.rgb *= light * (1.0 - ${SHADOW} * shadow);
   colour.rgb = mix(colour.rgb, vec3(0.94, 0.73, 0.23) * colour.a, ${TINT} * uView.w * here);
-  finalColor = vec4(min(colour.rgb, vec3(colour.a)), colour.a);
+  finalColor = vec4(min(colour.rgb, vec3(colour.a)), colour.a) * onMap(screen);
 }
 `;
 
@@ -146,6 +153,13 @@ fn heightAt(p: vec2<f32>) -> f32 {
   let at = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(p, 1.0)), dot(relief.uDown.xyz, vec3<f32>(p, 1.0)));
   if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) { return 0.0; }
   return textureSampleLevel(uHeights, uHeightsSampler, at, 0.0).r;
+}
+
+// How much of a place on screen is on the map as it lies flat: high ground doesn't lean past the map's edge.
+fn onMap(p: vec2<f32>) -> f32 {
+  let at = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(p, 1.0)), dot(relief.uDown.xyz, vec3<f32>(p, 1.0)));
+  let inside = min(at, 1.0 - at) / vec2<f32>(length(relief.uAcross.xy), length(relief.uDown.xy)) * relief.uScale.z + 1.0;
+  return clamp(min(inside.x, inside.y), 0.0, 1.0);
 }
 
 fn traceBack(at: vec2<f32>, height: f32) -> vec2<f32> {
@@ -196,7 +210,7 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   }
   let shaded = colour.rgb * light * (1.0 - ${SHADOW} * shadow);
   let tinted = mix(shaded, vec3<f32>(0.94, 0.73, 0.23) * colour.a, ${TINT} * relief.uView.w * here);
-  return vec4<f32>(min(tinted, vec3<f32>(colour.a)), colour.a);
+  return vec4<f32>(min(tinted, vec3<f32>(colour.a)), colour.a) * onMap(screen);
 }
 `;
 
