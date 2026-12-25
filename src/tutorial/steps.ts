@@ -199,6 +199,22 @@ export const STEPS: readonly Step[] = [
     anchors: [{ tool: "wall" }],
   },
   {
+    id: "detect",
+    section: "Running the Game",
+    title: "Let the Map Do the Work",
+    text: "Below the dungeon there's a picture of a cellar, with no walls yet. With Select, right-click it and choose Detect Walls and Height. Gold shows what's high. Tweak the settings if you like, then press Add.",
+    goal: { kind: "more", of: "relief" },
+    anchors: [{ tool: "select" }],
+  },
+  {
+    id: "height",
+    section: "Running the Game",
+    title: "Raise the Floor",
+    text: "Pan around, and the cellar's walls lean away from the middle of the view. To change what's high, pick Height and paint on the cellar. Height 0 brings it back down to the ground.",
+    goal: { kind: "tool", tool: "height" },
+    anchors: [{ tool: "height" }],
+  },
+  {
     id: "light",
     section: "Running the Game",
     title: "Light the Treasure Room",

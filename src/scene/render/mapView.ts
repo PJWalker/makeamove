@@ -5,6 +5,7 @@ import type { PeerBlobs } from "../../media/images";
 import { toWorld } from "../camera";
 import type { Camera } from "../camera";
 import type { MapElement, Transform } from "../types";
+import ReliefView from "./reliefView";
 import type { View } from "./view";
 import { SdfText } from "./sdfText";
 import { cabin } from "./style";
@@ -114,6 +115,7 @@ export function buildMapView(
       invalidate();
     });
 
+  const relief = new ReliefView(root, peers, invalidate);
   const fit = () => {
     sprite?.setSize(size.w, size.h);
     if (!tiled) return;
@@ -132,8 +134,11 @@ export function buildMapView(
       fit();
       missing?.scale.set(Math.min(t.w, t.h) / 900);
     },
-    track: (camera, screen, resolution) => {
-      if (tiled && root.visible) tiled.show(mapViewport(size, tiled, camera, screen, resolution));
+    relief,
+    track: (state, resolution) => {
+      if (!root.visible) return;
+      if (tiled) tiled.show(mapViewport(size, tiled, state.camera, state.size, resolution));
+      relief.track(size, state, resolution);
     },
   };
 }

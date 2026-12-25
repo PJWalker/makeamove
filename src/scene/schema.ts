@@ -50,7 +50,11 @@ const shapeKind = lww(oneOf(...SHAPES.map((s) => s.id))).or("rect");
 
 /** The fields each kind of element has, beside its place and size. See types.ts for what they mean. */
 const elementCases = {
-  map: { image: lww(isBlobReference) },
+  map: {
+    image: lww(isBlobReference),
+    relief: lww(isBlobReference),
+    peak: lww((v): v is number => isNumber(v) && v >= 0),
+  },
   token: {
     image: lww(isBlobReference),
     graphic: lww(isObject<EntityGraphic>),

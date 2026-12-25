@@ -191,7 +191,7 @@ export default defineConfig({
           ],
         },
         workbox: {
-          globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+          globPatterns: ["**/*.{js,css,html,svg,png,woff2}", "**/cellar-*.webp"],
           // The painterly backdrop includes its generated 3D meshes and must work offline.
           maximumFileSizeToCacheInBytes: BACKDROP_PRECACHE_MAX_BYTES,
           runtimeCaching: [

@@ -30,6 +30,8 @@ export interface RenderState {
   place(element: SceneElement): Transform;
   /** What's moving, arriving and leaving. */
   readonly motions: Motions;
+  /** Whether maps' heights show, tinted: while the GM works on them. */
+  readonly heightsShown: boolean;
   /** Elements hidden for now, such as text while it's edited. */
   readonly hidden: ReadonlySet<string>;
   /** Parts of the canvas covered by UI, in screen px. */
