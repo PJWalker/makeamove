@@ -228,6 +228,8 @@ export class Die {
         if (ms >= delay) {
           const { pose, done } = track(ms);
           if (done) {
+            // Lowered from where its motion ends, however many frames were dropped on the way.
+            this.place(pose);
             stop();
             return;
           }

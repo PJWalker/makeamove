@@ -114,20 +114,25 @@ for (const width of [1280, 390]) {
           const restingSizes: number[] = [];
           let original: HTMLCanvasElement | null = null;
           let sameCanvas = true;
-          /** Where a lifted canvas is carried to, from the transform the die sets on it. */
-          const carriedTo = (transform: string): Point | undefined => {
-            const match = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(transform);
+          /** Where a lifted canvas is carried to, from the style the die sets on it. */
+          const carriedTo = (style: string): Point | undefined => {
+            const match = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(style);
             return match ? { x: Number(match[1]) + 32, y: Number(match[2]) + 32 } : undefined;
           };
-          // Read in step with the die: as it moves its canvas, not a frame later.
+          // Read in step with the die: every place it moves its canvas to, even within a frame.
           let watched: HTMLCanvasElement | null = null;
           let last: Point | undefined;
-          const moves = new MutationObserver(() => {
-            const at = carriedTo(watched!.style.transform);
+          const moves = new MutationObserver((records) => {
             const slot = centre(watched!.parentElement!);
-            if (at && !last) lifts.push({ at, slot });
-            if (!at && last) lowers.push({ at: last, slot });
-            last = at;
+            const styles = [
+              ...records.map((record) => record.oldValue ?? ""),
+              watched!.style.cssText,
+            ];
+            for (const at of styles.map(carriedTo)) {
+              if (at && !last) lifts.push({ at, slot });
+              if (!at && last) lowers.push({ at: last, slot });
+              last = at;
+            }
           });
           let started = false;
           let gaps = 0;
@@ -141,7 +146,7 @@ for (const width of [1280, 390]) {
               sameCanvas &&= original === canvas;
               if (!watched) {
                 watched = canvas;
-                moves.observe(canvas, { attributes: true, attributeFilter: ["style"] });
+                moves.observe(canvas, { attributeFilter: ["style"], attributeOldValue: true });
               }
               const lifted = canvas.matches(":popover-open");
               if (!lifted && drawn(canvas)) restingSizes.push(canvas.getBoundingClientRect().width);
