@@ -7,7 +7,6 @@ import { DEFAULT_GRID } from "./grid";
 import type { Grid, Point } from "./grid";
 import type { PresenceMark } from "./presence";
 import type { TokenMarks } from "./tokenMarks";
-import type { SelectKind } from "./tools";
 import { LAYERS } from "./types";
 import type { Layer, PinElement, SceneElement, TextLook, TokenElement, Transform } from "./types";
 import { pinLook } from "./pins";
@@ -20,6 +19,7 @@ import { loadSdfFonts } from "./render/sdfFont";
 import { measureSdfText } from "./render/sdfText";
 import { CANVAS_FONTS } from "./render/style";
 import ElementLayer from "./render/elements";
+import type { HelpersShown } from "./render/elements";
 import GridLayer from "./render/grid";
 import { stack } from "./fog";
 import type { Stratum } from "./fog";
@@ -127,8 +127,11 @@ export default class SceneRenderer implements RenderState {
   proposal: Draft | null = null;
   /** Show the GM's walls and lights (only the GM sees them). */
   showHelpers = false;
-  /** The sorts of things whose GM helpers (lamps, areas, effect outlines) show: those the active tool can pick. */
-  helpersShown: ReadonlySet<SelectKind> = new Set();
+  /** Which of the GM's helpers show with the tool in use. */
+  helpersShown: HelpersShown = {
+    kinds: new Set(),
+    walls: { selecting: false, picksWalls: false, building: false },
+  };
   /** The scene's lighting: off, or how dark it is where no light reaches (0 to 1). */
   lighting: Lighting = { enabled: false, darkness: 0 };
   /**

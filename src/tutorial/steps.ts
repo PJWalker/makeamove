@@ -185,7 +185,7 @@ export const STEPS: readonly Step[] = [
     id: "wall",
     section: "Running the Game",
     title: "Close the Gap",
-    text: "The Treasure Room's east wall has a gap. Pick Walls and drag across it. Walls block sight and light.",
+    text: "The Treasure Room's east wall has a gap. Pick Walls and drag across it. Walls block sight and light, even when you can't see them – they only show with Walls, or with Select while its Walls option's on.",
     goal: { kind: "more", of: "wall" },
     anchors: [{ tool: "wall" }],
   },
