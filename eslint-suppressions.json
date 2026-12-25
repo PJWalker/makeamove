@@ -1511,6 +1511,11 @@
       "count": 1
     }
   },
+  "src/lobby/__tests__/backdropPainterly.test.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 2
+    }
+  },
   "src/lobby/backdropStage.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
