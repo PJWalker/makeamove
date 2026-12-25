@@ -163,3 +163,32 @@ test("a token's picture fills its footprint at every step of a zoom in and out",
     close();
   }
 });
+
+test("a token's picture isn't cut off at its right and bottom edges", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const zoom = 4;
+  // Its disc is drawn a little wider than the token, so its edges fall between whole map units.
+  const size = 70;
+  const radius = (size / 100) * 50.5 * zoom;
+  const centre = { x: SIZE.width / 2, y: SIZE.height / 2 };
+  try {
+    renderer.setElements([{ ...token, name: "", w: size, h: size }]);
+    renderer.setCamera({ x: centre.x - token.x * zoom, y: centre.y - token.y * zoom, zoom });
+    const image = await snapshot();
+    const isRed = (x: number, y: number) => pixel(image, x, y)[0]! > 128;
+    const reach = (dx: number, dy: number) => {
+      let distance = 0;
+      while (isRed(centre.x + dx * distance, centre.y + dy * distance)) distance++;
+      return distance;
+    };
+    for (const [side, dx, dy] of [
+      ["left", -1, 0],
+      ["top", 0, -1],
+      ["right", 1, 0],
+      ["bottom", 0, 1],
+    ] as const)
+      expect(Math.abs(reach(dx, dy) - radius), `${side} edge`).toBeLessThan(1.2);
+  } finally {
+    close();
+  }
+});

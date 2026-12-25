@@ -15,7 +15,7 @@ import {
   SRGBColorSpace,
   WebGLRenderer,
 } from "three";
-import type { Application, Container } from "pixi.js";
+import type { Application, Bounds, Container, Rectangle } from "pixi.js";
 import { easeOut } from "../barChange";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
@@ -85,6 +85,15 @@ function paint(s: Surface, source: HTMLCanvasElement) {
   context.clearRect(0, 0, s.canvas.width, s.canvas.height);
   context.drawImage(source, 0, 0);
   s.texture.needsUpdate = true;
+}
+
+/**
+ * The part of the map a token's picture covers. Pixi cuts a picture's size down
+ * to whole units, which would shave its right and bottom edges, so this rounds
+ * out instead, with a unit's room for the edges to fade in.
+ */
+function pictureFrame(bounds: Bounds): Rectangle {
+  return bounds.rectangle.clone().ceil().pad(1);
 }
 
 function disposeSurface(s: Surface) {
@@ -214,6 +223,7 @@ export default class ThreeScene {
     token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
     const box = view.root.getLocalBounds();
+    const frame = pictureFrame(box);
     const transform = s.previews.get(element.id) ?? element;
     const key = tokenTextureKey(
       view,
@@ -223,6 +233,7 @@ export default class ThreeScene {
     if (token.source !== view.root || token.key !== key || pass.animated) {
       const source = app.renderer.extract.canvas({
         target: view.root,
+        frame,
         resolution: Math.min(LOOK.maxTextureResolution, s.camera.zoom * devicePixelRatio),
       });
       if (!(source instanceof HTMLCanvasElement))
@@ -237,8 +248,12 @@ export default class ThreeScene {
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     const cx = (view.root.x + box.x + box.width / 2) * zoom + x;
     const cy = -((view.root.y + box.y + box.height / 2) * zoom + y);
-    token.mesh.position.set(cx, cy, height + thickness);
-    token.mesh.scale.set(box.width * zoom, box.height * zoom, 1);
+    token.mesh.position.set(
+      (view.root.x + frame.x + frame.width / 2) * zoom + x,
+      -((view.root.y + frame.y + frame.height / 2) * zoom + y),
+      height + thickness,
+    );
+    token.mesh.scale.set(frame.width * zoom, frame.height * zoom, 1);
     token.mesh.renderOrder = order;
     token.mesh.visible = true;
     token.side.visible = !isPlainToken(element);
