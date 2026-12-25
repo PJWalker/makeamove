@@ -255,7 +255,7 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl/⌘ + ⇧Z", "Redo"],
   ["Ctrl/⌘ + D", "Duplicate"],
   ["Delete", "Delete the selection"],
-  ["Arrows", "Nudge (⇧ for a whole cell)"],
+  ["WASD / arrows", "Move the selection one cell (⇧ for 1 px)"],
   ["Alt + drag", "Move a token off the grid"],
   ["Ctrl/⌘ + \\", "Autohide sidebars and toolbars"],
   ["Ctrl/⌘ + K", "Search moves, tools, scenes and commands"],

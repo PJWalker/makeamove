@@ -33,7 +33,7 @@ const TOOLS: {
   { id: "ruler", label: "Measure", key: "M", Icon: IconMeasure },
   { id: "ping", label: "Ping", key: "G", Icon: IconPing },
   { id: "pin", label: "Pins", key: "N", Icon: IconMapPin },
-  { id: "wall", label: "Walls", key: "W", Icon: IconWall, gmOnly: true },
+  { id: "wall", label: "Walls", key: "B", Icon: IconWall, gmOnly: true },
   { id: "light", label: "Lights", key: "L", Icon: IconLight, gmOnly: true },
   { id: "effect", label: "Effects", key: "F", Icon: IconEffects, gmOnly: true },
   { id: "height", label: "Height", key: "E", Icon: IconHeight, gmOnly: true },

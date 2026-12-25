@@ -1712,6 +1712,11 @@
       "count": 1
     }
   },
+  "src/scene/__tests__/moveKeys.test.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
   "src/scene/__tests__/sceneDoc.test.ts": {
     "import/avoid-namespace-import": {
       "count": 1
@@ -1779,7 +1784,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 17
+      "count": 16
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
