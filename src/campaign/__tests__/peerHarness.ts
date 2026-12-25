@@ -1,5 +1,3 @@
-import "fake-indexeddb/auto";
-import { IDBFactory } from "fake-indexeddb";
 import { expect } from "vite-plus/test";
 import * as Y from "yjs";
 import { store } from "../../lib/store";

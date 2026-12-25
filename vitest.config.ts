@@ -5,10 +5,9 @@ import { macroPlugins } from "./vite.config";
 export default defineConfig({
   plugins: macroPlugins(),
   test: {
-    environment: "happy-dom",
+    environment: "./vitest.environment.ts",
     // Not vmThreads: every use of a global (such as Math) is slow there, which made the lobby scenes take 6 times as long.
     pool: "threads",
-    setupFiles: ["./vitest.setup.ts"],
     testTimeout: 15_000,
     exclude: [...configDefaults.exclude, "tests/**", ".claude/**"],
     // Its ES modules import each other without file extensions, which only a bundler resolves.

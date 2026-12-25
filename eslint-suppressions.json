@@ -479,9 +479,6 @@
     "import/dynamic-import-chunkname": {
       "count": 1
     },
-    "import/no-unassigned-import": {
-      "count": 1
-    },
     "unicorn/no-await-expression-member": {
       "count": 1
     }
@@ -507,9 +504,6 @@
     "import/dynamic-import-chunkname": {
       "count": 1
     },
-    "import/no-unassigned-import": {
-      "count": 1
-    },
     "promise/avoid-new": {
       "count": 1
     },
@@ -530,13 +524,7 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
-    "import/avoid-importing-barrel-files": {
-      "count": 1
-    },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "import/no-unassigned-import": {
       "count": 1
     },
     "max-classes-per-file": {
@@ -575,20 +563,7 @@
       "count": 1
     }
   },
-  "src/campaign/__tests__/revoke.test.ts": {
-    "import/no-unassigned-import": {
-      "count": 1
-    }
-  },
-  "src/campaign/__tests__/sceneFolders.test.ts": {
-    "import/no-unassigned-import": {
-      "count": 1
-    }
-  },
   "src/campaign/__tests__/sceneNotice.test.ts": {
-    "import/no-unassigned-import": {
-      "count": 1
-    },
     "no-promise-executor-return": {
       "count": 1
     },
@@ -810,18 +785,8 @@
       "count": 1
     }
   },
-  "src/features/characters/__tests__/campaign.test.ts": {
-    "import/no-unassigned-import": {
-      "count": 1
-    }
-  },
   "src/features/characters/__tests__/scoreRule.test.ts": {
     "@typescript-eslint/max-params": {
-      "count": 1
-    }
-  },
-  "src/features/characters/__tests__/sessionMoves.test.ts": {
-    "import/no-unassigned-import": {
       "count": 1
     }
   },
@@ -1020,9 +985,6 @@
       "count": 4
     },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "import/no-unassigned-import": {
       "count": 1
     },
     "no-await-in-loop": {
@@ -1272,18 +1234,12 @@
     "import/avoid-namespace-import": {
       "count": 1
     },
-    "import/no-unassigned-import": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
   "src/features/notes/__tests__/search.test.ts": {
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "import/no-unassigned-import": {
       "count": 1
     },
     "no-promise-executor-return": {
@@ -2646,11 +2602,6 @@
       "count": 1
     }
   },
-  "src/systems/__tests__/blades-in-the-dark.test.ts": {
-    "import/no-unassigned-import": {
-      "count": 1
-    }
-  },
   "src/systems/__tests__/dnd55e-creation.test.ts": {
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -2670,9 +2621,6 @@
       "count": 2
     },
     "import/avoid-namespace-import": {
-      "count": 1
-    },
-    "import/no-unassigned-import": {
       "count": 1
     },
     "import/order": {
@@ -2696,20 +2644,12 @@
       "count": 1
     }
   },
-  "src/systems/__tests__/dungeon-world-2-trackers.test.ts": {
-    "import/no-unassigned-import": {
-      "count": 1
-    }
-  },
   "src/systems/__tests__/dungeon-world-2.test.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "import/no-unassigned-import": {
-      "count": 1
     },
     "max-lines": {
       "count": 1
@@ -2751,11 +2691,6 @@
       "count": 2
     }
   },
-  "src/systems/__tests__/dungeon-world.test.ts": {
-    "import/no-unassigned-import": {
-      "count": 1
-    }
-  },
   "src/systems/__tests__/systems.test.ts": {
     "@typescript-eslint/no-shadow": {
       "count": 1
@@ -2764,9 +2699,6 @@
       "count": 2
     },
     "@typescript-eslint/prefer-destructuring": {
-      "count": 1
-    },
-    "import/no-unassigned-import": {
       "count": 1
     },
     "max-lines": {
@@ -4099,9 +4031,6 @@
   "src/tutorial/__tests__/tutorial.test.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "import/no-unassigned-import": {
-      "count": 1
     }
   },
   "src/tutorial/dungeon.ts": {
@@ -4746,9 +4675,6 @@
     },
     "import/dynamic-import-chunkname": {
       "count": 4
-    },
-    "import/no-unassigned-import": {
-      "count": 1
     },
     "makeamove/test-structure": {
       "count": 2

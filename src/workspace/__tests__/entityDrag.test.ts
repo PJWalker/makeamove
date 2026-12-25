@@ -1,4 +1,3 @@
-import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { TokenElement } from "../../scene/types";
 import type { Campaign } from "../../campaign/campaign";

@@ -1,4 +1,3 @@
-import "fake-indexeddb/auto";
 import { describe, expect, it } from "vite-plus/test";
 import { XmlElement, XmlText } from "yjs";
 import { Campaign } from "../../campaign/campaign";
