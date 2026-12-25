@@ -79,13 +79,20 @@ export class Spectacle {
   shown: (token: TokenElement) => boolean = () => true;
   /** Whether a place is in the open to this device. */
   clear: (p: Point) => boolean = () => true;
-  marksFor: (tokenId: string, characterId?: string) => TokenMarks = () => ({
+  private marksFor: (tokenId: string, characterId?: string) => TokenMarks = () => ({
     pips: [],
     turn: false,
   });
+  /** Each token's looks, until its marks change. */
+  private readonly looks = new Map<string, Set<ConditionLook>>();
 
   constructor(private readonly state: RenderState) {
     this.view.addChild(this.g, this.icons);
+  }
+
+  setMarks(marksFor: (tokenId: string, characterId?: string) => TokenMarks) {
+    this.marksFor = marksFor;
+    this.looks.clear();
   }
 
   /** An action striking (or helping) its targets, from its actor's token if there is one. */
@@ -195,11 +202,7 @@ export class Spectacle {
         this.state.motions.react(id, "cheer");
       },
       draw: (p) => {
-        drawCheer(
-          this.g,
-          { at: this.at(id)!, r: this.radius(id), u: this.u(), look, seed },
-          p,
-        );
+        drawCheer(this.g, { at: this.at(id)!, r: this.radius(id), u: this.u(), look, seed }, p);
       },
     });
   }
@@ -358,8 +361,14 @@ export class Spectacle {
 
   /** The looks of a token's conditions, each once. */
   looksOf(token: TokenElement): Set<ConditionLook> {
-    const looks = this.marksFor(token.id, token.characterId).pips.map((p) => conditionLook(p.name));
-    return new Set(looks.filter((l) => l !== undefined));
+    const key = `${token.id}:${token.characterId ?? ""}`;
+    let looks = this.looks.get(key);
+    if (!looks) {
+      const { pips } = this.marksFor(token.id, token.characterId);
+      looks = new Set(pips.map((p) => conditionLook(p.name)).filter((l) => l !== undefined));
+      this.looks.set(key, looks);
+    }
+    return looks;
   }
 
   /** Draw a frame. Whether anything's still playing, and whether any condition is showing on a token. */

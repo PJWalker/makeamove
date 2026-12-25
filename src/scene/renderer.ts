@@ -224,6 +224,10 @@ export default class SceneRenderer implements RenderState {
     // Images missing before peers connected get another go once they can be fetched.
     this.spectacle.shown = (token) => this.tokenShown(token);
     this.spectacle.clear = (p) => !this.unseen(p);
+    this.conditions.onEnd = (id, colour, offset) => {
+      this.spectacle.pop(id, colour, offset);
+    };
+    this.elementLayer.faint = (token) => this.spectacle.looksOf(token).has("invisible");
     this.stopFetcherWatch =
       this.peers?.onAvailable(() => {
         this.elementLayer.rebuildAll();
@@ -380,7 +384,8 @@ export default class SceneRenderer implements RenderState {
     if (this.tokenLabels.animating) this.invalidate("overlay");
     if (moving) this.invalidate();
     if (rising) this.invalidate();
-    if (motion.active) this.invalidate("overlay", ...(motion.lighting ? ["lighting" as const] : []));
+    if (motion.active)
+      this.invalidate("overlay", ...(motion.lighting ? ["lighting" as const] : []));
     if (effects && effects.playing) this.invalidate("presence");
     this.keepHovering();
   }
@@ -412,7 +417,7 @@ export default class SceneRenderer implements RenderState {
   /** What marks each token: a pip per condition, and a ring on the one whose turn it is. */
   setTokenMarks(marksFor: (tokenId: string, characterId?: string) => TokenMarks) {
     this.conditions.marksFor = marksFor;
-    this.spectacle.marksFor = marksFor;
+    this.spectacle.setMarks(marksFor);
     this.invalidate("overlay");
   }
 

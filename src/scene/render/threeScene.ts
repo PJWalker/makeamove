@@ -347,7 +347,14 @@ export default class ThreeScene {
       height,
       ...[...this.tokens.values()].flatMap((t) =>
         t.mesh.visible
-          ? [[t.mesh.position.toArray(), t.mesh.scale.toArray(), t.mesh.rotation.z, t.texture.version].join(":")]
+          ? [
+              [
+                t.mesh.position.toArray(),
+                t.mesh.scale.toArray(),
+                t.mesh.rotation.z,
+                t.texture.version,
+              ].join(":"),
+            ]
           : [],
       ),
     ].join("|");

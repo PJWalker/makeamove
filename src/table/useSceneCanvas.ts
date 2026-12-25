@@ -6,6 +6,7 @@ import SceneController from "../scene/controller";
 import type { PinRequest, TextRequest } from "../scene/gestures/types";
 import SceneRenderer from "../scene/renderer";
 import { SceneDoc as SceneDocument } from "../scene/sceneDoc";
+import { doorsLearned } from "../scene/doorSight";
 import { newSights } from "../scene/explore";
 import { pairs } from "../scene/geometry";
 import type { Point } from "../scene/grid";
@@ -19,6 +20,7 @@ import { useCampaign } from "../workspace/campaignContext";
 import type { CampaignContext } from "../workspace/campaignContext";
 import bindPins from "./scenePins";
 import bindSceneDrops from "./sceneDrops";
+import bindSpectacle from "./sceneSpectacle";
 
 /* The scene canvas's subscriptions: what the renderer and the scene controller are fed from the table, and what they feed back. */
 
@@ -209,6 +211,36 @@ export function useExploring(campaign: Campaign, controller: SceneController | n
       stopObservingExplored();
     };
   }, [controller, campaign]);
+}
+
+/** Doors that open where player characters can see them, on the GM's device, become ones players know of. */
+export function useDoorLearning(campaign: Campaign, controller: SceneController | null) {
+  useEffect(() => {
+    const ctl = controller;
+    if (!ctl) return;
+    const learn = () => {
+      if (!campaign.isGm()) return;
+      const pcs = new Set(listCharacters(campaign).flatMap((c) => (c.kind === "pc" ? [c.id] : [])));
+      const { fog, vision } = ctl.scene.lighting();
+      const learned = doorsLearned(ctl.allElements(), { pcs, fog, vision });
+      if (learned.length > 0) ctl.scene.learnDoors(learned);
+    };
+    learn();
+    const stopWatchingRevision = watch([ctl.revision], learn);
+    const stopObservingSettings = ctl.scene.settings.observe(learn);
+    return () => {
+      stopWatchingRevision();
+      stopObservingSettings();
+    };
+  }, [controller, campaign]);
+}
+
+/** What happens at the table, played out on the scene's tokens. */
+export function useSpectacle(campaign: Campaign, controller: SceneController | null) {
+  useEffect(
+    () => (controller ? bindSpectacle(campaign, controller) : undefined),
+    [controller, campaign],
+  );
 }
 
 /** Opens the scene's subdocument and drives it, swapping on scene change. */

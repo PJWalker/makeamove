@@ -77,7 +77,11 @@ export default class TokenLabelLayer {
    * out, and only the token under the pointer (`hoverToken`) shows them.
    * Tokens out of sight get neither.
    */
-  draw(hoverToken: string | null, pointer: Point | null, unseen: (element: SceneElement) => boolean) {
+  draw(
+    hoverToken: string | null,
+    pointer: Point | null,
+    unseen: (element: SceneElement) => boolean,
+  ) {
     const s = this.state;
     const cam = s.camera;
     const g = this.bars.clear();

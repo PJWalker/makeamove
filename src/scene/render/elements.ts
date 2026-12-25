@@ -18,6 +18,8 @@ import type { RenderState } from "./state";
 
 /** How opaque the GM sees what's hidden from players. */
 const HIDDEN_ALPHA = 0.45;
+/** How solid an invisible token is, to whoever's shown it. */
+const FAINT = 0.45;
 /** How long, in ms, an element takes to fade as it's hidden or shown. */
 const FADE_MS = 200;
 
@@ -224,6 +226,9 @@ export default class ElementLayer {
     else if (this.fades.get(id)?.to !== opacity) this.fadeTo(id, opacity);
   }
 
+  /** Whether a token is see-through (invisible). */
+  faint: (token: TokenElement) => boolean = () => false;
+
   /** Put what's `moving` where it is on its way, pose tokens, and swing doors. */
   syncMotions(moving: ReadonlySet<string>) {
     const s = this.state;
@@ -237,8 +242,10 @@ export default class ElementLayer {
     for (const [id, view] of this.views) {
       if (!view.pose && !view.swing) continue;
       const element = s.byId.get(id);
-      if (element?.type === "token") view.motion = s.motions.pose(element, now);
-      else if (element?.type === "wall") view.swing?.(s.motions.openness(element, now), cell);
+      if (element?.type === "token") {
+        const pose = s.motions.pose(element, now);
+        view.motion = this.faint(element) ? { ...pose, alpha: pose.alpha * FAINT } : pose;
+      } else if (element?.type === "wall") view.swing?.(s.motions.openness(element, now), cell);
     }
   }
 

@@ -66,7 +66,24 @@ export function drawConditionLook(g: Graphics, look: ConditionLook, on: On, time
       drift(on, time, { count: 5, seconds: 2.2, rise: 1.5 }, ({ x, y }, alpha) => {
         const s = r * 0.11 * alpha;
         const w = s * 0.25;
-        g.poly([x, y - s, x + w, y - w, x + s, y, x + w, y + w, x, y + s, x - w, y + w, x - s, y, x - w, y - w]) // prettier-ignore
+        g.poly([
+          x,
+          y - s,
+          x + w,
+          y - w,
+          x + s,
+          y,
+          x + w,
+          y + w,
+          x,
+          y + s,
+          x - w,
+          y + w,
+          x - s,
+          y,
+          x - w,
+          y - w,
+        ]) // prettier-ignore
           .fill({ color: 0xff_e0_7a, alpha });
       });
       return;

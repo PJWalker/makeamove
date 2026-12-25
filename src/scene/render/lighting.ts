@@ -206,7 +206,10 @@ export class LightingLayer {
         color: UNSEEN,
         alpha: remembered ? REMEMBERED_SHADE : 1,
       });
-      const sightWalls = sightSegments(placed.filter((element) => !s.hidden.has(element.id)), ajar);
+      const sightWalls = sightSegments(
+        placed.filter((element) => !s.hidden.has(element.id)),
+        ajar,
+      );
       const from = viewers.map((element) => {
         const t = at(element);
         return { id: element.id, at: { x: t.x, y: t.y } };

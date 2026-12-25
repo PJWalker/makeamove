@@ -109,7 +109,7 @@ export default class PresenceLayer {
     const { byId } = s;
     const rings = new Map<string, number>();
     const fromElement = rangeFrom ? byId.get(rangeFrom) : undefined;
-    const from = fromElement && (s.place(fromElement));
+    const from = fromElement && s.place(fromElement);
     for (const m of this.marks) {
       for (const id of m.targets) {
         const element = byId.get(id);

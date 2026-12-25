@@ -97,8 +97,10 @@ function mark(
       for (let k = 0; k < 3; k++) {
         const x = at.x + (scatter(i, k) - 0.5) * r * 1.3;
         const y = at.y + (scatter(i, k + 5) - 0.5) * r * 1.3 - u * 0.12 * Math.sin(p * Math.PI);
-        g.circle(x, y, u * (0.05 + 0.06 * scatter(i, k + 9)))
-          .fill({ color: k === 1 ? 0x5c_40_24 : 0x8a_63_3a, alpha: 0.9 * fade });
+        g.circle(x, y, u * (0.05 + 0.06 * scatter(i, k + 9))).fill({
+          color: k === 1 ? 0x5c_40_24 : 0x8a_63_3a,
+          alpha: 0.9 * fade,
+        });
       }
       return;
     }

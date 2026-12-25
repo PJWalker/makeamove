@@ -804,6 +804,9 @@ export default class SceneController implements ToolContext {
   }
 
   /** Shrink a scene item token into its drop point before transferring it. */
+  /** Item tokens this device has carried to where they were dropped, so they needn't be shown going there again. */
+  readonly carried = new Set<string>();
+
   animateItemTokenDrop(id: string, clientX: number, clientY: number, complete: () => void) {
     const original = this.byId.get(id);
     if (original?.type !== "token") {
@@ -824,6 +827,7 @@ export default class SceneController implements ToolContext {
     const finish = () => {
       this.renderer.previews.delete(id);
       this.itemTokenDropFrame = 0;
+      this.carried.add(id);
       this.renderer.invalidate("previews", "overlay");
       complete();
     };
@@ -1072,7 +1076,10 @@ export default class SceneController implements ToolContext {
    * Turning a door back into a wall forgets whether it was open, and who knew of it.
    */
   setProps(ids: string[], patch: ElementPatch) {
-    const fixed = "door" in patch && patch.door === false ? { ...patch, open: undefined, known: undefined } : patch;
+    const fixed =
+      "door" in patch && patch.door === false
+        ? { ...patch, open: undefined, known: undefined }
+        : patch;
     this.scene.update(
       ids.flatMap((id) => {
         const element = this.byId.get(id);

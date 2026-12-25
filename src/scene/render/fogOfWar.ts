@@ -135,7 +135,8 @@ export class FogOfWarLayer {
       cover: {
         hidden: fogShapes("hide"),
         revealed: fogShapes("reveal"),
-        explored: mode === "auto" && this.fog.explored.values().some((poly) => insidePolygon(poly, p)),
+        explored:
+          mode === "auto" && this.fog.explored.values().some((poly) => insidePolygon(poly, p)),
         inSight,
       },
     };

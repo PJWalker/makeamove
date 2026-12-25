@@ -74,7 +74,11 @@ export class Motions {
    * Play what's changed between two states of the scene: `before` is what was
    * drawn, by id. What's `dragged` here was already shown on its way.
    */
-  follow(before: ReadonlyMap<string, SceneElement>, after: readonly SceneElement[], o: FollowOptions) {
+  follow(
+    before: ReadonlyMap<string, SceneElement>,
+    after: readonly SceneElement[],
+    o: FollowOptions,
+  ) {
     if (reducedMotion.matches) return;
     const now = performance.now();
     const kept = new Set<string>();
@@ -221,10 +225,8 @@ export class Motions {
     for (const [id, r] of this.reactions)
       if (now >= r.start + REACTION_MS[r.kind] || !this.state.byId.has(id))
         this.reactions.delete(id);
-    for (const [id, swing] of this.swings)
-      if (now >= swing.start + DOOR_MS) this.swings.delete(id);
-    for (const [id, start] of this.appeared)
-      if (now >= start + FADE_MS) this.appeared.delete(id);
+    for (const [id, swing] of this.swings) if (now >= swing.start + DOOR_MS) this.swings.delete(id);
+    for (const [id, start] of this.appeared) if (now >= start + FADE_MS) this.appeared.delete(id);
     for (const [id, { start }] of this.gone) if (now >= start + FADE_MS) this.gone.delete(id);
     // What's just finished still needs a last frame, drawn at rest.
     const lighting = swinging || fading || moving.size > 0;
