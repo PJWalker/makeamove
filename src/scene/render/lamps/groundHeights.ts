@@ -1,20 +1,11 @@
-import {
-  DataTexture,
-  Group,
-  LinearFilter,
-  Mesh,
-  RedFormat,
-  ShaderMaterial,
-  UnsignedByteType,
-  Vector2,
-  Vector3,
-} from "three";
-import type { PlaneGeometry } from "three";
+import { Group, Mesh, ShaderMaterial, Vector2, Vector3 } from "three";
+import type { DataTexture, PlaneGeometry } from "three";
 import type { HeightField } from "../../../media/heights";
 import { toScreen } from "../../camera";
 import { MAX_LEAN } from "../../relief";
 import type { Ground } from "../elevations";
 import { onMap } from "../reliefView";
+import { heightTexture } from "../resizableTexture";
 import { FLAT, HIGHER } from "./blending";
 import type { Lit } from "./figures";
 
@@ -91,22 +82,12 @@ function groundMesh(quad: PlaneGeometry) {
   );
 }
 
-function fieldTexture({ data, width, height }: HeightField): DataTexture {
-  const texture = new DataTexture(data, width, height, RedFormat, UnsignedByteType);
-  texture.minFilter = LinearFilter;
-  texture.magFilter = LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 /** The heights of maps' raised ground, the highest wherever they overlap. */
 export default class GroundHeights {
   readonly group = new Group();
   private readonly quad: PlaneGeometry;
   private readonly meshes: ReturnType<typeof groundMesh>[] = [];
   private readonly textures = new Map<HeightField, DataTexture>();
-  /** What a map lifted whole has for heights. */
-  private readonly level = fieldTexture({ data: new Uint8Array(1), width: 1, height: 1 });
   private painted = 0;
 
   constructor(quad: PlaneGeometry) {
@@ -142,10 +123,10 @@ export default class GroundHeights {
       const middle = toScreen(camera, ground.middle);
       const u = mesh.material.uniforms;
       u["uField"]!.value = this.textureOf(map);
-      u["uSize"]!.value.set(size.width, size.height);
-      u["uMiddle"]!.value.set(middle.x, middle.y);
-      u["uAcross"]!.value.set(...across);
-      u["uDown"]!.value.set(...down);
+      u["uSize"]!.value = new Vector2(size.width, size.height);
+      u["uMiddle"]!.value = new Vector2(middle.x, middle.y);
+      u["uAcross"]!.value = new Vector3(...across);
+      u["uDown"]!.value = new Vector3(...down);
       u["uSlope"]!.value = ground.slope;
       u["uBase"]!.value = map.base;
       u["uPeak"]!.value = map.peak;
@@ -153,10 +134,9 @@ export default class GroundHeights {
   }
 
   private textureOf({ field }: Ground): DataTexture {
-    if (!field) return this.level;
     let texture = this.textures.get(field);
     if (!texture) {
-      texture = fieldTexture(field);
+      texture = heightTexture(field);
       this.textures.set(field, texture);
     }
     return texture;
@@ -164,7 +144,6 @@ export default class GroundHeights {
 
   dispose() {
     for (const texture of this.textures.values()) texture.dispose();
-    this.level.dispose();
     for (const mesh of this.meshes) mesh.material.dispose();
   }
 }

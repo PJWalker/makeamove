@@ -2175,9 +2175,6 @@
     "@typescript-eslint/parameter-properties": {
       "count": 2
     },
-    "complexity": {
-      "count": 1
-    },
     "import/avoid-importing-barrel-files": {
       "count": 1
     },

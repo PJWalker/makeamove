@@ -365,7 +365,7 @@ export default class SceneRenderer implements RenderState {
       d.grid = d.overlay = true;
     }
     const rising = this.elevations.settle(performance.now());
-    if (rising) d.lighting = d.overlay = true;
+    if (rising) Object.assign(d, { lighting: true, overlay: true });
     if (flatChanged) this.elementLayer.syncElevations();
     this.elementLayer.track(this.app.renderer.resolution);
     if (d.elements || d.previews) d.overlay = true;

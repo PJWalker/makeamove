@@ -6,13 +6,14 @@
 import { vi } from "vite-plus/test";
 import { LocalDoc } from "../../data/localDoc";
 import SceneController from "../controller";
+import { DEFAULT_GRID } from "../grid";
+import type { Grid } from "../grid";
 import { Elevations } from "../render/elevations";
 import { SceneTools } from "../tools";
 import type { SceneElement } from "../types";
 
 type Controller = InstanceType<typeof SceneController>;
 type Args = ConstructorParameters<typeof SceneController>;
-type RisingScene = ConstructorParameters<typeof Elevations>[0];
 interface Preview {
   x: number;
   y: number;
@@ -27,12 +28,13 @@ export function setup(els: object[]) {
     setPointerCapture: () => {},
   });
   const changed: (() => void)[] = [];
+  const grid: Grid = { ...DEFAULT_GRID, type: "none" };
   const fake = {
     camera: { x: 0, y: 0, zoom: 1 },
     previews: new Map<string, Preview>(),
     hidden: new Set<string>(),
     overlayState: {} as { marquee?: unknown; group?: unknown },
-    grid: { type: "none", size: 70, offsetX: 0, offsetY: 0 },
+    grid,
     size: { width: 800, height: 600 },
     invalidate: () => {},
     setElements: () => {},
@@ -50,7 +52,7 @@ export function setup(els: object[]) {
     })),
   };
   const renderer = Object.assign(fake, {
-    elevations: new Elevations(fake as unknown as RisingScene),
+    elevations: new Elevations(fake),
   });
   const scene = {
     views: () => els,

@@ -67,7 +67,7 @@ void main() {
       mesh.scale.copy(picture.mesh.scale);
       mesh.renderOrder = index;
       mesh.material.uniforms["map"]!.value = picture.texture;
-      mesh.material.uniforms["uHeights"]!.value.set(topOf(figure, cell), figure.plane);
+      mesh.material.uniforms["uHeights"]!.value = new Vector2(topOf(figure, cell), figure.plane);
     }
     renderer.setClearColor(0x00_00_00, 0);
     renderer.setRenderTarget(this.target);

@@ -240,16 +240,20 @@ export default class ElementLayer {
     }
     this.revealed = new Set();
     this.concealed = new Set();
-    // Restack only when the order (or a layer) actually changed.
+    this.restack();
+  }
+
+  /** Put the views in their layers in order, only when the order (or a layer) actually changed. */
+  private restack() {
+    const s = this.state;
     const order = s.elements.map((e) => `${e.layer}:${e.id}`).join(",");
-    if (order !== this.order) {
-      this.order = order;
-      for (const layer of LAYERS) this.layers[layer].removeChildren();
-      for (const element of s.elements)
-        this.layers[element.layer].addChild(this.views.get(element.id)!.root);
-      // What's fading out stays in its layer until it's gone.
-      for (const { view, layer } of this.leaving.values()) this.layers[layer].addChild(view.root);
-    }
+    if (order === this.order) return;
+    this.order = order;
+    for (const layer of LAYERS) this.layers[layer].removeChildren();
+    for (const element of s.elements)
+      this.layers[element.layer].addChild(this.views.get(element.id)!.root);
+    // What's fading out stays in its layer until it's gone.
+    for (const { view, layer } of this.leaving.values()) this.layers[layer].addChild(view.root);
   }
 
   /**
@@ -370,17 +374,7 @@ export default class ElementLayer {
       view.pose.rotation = Math.PI * frame.turn;
       view.pose.scale.set(frame.scale);
       view.grey = frame.grey;
-      let grey = this.greys.get(id);
-      if (frame.grey > 0) {
-        if (!grey) {
-          grey = new ColorMatrixFilter();
-          grey.desaturate();
-          grey.brightness(0.85, true);
-          this.greys.set(id, grey);
-        }
-        grey.alpha = frame.grey;
-        if (view.pose.filters?.[0] !== grey) view.pose.filters = grey;
-      } else if (view.pose.filters?.length) view.pose.filters = null;
+      this.greyOut(id, view.pose, frame.grey);
     }
     for (const id of this.turns.keys()) {
       if (this.views.has(id)) continue;
@@ -389,6 +383,23 @@ export default class ElementLayer {
       this.greys.delete(id);
     }
     return animating;
+  }
+
+  /** Take the color out of a token, by `amount` from 0 to 1. */
+  private greyOut(id: string, pose: Container, amount: number) {
+    if (amount <= 0) {
+      if (pose.filters?.length) pose.filters = null;
+      return;
+    }
+    let grey = this.greys.get(id);
+    if (!grey) {
+      grey = new ColorMatrixFilter();
+      grey.desaturate();
+      grey.brightness(0.85, true);
+      this.greys.set(id, grey);
+    }
+    grey.alpha = amount;
+    if (pose.filters?.[0] !== grey) pose.filters = grey;
   }
 
   setDropHighlight(tokenId: string | null) {

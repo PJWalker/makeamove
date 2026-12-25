@@ -55,12 +55,21 @@ function heightBetween(a: real, b: real, part: real): real
   (a + ((b - a) * part))
 }
 
+lemma ProductPositive(a: real, b: real)
+  requires a >= 0.0 && b >= 0.0
+  ensures a * b >= 0.0
+{
+  if a > 0.0 && b > 0.0 {
+  }
+}
+
+// Part of a length is no longer than the whole.
 lemma ProductBounds(whole: real, part: real)
   requires whole >= 0.0 && 0.0 <= part <= 1.0
   ensures 0.0 <= whole * part <= whole
 {
-  assert whole * part >= 0.0;
-  assert whole * (1.0 - part) >= 0.0;
+  ProductPositive(whole, part);
+  ProductPositive(whole, 1.0 - part);
   assert whole * (1.0 - part) == whole - whole * part;
 }
 

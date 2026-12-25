@@ -4,7 +4,6 @@ import type { Camera } from "../camera";
 import { toWorld } from "../camera";
 import { lampStandsAt, standsAt } from "../elevation";
 import { lampHeight } from "../figure";
-import { shapeCovers } from "../geometry";
 import type { Grid, Point } from "../grid";
 import { heightAt, peakOf } from "../heightField";
 import { leanOf, leanOut, slopeOf, traceBack } from "../relief";
@@ -23,10 +22,13 @@ const STEPS = 64;
 /** Heights show to a tenth of a grid unit. */
 const TENTHS = 10;
 
+/** The heights of a map lifted whole: all its lowest ground. */
+export const LEVEL: HeightField = { width: 1, height: 1, data: new Uint8Array(1) };
+
 /** A map with ground off the floor. */
 export interface Ground {
   map: Transform;
-  field: HeightField | null;
+  field: HeightField;
   /** How high its lowest ground is, and how much higher its highest, in world px. */
   base: number;
   peak: number;
@@ -64,7 +66,11 @@ export class Elevations {
   private readonly heights = new Map<string, number>();
   private last = 0;
 
-  constructor(private readonly state: RisingScene) {}
+  private readonly state: RisingScene;
+
+  constructor(state: RisingScene) {
+    this.state = state;
+  }
 
   /** Take in where everything is now. Whether anything's still rising or falling. */
   settle(now: number): boolean {
@@ -95,7 +101,9 @@ export class Elevations {
     const field = this.state.heightsOf(map.id);
     const base = this.toPx(map.elevation ?? 0);
     const peak = field ? this.toPx(peakOf(map, this.state.grid)) : 0;
-    return base + peak > 0 ? [{ map: this.state.place(map), field, base, peak }] : [];
+    return base + peak > 0
+      ? [{ map: this.state.place(map), field: field ?? LEVEL, base, peak }]
+      : [];
   }
 
   private toPx(distance: number): number {
@@ -110,11 +118,7 @@ export class Elevations {
   groundAt(p: Point): number {
     let highest = 0;
     for (const { map, field, base, peak } of this.grounds) {
-      const share = field
-        ? heightAt({ field, map }, p)
-        : shapeCovers({ ...map, shape: "rect" }, p)
-          ? 0
-          : null;
+      const share = heightAt({ field, map }, p);
       if (share !== null) highest = Math.max(highest, base + peak * share);
     }
     return highest;
