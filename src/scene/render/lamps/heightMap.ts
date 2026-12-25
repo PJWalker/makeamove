@@ -62,9 +62,8 @@ void main() {
       mesh.visible = figure !== undefined;
       if (!figure) continue;
       const { picture } = figure;
-      mesh.position.set(picture.mesh.position.x, picture.mesh.position.y, 0);
-      mesh.rotation.copy(picture.mesh.rotation);
-      mesh.scale.copy(picture.mesh.scale);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(picture.mesh.matrixWorld);
       mesh.renderOrder = index;
       mesh.material.uniforms["map"]!.value = picture.texture;
       mesh.material.uniforms["uHeights"]!.value = new Vector2(topOf(figure, cell), figure.plane);

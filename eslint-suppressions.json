@@ -1913,11 +1913,6 @@
       "count": 1
     }
   },
-  "src/scene/gestures/ruler.ts": {
-    "@typescript-eslint/no-shadow": {
-      "count": 1
-    }
-  },
   "src/scene/gestures/select.ts": {
     "@typescript-eslint/max-params": {
       "count": 2
@@ -2038,6 +2033,11 @@
       "count": 1
     },
     "unicorn/prefer-math-trunc": {
+      "count": 1
+    }
+  },
+  "src/scene/render/clearing.ts": {
+    "import/avoid-importing-barrel-files": {
       "count": 1
     }
   },
@@ -2253,7 +2253,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -2285,6 +2285,11 @@
       "count": 3
     },
     "no-multi-assign": {
+      "count": 1
+    }
+  },
+  "src/scene/render/reliefCover.ts": {
+    "import/avoid-importing-barrel-files": {
       "count": 1
     }
   },
@@ -2349,6 +2354,11 @@
   "src/scene/render/state.ts": {
     "@typescript-eslint/method-signature-style": {
       "count": 3
+    }
+  },
+  "src/scene/render/stems.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
     }
   },
   "src/scene/render/strikes.ts": {

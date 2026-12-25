@@ -1,4 +1,6 @@
 import type { Container, Graphics } from "pixi.js";
+import { zoomDown } from "../camera";
+import type { Camera } from "../camera";
 import type { Pose } from "../tokenMotion";
 import type { Transform } from "../types";
 import type ReliefView from "./reliefView";
@@ -35,6 +37,12 @@ export interface View {
   track?: (state: RenderState, resolution: number) => void;
   /** A map's heights. */
   relief?: ReliefView;
+}
+
+/** Lay a drawing inside the world out in screen px instead, whatever the camera does. */
+export function onScreen(view: Container, camera: Camera) {
+  view.scale.set(1 / camera.zoom, 1 / zoomDown(camera));
+  view.position.set(-camera.x / camera.zoom, -camera.y / zoomDown(camera));
 }
 
 /** Graphics only free their own geometry when told to destroy their context. */

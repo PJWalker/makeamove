@@ -1,18 +1,19 @@
 //@ backend dafny
 /*
  * How a map's height map (heightField.ts) makes it look tall. The map is
- * seen from straight above the middle of the view, so what's higher leans
- * out from there, by its height over the camera's. The floor stays put, and
- * whatever stands on the map leans with the ground under it
+ * seen from above the middle of the view, so what's higher leans out from
+ * there, by its height over the camera's. With the view tilted (camera.ts),
+ * it's also lifted up the screen by its height. The floor stays put, and
+ * whatever stands on the map moves with the ground under it
  * (render/elevations.ts). The shader in render/reliefFilter.ts draws the map,
  * tracing back from each place on screen to the part that shows there.
  *
  * Proved with LemmaScript: the lean is never more than MAX_LEAN, ground leans
  * in proportion to its height (so what's on it leans just as far), leaning out
  * and tracing back undo each other, and tracing back always lands between
- * the middle of the view and where it started, so it never needs a part of
- * the map that's off screen. Painting always lands between the height that
- * was there and the one painted.
+ * the middle of the view and where it started, give or take the lift, so it
+ * never needs a part of the map further off screen than that. Painting always
+ * lands between the height that was there and the one painted.
  */
 
 /** How high the camera is over the map, in screen px: the higher, the subtler the lean. */
@@ -64,7 +65,8 @@ export function heightBetween(a: number, b: number, part: number): number {
 }
 
 /**
- * Where ground that leans by `lean` shows, along one axis, seen from over `middle`.
+ * Where ground that leans by `lean` shows, along one axis, seen from over `middle`,
+ * before a tilted view lifts it.
  * The shader traces back along this.
  */
 export function leanOut(at: number, middle: number, lean: number): number {
@@ -80,8 +82,8 @@ export function leanOut(at: number, middle: number, lean: number): number {
 }
 
 /**
- * The part of the map that shows at `at`, along one axis, if it leans by `lean`.
- * Mirrored by the shaders.
+ * The part of the map that shows at `at`, along one axis, if it leans by `lean`:
+ * in a tilted view, `at` is put back down by the lift first. Mirrored by the shaders.
  */
 export function traceBack(at: number, middle: number, lean: number): number {
   //@ verify

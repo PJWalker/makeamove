@@ -5,11 +5,34 @@ import type { View } from "./view";
 /** Something drawn in the stack: a token, the lamps (their colours, or the darkness they light), or flat drawings. */
 type Pass = { id: string; view: View } | { lamps: "dark" | "wash" } | { roots: Container[] };
 
-/** Contiguous flat drawings stay together; a token, or the lamps, splits the stack. */
+/** Neighbouring tokens put in order of `over`, keeping how they're stacked where that's the same. */
+function sorted(passes: Pass[], over: (id: string) => number): Pass[] {
+  const out: Pass[] = [];
+  let tokens: { pass: Pass; over: number }[] = [];
+  const flush = () => {
+    out.push(...tokens.toSorted((a, b) => a.over - b.over).map((t) => t.pass));
+    tokens = [];
+  };
+  for (const pass of passes) {
+    if ("id" in pass) tokens.push({ pass, over: over(pass.id) });
+    else {
+      flush();
+      out.push(pass);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** Contiguous flat drawings stay together; a token, or the lamps, splits the stack. Tokens go over those lower by `over`. */
 export default function drawPasses(
   app: Application,
   world: Container,
-  { views, lighting }: { views: ReadonlyMap<string, View>; lighting: LightingLayer },
+  {
+    views,
+    lighting,
+    over,
+  }: { views: ReadonlyMap<string, View>; lighting: LightingLayer; over: (id: string) => number },
 ): Pass[] {
   const own = new Map<Container, Pass>([
     ...[...views].map(([id, view]) => [view.root, { id, view }] as const),
@@ -35,5 +58,5 @@ export default function drawPasses(
     } else add(stratum);
   }
   if (roots.length > 0) passes.push({ roots });
-  return passes;
+  return sorted(passes, over);
 }

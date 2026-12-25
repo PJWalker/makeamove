@@ -28,7 +28,7 @@ const effect: ToolPress = (c, e, world) => {
         colour,
         ...(glow ? { glow } : {}),
         ...(obscures ? { obscures } : {}),
-        ...geo,
+        ...c.renderer.elevations.under({ type: "effect" }, geo),
       }),
   });
 };

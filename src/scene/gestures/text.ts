@@ -48,12 +48,13 @@ export function putText(c: ToolContext, at: Point, text: string, id?: string) {
   if (!clean) return;
   const look = newTextLook(c, clean);
   const m = c.renderer.measureText(look);
+  const on = c.renderer.elevations.under({ type: "text" }, at);
   c.scene.add({
     type: "text",
     layer: c.tools.penLayer(c.gm),
     ...look,
-    x: at.x,
-    y: at.y,
+    x: on.x,
+    y: on.y,
     w: m.w,
     h: m.h,
     bw: m.w,

@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { toScreen } from "../camera";
+import { squashOf, toScreen } from "../camera";
 import { fromLocal as fromLocalPoint } from "../geometry";
 import type { Point } from "../grid";
 import { formatDistance, measure, shapeMeasures, tokenDistance } from "../measure";
@@ -107,6 +107,7 @@ export default class PresenceLayer {
     const s = this.state;
     const cam = s.camera;
     const { byId } = s;
+    const squash = squashOf(cam.tilt);
     const rings = new Map<string, number>();
     const fromElement = rangeFrom ? byId.get(rangeFrom) : undefined;
     const from = fromElement && s.place(fromElement);
@@ -119,8 +120,9 @@ export default class PresenceLayer {
         rings.set(id, n + 1);
         const c = toScreen(cam, t);
         const r = (Math.max(t.w, t.h) / 2) * cam.zoom + 8 + n * 6;
-        g.circle(c.x, c.y, r).stroke({ color: INK, width: 5, alpha: 0.5 });
-        g.circle(c.x, c.y, r).stroke({ color: m.colour, width: 2 });
+        // Flat on the floor, as the token is.
+        g.ellipse(c.x, c.y, r, r * squash).stroke({ color: INK, width: 5, alpha: 0.5 });
+        g.ellipse(c.x, c.y, r, r * squash).stroke({ color: m.colour, width: 2 });
         // Sight ticks at the four compass points.
         for (const [dx, dy] of [
           [1, 0],
@@ -128,8 +130,8 @@ export default class PresenceLayer {
           [0, 1],
           [0, -1],
         ] as const) {
-          g.moveTo(c.x + dx * (r - 5), c.y + dy * (r - 5))
-            .lineTo(c.x + dx * (r + 5), c.y + dy * (r + 5))
+          g.moveTo(c.x + dx * (r - 5), c.y + dy * (r - 5) * squash)
+            .lineTo(c.x + dx * (r + 5), c.y + dy * (r + 5) * squash)
             .stroke({ color: m.colour, width: 2.5 });
         }
         if (m.self && from && fromElement.id !== id) {
@@ -137,7 +139,7 @@ export default class PresenceLayer {
             `target:${id}`,
             formatDistance(s.grid, tokenDistance(s.grid, from, s.place(element))),
             c.x + r * 0.72 + 6,
-            c.y + r * 0.72 - 4,
+            c.y + r * 0.72 * squash - 4,
             m.colour,
             used,
           );
@@ -172,6 +174,9 @@ export default class PresenceLayer {
     const s = this.state;
     const g = this.view.clear();
     const cam = s.camera;
+    // Where members point is a place on the ground, which shows by its height.
+    const shown = (p: Point) => toScreen(cam, s.elevations.onGround(p));
+    const squash = squashOf(cam.tilt);
     const used = new Set<string>();
     const now = performance.now();
     let animating = false;
@@ -192,15 +197,15 @@ export default class PresenceLayer {
       if (m.cursor) {
         const move = m.self ? undefined : this.cursors.get(m.id);
         if (move && now - move.start < CURSOR_GLIDE_MS) animating = true;
-        const c = toScreen(cam, move ? cursorAt(move, now) : m.cursor);
+        const c = shown(move ? cursorAt(move, now) : m.cursor);
         g.circle(c.x, c.y, 6).fill(m.colour).stroke({ color: 0xff_ff_ff, width: 2 });
       }
 
       if (m.ruler) {
         // On a grid, measure cell to cell, so draw between cell centres.
         const r = measure(s.grid, m.ruler.a, m.ruler.b);
-        const a = toScreen(cam, r.a);
-        const b = toScreen(cam, r.b);
+        const a = shown(r.a);
+        const b = shown(r.b);
         g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ color: INK, width: 5, alpha: 0.6 });
         g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ color: m.colour, width: 2.5 });
         g.circle(a.x, a.y, 4).fill(m.colour).stroke({ color: INK, width: 1.5 });
@@ -218,7 +223,7 @@ export default class PresenceLayer {
       if (m.trail?.length) {
         const pts = m.trail.flatMap((q) => {
           const f = 1 - (now - q.t) / TRAIL_MS;
-          return f > 0 ? [{ ...toScreen(cam, q), f }] : [];
+          return f > 0 ? [{ ...shown(q), f }] : [];
         });
         if (pts.length > 0) animating = true;
         for (let index = 1; index < pts.length; index++) {
@@ -257,7 +262,7 @@ export default class PresenceLayer {
         const age = (now - m.ping.startedAt) / PING_MS;
         if (age < 1) {
           animating = true;
-          const c = toScreen(cam, m.ping.p);
+          const c = shown(m.ping.p);
           // Reading the UI's layout is costly; once a frame is enough.
           const cover = (insets ??= s.insets());
           const L = cover.left;
@@ -299,7 +304,8 @@ export default class PresenceLayer {
               const k = (age - phase) / (1 - phase);
               if (k <= 0) continue;
               const fade = (1 - k) * (1 - k);
-              g.circle(c.x, c.y, 8 + 55 * (1 - (1 - k) ** 2)).stroke({
+              const r = 8 + 55 * (1 - (1 - k) ** 2);
+              g.ellipse(c.x, c.y, r, r * squash).stroke({
                 color: m.colour,
                 width: 3,
                 alpha: fade,

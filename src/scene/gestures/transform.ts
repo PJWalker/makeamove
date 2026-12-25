@@ -1,7 +1,14 @@
 import { toScreen } from "../camera";
 import { snapSize } from "../grid";
 import type { Point } from "../grid";
-import { CORNER_SIGNS, corners, fromLocal, resizeFromCorner, rotationTowards } from "../geometry";
+import {
+  bounds,
+  CORNER_SIGNS,
+  corners,
+  fromLocal,
+  resizeFromCorner,
+  rotationTowards,
+} from "../geometry";
 import type { Corner } from "../geometry";
 import { HANDLE_SIZE, lightHandles, rotateHandlePosition } from "../render/handles";
 import type { LightPart } from "../render/handles";
@@ -117,6 +124,9 @@ function rotate(c: ToolContext, element: SceneElement): Gesture {
 
 function rotateGroup(c: ToolContext, frame: Transform, world: Point): Gesture {
   const originals = c.selected().filter((element) => !element.locked);
+  // The frame's round where they show; they turn about the middle of where they are.
+  const about = bounds(originals)!;
+  const pivot = { x: about.x + about.w / 2, y: about.y + about.h / 2 };
   const startAngle = Math.atan2(world.y - frame.y, world.x - frame.x);
   let delta = 0;
   return {
@@ -129,13 +139,13 @@ function rotateGroup(c: ToolContext, frame: Transform, world: Point): Gesture {
       const cos = Math.cos(delta);
       const sin = Math.sin(delta);
       for (const element of originals) {
-        const dx = element.x - frame.x;
-        const dy = element.y - frame.y;
+        const dx = element.x - pivot.x;
+        const dy = element.y - pivot.y;
         const rot = Math.atan2(Math.sin(element.rot + delta), Math.cos(element.rot + delta));
         c.renderer.previews.set(element.id, {
           ...element,
-          x: frame.x + dx * cos - dy * sin,
-          y: frame.y + dx * sin + dy * cos,
+          x: pivot.x + dx * cos - dy * sin,
+          y: pivot.y + dx * sin + dy * cos,
           rot,
         });
       }

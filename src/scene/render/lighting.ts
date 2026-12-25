@@ -1,4 +1,4 @@
-import { AlphaFilter, Color, Container, Graphics } from "pixi.js";
+import { Color, Container, Graphics } from "pixi.js";
 import { visibleWorld } from "../camera";
 import { areaPolygon, fromLocal, shapeOutline } from "../geometry";
 import type { Point } from "../grid";
@@ -7,6 +7,7 @@ import { blocked, blockingSegments, segmentDistance, lightReach, sightSegments }
 import type { Segment } from "../vision";
 import { reducedMotion } from "../../ui/transition";
 import { hashPhase } from "../tokenMotion";
+import ReliefCover from "./reliefCover";
 import type { RenderState } from "./state";
 import { SightMesh } from "./sightMesh";
 import { flat } from "./style";
@@ -89,6 +90,8 @@ export class LightingLayer {
   /** Areas of solid dark, over everything else. */
   private readonly lightDark = new Graphics();
   private readonly sightG = new Graphics();
+  /** The cover over what's out of sight, laid over raised ground. */
+  readonly sightCover = new ReliefCover(this.sightLayer);
   private readonly sights = new Map<string, SightMesh>();
   /** Where the viewers see from and the walls in the way, for hiding tokens they can't see; null when they see everything. */
   sight: Sight | null = null;
@@ -98,10 +101,8 @@ export class LightingLayer {
   constructor(private readonly state: RenderState) {
     this.lightLayer.addChild(this.lit, this.lightDark);
     this.tintLayer.addChild(this.glowTint, this.lampTint);
-    // Sight covers the view and erases what's seen; a filter renders it
-    // apart, so the erasing only cuts its own cover.
+    // Sight covers the view and erases what's seen.
     this.sightLayer.addChild(this.sightG);
-    this.sightLayer.filters = [new AlphaFilter()];
   }
 
   /**

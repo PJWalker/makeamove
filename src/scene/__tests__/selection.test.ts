@@ -222,7 +222,7 @@ describe("SceneController", () => {
 
   it("forwards screen hover positions after panning and zooming and clears them on leave", () => {
     const { renderer, fire } = setup([token("a", 100, 100)]);
-    renderer.camera = { x: 200, y: 120, zoom: 2 };
+    renderer.camera = { x: 200, y: 120, zoom: 2, tilt: 0 };
     fire("pointermove", 400, 320);
     expect(renderer.setHoverToken).toHaveBeenLastCalledWith("a", {
       x: 400,

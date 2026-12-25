@@ -28,7 +28,12 @@ export const shape: ToolPress = (c, e, world) => {
   return placeShape(c, e, world, c.tools.shapeTool.value, {
     key: "shape",
     style,
-    place: (geo) => c.scene.add({ type: "shape", ...style, ...geo }),
+    place: (geo) =>
+      c.scene.add({
+        type: "shape",
+        ...style,
+        ...c.renderer.elevations.under({ type: "shape" }, geo),
+      }),
   });
 };
 
@@ -96,7 +101,8 @@ export function placementPlan(c: ToolContext, fixed: Placement): DragPlan {
   return {
     style: TEMPLATE_STYLE,
     fixed,
-    place: (t) => {
+    place: (drawn) => {
+      const t = c.renderer.elevations.under({ type: "shape" }, drawn);
       const id = c.scene.add({
         type: "shape",
         shape: fixed.shape,

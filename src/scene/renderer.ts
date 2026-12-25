@@ -3,6 +3,7 @@ import type { LinkRef as LinkReference } from "../features/notes/links";
 import type { HeightField } from "../media/heights";
 import type { PeerBlobs } from "../media/images";
 import type { TokenStat } from "../systems/types";
+import { zoomDown } from "./camera";
 import type { Camera } from "./camera";
 import { DEFAULT_GRID } from "./grid";
 import type { Grid, Point } from "./grid";
@@ -13,6 +14,7 @@ import { LAYERS } from "./types";
 import type { Layer, PinElement, SceneElement, TextLook, TokenElement, Transform } from "./types";
 import { pinLook } from "./pins";
 import type { PinLook, PinSight } from "./pins";
+import Clearing from "./render/clearing";
 import ConditionLayer from "./render/conditions";
 import { DraftLayer } from "./render/draft";
 import type { Draft } from "./render/draft";
@@ -35,6 +37,7 @@ import { OverlayLayer } from "./render/overlay";
 import type { OverlayState } from "./render/overlay";
 import PresenceLayer from "./render/presence";
 import type { RenderPart, RenderState } from "./render/state";
+import Stems from "./render/stems";
 import { releaseTextures } from "./render/textures";
 import TokenLabelLayer from "./render/tokenLabels";
 import { isDowned } from "./downed";
@@ -65,7 +68,7 @@ const CLEAN: Record<RenderPart, boolean> = {
 };
 
 /**
- * Draws a top-down 3D scene, using retained Pixi drawings as textures.
+ * Draws a 3D scene from above, straight down or tilted, using retained Pixi drawings as textures.
  * It renders on demand rather than every frame:
  * anything that changes the picture calls invalidate(), and the next
  * animation frame redraws once. Each layer of the picture is drawn by its
@@ -92,6 +95,9 @@ export default class SceneRenderer implements RenderState {
   private readonly elementLayer = new ElementLayer(this, this.layers);
   private readonly lightingLayer = new LightingLayer(this);
   private readonly fogLayer = new FogOfWarLayer(this);
+  private readonly stems = new Stems(this);
+  private readonly sightClearing = new Clearing(this.lightingLayer.sightLayer);
+  private readonly fogClearing = new Clearing(this.fogLayer.view);
   private readonly draftLayer = new DraftLayer();
   private readonly proposalLayer = new DraftLayer();
   private readonly tokenLabels = new TokenLabelLayer(this);
@@ -129,7 +135,7 @@ export default class SceneRenderer implements RenderState {
   private stopFetcherWatch: (() => void) | null = null;
   private three: ThreeScene | null = null;
 
-  camera: Camera = { x: 0, y: 0, zoom: 1 };
+  camera: Camera = { x: 0, y: 0, zoom: 1, tilt: 0 };
   grid: Grid = DEFAULT_GRID;
   /** Live transforms while dragging; committed to the CRDT on release. */
   readonly previews = new Map<string, Transform>();
@@ -198,14 +204,16 @@ export default class SceneRenderer implements RenderState {
     this.three.resize(host.clientWidth, host.clientHeight);
     host.append(this.three.renderer.domElement);
     const lighting = this.lightingLayer;
+    const effects = new Container();
+    effects.addChild(this.stems.view, this.spectacle.view);
     const strata: Record<Stratum, Container> = {
       ...this.layers,
       grid: this.gridLayer.view,
       tint: lighting.tintLayer,
       light: lighting.lightLayer,
-      effects: this.spectacle.view,
-      sight: lighting.sightLayer,
-      fog: this.fogLayer.view,
+      effects,
+      sight: this.sightClearing.view,
+      fog: this.fogClearing.view,
     };
     // In the order fog.ts proves leaves only the layer above the fog showing over it.
     this.world.addChild(...stack().map((s) => strata[s]));
@@ -227,7 +235,7 @@ export default class SceneRenderer implements RenderState {
     });
     this.resizeObserver.observe(host);
     // Images missing before peers connected get another go once they can be fetched.
-    this.spectacle.shown = (token) => this.tokenShown(token);
+    this.spectacle.shown = this.shown;
     this.spectacle.clear = (p) => !this.unseen(p);
     this.conditions.onEnd = (id, colour, offset) => {
       this.spectacle.pop(id, colour, offset);
@@ -361,7 +369,7 @@ export default class SceneRenderer implements RenderState {
     const moving = this.elementLayer.play();
     if (d.camera) {
       this.world.position.set(this.camera.x, this.camera.y);
-      this.world.scale.set(this.camera.zoom);
+      this.world.scale.set(this.camera.zoom, zoomDown(this.camera));
       d.grid = d.overlay = true;
     }
     const rising = this.elevations.settle(performance.now());
@@ -374,6 +382,7 @@ export default class SceneRenderer implements RenderState {
       this.lightingLayer.draw(this.lighting, this.viewers, this.fogLayer.fog.mode !== "none");
       this.fogLayer.draw(this.lightingLayer.sight, this.lightingLayer.box);
     }
+    if (flatChanged) this.layCovers();
     this.elementLayer.syncHidden(
       this.showHelpers,
       this.helpersShown,
@@ -414,6 +423,19 @@ export default class SceneRenderer implements RenderState {
     if (effects && effects.playing) this.invalidate("presence");
     if (flickering) this.requestFrame();
     this.keepHovering();
+  }
+
+  private readonly shown = (token: TokenElement) => this.tokenShown(token);
+
+  /** Lay sight and fog over raised ground, clear of the tokens shown over it, and draw what those stand over. */
+  private layCovers() {
+    const { resolution } = this.app.renderer;
+    if (this.lightingLayer.sightLayer.visible)
+      this.lightingLayer.sightCover.follow(this, resolution);
+    if (this.fogLayer.view.visible) this.fogLayer.laid.follow(this, resolution);
+    this.sightClearing.draw(this, this.shown);
+    this.fogClearing.draw(this, this.shown);
+    this.stems.draw(this.shown);
   }
 
   /** Keep drawing tokens that hover or bob, and conditions that show on a token, for as long as any do. */

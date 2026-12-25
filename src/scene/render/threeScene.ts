@@ -4,6 +4,7 @@ import {
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
+  Group,
   LinearMipmapLinearFilter,
   Mesh,
   MeshStandardMaterial,
@@ -18,6 +19,7 @@ import {
   WebGLRenderer,
 } from "three";
 import type { Application, Bounds, Container, Rectangle } from "pixi.js";
+import { riseOf, squashOf, toScreen } from "../camera";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
 import { leanOf } from "../relief";
@@ -97,13 +99,15 @@ function tokenTextureKey(view: View, transform: Transform): string {
  * ones from an overhead light under what's on the ground, and longer ones from
  * each lamp (lamps/).
  * Retained Pixi drawings supply textures, keeping its exact fog/annotation
- * stack and existing hit coordinates. The orthographic camera never tilts:
- * elevation changes height and shadows, not the token's map footprint.
+ * stack and existing hit coordinates. They're drawn as they show on screen, so
+ * the orthographic camera never tilts: the tokens stand on a stage that does.
  */
 export default class ThreeScene {
   readonly renderer = new WebGLRenderer({ alpha: true, antialias: true });
   readonly scene = new Scene();
   readonly camera = new OrthographicCamera();
+  /** What stands on the floor, and the light over it: x and y are across and up the floor, z is up from it, in zoomed px. */
+  private readonly stage = new Group();
   private readonly light = new DirectionalLight(LOOK.white, 2);
   private readonly shadow = new Mesh(
     new PlaneGeometry(1, 1),
@@ -135,9 +139,10 @@ export default class ThreeScene {
     this.light.shadow.mapSize.set(LOOK.shadowSize, LOOK.shadowSize);
     this.light.shadow.normalBias = 0.2;
     this.shadow.receiveShadow = true;
+    this.stage.matrixAutoUpdate = false;
+    this.stage.add(this.light, this.light.target);
     this.scene.add(
-      this.light,
-      this.light.target,
+      this.stage,
       new AmbientLight(LOOK.white, LOOK.ambient),
       this.shadow,
       this.lamps.wash,
@@ -154,6 +159,13 @@ export default class ThreeScene {
     this.camera.top = 0;
     this.camera.bottom = -height;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Lay the stage as the view has it: tilted, the floor squashes down the screen, and height goes up it. */
+  private setStage() {
+    const { x, y, tilt } = this.state.camera;
+    this.stage.matrix.set(1, 0, 0, x, 0, squashOf(tilt), riseOf(tilt), -y, 0, 0, 1, 0, 0, 0, 0, 1);
+    this.stage.matrixWorldNeedsUpdate = true;
   }
 
   /** Holds off redrawing pictures until the zoom has stayed put for a moment. */
@@ -214,24 +226,29 @@ export default class ThreeScene {
       token.mesh.material.alphaTest = 0.02;
       token.mesh.material.shadowSide = DoubleSide;
       this.tokens.set(element.id, token);
-      this.scene.add(token.mesh, token.side);
+      this.stage.add(token.mesh, token.side);
     }
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
     const box = pictureFrame(view.root.getLocalBounds());
     const transform = s.place(element);
-    const { zoom, x, y } = s.camera;
+    const { zoom } = s.camera;
     const { lift, tilt, alpha, dx, dy, ...pose } = view.motion ?? AT_REST;
     const high = s.elevations.heightOf(element);
     // Nearer the eye, so bigger.
     const scale = pose.scale * (1 + leanOf(high, s.elevations.slope));
     const cell = cellOf(s);
-    const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
-    const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
+    const middle = {
+      x: view.root.x + dx * cell + box.x + box.width / 2,
+      y: view.root.y + dy * cell + box.y + box.height / 2,
+    };
+    const cx = middle.x * zoom;
+    const cy = -middle.y * zoom;
+    const shown = toScreen(s.camera, middle);
     const key = tokenTextureKey(view, transform);
     const resolution = Math.min(PICTURE.maxResolution, zoom * devicePixelRatio);
     const onScreen =
-      Math.abs(cx - s.size.width / 2) < (s.size.width + box.width * zoom) / 2 &&
-      Math.abs(cy + s.size.height / 2) < (s.size.height + box.height * zoom) / 2;
+      Math.abs(shown.x - s.size.width / 2) < (s.size.width + box.width * zoom) / 2 &&
+      Math.abs(shown.y - s.size.height / 2) < (s.size.height + box.height * zoom) / 2;
     const changed = token.source !== view.root || token.key !== key;
     const blurred = this.settling === null && onScreen && token.resolution !== resolution;
     // The frame's budget runs from its first redraw, so each frame gets at least one done.
@@ -294,7 +311,14 @@ export default class ThreeScene {
     if (width <= 0 || height <= 0) return false;
     this.watchZoom();
     this.redrawUntil = null;
-    const passes = drawPasses(app, world, drawing);
+    this.setStage();
+    const passes = drawPasses(app, world, {
+      ...drawing,
+      over: (id) => {
+        const element = this.state.byId.get(id);
+        return element ? this.state.elevations.over(element) : 0;
+      },
+    });
     for (const layer of this.layers) layer.mesh.visible = false;
     for (const token of this.tokens.values()) {
       token.mesh.visible = false;
@@ -358,12 +382,13 @@ export default class ThreeScene {
     this.camera.near = 0.1;
     this.camera.far = span * LOOK.cameraDepth;
     this.camera.updateProjectionMatrix();
-    this.light.position.set(
-      width / 2 - span * LOOK.lightSlope,
-      -height / 2 + span * LOOK.lightSlope,
-      span,
-    );
-    this.light.target.position.set(width / 2, -height / 2, 0);
+    // Over the middle of the view, on the stage.
+    const { x, y, tilt } = this.state.camera;
+    const across = width / 2 - x;
+    const up = (y - height / 2) / squashOf(tilt);
+    this.light.position.set(across - span * LOOK.lightSlope, up + span * LOOK.lightSlope, span);
+    this.light.target.position.set(across, up, 0);
+    this.stage.updateMatrixWorld(true);
     const shadowCamera = this.light.shadow.camera;
     shadowCamera.left = -span;
     shadowCamera.bottom = -span;
@@ -385,6 +410,8 @@ export default class ThreeScene {
         maps: elevations.grounds,
         tallest: elevations.tallest,
         slope: elevations.slope,
+        steep: elevations.steep,
+        lift: elevations.lift,
         middle: elevations.middle(),
         painted: heightsPainted,
       },
@@ -403,6 +430,9 @@ export default class ThreeScene {
     const shadowKey = [
       width,
       height,
+      x,
+      y,
+      tilt,
       ...[...this.tokens.values()].flatMap((t) =>
         t.mesh.visible
           ? [

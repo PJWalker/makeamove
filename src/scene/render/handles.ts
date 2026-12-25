@@ -1,4 +1,4 @@
-import { toScreen } from "../camera";
+import { toScreen, zoomDown } from "../camera";
 import type { Camera } from "../camera";
 import { corners } from "../geometry";
 import type { Point } from "../grid";
@@ -22,7 +22,7 @@ export function lightHandles(
   const c = toScreen(cam, light);
   const on = (r: number, angle: number) => ({
     x: c.x + Math.cos(angle) * r * cam.zoom,
-    y: c.y + Math.sin(angle) * r * cam.zoom,
+    y: c.y + Math.sin(angle) * r * zoomDown(cam),
   });
   return [
     { part: "lamp", at: on(Math.min(light.w, light.h) / 2, 0) },
@@ -37,8 +37,8 @@ export function rotateHandlePosition(t: Transform, cam: Camera): Point {
   const tl = points[0]!;
   const tr = points[1]!;
   const top = { x: (tl.x + tr.x) / 2, y: (tl.y + tr.y) / 2 };
-  return {
-    x: top.x + Math.sin(t.rot) * ROTATE_HANDLE_GAP,
-    y: top.y - Math.cos(t.rot) * ROTATE_HANDLE_GAP,
-  };
+  // Straight out from the edge, as it's turned on the floor.
+  const out = { x: Math.sin(t.rot) * cam.zoom, y: -Math.cos(t.rot) * zoomDown(cam) };
+  const gap = ROTATE_HANDLE_GAP / Math.hypot(out.x, out.y);
+  return { x: top.x + out.x * gap, y: top.y + out.y * gap };
 }

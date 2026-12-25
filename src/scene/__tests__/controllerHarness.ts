@@ -30,7 +30,7 @@ export function setup(els: object[]) {
   const changed: (() => void)[] = [];
   const grid: Grid = { ...DEFAULT_GRID, type: "none" };
   const fake = {
-    camera: { x: 0, y: 0, zoom: 1 },
+    camera: { x: 0, y: 0, zoom: 1, tilt: 0 },
     previews: new Map<string, Preview>(),
     hidden: new Set<string>(),
     overlayState: {} as { marquee?: unknown; group?: unknown },

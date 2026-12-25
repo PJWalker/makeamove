@@ -5,7 +5,12 @@ import type { Camera } from "./camera";
 
 const cameraKey = (sceneId: string) => `mam:camera:${sceneId}`;
 
-const isCamera: Guard<Camera> = objectOf({ x: isNumber, y: isNumber, zoom: isNumber });
+const isCamera: Guard<Camera> = objectOf({
+  x: isNumber,
+  y: isNumber,
+  zoom: isNumber,
+  tilt: (v): v is number => isNumber(v) && v >= 0 && v < 1,
+});
 
 export function readSceneCamera(sceneId: string): Camera | null {
   return getStorageJson(cameraKey(sceneId), isCamera, null);

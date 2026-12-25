@@ -35,6 +35,8 @@ export type Goal =
   | { kind: "read" }
   /** Change how one of the dungeon's pieces moves. */
   | { kind: "restyled"; piece: PieceKey }
+  /** Tilt the view. */
+  | { kind: "tilted" }
   /** Pick a tool. */
   | { kind: "tool"; tool: ToolId };
 
@@ -56,6 +58,8 @@ export interface PieceState {
  */
 export interface World {
   tool: ToolId;
+  /** Whether the view is tilted. */
+  tilted: boolean;
   tally: Partial<Record<Tally, number>>;
   pieces: Partial<Record<PieceKey, PieceState>>;
 }
@@ -120,6 +124,8 @@ function pieceSnapshot(goal: Goal, before: World, now: World) {
 export function goalMet(goal: Goal, before: World, now: World): boolean {
   return evaluateGoal(goal.kind, {
     toolMatches: goal.kind === "tool" && now.tool === goal.tool,
+    beforeTilted: before.tilted,
+    nowTilted: now.tilted,
     ...tallySnapshot(goal, before, now),
     ...pieceSnapshot(goal, before, now),
   });
@@ -132,6 +138,7 @@ export function goalMet(goal: Goal, before: World, now: World): boolean {
 export function rebase(before: World, now: World): World {
   return {
     tool: before.tool,
+    tilted: before.tilted,
     tally: { ...now.tally, ...before.tally },
     pieces: { ...now.pieces, ...before.pieces },
   };

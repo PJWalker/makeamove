@@ -76,7 +76,8 @@ export function worldOf(context: CampaignContext, progress: TutorialProgress): W
         };
     }
   }
-  return { tool: context.tools.activeTool.value, tally, pieces };
+  const tilted = scene ? context.canvas.canvasCommands.value!.controller.tilted.value : false;
+  return { tool: context.tools.activeTool.value, tilted, tally, pieces };
 }
 
 /** Call `onChange` with the world now, and again whenever anything a goal looks at changes. */
@@ -91,7 +92,15 @@ export function watchWorld(
   let stopScene: (() => void) | undefined;
   const stopCanvas = watch([context.canvas.canvasCommands], () => {
     stopScene?.();
-    stopScene = tutorialScene(context, progress)?.elements.observe(update);
+    const scene = tutorialScene(context, progress);
+    if (scene) {
+      const stopElements = scene.elements.observe(update);
+      const stopTilt = context.canvas.canvasCommands.value!.controller.tilted.subscribe(update);
+      stopScene = () => {
+        stopElements();
+        stopTilt();
+      };
+    } else stopScene = undefined;
     update();
   });
   const stopStores = watch([context.tools.activeTool, context.campaign.chat.messages], update);

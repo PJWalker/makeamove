@@ -139,6 +139,8 @@ export interface ToolContext {
   pickable(element: SceneElement): boolean;
   toggleTarget(id: string): void;
   toWorld(clientX: number, clientY: number): Point;
+  /** Where a pointer at `p` really points: at the token that shows there, or else the ground. */
+  readonly pointed: (p: Point) => Point;
   updateOverlay(): void;
   /** Write the renderer's previews to the scene as one change, and clear them. */
   commitPreviews(): void;
