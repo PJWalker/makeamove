@@ -109,24 +109,25 @@ const pixel = (image: ImageData, x: number, y: number) => [
   ...image.data.slice((y * SIZE.width + x) * 4, (y * SIZE.width + x) * 4 + 4),
 ];
 
-test("the 3D canvas keeps token footprints fixed and projects elevation-dependent shadows", async () => {
+test("the 3D canvas draws tokens whole and projects elevation-dependent shadows", async () => {
   const { renderer, snapshot, close } = await mountScene();
   try {
     renderer.setElements([floor, token]);
     const ground = await snapshot();
-    expect(pixel(ground, 185, 150)[0]).toBeGreaterThan(200);
-    expect(pixel(ground, 185, 150)[1]).toBeLessThan(50);
+    // Beside the letter on it, which leans with it.
+    expect(pixel(ground, 175, 150)[0]).toBeGreaterThan(200);
+    expect(pixel(ground, 175, 150)[1]).toBeLessThan(50);
     expect(pixel(ground, 270, 210)[0]).toBeGreaterThan(245);
 
     renderer.setElements([floor, { ...token, elevation: 10 }]);
     await expect.poll(async () => pixel(await snapshot(), 270, 210)[0]).toBeLessThan(240);
     const raised = await snapshot();
-    expect(pixel(raised, 185, 150)[0]).toBeGreaterThan(200);
-    expect(pixel(raised, 185, 150)[1]).toBeLessThan(50);
+    expect(pixel(raised, 175, 150)[0]).toBeGreaterThan(200);
+    expect(pixel(raised, 175, 150)[1]).toBeLessThan(50);
 
     renderer.setElements([floor]);
     // It shrinks away, rather than going at once.
-    await expect.poll(async () => pixel(await snapshot(), 185, 150)[1]).toBeGreaterThan(245);
+    await expect.poll(async () => pixel(await snapshot(), 175, 150)[1]).toBeGreaterThan(245);
     const removed = await snapshot();
     expect(pixel(removed, 270, 210)[0]).toBeGreaterThan(245);
   } finally {
@@ -412,7 +413,8 @@ test("a token on raised ground shows where the ground does, and rises and falls 
     expect(renderer.place(high).x).toBe(high.x);
     renderer.setElements([map, walker]);
     await expect.poll(async () => red(await snapshot(), 120, 200)).toBe(true);
-    expect(renderer.elevations.heightOf(walker)).toBe(0);
+    // It sinks to the low ground, rather than dropping at once.
+    await expect.poll(() => renderer.elevations.heightOf(walker)).toBe(0);
   } finally {
     close();
   }
