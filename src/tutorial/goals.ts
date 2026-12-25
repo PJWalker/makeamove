@@ -44,6 +44,7 @@ export interface PieceState {
   y: number;
   locked: boolean;
   open: boolean;
+  /** The height it's been given, or -1 if it's at rest. */
   elevation?: number;
   /** How it moves: walking, flying and so on. */
   moveStyle?: string;

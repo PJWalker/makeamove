@@ -1,7 +1,7 @@
 import type { HeightField } from "../media/heights";
 import { shapeCovers, shapePolygon, toLocal } from "./geometry";
 import type { Grid, Point } from "./grid";
-import { HIGHEST, paintedHeight } from "./relief";
+import { heightBetween, HIGHEST, paintedHeight } from "./relief";
 import { distanceToSegment } from "./stroke";
 import type { MapElement, ShapeGeometry, Transform } from "./types";
 
@@ -38,6 +38,22 @@ export function flatField(map: Transform, cell: number): HeightField {
 export interface HeightSurface {
   field: HeightField;
   map: Transform;
+}
+
+/** How high a map's ground is at world point `p`, 0 to 1 of its highest, smooth between samples; null off the map. */
+export function heightAt({ field, map }: HeightSurface, p: Point): number | null {
+  const at = toLocal(map, p);
+  const across = at.x / map.w + HALF;
+  const down = at.y / map.h + HALF;
+  if (across < 0 || down < 0 || across > 1 || down > 1) return null;
+  const { width, height, data } = field;
+  const x = Math.min(width - 1, Math.max(0, across * width - HALF));
+  const y = Math.min(height - 1, Math.max(0, down * height - HALF));
+  const [col, row] = [Math.floor(x), Math.floor(y)];
+  const [right, below] = [Math.min(width - 1, col + 1), Math.min(height - 1, row + 1)];
+  const along = (line: number) =>
+    heightBetween(data[line * width + col]!, data[line * width + right]!, x - col);
+  return heightBetween(along(row), along(below), y - row) / HIGHEST;
 }
 
 /** A box in a map's own frame, its origin at the map's centre. */

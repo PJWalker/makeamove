@@ -67,7 +67,6 @@ const elementCases = {
     characterId: lww(isString),
     hideName: lww(isBoolean),
     hideBars: lww(isBoolean),
-    elevation: lww(isNumber),
     moveStyle: lww(oneOf(...MOVE_STYLES.map((m) => m.id))),
   },
   drawing: { ...outline, colour, width: number_(4) },
@@ -124,6 +123,7 @@ export const sceneElement = variant(
     group: lww(isString),
     name: lww(isString),
     hidden: lww(isBoolean),
+    elevation: lww(isNumber),
   },
   elementCases,
 );
@@ -134,7 +134,7 @@ export const sceneElement = variant(
  * version (or a build part way through a change) may have left it.
  */
 function invalidElevation(m: Item<typeof sceneElement>): Invalid | undefined {
-  if (m.tag === "token" && m.y.has("elevation")) {
+  if (m.y.has("elevation")) {
     // The collection parser checks raw data before field reading can discard it.
     // eslint-disable-next-line data/no-raw-yjs
     const elevation = m.y.get("elevation");

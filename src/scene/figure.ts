@@ -1,9 +1,10 @@
 //@ backend dafny
 /*
- * How tall things stand on the scene, for the light: a lamp hangs over the
- * floor, and a token is a figure standing on it, as tall as it is wide or
- * nearly. Proved with LemmaScript: a figure on the floor always ends below a
- * lamp, so every shadow a lamp casts comes to an end.
+ * How tall things stand on the scene, for the light: a lamp left to itself
+ * hangs over the ground, and a token is a figure standing on it, as tall as it
+ * is wide or nearly. Proved with LemmaScript: a figure always ends below a
+ * lamp hanging over the same ground, so its shadow comes to an end. A lamp
+ * put lower (elevation.ts) may cast shadows as far as it shines.
  */
 
 /** How tall a figure stands, as a share of its width. */

@@ -103,7 +103,9 @@ function marquee(c: ToolContext, start: Point, base: string[], pick: string | nu
       const inside = c
         .allElements()
         .flatMap((element) =>
-          !element.locked && c.pickable(element) && contains(rect, bounds([element])!)
+          !element.locked &&
+          c.pickable(element) &&
+          contains(rect, bounds([c.renderer.elevations.seen(element)])!)
             ? [element.id]
             : [],
         );

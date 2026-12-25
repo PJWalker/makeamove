@@ -2,6 +2,7 @@ import type { Mesh, Texture } from "three";
 import type { Camera } from "../../camera";
 import { figureHeight } from "../../figure";
 import type { Point } from "../../grid";
+import type { Ground } from "../elevations";
 import type { LampLight } from "../lighting";
 
 /** How wide a figure is, as a share of its token: creatures don't fill their space. */
@@ -12,17 +13,32 @@ export interface Figure {
   y: number;
   /** How wide the token is. */
   size: number;
-  /** How far off the ground it stands. */
+  /** How high its feet are over the scene's floor. */
   base: number;
+  /** How high it's drawn as being, which says how far it leans out. */
+  plane: number;
   /** How solid it is: 0 can't be seen. */
   alpha: number;
   /** Its picture, as it's placed on screen. */
   picture: { mesh: Mesh; texture: Texture };
 }
 
+/** The ground the lamps shine on, and how what's high leans out from the middle of the view (relief.ts). */
+export interface LitGround {
+  maps: readonly Ground[];
+  tallest: number;
+  slope: number;
+  /** The middle of the view, in the world. */
+  middle: Point;
+  /** How many times heights being painted have changed. */
+  painted: number;
+}
+
 /** What the lamps shine on, this frame. */
 export interface Lit {
   camera: Camera;
+  size: { width: number; height: number };
+  ground: LitGround;
   cell: number;
   lamps: readonly LampLight[];
   figures: readonly Figure[];
@@ -40,9 +56,13 @@ export interface LampPlace extends Point {
 /** How wide a figure stands, from its middle. */
 export const radiusOf = (figure: Figure) => (figure.size / 2) * FIGURE_WIDTH;
 
+/** How high the top of a figure is. */
+export const topOf = (figure: Figure, cell: number) =>
+  figure.base + figureHeight(figure.size, cell);
+
 /** How near a figure comes to a lamp. */
 export function gap(from: LampPlace, figure: Figure, cell: number): number {
   const beside = Math.hypot(figure.x - from.x, figure.y - from.y) - radiusOf(figure);
-  const top = figure.base + figureHeight(figure.size, cell);
+  const top = topOf(figure, cell);
   return Math.hypot(Math.max(0, beside), Math.max(0, from.height - top, figure.base - from.height));
 }

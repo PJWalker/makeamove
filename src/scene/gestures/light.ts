@@ -24,8 +24,9 @@ const light: ToolPress = (c, e, world) => {
     c.polygon.add(areaPlan(c, mode), world, e);
     return null;
   }
-  const { grid } = c.renderer;
-  const at = grid.type === "square" && !e.altKey ? snapPoint(grid, world, 1) : world;
+  const { grid, elevations } = c.renderer;
+  const under = elevations.under({ type: "light" }, world);
+  const at = grid.type === "square" && !e.altKey ? snapPoint(grid, under, 1) : under;
   c.scene.add({
     type: "light",
     layer: "over",

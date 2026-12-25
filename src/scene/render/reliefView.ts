@@ -2,7 +2,7 @@ import type { Container } from "pixi.js";
 import { knownHeights, loadHeights } from "../../media/heights";
 import type { HeightField } from "../../media/heights";
 import type { PeerBlobs } from "../../media/images";
-import { reducedMotion } from "../../ui/transition";
+import type { Camera } from "../camera";
 import { peakOf } from "../heightField";
 import { leanOf } from "../relief";
 import type { MapElement, Transform } from "../types";
@@ -12,27 +12,40 @@ import type { RenderState } from "./state";
 
 const HALF = 0.5;
 
-/** Where a map drawn as `t` is on screen, for finding its heights from there. */
-export function reliefPlace(
-  { t, field, peak }: { t: Transform; field: { width: number }; peak: number },
-  state: Pick<RenderState, "camera" | "grid" | "heightsShown" | "size">,
-  resolution: number,
-): ReliefPlace {
-  const { camera, grid, size, heightsShown } = state;
+/** What a map's heights are drawn from. */
+type Relief = Pick<MapElement, "elevation" | "peak" | "relief">;
+
+/** From a place on screen (x, y, 1) to how far across a map drawn as `t` it is, 0 to 1, and how far down. */
+export function onMap(t: Transform, camera: Camera): Pick<ReliefPlace, "across" | "down"> {
   const { zoom } = camera;
   const cos = Math.cos(t.rot);
   const sin = Math.sin(t.rot);
   // From the map's middle, in the world, back along its own two sides.
   const x0 = camera.x / zoom + t.x;
   const y0 = camera.y / zoom + t.y;
-  const tall = (peak * grid.size) / grid.unit;
-  // Flat while heights are being worked on, so what's painted lands under the pointer.
-  const still = heightsShown || reducedMotion.matches;
   return {
     across: [cos / (zoom * t.w), sin / (zoom * t.w), HALF - (cos * x0 + sin * y0) / t.w],
     down: [-sin / (zoom * t.h), cos / (zoom * t.h), HALF - (cos * y0 - sin * x0) / t.h],
+  };
+}
+
+/** Where a map drawn as `t`, its lowest ground `base` world px up, is on screen, for finding its heights from there. */
+export function reliefPlace(
+  { t, field, peak, base }: { t: Transform; field: { width: number }; peak: number; base: number },
+  state: Pick<RenderState, "camera" | "grid" | "heightsShown" | "size"> & {
+    elevations: { slope: number };
+  },
+  resolution: number,
+): ReliefPlace {
+  const { camera, grid, size, heightsShown, elevations } = state;
+  const { zoom } = camera;
+  const tall = (peak * grid.size) / grid.unit;
+  const lean = (height: number) => leanOf(height, elevations.slope);
+  return {
+    ...onMap(t, camera),
     middle: { x: size.width / 2, y: size.height / 2 },
-    lean: still ? 0 : leanOf(tall, zoom),
+    // `t` has already leaned with the lowest ground, so this is the rest of the way.
+    lean: (1 + lean(base + tall)) / (1 + lean(base)) - 1,
     peak: tall * zoom,
     sample: (t.w / field.width) * zoom,
     resolution,
@@ -45,7 +58,7 @@ export default class ReliefView {
   private readonly root: Container;
   private readonly peers: PeerBlobs | null;
   private readonly invalidate: () => void;
-  private map: Pick<MapElement, "peak" | "relief"> = {};
+  private map: Relief = {};
   private own: HeightField | null = null;
   private painting: HeightField | null = null;
   private filter: ReliefFilter | null = null;
@@ -66,7 +79,7 @@ export default class ReliefView {
   }
 
   /** Follow the map's own height map. */
-  set(map: Pick<MapElement, "peak" | "relief">) {
+  set(map: Relief) {
     const { relief } = map;
     const changed = relief?.hash !== this.map.relief?.hash;
     this.map = map;
@@ -86,6 +99,11 @@ export default class ReliefView {
     }
   }
 
+  /** The heights it's drawn with, if they're here. */
+  get field(): HeightField | null {
+    return this.painting ?? this.own;
+  }
+
   /** Show heights being painted instead of the map's own; null to stop. The same ones may come again, changed. */
   paint(field: HeightField | null) {
     this.painting = field;
@@ -94,14 +112,15 @@ export default class ReliefView {
 
   /** Draw the map, placed at `t`, with its heights as seen by the camera now. */
   track(t: Transform, state: RenderState, resolution: number) {
-    const field = this.painting ?? this.own;
+    const { field } = this;
     const peak = peakOf(this.map, state.grid);
     if (!field || (peak === 0 && !state.heightsShown)) {
       this.apply(null);
       return;
     }
     const filter = this.filterFor(field);
-    filter.follow(reliefPlace({ t, field, peak }, state, resolution));
+    const base = ((this.map.elevation ?? 0) * state.grid.size) / state.grid.unit;
+    filter.follow(reliefPlace({ t, field, peak, base }, state, resolution));
     this.apply(filter);
   }
 

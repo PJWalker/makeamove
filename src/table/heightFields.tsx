@@ -1,32 +1,35 @@
 import type { ReactNode } from "react";
 import type SceneController from "../scene/controller";
 import { peakOf } from "../scene/heightField";
+import { hasElevation } from "../scene/types";
 import type { SceneElement } from "../scene/types";
 import DistanceField from "./DistanceField";
 import ElevationField from "./ElevationField";
 
-/** The selection bar's field for how high one element is: a token's elevation, or a map's highest ground. */
+/** The selection bar's fields for how high one element is, and how much higher a map's highest ground goes. */
 // eslint-disable-next-line import/prefer-default-export -- React Doctor takes a default export for a component.
 export function heightFields(
   controller: SceneController,
   element: SceneElement | null,
 ): ReactNode[] {
   const { grid } = controller.renderer;
-  if (element?.type === "token")
-    return [
+  if (!element) return [];
+  const fields: ReactNode[] = [];
+  if (hasElevation(element) && (element.type !== "map" || controller.gm))
+    fields.push(
       <ElevationField
         key={element.id}
-        value={element.elevation ?? 0}
+        value={controller.renderer.elevations.reading(element)}
         unit={grid.unitName}
-        onCommit={(elevation) => {
-          controller.setProps([element.id], { elevation });
+        onCommit={(height) => {
+          controller.setHeight(element.id, height);
         }}
       />,
-    ];
-  if (element?.type === "map" && element.relief && controller.gm)
-    return [
+    );
+  if (element.type === "map" && element.relief && controller.gm)
+    fields.push(
       <DistanceField
-        key={element.id}
+        key={`peak:${element.id}`}
         label="Height"
         value={peakOf(element, grid)}
         unit={grid.unitName}
@@ -34,6 +37,6 @@ export function heightFields(
           controller.setProps([element.id], { peak });
         }}
       />,
-    ];
-  return [];
+    );
+  return fields;
 }

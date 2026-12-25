@@ -63,3 +63,4 @@ src/scene/pairUp.ts
 src/scene/strikeRules.ts
 src/scene/figure.ts
 src/scene/relief.ts
+src/scene/elevation.ts

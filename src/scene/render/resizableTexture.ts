@@ -1,4 +1,5 @@
-import { CanvasTexture } from "three";
+import { CanvasTexture, DataTexture, LinearFilter, RedFormat, UnsignedByteType } from "three";
+import type { HeightField } from "../../media/heights";
 
 /**
  * A canvas as a three.js texture, whose canvas can change size.
@@ -23,4 +24,13 @@ export default class ResizableTexture extends CanvasTexture {
     }
     super.needsUpdate = value;
   }
+}
+
+/** A height map as a texture, 0 to 1 of its highest. Its size never changes: other heights get another. */
+export function heightTexture({ data, width, height }: HeightField): DataTexture {
+  const texture = new DataTexture(data, width, height, RedFormat, UnsignedByteType);
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }

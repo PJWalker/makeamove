@@ -18,10 +18,9 @@ import {
   WebGLRenderer,
 } from "three";
 import type { Application, Bounds, Container, Rectangle } from "pixi.js";
-import { easeOut } from "../ease";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
-import { reducedMotion } from "../../ui/transition";
+import { leanOf } from "../relief";
 import { AT_REST } from "../tokenMotion";
 import LampLights from "./lamps/lampLights";
 import type { LampOrders } from "./lamps/lampLights";
@@ -36,10 +35,6 @@ import type { View } from "./view";
 
 interface TokenSurface extends Surface {
   side: Mesh<CylinderGeometry, MeshStandardMaterial>;
-  height: number;
-  from: number;
-  target: number;
-  start: number;
   key: string;
   source: Container | null;
   /** As lamps meet it, where it's drawn now. */
@@ -48,7 +43,6 @@ interface TokenSurface extends Surface {
   resolution: number;
 }
 
-const RISE_MS = 200;
 const LOOK = {
   white: 0xff_ff_ff,
   shadowSize: 2048,
@@ -100,7 +94,8 @@ function tokenTextureKey(view: View, transform: Transform): string {
 
 /**
  * Three.js owns the visible canvas, geometry, camera, lamps and shadows: soft
- * ones from an overhead light always, and longer ones from each lamp (lamps/).
+ * ones from an overhead light under what's on the ground, and longer ones from
+ * each lamp (lamps/).
  * Retained Pixi drawings supply textures, keeping its exact fog/annotation
  * stack and existing hit coordinates. The orthographic camera never tilts:
  * elevation changes height and shadows, not the token's map footprint.
@@ -196,7 +191,6 @@ export default class ThreeScene {
     const { view, order } = pass;
     const s = this.state;
     let token = this.tokens.get(element.id);
-    const target = element.elevation ?? 0;
     if (!token) {
       token = {
         ...surface(),
@@ -204,10 +198,6 @@ export default class ThreeScene {
           new CylinderGeometry(LOOK.radius, LOOK.radius, 1, LOOK.segments, 1, true),
           new MeshStandardMaterial({ depthTest: false, depthWrite: false, transparent: true }),
         ),
-        height: target,
-        from: target,
-        target,
-        start: 0,
         key: "",
         source: null,
         figure: null,
@@ -223,23 +213,17 @@ export default class ThreeScene {
       token.mesh.material.blendDst = OneMinusSrcAlphaFactor;
       token.mesh.material.alphaTest = 0.02;
       token.mesh.material.shadowSide = DoubleSide;
-      token.mesh.castShadow = true;
       this.tokens.set(element.id, token);
       this.scene.add(token.mesh, token.side);
     }
-    const now = performance.now();
-    if (target !== token.target) {
-      token.from = token.height;
-      token.target = target;
-      token.start = now;
-    }
-    const progress = reducedMotion.matches ? 1 : Math.min(1, (now - token.start) / RISE_MS);
-    token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
     const box = pictureFrame(view.root.getLocalBounds());
     const transform = s.place(element);
     const { zoom, x, y } = s.camera;
-    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
+    const { lift, tilt, alpha, dx, dy, ...pose } = view.motion ?? AT_REST;
+    const high = s.elevations.heightOf(element);
+    // Nearer the eye, so bigger.
+    const scale = pose.scale * (1 + leanOf(high, s.elevations.slope));
     const cell = cellOf(s);
     const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
     const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
@@ -266,8 +250,9 @@ export default class ThreeScene {
       token.source = view.root;
       token.resolution = resolution;
     }
-    const pxPerUnit = s.grid.size / s.grid.unit;
-    const height = (token.height * pxPerUnit + lift * cell) * zoom;
+    // Only what stands on the ground has an overhead shadow, so it's drawn by a step's lift alone.
+    token.mesh.castShadow = !s.elevations.aloft(element);
+    const height = lift * cell * zoom;
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     token.mesh.position.set(cx, cy, height + thickness);
     token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
@@ -284,17 +269,18 @@ export default class ThreeScene {
     token.side.material.opacity = view.root.groupAlpha * alpha;
     token.side.renderOrder = order;
     token.figure = {
-      x: view.root.x + dx * cell,
-      y: view.root.y + dy * cell,
-      size: Math.min(transform.w, transform.h) * scale,
-      base: height / zoom,
+      x: transform.x + dx * cell,
+      y: transform.y + dy * cell,
+      size: Math.min(transform.w, transform.h) * pose.scale,
+      base: high + lift * cell,
+      plane: high,
       alpha: alpha * view.root.groupAlpha,
       picture: token,
     };
-    return (blurred && !redraw) || (progress < 1 && token.from !== token.target);
+    return blurred && !redraw;
   }
 
-  /** Draw on demand; returns whether a height change, or pictures left to redraw, need another frame. */
+  /** Draw on demand; returns whether pictures left to redraw need another frame. */
   render(
     app: Application,
     world: Container,
@@ -393,7 +379,16 @@ export default class ThreeScene {
     const { lighting } = drawing;
     const lit = lampOrders.dark !== null && lighting.lit.bounds.isValid;
     if (lit && drawing.flatChanged) raster(app, [lighting.lit], this.lit);
+    const { elevations, heightsPainted } = this.state;
     this.lamps.draw(this.renderer, this.camera, {
+      ground: {
+        maps: elevations.grounds,
+        tallest: elevations.tallest,
+        slope: elevations.slope,
+        middle: elevations.middle(),
+        painted: heightsPainted,
+      },
+      size: this.state.size,
       camera: this.state.camera,
       cell: cellOf(this.state),
       lamps: lighting.lamps,
@@ -415,6 +410,7 @@ export default class ThreeScene {
                 t.mesh.position.toArray(),
                 t.mesh.scale.toArray(),
                 t.mesh.rotation.z,
+                t.mesh.castShadow,
                 t.texture.version,
               ].join(":"),
             ]

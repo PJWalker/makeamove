@@ -22,6 +22,9 @@ const NO_ELEMENTS: Record<SceneElement["type"], number> = {
   fog: 0,
 };
 
+/** The height of something left at rest: none it can be given. */
+const AT_REST = -1;
+
 /** The tutorial's scene, if it's the one open on the canvas. */
 function tutorialScene(context: CampaignContext, progress: TutorialProgress): SceneDocument | null {
   const open = context.canvas.canvasCommands.value;
@@ -68,7 +71,7 @@ export function worldOf(context: CampaignContext, progress: TutorialProgress): W
           y: element.y,
           locked: element.locked,
           open: element.type === "wall" && element.open === true,
-          elevation: element.type === "token" ? (element.elevation ?? 0) : 0,
+          elevation: element.elevation ?? AT_REST,
           moveStyle: element.type === "token" ? (element.moveStyle ?? "walk") : "",
         };
     }

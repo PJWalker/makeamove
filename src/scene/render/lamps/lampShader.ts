@@ -1,3 +1,4 @@
+import { MAX_LEAN } from "../../relief";
 import { MAX_WALLS, WALL_SHADE_GLSL } from "../wallShade";
 
 /** How strongly a fully saturated lamp colours what it lights, where it's brightest. */
@@ -33,8 +34,11 @@ uniform samplerCube uDistances;
 uniform float uRange;
 // How near any figure comes; 0 if there are none.
 uniform float uNearest;
-// How high what's drawn at each pixel stands.
+// How high what's drawn at each pixel stands, and how high it's drawn as being.
 uniform sampler2D uHeights;
+// What everything leans out from, and how much further for each px it's up.
+uniform vec2 uMiddle;
+uniform float uSlope;
 uniform vec2 uPixels;
 ${WALL_SHADE_GLSL}
 float lightAlpha(float d) {
@@ -85,16 +89,18 @@ float figureShade(vec3 p) {
 }
 
 void main() {
-  float light = lightAlpha(distance(vWorld, uLamp.xy)) * mix(0.8, 1.0, uFalloff.z);
+  vec2 heights = texture2D(uHeights, gl_FragCoord.xy / uPixels).rg;
+  // Where what's drawn here really is (traceBack in relief.ts).
+  vec2 world = uMiddle + (vWorld - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, heights.g * uSlope));
+  float light = lightAlpha(distance(world, uLamp.xy)) * mix(0.8, 1.0, uFalloff.z);
   if (light <= 0.0) discard;
   float hid = 0.0;
   for (int i = 0; i < ${String(MAX_WALLS)}; i++) {
     if (i >= uWallCount || hid >= 1.0) break;
-    hid += hidden(vWorld, uLamp.xy, uLamp.w, uWalls[i]);
+    hid += hidden(world, uLamp.xy, uLamp.w, uWalls[i]);
   }
   if (hid >= 1.0) discard;
-  float height = texture2D(uHeights, gl_FragCoord.xy / uPixels).r;
-  float a = light * (1.0 - hid) * (1.0 - figureShade(vec3(vWorld.x, -vWorld.y, height)));
+  float a = light * (1.0 - hid) * (1.0 - figureShade(vec3(world.x, -world.y, heights.r)));
 #ifdef WASH
   // By how far the colour is from white, so white light changes nothing.
   float wash = ${TINT} * a * (max(max(uColour.r, uColour.g), uColour.b) - min(min(uColour.r, uColour.g), uColour.b));

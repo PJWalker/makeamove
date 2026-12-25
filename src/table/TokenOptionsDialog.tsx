@@ -344,10 +344,10 @@ function TokenOptionsDialog({
       />
       <ElevationField
         key={`elevation:${token.id}`}
-        value={token.elevation ?? 0}
+        value={controller.renderer.elevations.reading(token)}
         unit={controller.renderer.grid.unitName}
-        onCommit={(elevation) => {
-          update({ elevation });
+        onCommit={(height) => {
+          controller.setHeight(token.id, height);
         }}
       />
     </div>

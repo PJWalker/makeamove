@@ -2,12 +2,13 @@
 /*
  * How a map's height map (heightField.ts) makes it look tall. The map is
  * seen from straight above the middle of the view, so what's higher leans
- * out from there, by its height over the camera's. The ground stays put,
- * and so does everything standing on the map. The shader in
- * render/reliefFilter.ts draws it, tracing back from each place on screen to
- * the part of the map that shows there.
+ * out from there, by its height over the camera's. The floor stays put, and
+ * whatever stands on the map leans with the ground under it
+ * (render/elevations.ts). The shader in render/reliefFilter.ts draws the map,
+ * tracing back from each place on screen to the part that shows there.
  *
- * Proved with LemmaScript: the lean is never more than MAX_LEAN, leaning out
+ * Proved with LemmaScript: the lean is never more than MAX_LEAN, ground leans
+ * in proportion to its height (so what's on it leans just as far), leaning out
  * and tracing back undo each other, and tracing back always lands between
  * the middle of the view and where it started, so it never needs a part of
  * the map that's off screen. Painting always lands between the height that
@@ -23,22 +24,48 @@ export const HIGHEST = 255;
 /** How many steps the Height tool and a new height map divide height into. */
 export const LEVELS = 10;
 
-/** How far ground `height` world px tall leans out at `zoom`, as a share of how far it is from the middle of the view. */
-export function leanOf(height: number, zoom: number): number {
+/** How much further out each world px of height leans at `zoom`, where the highest ground is `tallest` world px. */
+export function slopeOf(tallest: number, zoom: number): number {
   //@ verify
-  //@ type height real
+  //@ type tallest real
   //@ type zoom real
   //@ type \result real
-  //@ requires height >= 0 && zoom > 0
+  //@ requires tallest >= 0 && zoom > 0
+  //@ ensures \result > 0
+  //@ ensures \result * tallest <= MAX_LEAN
+  if (tallest * zoom <= MAX_LEAN * CAMERA_HEIGHT) return zoom / CAMERA_HEIGHT;
+  return MAX_LEAN / tallest;
+}
+
+/** How far something `height` world px up leans out, as a share of how far it is from the middle of the view. */
+export function leanOf(height: number, slope: number): number {
+  //@ verify
+  //@ type height real
+  //@ type slope real
+  //@ type \result real
+  //@ requires height >= 0 && slope >= 0
   //@ ensures 0 <= \result && \result <= MAX_LEAN
   //@ ensures height === 0 ==> \result === 0
-  return Math.min(MAX_LEAN, (height * zoom) / CAMERA_HEIGHT);
+  //@ ensures height * slope <= MAX_LEAN ==> \result === height * slope
+  return Math.min(MAX_LEAN, height * slope);
+}
+
+/** The height `part` of the way (0 to 1) from one height sample to the next. */
+export function heightBetween(a: number, b: number, part: number): number {
+  //@ verify
+  //@ type a real
+  //@ type b real
+  //@ type part real
+  //@ type \result real
+  //@ requires 0 <= part && part <= 1
+  //@ ensures a <= b ==> a <= \result && \result <= b
+  //@ ensures b <= a ==> b <= \result && \result <= a
+  return a + (b - a) * part;
 }
 
 /**
  * Where ground that leans by `lean` shows, along one axis, seen from over `middle`.
  * The shader traces back along this.
- * @public
  */
 export function leanOut(at: number, middle: number, lean: number): number {
   //@ verify
@@ -54,8 +81,7 @@ export function leanOut(at: number, middle: number, lean: number): number {
 
 /**
  * The part of the map that shows at `at`, along one axis, if it leans by `lean`.
- * Mirrored by the shader.
- * @public
+ * Mirrored by the shaders.
  */
 export function traceBack(at: number, middle: number, lean: number): number {
   //@ verify

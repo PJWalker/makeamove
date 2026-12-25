@@ -713,7 +713,9 @@ export default class SceneController implements ToolContext {
       if (!element) continue;
       if (element.locked && !includeLocked) continue;
       if (!pickable(element) || this.hiddenPin(element)) continue;
-      if (hits(element, p, tolerance)) return element;
+      const seen = this.renderer.elevations.seen(element);
+      if (hits({ ...element, x: seen.x, y: seen.y, w: seen.w, h: seen.h }, p, tolerance))
+        return element;
     }
     return null;
   }
@@ -836,7 +838,7 @@ export default class SceneController implements ToolContext {
     const current = this.renderer.previews.get(id) ?? original;
     cancelAnimationFrame(this.itemTokenDropFrame);
     const from = transformOf(current);
-    const point = this.toWorld(clientX, clientY);
+    const point = this.renderer.elevations.under(original, this.toWorld(clientX, clientY));
     const to = {
       ...from,
       x: point.x,
@@ -1128,6 +1130,13 @@ export default class SceneController implements ToolContext {
     );
   }
 
+  /** Put an element at a height over the scene's floor, in the grid's units; back at rest if that's where it is. */
+  setHeight(id: string, height: number) {
+    const element = this.byId.get(id);
+    if (!element) return;
+    this.setProps([id], { elevation: this.renderer.elevations.elevationFor(element, height) });
+  }
+
   /** Show elements with changed properties without changing them yet; null to stop. */
   previewProps(ids: string[], patch: ElementPatch | null) {
     for (const id of ids) {
@@ -1318,7 +1327,9 @@ export default class SceneController implements ToolContext {
 
   /** Put down a pin leading to `link`, its point at `at`, and select it. */
   addPin(at: Point, link: LinkReference) {
-    const id = this.scene.add(newPin(this.renderer.grid, at, link))[0]!;
+    const id = this.scene.add(
+      newPin(this.renderer.grid, this.renderer.elevations.under({ type: "pin" }, at), link),
+    )[0]!;
     this.selection.value = [id];
     return id;
   }
@@ -1328,7 +1339,9 @@ export default class SceneController implements ToolContext {
     spec: Omit<TokenSpec, "colour" | "style"> & { colour?: string; style?: TokenStyle },
   ) {
     const look = this.newTokenLook(Boolean(spec.image) || spec.graphic?.kind === "image", spec);
-    const id = this.scene.add(newToken(this.renderer.grid, at, { ...spec, ...look }))[0]!;
+    const { grid, elevations } = this.renderer;
+    const on = elevations.under({ type: "token" }, at);
+    const id = this.scene.add(newToken(grid, on, { ...spec, ...look }))[0]!;
     this.tools.activeTool.value = "select";
     this.selection.value = [id];
     return id;
