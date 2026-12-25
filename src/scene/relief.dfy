@@ -59,6 +59,7 @@ lemma ProductBounds(whole: real, part: real)
   requires whole >= 0.0 && 0.0 <= part <= 1.0
   ensures 0.0 <= whole * part <= whole
 {
+  assert whole * part >= 0.0;
   assert whole * (1.0 - part) >= 0.0;
   assert whole * (1.0 - part) == whole - whole * part;
 }

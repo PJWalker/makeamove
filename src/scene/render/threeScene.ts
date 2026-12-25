@@ -6,7 +6,6 @@ import {
   DoubleSide,
   LinearMipmapLinearFilter,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
@@ -28,15 +27,11 @@ import type { LampOrders } from "./lamps/lampLights";
 import type { Figure } from "./lamps/figures";
 import type { LightingLayer } from "./lighting";
 import { cellOf } from "./motions";
-import ResizableTexture from "./resizableTexture";
+import drawPasses from "./passes";
 import type { RenderState } from "./state";
+import { disposeSurface, paint, raster, surface } from "./surface";
+import type { Surface } from "./surface";
 import type { View } from "./view";
-
-interface Surface {
-  canvas: HTMLCanvasElement;
-  texture: ResizableTexture;
-  mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
-}
 
 interface TokenSurface extends Surface {
   side: Mesh<CylinderGeometry, MeshStandardMaterial>;
@@ -47,9 +42,6 @@ interface TokenSurface extends Surface {
   /** What its picture was drawn at, in px per map unit. */
   resolution: number;
 }
-
-/** Something drawn in the stack: a token, the lamps (their colours, or the darkness they light), or flat drawings. */
-type Pass = { id: string; view: View } | { lamps: "dark" | "wash" } | { roots: Container[] };
 
 const LOOK = {
   white: 0xff_ff_ff,
@@ -63,36 +55,6 @@ const LOOK = {
   lightSlope: 0.3,
 };
 
-function surface(): Surface {
-  const canvas = document.createElement("canvas");
-  const texture = new ResizableTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.generateMipmaps = false;
-  const mesh = new Mesh(
-    new PlaneGeometry(1, 1),
-    new MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  return { canvas, texture, mesh };
-}
-
-function paint(s: Surface, source: HTMLCanvasElement) {
-  if (s.canvas.width !== source.width || s.canvas.height !== source.height) {
-    s.canvas.width = source.width;
-    s.canvas.height = source.height;
-  }
-  const context = s.canvas.getContext("2d");
-  if (!context) throw new Error("The 3D scene's texture canvas is unavailable.");
-  context.clearRect(0, 0, s.canvas.width, s.canvas.height);
-  context.drawImage(source, 0, 0);
-  s.texture.needsUpdate = true;
-}
-
 /**
  * The part of the map a token's picture covers. Pixi cuts a picture's size down
  * to whole units, which would shave its right and bottom edges, so this rounds
@@ -100,13 +62,6 @@ function paint(s: Surface, source: HTMLCanvasElement) {
  */
 function pictureFrame(bounds: Bounds): Rectangle {
   return bounds.rectangle.clone().ceil().pad(1);
-}
-
-function disposeSurface(s: Surface) {
-  s.mesh.removeFromParent();
-  s.mesh.geometry.dispose();
-  s.mesh.material.dispose();
-  s.texture.dispose();
 }
 
 const PICTURE = {
@@ -473,66 +428,4 @@ function disposeToken(token: TokenSurface) {
   token.side.removeFromParent();
   token.side.geometry.dispose();
   token.side.material.dispose();
-}
-
-/** Contiguous flat drawings stay together; a token, or the lamps, splits the stack. */
-function drawPasses(
-  app: Application,
-  world: Container,
-  { views, lighting }: { views: ReadonlyMap<string, View>; lighting: LightingLayer },
-): Pass[] {
-  const own = new Map<Container, Pass>([
-    ...[...views].map(([id, view]) => [view.root, { id, view }] as const),
-    [lighting.lampTint, { lamps: "wash" }],
-    [lighting.lit, { lamps: "dark" }],
-  ]);
-  const passes: Pass[] = [];
-  let roots: Container[] = [];
-  const add = (root: Container) => {
-    if (!root.visible) return;
-    const pass = own.get(root);
-    if (pass) {
-      if (roots.length > 0) passes.push({ roots });
-      roots = [];
-      passes.push(pass);
-    } else roots.push(root);
-  };
-  const strata = app.stage.children.flatMap((root) => (root === world ? world.children : [root]));
-  for (const stratum of strata) {
-    if (!stratum.visible) continue;
-    if (stratum.children.some((child) => own.has(child))) {
-      for (const child of stratum.children) add(child);
-    } else add(stratum);
-  }
-  if (roots.length > 0) passes.push({ roots });
-  return passes;
-}
-
-/** Render one slice, restoring every visibility flag even on failure. */
-function raster(app: Application, roots: Container[], target: Surface) {
-  const included = new Set(roots);
-  const ancestors = new Set<Container>();
-  for (const root of roots) {
-    let { parent } = root;
-    while (parent) {
-      ancestors.add(parent);
-      ({ parent } = parent);
-    }
-  }
-  const saved = new Map<Container, boolean>();
-  const isolate = (root: Container) => {
-    if (included.has(root)) return;
-    for (const child of root.children) {
-      saved.set(child, child.visible);
-      child.visible &&= included.has(child) || ancestors.has(child);
-      if (child.visible) isolate(child);
-    }
-  };
-  try {
-    isolate(app.stage);
-    app.render();
-    paint(target, app.canvas);
-  } finally {
-    for (const [root, visible] of saved) root.visible = visible;
-  }
 }

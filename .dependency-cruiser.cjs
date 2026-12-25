@@ -194,7 +194,7 @@ module.exports = {
       from: {
         pathNot: [
           "^src/(table/dice|lobby)/",
-          "^src/scene/render/((threeScene|resizableTexture)\\.ts$|lamps/)",
+          "^src/scene/render/((threeScene|surface|resizableTexture)\\.ts$|lamps/)",
           TESTS,
         ],
       },

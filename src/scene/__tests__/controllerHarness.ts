@@ -49,7 +49,9 @@ export function setup(els: object[]) {
       h: 20,
     })),
   };
-  const renderer = Object.assign(fake, { elevations: new Elevations(fake as unknown as RisingScene) });
+  const renderer = Object.assign(fake, {
+    elevations: new Elevations(fake as unknown as RisingScene),
+  });
   const scene = {
     views: () => els,
     elements: {
