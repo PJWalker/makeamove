@@ -77,6 +77,8 @@ function paint(s: Surface, source: HTMLCanvasElement) {
   if (s.canvas.width !== source.width || s.canvas.height !== source.height) {
     s.canvas.width = source.width;
     s.canvas.height = source.height;
+    // A texture's storage on the GPU keeps the size it was first uploaded at, so a new size needs new storage.
+    s.texture.dispose();
   }
   const context = s.canvas.getContext("2d");
   if (!context) throw new Error("The 3D scene's texture canvas is unavailable.");

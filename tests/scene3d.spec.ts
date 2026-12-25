@@ -41,58 +41,73 @@ test("token elevation commits on Enter and blur and reports invalid heights", as
   }
 });
 
-test("the 3D canvas keeps token footprints fixed and projects elevation-dependent shadows", async () => {
+const SIZE = { width: 500, height: 400 };
+const base = { rot: 0, z: "a0", locked: false, createdBy: "gm" };
+const floor: SceneElement = {
+  ...base,
+  id: "floor",
+  type: "shape",
+  layer: "map",
+  x: 250,
+  y: 200,
+  w: 500,
+  h: 400,
+  shape: "rect",
+  fill: "#ffffffff",
+  stroke: "#ffffff00",
+  width: 0,
+};
+const token: TokenElement = {
+  ...base,
+  id: "hero",
+  type: "token",
+  layer: "token",
+  x: 200,
+  y: 160,
+  w: 80,
+  h: 80,
+  colour: "#ff0000",
+  name: "Hero",
+  elevation: 0,
+};
+
+/** A scene on its own, without the app, whose pixels can be read. */
+async function mountScene() {
   const host = document.createElement("div");
-  host.style.cssText = "position:fixed;inset:0;width:500px;height:400px";
+  host.style.cssText = `position:fixed;inset:0;width:${SIZE.width}px;height:${SIZE.height}px`;
   document.body.append(host);
   const renderer = new SceneRenderer();
-  const base = { rot: 0, z: "a0", locked: false, createdBy: "gm" };
-  const floor: SceneElement = {
-    ...base,
-    id: "floor",
-    type: "shape",
-    layer: "map",
-    x: 250,
-    y: 200,
-    w: 500,
-    h: 400,
-    shape: "rect",
-    fill: "#ffffffff",
-    stroke: "#ffffff00",
-    width: 0,
+  await renderer.init(host);
+  renderer.setGrid({ ...DEFAULT_GRID, type: "none" });
+  return {
+    renderer,
+    snapshot: () =>
+      new Promise<ImageData>((resolve) => {
+        renderer.invalidate();
+        requestAnimationFrame(() => {
+          const canvas = host.querySelector<HTMLCanvasElement>('canvas[data-scene-renderer="3d"]')!;
+          const copy = document.createElement("canvas");
+          copy.width = SIZE.width;
+          copy.height = SIZE.height;
+          const context = copy.getContext("2d")!;
+          context.drawImage(canvas, 0, 0, SIZE.width, SIZE.height);
+          resolve(context.getImageData(0, 0, SIZE.width, SIZE.height));
+        });
+      }),
+    close: () => {
+      renderer.destroy();
+      host.remove();
+    },
   };
-  const token: TokenElement = {
-    ...base,
-    id: "hero",
-    type: "token",
-    layer: "token",
-    x: 200,
-    y: 160,
-    w: 80,
-    h: 80,
-    colour: "#ff0000",
-    name: "Hero",
-    elevation: 0,
-  };
-  const snapshot = () =>
-    new Promise<ImageData>((resolve) => {
-      renderer.invalidate();
-      requestAnimationFrame(() => {
-        const canvas = host.querySelector<HTMLCanvasElement>('canvas[data-scene-renderer="3d"]')!;
-        const copy = document.createElement("canvas");
-        copy.width = 500;
-        copy.height = 400;
-        const context = copy.getContext("2d")!;
-        context.drawImage(canvas, 0, 0, 500, 400);
-        resolve(context.getImageData(0, 0, 500, 400));
-      });
-    });
-  const pixel = (image: ImageData, x: number, y: number) => [
-    ...image.data.slice((y * 500 + x) * 4, (y * 500 + x) * 4 + 4),
-  ];
+}
+
+const pixel = (image: ImageData, x: number, y: number) => [
+  ...image.data.slice((y * SIZE.width + x) * 4, (y * SIZE.width + x) * 4 + 4),
+];
+
+test("the 3D canvas keeps token footprints fixed and projects elevation-dependent shadows", async () => {
+  const { renderer, snapshot, close } = await mountScene();
   try {
-    await renderer.init(host);
-    renderer.setGrid({ ...DEFAULT_GRID, type: "none" });
     renderer.setElements([floor, token]);
     const ground = await snapshot();
     expect(pixel(ground, 185, 150)[0]).toBeGreaterThan(200);
@@ -110,7 +125,41 @@ test("the 3D canvas keeps token footprints fixed and projects elevation-dependen
     expect(pixel(removed, 185, 150)[1]).toBeGreaterThan(245);
     expect(pixel(removed, 270, 210)[0]).toBeGreaterThan(245);
   } finally {
-    renderer.destroy();
-    host.remove();
+    close();
+  }
+});
+
+test("a token's picture fills its footprint at every step of a zoom in and out", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  // Keeps the token's centre in the middle of the canvas.
+  const zoomTo = (zoom: number) => {
+    renderer.setCamera({
+      x: SIZE.width / 2 - token.x * zoom,
+      y: SIZE.height / 2 - token.y * zoom,
+      zoom,
+    });
+  };
+  try {
+    renderer.setElements([{ ...token, name: "" }]);
+    for (const zoom of [1, 1.6, 2.3, 3, 2.3, 1.6, 1, 0.6]) {
+      zoomTo(zoom);
+      const image = await snapshot();
+      const radius = (token.w / 2) * zoom;
+      for (let turn = 0; turn < 16; turn++) {
+        const angle = (turn / 16) * Math.PI * 2;
+        const redAt = (distance: number) =>
+          pixel(
+            image,
+            Math.round(SIZE.width / 2 + Math.cos(angle) * distance),
+            Math.round(SIZE.height / 2 + Math.sin(angle) * distance),
+          )[0];
+        const where = `zoom ${zoom}, ${turn}/16 of the way round`;
+        // Red up to its edge, and none of it past its edge (where its shadow may fall).
+        expect(redAt(radius * 0.85), `inside at ${where}`).toBeGreaterThan(200);
+        expect(redAt(radius * 1.1), `outside at ${where}`).toBeLessThan(50);
+      }
+    }
+  } finally {
+    close();
   }
 });
