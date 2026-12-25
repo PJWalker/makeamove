@@ -5,7 +5,7 @@ import { conditionContains, conditionLayout, hoverSpring } from "../conditionLay
 import { pointerToward, unionRect } from "../edgePin";
 import type { Point } from "../grid";
 import type { TokenMarks } from "../tokenMarks";
-import type { Transform } from "../types";
+import type { SceneElement } from "../types";
 import { reducedMotion } from "../../ui/transition";
 import { SdfText } from "./sdfText";
 import type { RenderState } from "./state";
@@ -28,6 +28,8 @@ interface ConditionView {
   start: number;
   /** Whether it's showing its name, rather than a pip. */
   open: boolean;
+  tokenId: string;
+  colour: string;
   /** When it was applied, if since the token was first drawn; it shows its name for a moment. */
   appliedAt: number | null;
 }
@@ -54,11 +56,13 @@ export default class ConditionLayer {
   animating = false;
   /** Condition pips and the turn marker, by token. */
   marksFor: (tokenId: string, characterId?: string) => TokenMarks = () => NO_MARKS;
+  /** Told when a condition ends on a token that's still showing, and where its pip was from the token's middle. */
+  onEnd: (tokenId: string, colour: string, offset: Point) => void = () => {};
 
   constructor(private readonly state: RenderState) {}
 
   /** Draw the pips; turn rings go in `turns`, under them. */
-  draw(turns: Graphics, pointer: Point | null, unseen: (t: Transform) => boolean) {
+  draw(turns: Graphics, pointer: Point | null, unseen: (element: SceneElement) => boolean) {
     const s = this.state;
     const now = performance.now();
     const still = reducedMotion.matches;
@@ -76,14 +80,11 @@ export default class ConditionLayer {
     this.camera = { ...cam };
     const viewport = screenViewport(s);
     const tokens = s.elements.filter(
-      (element) =>
-        element.type === "token" &&
-        !s.hidden.has(element.id) &&
-        !unseen(s.previews.get(element.id) ?? element),
+      (element) => element.type === "token" && !s.hidden.has(element.id) && !unseen(element),
     );
     const boxes = new Map(
       tokens.map((element) => {
-        const t = s.previews.get(element.id) ?? element;
+        const t = s.place(element);
         const c = toScreen(cam, t);
         return [
           element.id,
@@ -103,7 +104,7 @@ export default class ConditionLayer {
         element.id,
         element.type === "token" ? element.characterId : undefined,
       );
-      const t = s.previews.get(element.id) ?? element;
+      const t = s.place(element);
       const c = toScreen(cam, t);
       const half = (Math.max(t.w, t.h) * cam.zoom) / 2;
       if (marks.turn) turnTokens.push({ id: element.id, x: c.x, y: c.y, r: half + 5 });
@@ -137,6 +138,8 @@ export default class ConditionLayer {
             target: initial,
             start: now,
             open: false,
+            tokenId: element.id,
+            colour: pip.colour,
             appliedAt: applied ? now : null,
           };
           this.views.set(key, view);
@@ -348,6 +351,12 @@ export default class ConditionLayer {
     }
     for (const [key, view] of this.views) {
       if (used.has(key)) continue;
+      const box = boxes.get(view.tokenId);
+      if (box)
+        this.onEnd(view.tokenId, view.colour, {
+          x: view.current.x + view.current.w / 2 - box.x - box.w / 2,
+          y: view.current.y + view.current.h / 2 - box.y - box.h / 2,
+        });
       view.text.destroy();
       this.views.delete(key);
     }

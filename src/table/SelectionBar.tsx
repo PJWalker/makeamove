@@ -35,6 +35,7 @@ import TokenStats from "./TokenStats";
 import DetectWallsFields from "./DetectWallsFields";
 import AlignMapFields from "./AlignMapFields";
 import ElevationField from "./ElevationField";
+import MovementField from "./MovementField";
 import "./SelectionBar.css";
 
 /** Each shape's picture, as an icon for a button. */
@@ -195,6 +196,7 @@ function buildSelectionFields(
 
   if (one?.type === "token")
     fields.push(<SelectionElevation key={one.id} controller={controller} token={one} />);
+  if (every(sel, "token")) fields.push(<MovementField key="movement" tokens={sel} set={set} />);
   if (one?.type === "token" && one.characterId)
     fields.push(<TokenStats key="stats" characterId={one.characterId} hidden={!!one.hideBars} />);
   if (every(sel, "effect")) {

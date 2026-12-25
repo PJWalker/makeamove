@@ -123,8 +123,9 @@ test("the 3D canvas keeps token footprints fixed and projects elevation-dependen
     expect(pixel(raised, 185, 150)[1]).toBeLessThan(50);
 
     renderer.setElements([floor]);
+    // It shrinks away, rather than going at once.
+    await expect.poll(async () => pixel(await snapshot(), 185, 150)[1]).toBeGreaterThan(245);
     const removed = await snapshot();
-    expect(pixel(removed, 185, 150)[1]).toBeGreaterThan(245);
     expect(pixel(removed, 270, 210)[0]).toBeGreaterThan(245);
   } finally {
     close();
@@ -180,6 +181,64 @@ test("a token's picture fills its footprint while zooming, and is redrawn once t
       expect(drawn).toBeLessThan(zooms.length);
     }
   } finally {
+    close();
+  }
+});
+
+test("a see-through token lets what's under it show, without a glow", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  try {
+    renderer.setElements([{ ...floor, fill: "#000000ff" }, token]);
+    expect(pixel(await snapshot(), 185, 150)[0]).toBeGreaterThan(200);
+    renderer.setTokenMarks(() => ({
+      turn: false,
+      pips: [{ id: "invisible", name: "Invisible", colour: "#ffffff" }],
+    }));
+    const red = pixel(await snapshot(), 185, 150)[0];
+    expect(red).toBeGreaterThan(90);
+    expect(red).toBeLessThan(140);
+  } finally {
+    close();
+  }
+});
+
+test("a token moving while the map zooms is drawn where it's got to", async () => {
+  const { renderer, snapshot, close } = await mountScene();
+  const start = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(start);
+  try {
+    const walker = { ...token, name: "", x: 150 };
+    const arrived = { ...walker, x: 350 };
+    const ground = { ...floor, w: 2000, h: 2000 };
+    renderer.setElements([ground, walker]);
+    await snapshot();
+    renderer.setElements([ground, arrived]);
+    const seen: number[] = [];
+    for (const [ms, zoom] of [
+      [150, 1.2],
+      [300, 0.9],
+      [450, 0.7],
+      [2000, 0.6],
+    ] as const) {
+      clock.mockReturnValue(start + ms);
+      renderer.setCamera({ x: 0, y: 0, zoom });
+      const image = await snapshot();
+      const at = renderer.place(arrived);
+      seen.push(at.x);
+      const redness = (dx: number) => {
+        const [red, green] = pixel(image, Math.round((at.x + dx) * zoom), Math.round(at.y * zoom));
+        return red! - green!;
+      };
+      for (const side of [-1, 1]) {
+        expect(redness(side * token.w * 0.4), `inside at ${ms} ms`).toBeGreaterThan(200);
+        expect(redness(side * token.w * 0.65), `outside at ${ms} ms`).toBeLessThan(50);
+      }
+    }
+    expect(seen[0]).toBeLessThan(seen[1]!);
+    expect(seen[1]).toBeLessThan(arrived.x);
+    expect(seen.at(-1)).toBe(arrived.x);
+  } finally {
+    clock.mockRestore();
     close();
   }
 });

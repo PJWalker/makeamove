@@ -4,7 +4,7 @@ import { areaPolygon, fromLocal, shapeOutline } from "../geometry";
 import type { Point } from "../grid";
 import { Lamp } from "../lampShader";
 import type { Blocker } from "../lampShader";
-import type { EffectElement, SceneElement } from "../types";
+import type { EffectElement, SceneElement, WallElement } from "../types";
 import {
   blocked,
   blockingSegments,
@@ -16,6 +16,7 @@ import {
 } from "../vision";
 import type { Segment } from "../vision";
 import { reducedMotion } from "../../ui/transition";
+import { hashPhase } from "../tokenMotion";
 import type { RenderState } from "./state";
 import { flat } from "./style";
 
@@ -39,13 +40,6 @@ const REMEMBERED_SHADE = 0.6;
 
 /** The sizes of a glowing effect's nested rings, which soften its edge. */
 const GLOW_RINGS = Array.from({ length: 10 }, (_, index) => 1 - index * 0.05);
-
-/** An angle from an id, so each flickering light keeps its own rhythm. */
-function hashPhase(id: string): number {
-  let h = 0;
-  for (let index = 0; index < id.length; index++) h = (h * 31 + id.charCodeAt(index)) | 0;
-  return ((h >>> 0) % 6283) / 1000;
-}
 
 /**
  * Light and sight: each light's colour washed over what it lights, the
@@ -107,6 +101,7 @@ export class LightingLayer {
     };
     this.box = box;
     const at = (element: SceneElement) => s.previews.get(element.id) ?? element;
+    const ajar = (door: WallElement) => s.motions.ajar(door);
     const { enabled, darkness } = lighting;
     const viewers =
       viewerIds?.flatMap((id) => {
@@ -144,15 +139,18 @@ export class LightingLayer {
         color: 0x00_00_00,
         alpha: darkness * strength,
       });
-      const walls = blockingSegments(placed);
+      const walls = blockingSegments(placed, ajar);
       const tokens = s.elements.flatMap((element) =>
-        element.type === "token" && !s.hidden.has(element.id) ? [at(element)] : [],
+        element.type === "token" && !s.hidden.has(element.id) ? [s.place(element)] : [],
       );
-      for (const element of s.elements) {
+      for (const element of [...s.elements, ...s.motions.leaving()]) {
         if (element.type !== "light" || s.hidden.has(element.id)) continue;
-        const t = at(element);
+        const t = s.place(element);
         const centre = { x: t.x, y: t.y };
-        const reach = lightReach(element.bright, element.dim);
+        const strengthNow = s.motions.lightStrength(element.id);
+        const bright = element.bright * strengthNow;
+        const dim = element.dim * strengthNow;
+        const reach = lightReach(bright, dim);
         // Tokens in reach cast short shadows; one the lamp sits on (a torch carried) casts none.
         const blockers: Blocker[] = [];
         for (const k of tokens) {
@@ -163,7 +161,7 @@ export class LightingLayer {
         const state = {
           at: centre,
           radius: Math.min(t.w, t.h) / 2,
-          falloff: { bright: element.bright, dim: element.dim },
+          falloff: { bright, dim },
           box: { x: t.x - reach, y: t.y - reach, w: reach * 2, h: reach * 2 },
           walls: walls.filter((w) => segmentDistance(centre, w) < reach),
           blockers,
@@ -202,7 +200,10 @@ export class LightingLayer {
         color: UNSEEN,
         alpha: remembered ? REMEMBERED_SHADE : 1,
       });
-      const sightWalls = sightSegments(placed.filter((element) => !s.hidden.has(element.id)));
+      const sightWalls = sightSegments(
+        placed.filter((element) => !s.hidden.has(element.id)),
+        ajar,
+      );
       const from = viewers.map((element) => {
         const t = at(element);
         return { id: element.id, at: { x: t.x, y: t.y } };

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Grid } from "../scene/grid";
 import type { ElementPatch } from "../scene/sceneDoc";
+import type { DoorKnown } from "../scene/doorRules";
 import type { LightElement, WallElement } from "../scene/types";
 import Button from "../ui/Button";
 import CommitInput from "../ui/CommitInput";
@@ -11,6 +12,12 @@ import { Segmented } from "../ui/Segmented";
 
 /** Light radii show to a tenth of a grid unit. */
 const TENTHS = 10;
+
+/** What players know of these doors, if it's the same for them all. */
+function sharedKnown(doors: readonly WallElement[]): DoorKnown | undefined {
+  const known = doors[0]?.known ?? "unfound";
+  return doors.every((door) => (door.known ?? "unfound") === known) ? known : undefined;
+}
 
 /** A wall's fields: whether it's a door, and whether the door is open. */
 export function wallFields(
@@ -45,6 +52,23 @@ export function wallFields(
         ]}
         onChange={(state) => {
           set({ open: state === "open" });
+        }}
+      />,
+      <Segmented
+        key="known"
+        label="What Players See"
+        value={sharedKnown(sel) ?? ("" as DoorKnown)}
+        options={[
+          {
+            id: "unfound",
+            label: "Shown Once Opened",
+            title: "Players see it once it opens in their sight",
+          },
+          { id: "known", label: "Shown", title: "Players see it, open or closed" },
+          { id: "secret", label: "Secret", title: "Players never see it" },
+        ]}
+        onChange={(known) => {
+          set({ known: known === "unfound" ? undefined : known });
         }}
       />,
     );

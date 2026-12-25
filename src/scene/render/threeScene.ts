@@ -19,10 +19,12 @@ import {
   WebGLRenderer,
 } from "three";
 import type { Application, Bounds, Container, Rectangle } from "pixi.js";
-import { easeOut } from "../barChange";
+import { easeOut } from "../ease";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
 import { reducedMotion } from "../../ui/transition";
+import { AT_REST } from "../tokenMotion";
+import { cellOf } from "./motions";
 import ResizableTexture from "./resizableTexture";
 import type { RenderState } from "./state";
 import type { View } from "./view";
@@ -115,6 +117,7 @@ const PICTURE = {
   budgetMs: 8,
 };
 
+/** What a token's picture shows: it's redrawn only when this changes, so whatever animates in it belongs here. */
 function tokenTextureKey(view: View, transform: Transform): string {
   return [
     view.key,
@@ -126,6 +129,7 @@ function tokenTextureKey(view: View, transform: Transform): string {
     view.pose?.scale.x,
     view.pose?.scale.y,
     view.pose?.rotation,
+    view.grey,
     view.dropHighlight?.visible,
     view.dropFlash?.visible,
     view.dropFlash?.alpha,
@@ -262,10 +266,12 @@ export default class ThreeScene {
     token.height = token.from + (token.target - token.from) * easeOut(progress);
     // Extract local bounds: translation belongs to the 3D mesh, not its texture.
     const box = pictureFrame(view.root.getLocalBounds());
-    const transform = s.previews.get(element.id) ?? element;
+    const transform = s.place(element);
     const { zoom, x, y } = s.camera;
-    const cx = (view.root.x + box.x + box.width / 2) * zoom + x;
-    const cy = -((view.root.y + box.y + box.height / 2) * zoom + y);
+    const { lift, scale, tilt, alpha, dx, dy } = view.motion ?? AT_REST;
+    const cell = cellOf(s);
+    const cx = (view.root.x + dx * cell + box.x + box.width / 2) * zoom + x;
+    const cy = -((view.root.y + dy * cell + box.y + box.height / 2) * zoom + y);
     const key = tokenTextureKey(view, transform);
     const resolution = Math.min(PICTURE.maxResolution, zoom * devicePixelRatio);
     const onScreen =
@@ -290,28 +296,36 @@ export default class ThreeScene {
       token.resolution = resolution;
     }
     const pxPerUnit = s.grid.size / s.grid.unit;
-    const height = token.height * pxPerUnit * zoom;
+    const height = (token.height * pxPerUnit + lift * cell) * zoom;
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     token.mesh.position.set(cx, cy, height + thickness);
-    token.mesh.scale.set(box.width * zoom, box.height * zoom, 1);
+    token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
+    token.mesh.rotation.z = -tilt;
+    token.mesh.material.opacity = alpha;
+    // Its colours are already multiplied by their alpha, so a fade has to dim them as well.
+    token.mesh.material.color.setRGB(alpha, alpha, alpha, SRGBColorSpace);
     token.mesh.renderOrder = order;
     token.mesh.visible = true;
     token.side.visible = !isPlainToken(element);
     token.side.position.set(cx, cy, height + thickness / 2);
-    token.side.scale.set(box.width * zoom, thickness, box.height * zoom);
+    token.side.scale.set(box.width * zoom * scale, thickness, box.height * zoom * scale);
     token.side.material.color.set(element.colour);
-    token.side.material.opacity = view.root.groupAlpha;
+    token.side.material.opacity = view.root.groupAlpha * alpha;
     token.side.renderOrder = order;
     return (blurred && !redraw) || (progress < 1 && token.from !== token.target);
   }
 
   /** Draw on demand; returns whether a height change, or pictures left to redraw, need another frame. */
-  render(app: Application, world: Container, views: ReadonlyMap<string, View>): boolean {
+  render(
+    app: Application,
+    world: Container,
+    drawing: { views: ReadonlyMap<string, View>; flatChanged: boolean },
+  ): boolean {
     const { width, height } = this.state.size;
     if (width <= 0 || height <= 0) return false;
     this.watchZoom();
     this.redrawUntil = null;
-    const passes = drawPasses(app, world, views);
+    const passes = drawPasses(app, world, drawing.views);
     for (const layer of this.layers) layer.mesh.visible = false;
     for (const token of this.tokens.values()) {
       token.mesh.visible = false;
@@ -325,13 +339,15 @@ export default class ThreeScene {
       const order = index * 2 + 2;
       if ("roots" in pass) {
         let layer = this.layers[layerIndex];
+        const fresh = !layer;
         if (!layer) {
           layer = surface();
           this.layers.push(layer);
           this.scene.add(layer.mesh);
         }
         layerIndex++;
-        raster(app, pass.roots, layer);
+        // Hovering tokens alone leave the flat drawings as they were.
+        if (drawing.flatChanged || fresh) raster(app, pass.roots, layer);
         layer.mesh.position.set(width / 2, -height / 2, 0);
         layer.mesh.scale.set(width, height, 1);
         layer.mesh.renderOrder = order;
@@ -392,7 +408,14 @@ export default class ThreeScene {
       height,
       ...[...this.tokens.values()].flatMap((t) =>
         t.mesh.visible
-          ? [[t.mesh.position.toArray(), t.mesh.scale.toArray(), t.texture.version].join(":")]
+          ? [
+              [
+                t.mesh.position.toArray(),
+                t.mesh.scale.toArray(),
+                t.mesh.rotation.z,
+                t.texture.version,
+              ].join(":"),
+            ]
           : [],
       ),
     ].join("|");
