@@ -155,17 +155,19 @@ export function cellar(image: BlobReference): NewElement[] {
   const w = across * CELL;
   const h = down * CELL;
   const place = { ...at(left + across / 2, top + down / 2), w, h, rot: 0 };
+  // Lit throughout and half a cell round it, so all of it shows once its walls lean out.
+  const lit = { ...place, w: w + CELL, h: h + CELL };
+  const [x, y] = [lit.w / 2, lit.h / 2];
   return [
     { type: "map", layer: "map", image, ...place },
-    // Lit throughout, so all of it shows.
     {
       type: "area",
       layer: "over",
       tone: "light",
-      points: [-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2],
-      bw: w,
-      bh: h,
-      ...place,
+      points: [-x, -y, x, -y, x, y, -x, y],
+      bw: lit.w,
+      bh: lit.h,
+      ...lit,
       locked: true,
     },
   ];

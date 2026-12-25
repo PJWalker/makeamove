@@ -58,11 +58,13 @@ float heightAt(vec2 p) {
   return textureLod(uHeights, at, 0.0).r;
 }
 
-// How much of a place on screen is on the map as it lies flat: high ground doesn't lean past the map's edge.
-float onMap(vec2 p) {
+// The nearest place to p that's a device px or more inside the map, clear of its soft edge.
+vec2 inside(vec2 p) {
   vec2 at = vec2(dot(uAcross.xyz, vec3(p, 1.0)), dot(uDown.xyz, vec3(p, 1.0)));
-  vec2 inside = min(at, 1.0 - at) / vec2(length(uAcross.xy), length(uDown.xy)) * uScale.z + 1.0;
-  return clamp(min(inside.x, inside.y), 0.0, 1.0);
+  vec2 per = vec2(length(uAcross.xy), length(uDown.xy));
+  vec2 edge = min(per / uScale.z, vec2(0.5));
+  vec2 by = (clamp(at, edge, 1.0 - edge) - at) / (per * per);
+  return p + by.x * uAcross.xy + by.y * uDown.xy;
 }
 
 vec2 traceBack(vec2 at, float height) {
@@ -89,6 +91,8 @@ void main() {
       }
     }
     ground = traceBack(screen, below);
+    // The side of raised ground at the very edge of the map is solid, not the edge's own softness.
+    if (heightAt(ground) > below + 0.02) { ground = inside(ground); }
   }
   vec4 colour = textureLod(uTexture, clamp((ground - uOutputFrame.xy) * uInputSize.zw, uInputClamp.xy, uInputClamp.zw), 0.0);
 
@@ -110,7 +114,7 @@ void main() {
   }
   colour.rgb *= light * (1.0 - ${SHADOW} * shadow);
   colour.rgb = mix(colour.rgb, vec3(0.94, 0.73, 0.23) * colour.a, ${TINT} * uView.w * here);
-  finalColor = vec4(min(colour.rgb, vec3(colour.a)), colour.a) * onMap(screen);
+  finalColor = vec4(min(colour.rgb, vec3(colour.a)), colour.a);
 }
 `;
 
@@ -155,11 +159,13 @@ fn heightAt(p: vec2<f32>) -> f32 {
   return textureSampleLevel(uHeights, uHeightsSampler, at, 0.0).r;
 }
 
-// How much of a place on screen is on the map as it lies flat: high ground doesn't lean past the map's edge.
-fn onMap(p: vec2<f32>) -> f32 {
+// The nearest place to p that's a device px or more inside the map, clear of its soft edge.
+fn inside(p: vec2<f32>) -> vec2<f32> {
   let at = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(p, 1.0)), dot(relief.uDown.xyz, vec3<f32>(p, 1.0)));
-  let inside = min(at, 1.0 - at) / vec2<f32>(length(relief.uAcross.xy), length(relief.uDown.xy)) * relief.uScale.z + 1.0;
-  return clamp(min(inside.x, inside.y), 0.0, 1.0);
+  let per = vec2<f32>(length(relief.uAcross.xy), length(relief.uDown.xy));
+  let edge = min(per / relief.uScale.z, vec2<f32>(0.5));
+  let by = (clamp(at, edge, 1.0 - edge) - at) / (per * per);
+  return p + by.x * relief.uAcross.xy + by.y * relief.uDown.xy;
 }
 
 fn traceBack(at: vec2<f32>, height: f32) -> vec2<f32> {
@@ -188,6 +194,8 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
       }
     }
     ground = traceBack(screen, below);
+    // The side of raised ground at the very edge of the map is solid, not the edge's own softness.
+    if (heightAt(ground) > below + 0.02) { ground = inside(ground); }
   }
   let at = clamp((ground - gfu.uOutputFrame.xy) * gfu.uInputSize.zw, gfu.uInputClamp.xy, gfu.uInputClamp.zw);
   let colour = textureSampleLevel(uTexture, uSampler, at, 0.0);
@@ -210,7 +218,7 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   }
   let shaded = colour.rgb * light * (1.0 - ${SHADOW} * shadow);
   let tinted = mix(shaded, vec3<f32>(0.94, 0.73, 0.23) * colour.a, ${TINT} * relief.uView.w * here);
-  return vec4<f32>(min(tinted, vec3<f32>(colour.a)), colour.a) * onMap(screen);
+  return vec4<f32>(min(tinted, vec3<f32>(colour.a)), colour.a);
 }
 `;
 
@@ -302,6 +310,8 @@ export class ReliefFilter extends Filter {
     this.at.view.set([p.middle.x, p.middle.y, p.lean, p.tinted ? 1 : 0]);
     this.at.scale.set([p.peak, p.sample, p.resolution, 0]);
     this.place.update();
+    // Room for high ground to lean out past the map's edge, as far as it can from anywhere on screen.
+    this.padding = Math.ceil(p.lean * Math.hypot(p.middle.x, p.middle.y));
   }
 
   free() {
