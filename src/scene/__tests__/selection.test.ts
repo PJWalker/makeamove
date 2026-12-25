@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { TILTED } from "../camera";
 import { setup, token } from "./controllerHarness";
 import type { Fire } from "./controllerHarness";
 
@@ -15,6 +16,21 @@ vi.mock("../../media/images", () => ({
 }));
 
 describe("SceneController", () => {
+  it("points at the ground under a flying token that shows there, whatever's drawn over it", () => {
+    const over = { ...token("area", 100, 100), type: "area", layer: "over", w: 900, h: 900 };
+    const points = [-450, -450, 450, -450, 450, 450, -450, 450];
+    const flying = { ...token("flying", 100, 300), elevation: 10 };
+    const { c, renderer } = setup([flying, { ...over, points, bw: 900, bh: 900, locked: true }]);
+    renderer.camera = { ...renderer.camera, tilt: TILTED };
+    renderer.elevations.settle(0);
+    c.select(["flying"]);
+    const seen = renderer.elevations.seen(c.selected()[0]!);
+    expect(seen.y).toBeLessThan(300);
+    const at = c.pointed(seen);
+    expect(at.x).toBeCloseTo(100);
+    expect(at.y).toBeCloseTo(300);
+  });
+
   describe("double-clicking text", () => {
     const words = {
       ...token("words", 100, 100),
@@ -222,7 +238,7 @@ describe("SceneController", () => {
 
   it("forwards screen hover positions after panning and zooming and clears them on leave", () => {
     const { renderer, fire } = setup([token("a", 100, 100)]);
-    renderer.camera = { x: 200, y: 120, zoom: 2 };
+    renderer.camera = { x: 200, y: 120, zoom: 2, tilt: 0 };
     fire("pointermove", 400, 320);
     expect(renderer.setHoverToken).toHaveBeenLastCalledWith("a", {
       x: 400,

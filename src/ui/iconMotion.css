@@ -192,6 +192,9 @@
   [data-icon="shortcut"][data-playing] .keys {
     animation-name: icon-keypress;
   }
+  [data-icon="tilt"][data-playing] .art {
+    animation-name: icon-press;
+  }
   [data-icon="fit"][data-playing] .corners {
     animation-name: icon-gather;
   }

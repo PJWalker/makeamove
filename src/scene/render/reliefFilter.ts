@@ -22,7 +22,7 @@ import type { HeightField } from "../../media/heights";
 // Numbers for the shaders, as they're written there.
 
 /** Most heights tried between the highest ground and the lowest; fewer where the lean is short. */
-const STEPS = "32";
+const STEPS = "64";
 /** Halvings that then pin down where the ground meets the line of sight. */
 const REFINES = "4";
 /** Samples taken towards the light to see if anything shadows a place. */
@@ -45,17 +45,19 @@ uniform vec4 uInputSize;
 uniform vec4 uInputClamp;
 uniform vec4 uOutputFrame;
 // Screen px to where on the height map: across, then down.
+// Last in each, how high the lowest ground is as a share of the highest, and how strongly it's shaded.
 uniform vec4 uAcross;
 uniform vec4 uDown;
 // The middle of the view, how far the highest ground leans out, and whether heights show
 uniform vec4 uView;
-// How tall the highest ground is, and how big a height sample is, in screen px; device px to each screen px
+// How tall the highest ground is, and how big a height sample is, in screen px; device px to each screen px;
+// how far up the screen the highest ground is lifted, in screen px
 uniform vec4 uScale;
 
 float heightAt(vec2 p) {
   vec2 at = vec2(dot(uAcross.xyz, vec3(p, 1.0)), dot(uDown.xyz, vec3(p, 1.0)));
   if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return 0.0;
-  return textureLod(uHeights, at, 0.0).r;
+  return mix(uAcross.w, 1.0, textureLod(uHeights, at, 0.0).r);
 }
 
 // The nearest place to p that's a device px or more inside the map, clear of its soft edge.
@@ -68,7 +70,7 @@ vec2 inside(vec2 p) {
 }
 
 vec2 traceBack(vec2 at, float height) {
-  return uView.xy + (at - uView.xy) / (1.0 + uView.z * height);
+  return uView.xy + (at + vec2(0.0, uScale.w * height) - uView.xy) / (1.0 + uView.z * height);
 }
 
 void main() {
@@ -112,7 +114,7 @@ void main() {
     float over = heightAt(ground - vec2(0.7071) * uScale.x * ${REACH} * t) - here - t;
     shadow = max(shadow, clamp(over * 5.0, 0.0, 1.0) * (1.0 - 0.5 * t));
   }
-  colour.rgb *= light * (1.0 - ${SHADOW} * shadow);
+  colour.rgb *= mix(1.0, light * (1.0 - ${SHADOW} * shadow), uDown.w);
   colour.rgb = mix(colour.rgb, vec3(0.94, 0.73, 0.23) * colour.a, ${TINT} * uView.w * here);
   finalColor = vec4(min(colour.rgb, vec3(colour.a)), colour.a);
 }
@@ -156,7 +158,7 @@ fn mainVertex(@location(0) aPosition: vec2<f32>) -> VertexOutput {
 fn heightAt(p: vec2<f32>) -> f32 {
   let at = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(p, 1.0)), dot(relief.uDown.xyz, vec3<f32>(p, 1.0)));
   if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) { return 0.0; }
-  return textureSampleLevel(uHeights, uHeightsSampler, at, 0.0).r;
+  return mix(relief.uAcross.w, 1.0, textureSampleLevel(uHeights, uHeightsSampler, at, 0.0).r);
 }
 
 // The nearest place to p that's a device px or more inside the map, clear of its soft edge.
@@ -169,7 +171,7 @@ fn inside(p: vec2<f32>) -> vec2<f32> {
 }
 
 fn traceBack(at: vec2<f32>, height: f32) -> vec2<f32> {
-  return relief.uView.xy + (at - relief.uView.xy) / (1.0 + relief.uView.z * height);
+  return relief.uView.xy + (at + vec2<f32>(0.0, relief.uScale.w * height) - relief.uView.xy) / (1.0 + relief.uView.z * height);
 }
 
 @fragment
@@ -216,7 +218,7 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     let over = heightAt(ground - vec2<f32>(0.7071) * scale.x * ${REACH} * t) - here - t;
     shadow = max(shadow, clamp(over * 5.0, 0.0, 1.0) * (1.0 - 0.5 * t));
   }
-  let shaded = colour.rgb * light * (1.0 - ${SHADOW} * shadow);
+  let shaded = colour.rgb * mix(1.0, light * (1.0 - ${SHADOW} * shadow), relief.uDown.w);
   let tinted = mix(shaded, vec3<f32>(0.94, 0.73, 0.23) * colour.a, ${TINT} * relief.uView.w * here);
   return vec4<f32>(min(tinted, vec3<f32>(colour.a)), colour.a);
 }
@@ -238,6 +240,10 @@ export interface ReliefPlace {
   middle: { x: number; y: number };
   /** How far the highest ground leans out (leanOf in relief.ts). */
   lean: number;
+  /** How far up the screen the highest ground is lifted, in screen px. */
+  lift: number;
+  /** How high the lowest ground is, as a share of the highest. */
+  lowest: number;
   /** How tall the highest ground is, in screen px. */
   peak: number;
   /** How big a height sample is, in screen px. */
@@ -246,6 +252,8 @@ export interface ReliefPlace {
   resolution: number;
   /** Whether the heights themselves show, tinted. */
   tinted: boolean;
+  /** Whether high ground is lit and casts shade, as a map's does. */
+  shaded: boolean;
 }
 
 /** A map drawn with its heights: see above. */
@@ -305,13 +313,13 @@ export class ReliefFilter extends Filter {
 
   /** Follow the map to where it is on screen now. */
   follow(p: ReliefPlace) {
-    this.at.across.set(p.across);
-    this.at.down.set(p.down);
+    this.at.across.set([...p.across, p.lowest]);
+    this.at.down.set([...p.down, p.shaded ? 1 : 0]);
     this.at.view.set([p.middle.x, p.middle.y, p.lean, p.tinted ? 1 : 0]);
-    this.at.scale.set([p.peak, p.sample, p.resolution, 0]);
+    this.at.scale.set([p.peak, p.sample, p.resolution, p.lift]);
     this.place.update();
-    // Room for high ground to lean out past the map's edge, as far as it can from anywhere on screen.
-    this.padding = Math.ceil(p.lean * Math.hypot(p.middle.x, p.middle.y));
+    // Room for high ground to move past the map's edge, or onto the screen from under it, as far as it can.
+    this.padding = Math.ceil(p.lean * Math.hypot(p.middle.x, p.middle.y) + p.lift);
   }
 
   free() {

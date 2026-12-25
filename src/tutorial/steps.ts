@@ -55,6 +55,14 @@ export const STEPS: readonly Step[] = [
     anchors: [{ tool: "select" }],
   },
   {
+    id: "move-keys",
+    section: "Playing",
+    title: "Walk the Hero",
+    text: "With the Hero still selected, press W, A, S or D, or the arrow keys. Each press moves it one square. If you hold Shift, it moves by a pixel instead.",
+    goal: { kind: "moved", piece: "hero" },
+    anchors: [{ tool: "select" }],
+  },
+  {
     id: "elevation",
     section: "Playing",
     title: "Lift the Hero",
@@ -69,6 +77,20 @@ export const STEPS: readonly Step[] = [
     text: "Tokens can walk, jump, fly, swim, burrow or teleport. With the Hero still selected, set Movement to Fly in the selection bar. It hovers where it is, and when you move it everyone else sees it fly there.",
     goal: { kind: "restyled", piece: "hero" },
     anchors: [{ ui: "token-movement" }, { tool: "select" }],
+  },
+  {
+    id: "tilt",
+    section: "Playing",
+    title: "See How High It Flies",
+    text: "Press T to tilt the view. The Hero now shows up over the map, with a line down to the spot it's flying over. Only you see it that way.",
+    goal: { kind: "tilted" },
+  },
+  {
+    id: "untilt",
+    section: "Playing",
+    title: "Look Straight Down",
+    text: "You can move, draw and measure while the view's tilted, just as you did before. Once you've had a look around, press T again to go back to looking straight down.",
+    goal: { kind: "tilted" },
   },
   {
     id: "palette",

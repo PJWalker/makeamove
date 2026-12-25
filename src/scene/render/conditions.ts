@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { toScreen } from "../camera";
+import { squashOf, toScreen, zoomDown } from "../camera";
 import type { Camera, Rect } from "../camera";
 import { conditionContains, conditionLayout, hoverSpring } from "../conditionLayout";
 import { pointerToward, unionRect } from "../edgePin";
@@ -72,7 +72,8 @@ export default class ConditionLayer {
       previousCamera !== null &&
       (previousCamera.x !== cam.x ||
         previousCamera.y !== cam.y ||
-        previousCamera.zoom !== cam.zoom);
+        previousCamera.zoom !== cam.zoom ||
+        previousCamera.tilt !== cam.tilt);
     if (this.hover && previousCamera && cameraChanged) {
       this.hover.bounds.x += cam.x - previousCamera.x;
       this.hover.bounds.y += cam.y - previousCamera.y;
@@ -90,9 +91,9 @@ export default class ConditionLayer {
           element.id,
           {
             x: c.x - (t.w * cam.zoom) / 2,
-            y: c.y - (t.h * cam.zoom) / 2,
+            y: c.y - (t.h * zoomDown(cam)) / 2,
             w: t.w * cam.zoom,
-            h: t.h * cam.zoom,
+            h: t.h * zoomDown(cam),
           },
         ] as const;
       }),
@@ -415,23 +416,27 @@ export default class ConditionLayer {
         tokenId: current.id,
         since: this.drawnTokens.has(current.id) && !still ? now : -Infinity,
       };
+    const squash = squashOf(this.state.camera.tilt);
+    // Flat on the floor, as the token is.
+    const ring = ({ x, y }: Point, r: number) => turns.ellipse(x, y, r, r * squash);
     for (const token of tokens) {
       const p = token.id === this.turn?.tokenId ? Math.min(1, (now - this.turn.since) / 600) : 1;
       if (p < 1) {
         this.animating = true;
         const eased = 1 - (1 - p) ** 3;
         // A wide ring that closes in, and a flash of the token's outline as it lands.
-        turns
-          .circle(token.x, token.y, token.r + 40 * (1 - eased))
-          .stroke({ color: TURN_COLOUR, width: 3 + 5 * (1 - eased), alpha: 0.3 + 0.65 * eased });
+        ring(token, token.r + 40 * (1 - eased)).stroke({
+          color: TURN_COLOUR,
+          width: 3 + 5 * (1 - eased),
+          alpha: 0.3 + 0.65 * eased,
+        });
         if (p > 0.6)
-          turns
-            .circle(token.x, token.y, token.r + 4 + 10 * ((p - 0.6) / 0.4))
-            .stroke({ color: TURN_COLOUR, width: 2, alpha: 1 - (p - 0.6) / 0.4 });
-      } else
-        turns
-          .circle(token.x, token.y, token.r)
-          .stroke({ color: TURN_COLOUR, width: 3, alpha: 0.95 });
+          ring(token, token.r + 4 + 10 * ((p - 0.6) / 0.4)).stroke({
+            color: TURN_COLOUR,
+            width: 2,
+            alpha: 1 - (p - 0.6) / 0.4,
+          });
+      } else ring(token, token.r).stroke({ color: TURN_COLOUR, width: 3, alpha: 0.95 });
     }
   }
 }

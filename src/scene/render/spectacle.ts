@@ -20,6 +20,7 @@ import type { RenderState } from "./state";
 import { drawCheer, drawFlight, drawImpact, drawShield, glow, ripple, scatter } from "./strikes";
 import { flat } from "./style";
 import { iconTextureFor } from "./textures";
+import { onScreen } from "./view";
 import { drawWake } from "./wakes";
 
 /** Someone or somewhere an effect starts or ends: a token, by id, or a place in the world. */
@@ -374,10 +375,7 @@ export class Spectacle {
 
   /** Draw a frame. Whether anything's still playing, and whether any condition is showing on a token. */
   draw(now: number): { playing: boolean; lasting: boolean } {
-    const { camera } = this.state;
-    // Drawn in screen px, inside the world, which the camera moves.
-    this.view.scale.set(1 / camera.zoom);
-    this.view.position.set(-camera.x / camera.zoom, -camera.y / camera.zoom);
+    onScreen(this.view, this.state.camera);
     this.g.clear();
     for (const icon of this.icons.children) icon.visible = false;
     this.drawWakes(now);

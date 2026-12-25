@@ -177,6 +177,7 @@ test("a token's picture fills its footprint while zooming, and is redrawn once t
           x: SIZE.width / 2 - token.x * zoom,
           y: SIZE.height / 2 - token.y * zoom,
           zoom,
+          tilt: 0,
         });
         expectFilled(await snapshot(), zoom);
       }
@@ -232,7 +233,7 @@ test("a token moving while the map zooms is drawn where it's got to", async () =
       [2000, 0.6],
     ] as const) {
       clock.mockReturnValue(start + ms);
-      renderer.setCamera({ x: 0, y: 0, zoom });
+      renderer.setCamera({ x: 0, y: 0, zoom, tilt: 0 });
       const image = await snapshot();
       const at = renderer.place(arrived);
       seen.push(at.x);
@@ -263,7 +264,12 @@ test("a token's picture isn't cut off at its right and bottom edges", async () =
   const centre = { x: SIZE.width / 2, y: SIZE.height / 2 };
   try {
     renderer.setElements([{ ...token, name: "", w: size, h: size }]);
-    renderer.setCamera({ x: centre.x - token.x * zoom, y: centre.y - token.y * zoom, zoom });
+    renderer.setCamera({
+      x: centre.x - token.x * zoom,
+      y: centre.y - token.y * zoom,
+      zoom,
+      tilt: 0,
+    });
     const image = await snapshot();
     const isRed = (x: number, y: number) => pixel(image, x, y)[0]! > 128;
     const reach = (dx: number, dy: number) => {

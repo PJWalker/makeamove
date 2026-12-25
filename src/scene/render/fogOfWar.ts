@@ -1,4 +1,4 @@
-import { AlphaFilter, Container, Graphics } from "pixi.js";
+import { Container, Graphics } from "pixi.js";
 import { fogPasses, fogShade, tokenShows } from "../fog";
 import type { FogCover, FogMode, FogPass } from "../fog";
 import { insidePolygon, shapeCovers, shapePolygon } from "../geometry";
@@ -6,6 +6,7 @@ import type { Point } from "../grid";
 import type { Box } from "../vision";
 import type { Sight } from "./lighting";
 import { UNSEEN } from "./lighting";
+import ReliefCover from "./reliefCover";
 import type { RenderState } from "./state";
 import { SightMesh } from "./sightMesh";
 import { flat } from "./style";
@@ -28,6 +29,8 @@ const GM_STRENGTH = 0.45;
  */
 export class FogOfWarLayer {
   readonly view = new Container();
+  /** The fog, laid over raised ground. */
+  readonly laid = new ReliefCover(this.view);
   fog: FogOfWar = { mode: "none", explored: new Map() };
   /** Whether this device sees under the fog (the GM's). */
   seeAll = false;
@@ -45,10 +48,7 @@ export class FogOfWarLayer {
   };
   private readonly sights: SightMesh[] = [];
 
-  constructor(private readonly state: RenderState) {
-    // Rendered apart, so its erasing only cuts its own fog.
-    this.view.filters = [new AlphaFilter()];
-  }
+  constructor(private readonly state: RenderState) {}
 
   draw(sight: Sight | null, box: Box) {
     const { mode, explored } = this.fog;

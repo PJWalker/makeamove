@@ -221,6 +221,14 @@ export const IconHeight = glyph(
     <path fillRule="evenodd" d="M1 20 9.5 3.5 18 20zM9.5 7 7.2 11.4l2.3 1.6 2.3-1.6z" />
   </>,
 );
+/** The map lying back, with something up over it. */
+export const IconTilt = glyph(
+  "tilt",
+  <>
+    <path {...faint} d="M6 13h12l4 8H2z" />
+    <path d="M12 2l4.5 5.5h-3V17h-3V7.5h-3z" />
+  </>,
+);
 /** A lantern. */
 export const IconLight = glyph("light", (reference) => (
   <>

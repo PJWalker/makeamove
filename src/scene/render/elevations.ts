@@ -1,7 +1,7 @@
 import type { HeightField } from "../../media/heights";
 import { reducedMotion } from "../../ui/transition";
 import type { Camera } from "../camera";
-import { toWorld } from "../camera";
+import { riseOf, toWorld, zoomDown } from "../camera";
 import { lampStandsAt, standsAt } from "../elevation";
 import { lampHeight } from "../figure";
 import type { Grid, Point } from "../grid";
@@ -19,6 +19,8 @@ const MAX_FRAME_MS = 100;
 const NEAR = 0.25;
 /** Heights tried, from the top down, to find what's under a place on screen. */
 const STEPS = 64;
+/** Halvings that then pin down the height that fits. */
+const REFINES = 6;
 /** Heights show to a tenth of a grid unit. */
 const TENTHS = 10;
 
@@ -53,6 +55,7 @@ interface RisingScene {
  * How high everything on the scene is, in world px over its floor, and where
  * that makes it show. Seen from over the middle of the view, what's higher
  * leans further out (relief.ts), so what's on raised ground moves with it.
+ * With the view tilted, it's also lifted up the screen by its height.
  * Where things really are, for measuring, sight and light, never changes.
  */
 export class Elevations {
@@ -95,6 +98,17 @@ export class Elevations {
     }
     for (const id of this.heights.keys()) if (!kept.has(id)) this.heights.delete(id);
     return moving;
+  }
+
+  /** How far up the screen each world px of height lifts what's drawn, in screen px: none from straight above. */
+  get lift(): number {
+    const { camera, heightsShown } = this.state;
+    return heightsShown ? 0 : riseOf(camera.tilt) * camera.zoom;
+  }
+
+  /** The same, in world px along the floor. */
+  get steep(): number {
+    return this.lift / zoomDown(this.state.camera);
   }
 
   private groundOf(map: MapElement): Ground[] {
@@ -170,43 +184,73 @@ export class Elevations {
     return toWorld(camera, { x: size.width / 2, y: size.height / 2 });
   }
 
-  private leaned<T extends Point>(p: T, lean: number, how: typeof leanOut): T {
+  /** Where a place as high as `height` shows. */
+  private leaned<T extends Point>(p: T, height: number): T {
+    const lean = leanOf(height, this.slope);
+    const lift = height * this.steep;
+    if (lean === 0 && lift === 0) return p;
     const middle = this.middle();
-    return { ...p, x: how(p.x, middle.x, lean), y: how(p.y, middle.y, lean) };
+    return { ...p, x: leanOut(p.x, middle.x, lean), y: leanOut(p.y, middle.y, lean) - lift };
+  }
+
+  /** The place as high as `height` that shows at `p`: the other way from `leaned`. */
+  private traced<T extends Point>(p: T, height: number): T {
+    const lean = leanOf(height, this.slope);
+    const lift = height * this.steep;
+    if (lean === 0 && lift === 0) return p;
+    const middle = this.middle();
+    return { ...p, x: traceBack(p.x, middle.x, lean), y: traceBack(p.y + lift, middle.y, lean) };
   }
 
   /** Where an element shows: where it is (`place`), leaned out and a little bigger by its height. */
   seen(element: SceneElement): Transform {
     const t = this.state.place(element);
-    const lean = leanOf(this.heightOf(element), this.slope);
-    if (lean === 0) return t;
-    return { ...this.leaned(t, lean, leanOut), w: t.w * (1 + lean), h: t.h * (1 + lean) };
+    const height = this.heightOf(element);
+    const at = this.leaned(t, height);
+    if (at === t) return t;
+    const lean = leanOf(height, this.slope);
+    return { ...at, w: t.w * (1 + lean), h: t.h * (1 + lean) };
   }
 
   /** Where a place shows at the height `element` would have there. */
   seenAt(element: SceneElement, p: Point): Point {
-    const lean = leanOf(this.targetOf(element, p), this.slope);
-    return lean === 0 ? p : this.leaned(p, lean, leanOut);
+    return this.leaned(p, this.targetOf(element, p));
+  }
+
+  /** Where the ground at `p` shows. */
+  onGround(p: Point): Point {
+    return this.leaned(p, this.groundAt(p));
+  }
+
+  /** Which of two tokens is drawn over the other, before how they're stacked: in a tilted view, the higher. */
+  over(element: SceneElement): number {
+    return this.lift === 0 ? 0 : this.heightOf(element);
   }
 
   /** Where a pointer at `p` is among things as high as `element`. */
   level(element: SceneElement, p: Point): Point {
-    const lean = leanOf(this.heightOf(element), this.slope);
-    return lean === 0 ? p : this.leaned(p, lean, traceBack);
+    return this.traced(p, this.heightOf(element));
   }
 
   /** Where something has to be to show at `p`, looking from the top down for the first height that fits. */
-  under(element: Standing, p: Point): Point {
-    if (this.slope === 0 || !hasElevation(element)) return p;
+  under<T extends Point>(element: Standing, p: T): T {
+    if ((this.slope === 0 && this.lift === 0) || !hasElevation(element)) return p;
     const own = this.toPx(element.elevation ?? 0);
     const hang = element.type === "light" ? lampHeight(cellOf(this.state)) : 0;
     const top = Math.max(this.tallest + hang, own);
     if (top === 0) return p;
-    for (let step = 0; step < STEPS; step++) {
-      const height = top * (1 - step / STEPS);
-      const at = this.leaned(p, leanOf(height, this.slope), traceBack);
-      if (this.targetOf(element, at) >= height) return at;
+    const at = (height: number) => this.traced(p, height);
+    const reaches = (height: number) => this.targetOf(element, at(height)) >= height;
+    let step = 0;
+    while (step < STEPS && !reaches(top * (1 - step / STEPS))) step++;
+    let below = top * (1 - step / STEPS);
+    if (step === 0) return at(below);
+    let above = top * (1 - (step - 1) / STEPS);
+    for (let i = 0; i < REFINES; i++) {
+      const height = (above + below) / 2;
+      if (reaches(height)) below = height;
+      else above = height;
     }
-    return p;
+    return at(below);
   }
 }

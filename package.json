@@ -37,7 +37,8 @@
     "doctor": "react-doctor --yes --no-telemetry",
     "prepare": "vp config",
     "generate:icons": "jiti scripts/generateIcons.ts",
-    "bench:map": "jiti scripts/benchMap.ts"
+    "bench:map": "jiti scripts/benchMap.ts",
+    "shots:backdrop": "jiti scripts/backdropShots.ts"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",

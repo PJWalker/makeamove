@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { HeightField } from "../../media/heights";
+import { riseOf, TILTED, toScreen } from "../camera";
 import { DEFAULT_GRID } from "../grid";
 import { HIGHEST } from "../relief";
 import { Elevations } from "../render/elevations";
@@ -55,7 +56,7 @@ const lamp: LightElement = {
 function sceneOf(...elements: SceneElement[]) {
   const scene = {
     grid: DEFAULT_GRID,
-    camera: { x: 0, y: 0, zoom: 1 },
+    camera: { x: 0, y: 0, zoom: 1, tilt: 0 },
     size: { width: 400, height: 700 },
     elements: [map, ...elements] as SceneElement[],
     heightsShown: false,
@@ -118,4 +119,34 @@ it("a lamp hangs over the ground until it's given a height, which may be lower",
   // Put back to where it hangs, it has no height of its own again.
   expect(elevations.elevationFor(low, 20)).toBeUndefined();
   expect(elevations.elevationFor(lamp, 12)).toBe(12);
+});
+
+/** The same, in a tilted view. */
+const tilted = (...elements: SceneElement[]) => {
+  const { scene, elevations, settle } = sceneOf(...elements);
+  scene.camera = { ...scene.camera, tilt: TILTED };
+  settle();
+  return { scene, elevations };
+};
+
+describe("a tilted view", () => {
+  it("lifts a flying token up the screen by its height", () => {
+    const flying = { ...hero, x: 200, elevation: 30 };
+    const { scene, elevations } = tilted(flying);
+    // In the middle of the view, so the lean doesn't move it too.
+    const middle = { ...flying, y: elevations.middle().y };
+    const up = toScreen(scene.camera, middle).y - toScreen(scene.camera, elevations.seen(middle)).y;
+    expect(up).toBeCloseTo(CELL * 6 * riseOf(TILTED));
+  });
+
+  it.each([
+    ["flying", { ...hero, elevation: 30 }],
+    ["on the ground", hero],
+    ["on raised ground", { ...hero, x: CELL * 8 }],
+    ["flying over raised ground", { ...hero, x: CELL * 8, elevation: 30 }],
+  ])("a token %s dragged to where it shows is where it was", (_, token) => {
+    const { elevations } = tilted(token);
+    const back = elevations.under(token, elevations.seen(token));
+    expect(Math.hypot(back.x - token.x, back.y - token.y)).toBeLessThan(0.5);
+  });
 });

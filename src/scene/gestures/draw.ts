@@ -40,6 +40,8 @@ const draw: ToolPress = (c, e, world) => {
     c.renderer.draft = { points, colour, width, layer };
   };
   add(e, world);
+  // It's drawn flat, then put where it shows as it was drawn from the ground it lands on.
+  const { elevations } = c.renderer;
   return {
     kind: "draw",
     move(e) {
@@ -54,14 +56,15 @@ const draw: ToolPress = (c, e, world) => {
         layer,
         colour,
         width,
-        ...finishStroke(points, width),
+        ...elevations.under({ type: "drawing" }, finishStroke(points, width)),
       });
       if (!id || smartShapes === "off") return;
       const leniency = smartShapes === "always" ? LENIENCY.always : LENIENCY.auto;
       const recognised = recogniseShape(points, LEAST_SHAPE / c.renderer.camera.zoom, leniency);
       if (!recognised) return;
       const shape = up.altKey ? recognised : alignToGrid(recognised, c.renderer.grid);
-      c.scene.replace(id, shapeElement({ colour, width, layer }, shape));
+      const element = shapeElement({ colour, width, layer }, shape);
+      c.scene.replace(id, elevations.under(element, element));
     },
   };
 };

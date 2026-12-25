@@ -28,6 +28,9 @@ export interface LitGround {
   maps: readonly Ground[];
   tallest: number;
   slope: number;
+  /** How far up the screen each world px of height lifts it: in world px along the floor, and in screen px. */
+  steep: number;
+  lift: number;
   /** The middle of the view, in the world. */
   middle: Point;
   /** How many times heights being painted have changed. */

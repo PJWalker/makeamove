@@ -9,6 +9,7 @@ import type { SdfTextOptions } from "./sdfText";
 import type { RenderState } from "./state";
 
 /** The UI accent, oklch(82% 0.15 85), as sRGB for the canvas. */
+export const WHITE = 0xff_ff_ff;
 export const ACCENT = 0xf0_bb_3b;
 export const INK = 0x14_16_1c;
 

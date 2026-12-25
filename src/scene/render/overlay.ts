@@ -1,5 +1,5 @@
 import { Graphics } from "pixi.js";
-import { toScreen } from "../camera";
+import { toScreen, zoomDown } from "../camera";
 import type { Camera, Rect } from "../camera";
 import { corners } from "../geometry";
 import type { Point } from "../grid";
@@ -8,6 +8,9 @@ import type { SceneElement, Transform } from "../types";
 import { HANDLE_SIZE, lightHandles, rotateHandlePosition } from "./handles";
 import type { RenderState } from "./state";
 import { ACCENT, INK } from "./style";
+
+/** How far outside a token its selection ring is, in px. */
+const GAP = 3;
 
 export interface OverlayState {
   selected: SceneElement[];
@@ -54,7 +57,8 @@ export class OverlayLayer {
       const t = s.elevations.seen(element);
       if ((element.type === "token" && !isPlainToken(element)) || element.type === "light") {
         const c = toScreen(cam, t);
-        g.circle(c.x, c.y, (Math.min(t.w, t.h) / 2) * cam.zoom + 3);
+        const r = Math.min(t.w, t.h) / 2;
+        g.ellipse(c.x, c.y, r * cam.zoom + GAP, r * zoomDown(cam) + GAP);
       } else {
         g.poly(screenCorners(t, cam));
       }
@@ -75,7 +79,7 @@ export class OverlayLayer {
       } as typeof element;
       const c = toScreen(cam, light);
       for (const r of [light.bright, light.dim]) {
-        g.circle(c.x, c.y, r * cam.zoom).stroke({
+        g.ellipse(c.x, c.y, r * cam.zoom, r * zoomDown(cam)).stroke({
           color: ACCENT,
           alpha: 0.8,
           width: 1.5,
@@ -109,7 +113,7 @@ export class OverlayLayer {
 
     if (marquee) {
       const a = toScreen(cam, marquee);
-      g.rect(a.x, a.y, marquee.w * cam.zoom, marquee.h * cam.zoom)
+      g.rect(a.x, a.y, marquee.w * cam.zoom, marquee.h * zoomDown(cam))
         .fill({ color: ACCENT, alpha: 0.08 })
         .stroke({ color: ACCENT, alpha: 0.7, width: 1.5 });
     }

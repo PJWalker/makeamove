@@ -13,14 +13,17 @@ import type { LinkRef as LinkReference } from "../features/notes/links";
 import { reducedMotion } from "../ui/transition";
 import { colourOf } from "./presence";
 import type { Presence } from "./presence";
-import { clampZoom, fitCamera, toWorld, visibleWorld, zoomAt } from "./camera";
+import { clampZoom, fitCamera, TILTED, tiltAt, toWorld, visibleWorld, zoomAt } from "./camera";
 import type { Camera } from "./camera";
 import { readSceneCamera, saveSceneCamera } from "./cameraMemory";
 import { clipboardHtml } from "./clipboard";
+import { easeInOut } from "./ease";
 import { bounds, hits, intersects } from "./geometry";
 import { membersOf, regroup, withGroups } from "./groups";
-import { cellOr, snapPoint, gridPitch } from "./grid";
+import { cellOr, cellMove, snapPoint, gridPitch } from "./grid";
 import type { Point, Grid } from "./grid";
+import gridStep from "./gridMove";
+import type { Direction } from "./gridMove";
 import { guessCells } from "./alignMap";
 import type { Box, Cells, Frame } from "./alignMap";
 import { fitBox, fitImageGrid } from "./gridFit";
@@ -58,6 +61,8 @@ import type { Gesture, PinRequest, Placement, TextRequest, ToolContext } from ".
 /** How soon, and how near in screen px, a press must follow the last to count as a double click. */
 const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP = 6;
+/** How long the view takes to tilt, in ms. */
+const TILT_MS = 240;
 
 /** How far copies move off their originals, in world px, on a scene without a grid. */
 const DUPLICATE_OFFSET = 20;
@@ -66,12 +71,16 @@ const SAME_PLACE = 0.5;
 /** How many cells a paste moves over at most to come off copies already there. */
 const MAX_PASTE_NUDGES = 100;
 
-/** Which way each arrow key nudges the selection. */
-const ARROW_NUDGES: Record<string, Point> = {
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
+/** Which way each key moves the selection, by key position, so WASD is the same cluster on any keyboard layout. */
+const MOVE_KEYS: Partial<Record<string, Direction>> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  KeyW: "up",
+  KeyS: "down",
+  KeyA: "left",
+  KeyD: "right",
 };
 
 /** Just the place, size and rotation of `t`, without the rest of what it holds. */
@@ -203,7 +212,10 @@ export default class SceneController implements ToolContext {
   /** Whether a press is under way, so chrome over the scene can keep out of its way. */
   readonly pressing = store(false);
   /** Where the camera is, for chrome that follows things on the scene. */
-  readonly camera = store<Camera>({ x: 0, y: 0, zoom: 1 });
+  readonly camera = store<Camera>({ x: 0, y: 0, zoom: 1, tilt: 0 });
+  /** Whether the view is tilted, or on its way to being, rather than straight down. */
+  readonly tilted = store(false);
+  private tiltFrame = 0;
   readonly pointers = new Map<number, Point>();
   /**
    * Which press in a quick run of them this is: 2 for a double click.
@@ -396,6 +408,7 @@ export default class SceneController implements ToolContext {
 
   stop() {
     this.cancelGesture();
+    this.finishTilt();
     this.mapDetection.stop();
     this.stopAligning();
     cancelAnimationFrame(this.itemTokenDropFrame);
@@ -522,7 +535,9 @@ export default class SceneController implements ToolContext {
       : [];
     const g = this.gesture;
     const movable = selected.filter((element) => !element.locked);
-    const groupBounds = movable.length > 1 && !g ? bounds(movable) : null;
+    const { elevations } = this.renderer;
+    const groupBounds =
+      movable.length > 1 && !g ? bounds(movable.map((element) => elevations.seen(element))) : null;
     this.renderer.overlayState = {
       selected,
       handles: selected.length === 1 && !selected[0]!.locked && (!g || Boolean(g.keepsHandles)),
@@ -617,6 +632,7 @@ export default class SceneController implements ToolContext {
   private restoreCamera() {
     const saved = readSceneCamera(this.sceneId);
     if (saved) {
+      this.tilted.value = saved.tilt > 0;
       this.renderer.setCamera(saved);
       return;
     }
@@ -637,11 +653,12 @@ export default class SceneController implements ToolContext {
   /** Show everything in the scene, or the origin at 100% if it's empty, in the space the chrome leaves clear. */
   fit() {
     const { width, height } = this.renderer.size;
+    const { tilt } = this.renderer.camera;
     const inset = this.renderer.insets();
     const w = Math.max(1, width - inset.left - inset.right);
     const h = Math.max(1, height - inset.top);
     const b = bounds(this.elements);
-    const camera = b ? fitCamera(b, w, h) : { x: w / 2, y: h / 2, zoom: 1 };
+    const camera = b ? fitCamera(b, w, h, tilt) : { x: w / 2, y: h / 2, zoom: 1, tilt };
     this.renderer.setCamera({ ...camera, x: camera.x + inset.left, y: camera.y + inset.top });
   }
 
@@ -655,6 +672,47 @@ export default class SceneController implements ToolContext {
 
   zoomTo(zoom: number) {
     this.zoomBy(clampZoom(zoom) / this.renderer.camera.zoom);
+  }
+
+  /** Tilt the view, to see how high things are, or put it back straight above. This device's view alone. */
+  toggleTilt() {
+    // A drag goes by where things showed as it started.
+    if (this.gesture) return;
+    this.tilted.value = !this.tilted.value;
+    if (reducedMotion.matches) {
+      this.finishTilt();
+      return;
+    }
+    cancelAnimationFrame(this.tiltFrame);
+    const from = this.renderer.camera.tilt;
+    const to = this.tilted.value ? TILTED : 0;
+    let start: number | null = null;
+    const step = (now: number) => {
+      start ??= now;
+      const progress = (now - start) / TILT_MS;
+      if (progress >= 1) {
+        this.finishTilt();
+        return;
+      }
+      this.tiltTo(from + (to - from) * easeInOut(progress));
+      this.tiltFrame = requestAnimationFrame(step);
+    };
+    this.tiltFrame = requestAnimationFrame(step);
+  }
+
+  /** Have the view as tilted as it's going to be, at once. */
+  private finishTilt() {
+    cancelAnimationFrame(this.tiltFrame);
+    this.tiltFrame = 0;
+    const tilt = this.tilted.value ? TILTED : 0;
+    if (this.renderer.camera.tilt !== tilt) this.tiltTo(tilt);
+  }
+
+  /** Tilt the view about its middle. */
+  private tiltTo(tilt: number) {
+    const { width, height } = this.renderer.size;
+    this.renderer.setCamera(tiltAt(this.renderer.camera, { x: width / 2, y: height / 2 }, tilt));
+    this.updateOverlay();
   }
 
   /** World point under a client (viewport) point. */
@@ -726,26 +784,41 @@ export default class SceneController implements ToolContext {
     return element.type === "pin" && this.renderer.pinLookOf(element) === "hidden";
   }
 
-  /** Topmost element under p. Locked elements only count when asked. */
-  hitTest(p: Point, includeLocked = false, ignoreTool = false): SceneElement | null {
+  /** Where a pointer at `p` really points: at the token that shows there, or else the ground. */
+  pointed(p: Point): Point {
+    const { elevations } = this.renderer;
+    const token = this.hitTest(p, true, (element) => element.type === "token");
+    return token?.type === "token" && this.renderer.tokenShown(token)
+      ? elevations.level(token, p)
+      : elevations.under({ type: "token" }, p);
+  }
+
+  /** Topmost element under p, of those the tool can pick unless told otherwise. Locked elements only count when asked. */
+  hitTest(p: Point, includeLocked = false, pickable = this.picker()): SceneElement | null {
     const tolerance = 4 / this.renderer.camera.zoom;
-    const pickable = ignoreTool ? () => true : this.picker();
+    const { elevations } = this.renderer;
+    let top: TokenElement | null = null;
     for (let index = this.elements.length - 1; index >= 0; index--) {
       const element = this.elements[index];
       if (!element) continue;
       if (element.locked && !includeLocked) continue;
       if (!pickable(element) || this.hiddenPin(element)) continue;
-      const seen = this.renderer.elevations.seen(element);
-      if (hits({ ...element, x: seen.x, y: seen.y, w: seen.w, h: seen.h }, p, tolerance))
-        return element;
+      // A higher token may be drawn over one it's stacked under.
+      if (top && (element.type !== "token" || elevations.over(element) <= elevations.over(top)))
+        continue;
+      const seen = elevations.seen(element);
+      if (!hits({ ...element, x: seen.x, y: seen.y, w: seen.w, h: seen.h }, p, tolerance)) continue;
+      if (element.type !== "token") return element;
+      top = element;
     }
-    return null;
+    return top;
   }
 
   // Pointer input
 
   private onPointerDown(e: PointerEvent) {
     if (e.button === 2) return;
+    this.finishTilt();
     const screen = this.toScreen(e.clientX, e.clientY);
     const world = toWorld(this.renderer.camera, screen);
     this.countPress(e, screen);
@@ -807,7 +880,7 @@ export default class SceneController implements ToolContext {
     const now = performance.now();
     if (this.presence && now - this.lastCursor > 50) {
       this.lastCursor = now;
-      this.presence.setCursor(world);
+      this.presence.setCursor(this.pointed(world));
     }
 
     if (g) {
@@ -999,22 +1072,6 @@ export default class SceneController implements ToolContext {
         } else this.selection.value = [];
         return true;
       }
-      case "ArrowUp":
-      case "ArrowDown":
-      case "ArrowLeft":
-      case "ArrowRight": {
-        const step = e.shiftKey ? cellOr(this.renderer.grid, 10) : 1;
-        const nudge = ARROW_NUDGES[e.key]!;
-        const sel = this.selected().filter((element) => !element.locked);
-        if (sel.length === 0) return false;
-        this.scene.update(
-          sel.map((element) => [
-            element.id,
-            { x: element.x + nudge.x * step, y: element.y + nudge.y * step },
-          ]),
-        );
-        return true;
-      }
       case "=":
       case "+": {
         this.zoomBy(1.25);
@@ -1026,6 +1083,9 @@ export default class SceneController implements ToolContext {
         return true;
       }
     }
+    // Arrows on a number pad are only known by what they type.
+    const direction = MOVE_KEYS[e.code] ?? MOVE_KEYS[e.key];
+    if (direction && !e.altKey) return this.moveSelected(direction, e.shiftKey);
     // By key position, so Shift + digit works on any keyboard layout.
     if (e.shiftKey && e.code === "Digit0") {
       this.zoomTo(1);
@@ -1048,6 +1108,22 @@ export default class SceneController implements ToolContext {
   }
 
   // Edits, for menus and shortcuts
+
+  /** Move what's selected, all but locked elements, by one cell, or by a pixel if `fine`; false if there's nothing to move. */
+  private moveSelected(direction: Direction, fine: boolean): boolean {
+    const moving = this.selected().filter((element) => !element.locked);
+    const [first] = moving;
+    if (!first) return false;
+    // Everything takes the first one's step, so what's selected keeps its arrangement.
+    const { halfCells, rows } = gridStep(direction, false, 0);
+    const by = fine
+      ? { x: halfCells / 2, y: rows }
+      : cellMove(this.renderer.grid, first, direction);
+    this.scene.update(
+      moving.map((element) => [element.id, { x: element.x + by.x, y: element.y + by.y }]),
+    );
+    return true;
+  }
 
   remove(ids: string[]) {
     const removable = ids.filter((id) => this.byId.get(id)?.locked === false);

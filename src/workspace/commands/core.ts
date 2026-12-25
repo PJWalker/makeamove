@@ -8,6 +8,7 @@ import {
   IconRelationships,
   IconSettings,
   IconSidebarHide,
+  IconTilt,
   IconUndo,
 } from "../../ui/icons";
 import { goToCampaign } from "../../navigation/router";
@@ -79,6 +80,22 @@ export const fitToScene = command({
   section: "arrange",
   menu: { canvas: () => [{ params: undefined }] },
   run: (context) => context.canvas.canvasCommands.value?.controller.fit(),
+});
+
+export const tiltView = command({
+  id: "view.tilt",
+  params: isNothing,
+  title: "Tilt View",
+  aliases: ["3d view", "top down", "reset tilt", "angle", "perspective"],
+  keys: ["T"],
+  icon: IconTilt,
+  transact: false,
+  checked: (context) => context.canvas.canvasCommands.value?.controller.tilted.value ?? false,
+  available: (context) => context.canvas.canvasCommands.value !== null || "Open a scene first",
+  offers: () => [{ params: undefined }],
+  section: "arrange",
+  menu: { canvas: () => [{ params: undefined }] },
+  run: (context) => context.canvas.canvasCommands.value?.controller.toggleTilt(),
 });
 
 export const toggleAutohide = command({
@@ -200,6 +217,7 @@ export const coreCommands = [
   undo,
   redo,
   fitToScene,
+  tiltView,
   toggleAutohide,
   openSettings,
   openRelationships,
