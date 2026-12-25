@@ -1,4 +1,3 @@
-import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
 

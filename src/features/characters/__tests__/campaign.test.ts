@@ -1,4 +1,3 @@
-import "fake-indexeddb/auto";
 import { describe, expect, it } from "vite-plus/test";
 
 import { Campaign, createCampaign } from "../../../campaign/campaign";
