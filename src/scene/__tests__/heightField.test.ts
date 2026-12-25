@@ -82,15 +82,15 @@ describe("finding heights in a map's image", () => {
 });
 
 describe("placing a height map on screen", () => {
-  it("finds each place on screen in the height map", () => {
-    const camera = { x: 75, y: -40, zoom: 1.5 };
+  it.each([0, 0.4])("finds each place on screen in the height map, tilted by %f", (tilt) => {
+    const camera = { x: 75, y: -40, zoom: 1.5, tilt };
     const place = reliefPlace(
       { t: map, field, peak: 10, base: 0 },
       {
         camera,
         size: { width: 800, height: 600 },
         heightsShown: true,
-        elevations: { slope: 0 },
+        elevations: { slope: 0, lift: 0 },
         grid: { ...DEFAULT_GRID, size: CELL, unit: 5 },
       },
       1,

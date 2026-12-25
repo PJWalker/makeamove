@@ -1,5 +1,6 @@
 import { Mesh, ShaderMaterial, Vector2, Vector4, WebGLCubeRenderTarget } from "three";
 import type { PlaneGeometry, Texture } from "three";
+import { toScreen, zoomDown } from "../../camera";
 import { lampHeight } from "../../figure";
 import { leanOf } from "../../relief";
 import { lightReach } from "../../vision";
@@ -32,6 +33,7 @@ export default class Lamp {
     uPixels: { value: new Vector2(1, 1) },
     uMiddle: { value: new Vector2() },
     uSlope: { value: 0 },
+    uSteep: { value: 0 },
   };
   readonly cut: Mesh<PlaneGeometry, ShaderMaterial>;
   readonly wash: Mesh<PlaneGeometry, ShaderMaterial>;
@@ -56,7 +58,6 @@ export default class Lamp {
     o: { heights: Texture; pixels: Vector2; look: (from: LampView) => void },
   ) {
     const u = this.uniforms;
-    const { x: cx, y: cy, zoom } = scene.camera;
     const { at, bright, dim } = lamp;
     const reach = lightReach(bright, dim);
     // A lamp on a token is carried, unless it's been put above or below them: it's as high over
@@ -79,13 +80,16 @@ export default class Lamp {
         Math.hypot(f.x - at.x, f.y - at.y) - radiusOf(f) < reach,
     );
     const from = { x: at.x, y: at.y, height };
-    // Room for what's lit to lean out on high ground, as far as it can.
-    const { middle, slope, tallest } = scene.ground;
-    const most = leanOf(Math.max(tallest, ...scene.figures.map((f) => f.plane)), slope);
+    // Room for what's lit to lean out and lift on high ground, as far as it can.
+    const { middle, slope, steep, tallest } = scene.ground;
+    const top = Math.max(tallest, ...scene.figures.map((f) => f.plane));
+    const most = leanOf(top, slope);
     const span = reach + most * (Math.hypot(at.x - middle.x, at.y - middle.y) + reach * 2);
-    u.uBox.value.set(at.x - span, at.y - span, span * 2, span * 2);
+    const up = top * steep;
+    u.uBox.value.set(at.x - span, at.y - span - up, span * 2, span * 2 + up);
     u.uMiddle.value.set(middle.x, middle.y);
     u.uSlope.value = slope;
+    u.uSteep.value = steep;
     u.uLamp.value.set(at.x, at.y, height, lamp.radius);
     u.uFalloff.value = [bright, dim, lamp.level];
     u.uColour.value = lamp.colour;
@@ -110,9 +114,10 @@ export default class Lamp {
       this.viewed = key;
     }
     u.uDistances.value = this.views?.texture ?? null;
+    const centre = toScreen(scene.camera, { x: at.x, y: at.y - up / 2 });
     for (const mesh of [this.cut, this.wash]) {
-      mesh.position.set(at.x * zoom + cx, -(at.y * zoom + cy), 0);
-      mesh.scale.set(span * 2 * zoom, span * 2 * zoom, 1);
+      mesh.position.set(centre.x, -centre.y, 0);
+      mesh.scale.set(span * 2 * scene.camera.zoom, (span * 2 + up) * zoomDown(scene.camera), 1);
     }
   }
 

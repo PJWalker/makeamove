@@ -137,7 +137,11 @@ export function buildMapView(
     relief,
     track: (state, resolution) => {
       if (!root.visible) return;
-      if (tiled) tiled.show(mapViewport(size, tiled, state.camera, state.size, resolution));
+      // With the view tilted, high ground shows from under the bottom of the screen.
+      const { tallest, lift } = state.elevations;
+      const { width, height } = state.size;
+      const screen = { width, height: height + tallest * lift };
+      if (tiled) tiled.show(mapViewport(size, tiled, state.camera, screen, resolution));
       relief.track(size, state, resolution);
     },
   };

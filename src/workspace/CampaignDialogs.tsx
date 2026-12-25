@@ -251,6 +251,7 @@ const SHORTCUTS: [string, string][] = [
   ["Scroll / pinch", "Zoom (trackpads: two fingers pan)"],
   ["⇧1", "Fit the scene"],
   ["⇧0", "Zoom to 100%"],
+  ["T", "Tilt the view, or go back to top down"],
   ["Ctrl/⌘ + Z", "Undo your last change"],
   ["Ctrl/⌘ + ⇧Z", "Redo"],
   ["Ctrl/⌘ + D", "Duplicate"],

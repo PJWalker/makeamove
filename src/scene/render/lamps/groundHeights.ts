@@ -10,7 +10,8 @@ import { FLAT, HIGHER } from "./blending";
 import type { Lit } from "./figures";
 
 /** Heights tried between a map's highest ground and its lowest, and halvings that then pin it down. */
-const STEPS = "32";
+const LEAST_STEPS = 32;
+const MOST_STEPS = 64;
 const REFINES = "4";
 
 const vertexShader = /* glsl */ `
@@ -31,9 +32,11 @@ uniform vec3 uDown;
 uniform float uSlope;
 uniform float uBase;
 uniform float uPeak;
+uniform float uLift;
+uniform float uSteps;
 
 vec2 traceBack(vec2 at, float height) {
-  return uMiddle + (at - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, height * uSlope));
+  return uMiddle + (at + vec2(0.0, height * uLift) - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, height * uSlope));
 }
 
 // Whether the ground under p reaches up to a height.
@@ -47,8 +50,8 @@ void main() {
   vec2 screen = vec2(vUv.x, 1.0 - vUv.y) * uSize;
   float above = uBase + uPeak;
   float below = -1.0;
-  for (int i = 0; i <= ${STEPS}; i++) {
-    float h = uBase + uPeak * (1.0 - float(i) / ${STEPS}.0);
+  for (int i = 0; i <= ${String(MOST_STEPS)}; i++) {
+    float h = uBase + uPeak * max(0.0, 1.0 - float(i) / uSteps);
     if (reaches(traceBack(screen, h), h)) { below = h; break; }
     above = h;
   }
@@ -75,6 +78,8 @@ function groundMesh(quad: PlaneGeometry) {
         uSlope: { value: 0 },
         uBase: { value: 0 },
         uPeak: { value: 0 },
+        uLift: { value: 0 },
+        uSteps: { value: 1 },
       },
       vertexShader,
       fragmentShader,
@@ -130,6 +135,9 @@ export default class GroundHeights {
       u["uSlope"]!.value = ground.slope;
       u["uBase"]!.value = map.base;
       u["uPeak"]!.value = map.peak;
+      u["uLift"]!.value = ground.lift;
+      // Further up the screen takes a closer look.
+      u["uSteps"]!.value = Math.min(MOST_STEPS, Math.max(LEAST_STEPS, map.peak * ground.lift));
     }
   }
 

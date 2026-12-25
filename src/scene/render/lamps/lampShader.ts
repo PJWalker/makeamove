@@ -36,9 +36,10 @@ uniform float uRange;
 uniform float uNearest;
 // How high what's drawn at each pixel stands, and how high it's drawn as being.
 uniform sampler2D uHeights;
-// What everything leans out from, and how much further for each px it's up.
+// What everything leans out from, how much further for each px it's up, and how far that lifts it.
 uniform vec2 uMiddle;
 uniform float uSlope;
+uniform float uSteep;
 uniform vec2 uPixels;
 ${WALL_SHADE_GLSL}
 float lightAlpha(float d) {
@@ -91,7 +92,7 @@ float figureShade(vec3 p) {
 void main() {
   vec2 heights = texture2D(uHeights, gl_FragCoord.xy / uPixels).rg;
   // Where what's drawn here really is (traceBack in relief.ts).
-  vec2 world = uMiddle + (vWorld - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, heights.g * uSlope));
+  vec2 world = uMiddle + (vWorld + vec2(0.0, heights.g * uSteep) - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, heights.g * uSlope));
   float light = lightAlpha(distance(world, uLamp.xy)) * mix(0.8, 1.0, uFalloff.z);
   if (light <= 0.0) discard;
   float hid = 0.0;

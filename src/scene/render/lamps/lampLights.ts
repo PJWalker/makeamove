@@ -9,11 +9,12 @@ import {
   WebGLRenderTarget,
 } from "three";
 import type { OrthographicCamera, WebGLRenderer } from "three";
-import { CUT, FLAT } from "./blending";
+import { FLAT } from "./blending";
 import Crowd from "./crowd";
 import type { Lit } from "./figures";
 import HeightMap from "./heightMap";
 import Lamp from "./lamp";
+import LitCut from "./litCut";
 
 /*
  * Lamps, in three dimensions. Each token is a figure standing on the map (or
@@ -45,7 +46,7 @@ export default class LampLights {
   /** The darkness as it's put together, apart from the rest so that cutting only cuts it. */
   private readonly darkness = new WebGLRenderTarget(1, 1, { depthBuffer: false });
   private readonly cuts = new Scene();
-  private readonly lit: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  private readonly lit = new LitCut(this.quad);
   private readonly pixels = new Vector2();
 
   constructor() {
@@ -59,8 +60,7 @@ export default class LampLights {
         toneMapped: false,
       }),
     );
-    this.lit = new Mesh(quad, new MeshBasicMaterial({ ...FLAT, ...CUT, toneMapped: false }));
-    this.cuts.add(this.lit);
+    this.cuts.add(this.lit.mesh);
   }
 
   /** Light the scene. */
@@ -79,7 +79,7 @@ export default class LampLights {
 
     renderer.getDrawingBufferSize(this.pixels);
     this.heights.target.setSize(this.pixels.x, this.pixels.y);
-    if (lamps.length > 0) this.heights.draw(renderer, camera, scene);
+    if (lamps.length > 0 || scene.lit) this.heights.draw(renderer, camera, scene);
     for (const lamp of lamps) {
       let drawn = this.lamps.get(lamp.id);
       if (!drawn) {
@@ -99,16 +99,12 @@ export default class LampLights {
     }
     if (orders.dark !== null) {
       const { right: width, bottom } = camera;
-      for (const mesh of [this.dark, this.lit]) {
+      for (const mesh of [this.dark, this.lit.mesh]) {
         mesh.position.set(width / 2, bottom / 2, 0);
         mesh.scale.set(width, -bottom, 1);
       }
       this.dark.renderOrder = orders.dark;
-      this.lit.visible = scene.lit !== null;
-      if (this.lit.material.map !== scene.lit) {
-        this.lit.material.map = scene.lit;
-        this.lit.material.needsUpdate = true;
-      }
+      this.lit.follow(scene, { texture: this.heights.target.texture, pixels: this.pixels });
       this.darkness.setSize(this.pixels.x, this.pixels.y);
       renderer.setClearColor(0x00_00_00, scene.dark);
       renderer.setRenderTarget(this.darkness);
@@ -125,6 +121,6 @@ export default class LampLights {
     this.darkness.dispose();
     this.quad.dispose();
     this.dark.material.dispose();
-    this.lit.material.dispose();
+    this.lit.dispose();
   }
 }

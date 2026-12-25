@@ -79,6 +79,20 @@ export const STEPS: readonly Step[] = [
     anchors: [{ ui: "token-movement" }, { tool: "select" }],
   },
   {
+    id: "tilt",
+    section: "Playing",
+    title: "See How High It Flies",
+    text: "Press T to tilt the view. The Hero now shows up over the map, with a line down to the spot it's flying over. Only you see it that way.",
+    goal: { kind: "tilted" },
+  },
+  {
+    id: "untilt",
+    section: "Playing",
+    title: "Look Straight Down",
+    text: "You can move, draw and measure while the view's tilted, just as you did before. Once you've had a look around, press T again to go back to looking straight down.",
+    goal: { kind: "tilted" },
+  },
+  {
     id: "palette",
     section: "Playing",
     title: "Say What to Do",

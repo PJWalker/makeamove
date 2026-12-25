@@ -2,6 +2,7 @@ import type { Container } from "pixi.js";
 import { knownHeights, loadHeights } from "../../media/heights";
 import type { HeightField } from "../../media/heights";
 import type { PeerBlobs } from "../../media/images";
+import { zoomDown } from "../camera";
 import type { Camera } from "../camera";
 import { peakOf } from "../heightField";
 import { leanOf } from "../relief";
@@ -18,14 +19,15 @@ type Relief = Pick<MapElement, "elevation" | "peak" | "relief">;
 /** From a place on screen (x, y, 1) to how far across a map drawn as `t` it is, 0 to 1, and how far down. */
 export function onMap(t: Transform, camera: Camera): Pick<ReliefPlace, "across" | "down"> {
   const { zoom } = camera;
+  const down = zoomDown(camera);
   const cos = Math.cos(t.rot);
   const sin = Math.sin(t.rot);
   // From the map's middle, in the world, back along its own two sides.
   const x0 = camera.x / zoom + t.x;
-  const y0 = camera.y / zoom + t.y;
+  const y0 = camera.y / down + t.y;
   return {
-    across: [cos / (zoom * t.w), sin / (zoom * t.w), HALF - (cos * x0 + sin * y0) / t.w],
-    down: [-sin / (zoom * t.h), cos / (zoom * t.h), HALF - (cos * y0 - sin * x0) / t.h],
+    across: [cos / (zoom * t.w), sin / (down * t.w), HALF - (cos * x0 + sin * y0) / t.w],
+    down: [-sin / (zoom * t.h), cos / (down * t.h), HALF - (cos * y0 - sin * x0) / t.h],
   };
 }
 
@@ -33,7 +35,7 @@ export function onMap(t: Transform, camera: Camera): Pick<ReliefPlace, "across" 
 export function reliefPlace(
   { t, field, peak, base }: { t: Transform; field: { width: number }; peak: number; base: number },
   state: Pick<RenderState, "camera" | "grid" | "heightsShown" | "size"> & {
-    elevations: { slope: number };
+    elevations: { slope: number; lift: number };
   },
   resolution: number,
 ): ReliefPlace {
@@ -43,13 +45,16 @@ export function reliefPlace(
   const lean = (height: number) => leanOf(height, elevations.slope);
   return {
     ...onMap(t, camera),
-    middle: { x: size.width / 2, y: size.height / 2 },
-    // `t` has already leaned with the lowest ground, so this is the rest of the way.
+    // `t` has already leaned and lifted with the lowest ground, so this is the rest of the way.
+    middle: { x: size.width / 2, y: size.height / 2 - base * elevations.lift },
     lean: (1 + lean(base + tall)) / (1 + lean(base)) - 1,
+    lift: tall * elevations.lift,
     peak: tall * zoom,
+    lowest: 0,
     sample: (t.w / field.width) * zoom,
     resolution,
     tinted: heightsShown,
+    shaded: true,
   };
 }
 

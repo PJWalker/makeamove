@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { XmlElement, XmlText } from "yjs";
 import { Campaign } from "../../campaign/campaign";
 import { campaignUiDbName as campaignUiDatabaseName } from "../../campaign/storage";
+import { store } from "../../lib/store";
 import { LocalDoc as LocalDocument } from "../../data/localDoc";
 import { device } from "../../platform/device";
 import { SceneDoc as SceneDocument } from "../../scene/sceneDoc";
@@ -69,6 +70,7 @@ describe("the tutorial's steps", () => {
 
 const world = (patch: Partial<World> = {}): World => ({
   tool: "select",
+  tilted: false,
   tally: { drawing: 1, roll: 0 },
   pieces: {
     hero: { x: 0, y: 0, locked: false, open: false },
@@ -152,12 +154,21 @@ describe("the tutorial campaign", () => {
     const stop = watchWorld(context, progress, (w) => seen.push(w));
     expect(seen.at(-1)!.pieces).toEqual({});
 
-    context.canvas.canvasCommands.set({ sceneId: progress.sceneId, scene } as CanvasCommands);
+    const tilted = store(false);
+    context.canvas.canvasCommands.set({
+      sceneId: progress.sceneId,
+      scene,
+      controller: { tilted },
+    } as CanvasCommands);
     expect(seen.at(-1)!.tally).toMatchObject({ drawing: 0, token: 3, light: 1 });
     scene.update([[progress.pieces.hero!, { x: 0 }]]);
     expect(seen.at(-1)!.pieces.hero).toMatchObject({ x: 0 });
     context.tools.activeTool.set("pan");
     expect(seen.at(-1)!.tool).toBe("pan");
+
+    expect(seen.at(-1)!.tilted).toBe(false);
+    tilted.set(true);
+    expect(seen.at(-1)!.tilted).toBe(true);
 
     const beforeNotes = seen.at(-1)!;
     context.campaign.characters.set("hero", { name: "Hero" });
