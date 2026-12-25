@@ -240,7 +240,13 @@ function useAskStep(campaign: Campaign, characterId: string, moveId: string) {
   const go = (mode: string) => {
     if (!rollFor(mode).ready) return;
     const choice = choiceOf(ask, check, draft, difficulty, mode);
-    void context.execute(makeMove, { characterId: c.id, move, choice, targets });
+    void context.execute(makeMove, {
+      characterId: c.id,
+      move,
+      choice,
+      targets,
+      area: request?.area,
+    });
     campaign.moves.ask(null);
   };
   const rollBonuses = new Set(draft.rollBonuses);

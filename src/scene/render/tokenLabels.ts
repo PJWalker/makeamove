@@ -11,7 +11,7 @@ import { downs } from "../downed";
 import { pinInside, pointerToward, unionRect } from "../edgePin";
 import { hoverSpring } from "../conditionLayout";
 import { resolveTokenLabelLayout, zoomTokenBars } from "../tokenLabelLayout";
-import type { Transform } from "../types";
+import type { SceneElement, Transform } from "../types";
 import { reducedMotion } from "../../ui/transition";
 import { SdfText } from "./sdfText";
 import type { RenderState } from "./state";
@@ -77,7 +77,11 @@ export default class TokenLabelLayer {
    * out, and only the token under the pointer (`hoverToken`) shows them.
    * Tokens out of sight get neither.
    */
-  draw(hoverToken: string | null, pointer: Point | null, unseen: (t: Transform) => boolean) {
+  draw(
+    hoverToken: string | null,
+    pointer: Point | null,
+    unseen: (element: SceneElement) => boolean,
+  ) {
     const s = this.state;
     const cam = s.camera;
     const g = this.bars.clear();
@@ -108,9 +112,9 @@ export default class TokenLabelLayer {
 
     for (const element of s.elements) {
       if (element.type !== "token" || s.hidden.has(element.id)) continue;
-      const t = s.previews.get(element.id) ?? element;
+      const t = s.elevations.seen(element);
       // Out of sight: no name or bars to give it away.
-      if (unseen(t)) continue;
+      if (unseen(element)) continue;
       const screenW = t.w * cam.zoom;
       const allStats =
         !element.hideBars && element.characterId ? this.statsFor(element.characterId) : [];

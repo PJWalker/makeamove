@@ -123,6 +123,8 @@ export interface MoveMessage extends Base {
   characterId: string;
   characterName: string;
   targets?: MoveTarget[];
+  /** The area it was aimed with, as its shape's id on the scene. */
+  area?: string;
   roll?: Roll;
   /** The check's result, by the system's id for it ("strong"). */
   result?: string;

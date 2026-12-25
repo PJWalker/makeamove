@@ -23,6 +23,7 @@ import useSceneClipboard from "./useSceneClipboard";
 import { PinPicker } from "./PinPicker";
 import SpeechBubbles from "./SpeechBubbles";
 import {
+  useDoorLearning,
   useExploring,
   useFog,
   useLighting,
@@ -32,6 +33,7 @@ import {
   useSceneShortcuts,
   useSceneTargeting,
   useSheetOnTokenSelect,
+  useSpectacle,
   useTextRequests,
 } from "./useSceneCanvas";
 
@@ -92,6 +94,8 @@ function SceneCanvas({ campaign, sceneId }: { campaign: Campaign; sceneId: strin
   useLighting(campaign, controller);
   useFog(campaign, controller);
   useExploring(campaign, controller);
+  useDoorLearning(campaign, controller);
+  useSpectacle(campaign, controller);
   const [pinRequest, setPinRequest] = usePins(controller);
   const {
     ctx,

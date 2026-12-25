@@ -2,6 +2,8 @@ import type { PeerBlobs } from "../../media/images";
 import type { Camera } from "../camera";
 import type { Grid } from "../grid";
 import type { SceneElement, Transform } from "../types";
+import type { Elevations } from "./elevations";
+import type { Motions } from "./motions";
 
 /** The parts of the picture that can be marked for redrawing (see SceneRenderer.invalidate). */
 export type RenderPart =
@@ -25,6 +27,16 @@ export interface RenderState {
   readonly byId: ReadonlyMap<string, SceneElement>;
   /** Live transforms while dragging. */
   readonly previews: ReadonlyMap<string, Transform>;
+  /** Where an element is now, on the map: where it's being dragged, on its way there, or where it is. See `elevations.seen` for where that shows. */
+  place(element: SceneElement): Transform;
+  /** What's moving, arriving and leaving. */
+  readonly motions: Motions;
+  /** How high everything is, and where that makes it show. */
+  readonly elevations: Elevations;
+  /** Whether maps' heights show, tinted: while the GM works on them. */
+  readonly heightsShown: boolean;
+  /** How many times heights being painted have changed. */
+  readonly heightsPainted: number;
   /** Elements hidden for now, such as text while it's edited. */
   readonly hidden: ReadonlySet<string>;
   /** Parts of the canvas covered by UI, in screen px. */

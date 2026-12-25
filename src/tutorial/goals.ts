@@ -10,8 +10,14 @@ import { evaluateGoal } from "./goalEval";
  * there.
  */
 
-/** The things the tutorial counts: each kind of scene element, chat messages, rolls and note pages. */
-export type Tally = SceneElement["type"] | "character-note" | "message" | "note" | "roll";
+/** The things the tutorial counts: each kind of scene element, maps with a height map, chat messages, rolls and note pages. */
+export type Tally =
+  | SceneElement["type"]
+  | "character-note"
+  | "message"
+  | "note"
+  | "relief"
+  | "roll";
 
 export type Goal =
   | { kind: "elevated"; piece: PieceKey }
@@ -27,6 +33,8 @@ export type Goal =
   | { kind: "opened"; piece: PieceKey }
   /** Nothing to do: the player reads, then presses Next. */
   | { kind: "read" }
+  /** Change how one of the dungeon's pieces moves. */
+  | { kind: "restyled"; piece: PieceKey }
   /** Pick a tool. */
   | { kind: "tool"; tool: ToolId };
 
@@ -36,7 +44,10 @@ export interface PieceState {
   y: number;
   locked: boolean;
   open: boolean;
+  /** The height it's been given, or -1 if it's at rest. */
   elevation?: number;
+  /** How it moves: walking, flying and so on. */
+  moveStyle?: string;
 }
 
 /**
@@ -72,17 +83,19 @@ function pieceSnapshot(goal: Goal, before: World, now: World) {
       beforeOpen: false,
       beforeLocked: false,
       beforeElevation: 0,
+      beforeStyle: "",
       hasNowPiece: false,
       nowX: 0,
       nowY: 0,
       nowOpen: false,
       nowLocked: false,
       nowElevation: 0,
+      nowStyle: "",
     };
   }
   const was = before.pieces[goal.piece];
   const is = now.pieces[goal.piece];
-  const empty = { x: 0, y: 0, open: false, locked: false, elevation: 0 };
+  const empty = { x: 0, y: 0, open: false, locked: false, elevation: 0, moveStyle: "" };
   const beforePiece = was ?? empty;
   const nowPiece = is ?? empty;
   return {
@@ -92,12 +105,14 @@ function pieceSnapshot(goal: Goal, before: World, now: World) {
     beforeOpen: beforePiece.open,
     beforeLocked: beforePiece.locked,
     beforeElevation: beforePiece.elevation ?? 0,
+    beforeStyle: beforePiece.moveStyle ?? "",
     hasNowPiece: is !== undefined,
     nowX: nowPiece.x,
     nowY: nowPiece.y,
     nowOpen: nowPiece.open,
     nowLocked: nowPiece.locked,
     nowElevation: nowPiece.elevation ?? 0,
+    nowStyle: nowPiece.moveStyle ?? "",
   };
 }
 

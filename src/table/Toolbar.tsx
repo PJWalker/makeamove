@@ -11,8 +11,7 @@ import type { Store } from "../lib/store";
 import { startReorder } from "../ui/reorder";
 import scrollSideways from "../ui/wheel";
 import { PEN_WIDTH_RANGE, SMART_SHAPES, PEN_LAYERS, penLayerFor } from "../scene/tools";
-import type { LightToolMode, ToolId } from "../scene/tools";
-import { AREA_COLOURS } from "../scene/types";
+import type { ToolId } from "../scene/tools";
 import Button from "../ui/Button";
 import ColourPicker from "../ui/ColourPicker";
 import { Segmented } from "../ui/Segmented";
@@ -27,6 +26,8 @@ import { selectTool } from "../workspace/commands/core";
 import { menuFor } from "../workspace/commands/views";
 import EffectSightToggles from "./effectOptions";
 import { EFFECT_OPTIONS, FOG_FORCE_OPTIONS, SHAPE_OPTIONS } from "./effectOptionsData";
+import HeightOptions from "./HeightOptions";
+import LightOptions from "./LightOptions";
 import TextStyleFields from "./TextStyleFields";
 import { useDockStripLayout } from "./dockStrip";
 import SelectOptions from "./SelectOptions";
@@ -53,7 +54,9 @@ function inOrder(tools: typeof TOOLS, order: ToolId[]) {
   return [...tools].sort((a, b) => rank(a.id) - rank(b.id));
 }
 
-const TOOL_OPTIONS: Partial<Record<ToolId, "effect" | "fog" | "light" | "pen" | "select">> = {
+const TOOL_OPTIONS: Partial<
+  Record<ToolId, "effect" | "fog" | "height" | "light" | "pen" | "select">
+> = {
   select: "select",
   draw: "pen",
   shape: "pen",
@@ -61,6 +64,7 @@ const TOOL_OPTIONS: Partial<Record<ToolId, "effect" | "fog" | "light" | "pen" | 
   light: "light",
   effect: "effect",
   fog: "fog",
+  height: "height",
 };
 
 function useShownTool(activeTool: Store<ToolId>): ToolId {
@@ -149,6 +153,7 @@ function Toolbar({ isGm }: { isGm: boolean }) {
         {TOOL_OPTIONS[tool] === "light" && <LightOptions />}
         {TOOL_OPTIONS[tool] === "effect" && <EffectOptions />}
         {TOOL_OPTIONS[tool] === "fog" && <FogOptions />}
+        {TOOL_OPTIONS[tool] === "height" && <HeightOptions />}
       </div>
     </div>
   );
@@ -369,30 +374,6 @@ function PenOptions({ tool, isGm }: { tool: ToolId; isGm: boolean }) {
   );
 }
 
-const LIGHT_MODES: { id: LightToolMode; label: string }[] = [
-  { id: "lamp", label: "Lamp" },
-  { id: "light", label: "Area of light" },
-  { id: "dark", label: "Area of dark" },
-];
-
-/** What the Lights tool places. */
-function LightOptions() {
-  const context = useCampaign();
-  const mode = useQuery(context.tools.lightTool);
-  return (
-    <fieldset className="tool-settings" aria-label="Lights">
-      <Segmented
-        label="Place"
-        value={mode}
-        options={LIGHT_MODES.map((m) => ({ ...m, icon: <LightGlyph mode={m.id} /> }))}
-        onChange={(mode) => {
-          context.tools.lightTool.set(mode);
-        }}
-      />
-    </fieldset>
-  );
-}
-
 /** What the Effects tool puts down: the effect, its colour, light and sight, and the shape of its zone. */
 function EffectOptions() {
   const context = useCampaign();
@@ -456,41 +437,6 @@ function FogOptions() {
         }}
       />
     </fieldset>
-  );
-}
-
-const ink = (colour: string) => `var(--glyph-ink, ${colour})`;
-
-/**
- * A small picture of what the Lights tool places, for its button. Drawn in its
- * own colours, or the selected segment's ink when chosen (--glyph-ink, Segmented.css).
- */
-function LightGlyph({ mode }: { mode: LightToolMode }) {
-  if (mode === "lamp") {
-    return (
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <circle
-          cx="9"
-          cy="9"
-          r="7.5"
-          style={{ fill: "none", stroke: ink("#ffd27a") }}
-          strokeOpacity="0.5"
-          strokeWidth="1.5"
-        />
-        <circle cx="9" cy="9" r="3.5" style={{ fill: ink("#ffd27a") }} />
-      </svg>
-    );
-  }
-  const colour = AREA_COLOURS[mode];
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <polygon
-        points="2,5 11,2 16,10 9,16 3,12"
-        style={{ fill: ink(mode === "dark" ? "#000" : colour), stroke: ink(colour) }}
-        fillOpacity={mode === "dark" ? 0.6 : 0.35}
-        strokeWidth="1.5"
-      />
-    </svg>
   );
 }
 

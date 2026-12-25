@@ -4,7 +4,9 @@ import type {
   EntityGraphic,
   EntityGraphicRef as EntityGraphicReference,
 } from "../media/images";
+import type { DoorKnown } from "./doorRules";
 import type { ElementLayer } from "./fog";
+import type { MoveStyle } from "./moveTime";
 
 /*
  * Scene elements as plain values. Each is stored as a Y.Map of these fields
@@ -47,12 +49,22 @@ interface Base extends Transform {
   name?: string;
   /** Hidden from players: only the GM sees it, faded. */
   hidden?: boolean;
+  /**
+   * How high it is over the scene's floor, in the grid's distance units, if it isn't at rest:
+   * on the ground beneath it or, for a lamp, hanging over that (elevation.ts). A map's lifts
+   * all its ground. Areas, fog and walls reach every height, so have none.
+   */
+  elevation?: number;
   createdBy: string;
 }
 
 export interface MapElement extends Base {
   type: "map";
   image: BlobReference;
+  /** Its height map (media/heights.ts), if it has one: how high each part of it is, up to its peak. */
+  relief?: BlobReference;
+  /** How tall the highest ground of its height map is, in the grid's distance units. */
+  peak?: number;
 }
 
 /**
@@ -86,8 +98,8 @@ export interface TokenElement extends Base {
   hideName?: boolean;
   /** Hide the bars its character's system shows (HP). */
   hideBars?: boolean;
-  /** Height above the map, in the grid's distance units. Missing means ground level. */
-  elevation?: number;
+  /** How it gets about, which decides how its moves play out. Missing means it walks. */
+  moveStyle?: MoveStyle;
 }
 
 /** A token is only drawn plain if it has an image to show. */
@@ -189,12 +201,14 @@ export interface TextElement extends Base, TextStyle {
 /**
  * A wall (M12): a segment along its length (w) through its centre, at its
  * rotation, that blocks sight and light. A door is a wall the GM can open.
- * Only the GM sees walls.
+ * Only the GM sees walls; players see the doors they know of.
  */
 export interface WallElement extends Base {
   type: "wall";
   door?: boolean;
   open?: boolean;
+  /** Whether players know a door is there, once found or as the GM chose (doorRules.ts). Missing means not found yet. */
+  known?: Exclude<DoorKnown, "unfound">;
 }
 
 /** A light (M12): bright light out to one radius, dim light out to another, in world px. Only the GM sees the lamp itself. */
@@ -302,6 +316,10 @@ export type SceneElement =
   | TextElement
   | TokenElement
   | WallElement;
+
+/** Whether an element is at a height, rather than reaching every height, as what bounds sight, light and fog does. */
+export const hasElevation = ({ type }: Pick<SceneElement, "type">) =>
+  type !== "area" && type !== "fog" && type !== "wall";
 
 /** What callers supply when adding an element; the store fills in the rest. */
 export type NewElement = DistributiveOmit<SceneElement, "createdBy" | "id" | "locked" | "z"> & {

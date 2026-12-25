@@ -14,6 +14,9 @@ function moveSelection(c: ToolContext, start: Point): Gesture {
   const originals = new Map<string, SceneElement>(
     c.selected().flatMap((s) => (s.locked ? [] : [[s.id, s] as const])),
   );
+  // Things follow the pointer by where they show, which for what's off the floor isn't where they are.
+  const { elevations } = c.renderer;
+  const shown = new Map([...originals].map(([id, element]) => [id, elevations.seen(element)]));
   let moved = false;
   const lone = originals.size === 1 ? [...originals.values()][0]! : null;
   const token = lone?.type === "token" ? lone : null;
@@ -33,7 +36,8 @@ function moveSelection(c: ToolContext, start: Point): Gesture {
       moved = true;
       const { grid } = c.renderer;
       for (const [id, element] of originals) {
-        let p = { x: element.x + dx, y: element.y + dy };
+        const from = shown.get(id)!;
+        let p = elevations.under(element, { x: from.x + dx, y: from.y + dy });
         // Tokens snap to the grid; hold Alt to place them freely.
         if (element.type === "token" && !e.altKey)
           p = snapPoint(grid, p, Math.round(element.w / grid.size));

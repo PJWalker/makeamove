@@ -26,10 +26,16 @@
       &:not([data-reveal~="left"]) .sidebar[data-side="left"]:not(:has(:focus-visible)) {
         transform: translateX(calc(var(--autohide-sliver) - var(--dock-l, 48px)));
         pointer-events: none;
+        & > * {
+          pointer-events: none;
+        }
       }
       &:not([data-reveal~="right"]) .sidebar[data-side="right"]:not(:has(:focus-visible)) {
         transform: translateX(calc(var(--dock-r, 48px) - var(--autohide-sliver)));
         pointer-events: none;
+        & > * {
+          pointer-events: none;
+        }
       }
       &:not([data-reveal~="top"]) .toolbar:not(:has(:focus-visible)) {
         transform: translateY(calc(var(--autohide-sliver) - 100%));
