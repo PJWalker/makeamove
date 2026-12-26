@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { HeightField } from "../../media/heights";
 import { ISOMETRIC, riseOf, toScreen } from "../camera";
 import { DEFAULT_GRID } from "../grid";
+import type { Point } from "../grid";
 import { HIGHEST } from "../relief";
 import { Elevations } from "../render/elevations";
 import type { LightElement, MapElement, SceneElement, TokenElement } from "../types";
@@ -62,6 +63,7 @@ function sceneOf(...elements: SceneElement[]) {
     heightsShown: false,
     place: (element: SceneElement) => element,
     heightsOf: () => field,
+    concealed: (_: Point) => false,
   };
   const elevations = new Elevations(scene);
   let now = 0;
@@ -148,5 +150,14 @@ describe("the isometric view", () => {
     const { elevations } = tilted(token);
     const back = elevations.under(token, elevations.seen(token));
     expect(Math.hypot(back.x - token.x, back.y - token.y)).toBeLessThan(0.5);
+  });
+
+  it("points past raised ground that's hidden, at the floor that shows behind it", () => {
+    const { scene, elevations } = tilted();
+    // Shows on the raised half, but it's floor behind that if the raised half isn't there.
+    const top = elevations.onGround({ x: CELL * 6, y: CELL * 5 });
+    expect(elevations.under({ type: "token" }, top).x).toBeCloseTo(CELL * 6, 0);
+    scene.concealed = (p) => p.x > CELL * 5;
+    expect(elevations.under({ type: "token" }, top)).toMatchObject(top);
   });
 });

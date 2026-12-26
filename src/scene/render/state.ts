@@ -4,6 +4,7 @@ import type { Grid } from "../grid";
 import type { SceneElement, Transform } from "../types";
 import type { Elevations } from "./elevations";
 import type { Motions } from "./motions";
+import type UnseenGround from "./unseenGround";
 
 /** The parts of the picture that can be marked for redrawing (see SceneRenderer.invalidate). */
 export type RenderPart =
@@ -33,6 +34,8 @@ export interface RenderState {
   readonly motions: Motions;
   /** How high everything is, and where that makes it show. */
   readonly elevations: Elevations;
+  /** The raised ground that's hidden from this device. */
+  readonly unseenGround: UnseenGround;
   /** Whether maps' heights show, tinted: while the GM works on them. */
   readonly heightsShown: boolean;
   /** How many times heights being painted have changed. */

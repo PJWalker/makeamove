@@ -4,6 +4,7 @@ import { figureHeight } from "../../figure";
 import type { Point } from "../../grid";
 import type { Ground } from "../elevations";
 import type { LampLight } from "../lighting";
+import type UnseenGround from "../unseenGround";
 
 /** How wide a figure is, as a share of its token: creatures don't fill their space. */
 const FIGURE_WIDTH = 0.7;
@@ -26,6 +27,8 @@ export interface Figure {
 /** The ground the lamps shine on, and how what's high leans out from the middle of the view (relief.ts). */
 export interface LitGround {
   maps: readonly Ground[];
+  /** What's hidden of them. */
+  unseen: UnseenGround;
   tallest: number;
   slope: number;
   /** How far up the screen each world px of height lifts it: as how far across the floor that is, and in screen px. */

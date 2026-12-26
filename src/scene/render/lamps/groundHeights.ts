@@ -1,11 +1,12 @@
-import { Group, Mesh, ShaderMaterial, Vector2, Vector3 } from "three";
+import { Group, LinearFilter, Mesh, ShaderMaterial, Vector2, Vector3 } from "three";
 import type { DataTexture, PlaneGeometry } from "three";
 import type { HeightField } from "../../../media/heights";
 import { toScreen } from "../../camera";
 import { MAX_LEAN } from "../../relief";
 import type { Ground } from "../elevations";
 import { onMap } from "../reliefView";
-import { heightTexture } from "../resizableTexture";
+import ResizableTexture, { heightTexture } from "../resizableTexture";
+import type { Unseen } from "../unseenGround";
 import { FLAT, HIGHER } from "./blending";
 import type { Lit } from "./figures";
 
@@ -34,6 +35,9 @@ uniform float uBase;
 uniform float uPeak;
 uniform float uLift;
 uniform float uSteps;
+// What's hidden of the ground, where it's solid, and so is looked past; and whether any is.
+uniform sampler2D uUnseen;
+uniform bool uHides;
 
 vec2 traceBack(vec2 at, float height) {
   return uMiddle + (at + vec2(0.0, height * uLift) - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, height * uSlope));
@@ -43,6 +47,7 @@ vec2 traceBack(vec2 at, float height) {
 bool reaches(vec2 p, float height) {
   vec2 at = vec2(dot(uAcross, vec3(p, 1.0)), dot(uDown, vec3(p, 1.0)));
   if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return false;
+  if (uHides && textureLod(uUnseen, at, 0.0).a > 0.5) return false;
   return uBase + uPeak * textureLod(uField, at, 0.0).r >= height;
 }
 
@@ -80,6 +85,8 @@ function groundMesh(quad: PlaneGeometry) {
         uPeak: { value: 0 },
         uLift: { value: 0 },
         uSteps: { value: 1 },
+        uUnseen: { value: null },
+        uHides: { value: false },
       },
       vertexShader,
       fragmentShader,
@@ -93,6 +100,8 @@ export default class GroundHeights {
   private readonly quad: PlaneGeometry;
   private readonly meshes: ReturnType<typeof groundMesh>[] = [];
   private readonly textures = new Map<HeightField, DataTexture>();
+  /** What's hidden of each map, and which picture of it that was. */
+  private readonly unseen = new Map<string, { texture: ResizableTexture; version: number }>();
   private painted = 0;
 
   constructor(quad: PlaneGeometry) {
@@ -113,6 +122,11 @@ export default class GroundHeights {
       texture.dispose();
       this.textures.delete(field);
     }
+    for (const [id, { texture }] of this.unseen) {
+      if (ground.unseen.of(id)) continue;
+      texture.dispose();
+      this.unseen.delete(id);
+    }
     while (this.meshes.length < ground.maps.length) {
       const mesh = groundMesh(this.quad);
       this.meshes.push(mesh);
@@ -128,6 +142,9 @@ export default class GroundHeights {
       const middle = toScreen(camera, ground.middle);
       const u = mesh.material.uniforms;
       u["uField"]!.value = this.textureOf(map);
+      const unseen = ground.unseen.of(map.id);
+      u["uUnseen"]!.value = unseen && this.unseenOf(map.id, unseen);
+      u["uHides"]!.value = unseen !== null;
       u["uSize"]!.value = new Vector2(size.width, size.height);
       u["uMiddle"]!.value = new Vector2(middle.x, middle.y);
       u["uAcross"]!.value = new Vector3(...across);
@@ -150,8 +167,27 @@ export default class GroundHeights {
     return texture;
   }
 
+  private unseenOf(id: string, { canvas, version }: Unseen): ResizableTexture {
+    let drawn = this.unseen.get(id);
+    if (!drawn) {
+      const texture = new ResizableTexture(canvas());
+      // Down it is down the map, as its heights are.
+      texture.flipY = false;
+      texture.generateMipmaps = false;
+      texture.minFilter = LinearFilter;
+      drawn = { texture, version };
+      this.unseen.set(id, drawn);
+    } else if (drawn.version !== version) {
+      drawn.texture.image = canvas();
+      drawn.texture.needsUpdate = true;
+      drawn.version = version;
+    }
+    return drawn.texture;
+  }
+
   dispose() {
     for (const texture of this.textures.values()) texture.dispose();
+    for (const { texture } of this.unseen.values()) texture.dispose();
     for (const mesh of this.meshes) mesh.material.dispose();
   }
 }

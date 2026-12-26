@@ -4,6 +4,7 @@ import {
   Filter,
   GlProgram,
   GpuProgram,
+  Texture,
   UniformGroup,
 } from "pixi.js";
 import { heightPixels } from "../../media/heights";
@@ -16,7 +17,8 @@ import type { HeightField } from "../../media/heights";
  * For each place on screen it looks from the highest ground down for the
  * first part of the map tall enough to show there (`traceBack` in relief.ts,
  * which this mirrors). High ground also shades itself, and what's beside it,
- * lit from the top left as tokens are.
+ * lit from the top left as tokens are. Ground that's hidden from this device
+ * (unseenGround.ts) is looked past, down to the floor.
  */
 
 // Numbers for the shaders, as they're written there.
@@ -53,10 +55,17 @@ uniform vec4 uView;
 // How tall the highest ground is, and how big a height sample is, in screen px; device px to each screen px;
 // how far up the screen the highest ground is lifted, in screen px
 uniform vec4 uScale;
+// What's hidden of the map, where it's solid; whether any is; and whether to leave it out altogether
+uniform sampler2D uUnseen;
+uniform vec4 uHides;
+
+bool unseen(vec2 at) {
+  return uHides.x > 0.5 && textureLod(uUnseen, at, 0.0).a > 0.5;
+}
 
 float heightAt(vec2 p) {
   vec2 at = vec2(dot(uAcross.xyz, vec3(p, 1.0)), dot(uDown.xyz, vec3(p, 1.0)));
-  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return 0.0;
+  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0 || unseen(at)) return 0.0;
   return mix(uAcross.w, 1.0, textureLod(uHeights, at, 0.0).r);
 }
 
@@ -98,6 +107,10 @@ void main() {
     // The side of raised ground at the very edge of the map is solid, not the edge's own softness.
     if (heightAt(ground) > below + 0.02) { ground = inside(ground); }
   }
+  if (uHides.y > 0.5 && unseen(vec2(dot(uAcross.xyz, vec3(ground, 1.0)), dot(uDown.xyz, vec3(ground, 1.0))))) {
+    finalColor = vec4(0.0);
+    return;
+  }
   vec4 colour = textureLod(uTexture, clamp((ground - uOutputFrame.xy) * uInputSize.zw, uInputClamp.xy, uInputClamp.zw), 0.0);
 
   float here = heightAt(ground);
@@ -136,6 +149,7 @@ struct ReliefUniforms {
   uDown: vec4<f32>,
   uView: vec4<f32>,
   uScale: vec4<f32>,
+  uHides: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> gfu: GlobalFilterUniforms;
 @group(0) @binding(1) var uTexture: texture_2d<f32>;
@@ -143,6 +157,8 @@ struct ReliefUniforms {
 @group(1) @binding(0) var<uniform> relief: ReliefUniforms;
 @group(1) @binding(1) var uHeights: texture_2d<f32>;
 @group(1) @binding(2) var uHeightsSampler: sampler;
+@group(1) @binding(3) var uUnseen: texture_2d<f32>;
+@group(1) @binding(4) var uUnseenSampler: sampler;
 
 struct VertexOutput {
   @builtin(position) position: vec4<f32>,
@@ -157,9 +173,13 @@ fn mainVertex(@location(0) aPosition: vec2<f32>) -> VertexOutput {
   return VertexOutput(vec4<f32>(position, 0.0, 1.0), aPosition * (gfu.uOutputFrame.zw * gfu.uInputSize.zw));
 }
 
+fn unseen(at: vec2<f32>) -> bool {
+  return relief.uHides.x > 0.5 && textureSampleLevel(uUnseen, uUnseenSampler, at, 0.0).a > 0.5;
+}
+
 fn heightAt(p: vec2<f32>) -> f32 {
   let at = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(p, 1.0)), dot(relief.uDown.xyz, vec3<f32>(p, 1.0)));
-  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) { return 0.0; }
+  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0 || unseen(at)) { return 0.0; }
   return mix(relief.uAcross.w, 1.0, textureSampleLevel(uHeights, uHeightsSampler, at, 0.0).r);
 }
 
@@ -205,6 +225,8 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     // The side of raised ground at the very edge of the map is solid, not the edge's own softness.
     if (heightAt(ground) > below + 0.02) { ground = inside(ground); }
   }
+  let onMap = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(ground, 1.0)), dot(relief.uDown.xyz, vec3<f32>(ground, 1.0)));
+  if (relief.uHides.y > 0.5 && unseen(onMap)) { return vec4<f32>(0.0); }
   let at = clamp((ground - gfu.uOutputFrame.xy) * gfu.uInputSize.zw, gfu.uInputClamp.xy, gfu.uInputClamp.zw);
   let colour = textureSampleLevel(uTexture, uSampler, at, 0.0);
 
@@ -267,7 +289,7 @@ export class ReliefFilter extends Filter {
   private readonly heights: BufferImageSource;
   private readonly pixels: Uint8Array;
   /** What the place's uniforms hold, by reference. */
-  private readonly at: Record<"across" | "down" | "scale" | "view", Float32Array>;
+  private readonly at: Record<"across" | "down" | "hides" | "scale" | "view", Float32Array>;
   private readonly place: UniformGroup;
 
   constructor(field: HeightField) {
@@ -292,16 +314,23 @@ export class ReliefFilter extends Filter {
       scaleMode: "linear",
       addressMode: "clamp-to-edge",
     });
-    const at = { across: vec4(), down: vec4(), view: vec4(), scale: vec4() };
+    const at = { across: vec4(), down: vec4(), view: vec4(), scale: vec4(), hides: vec4() };
     const place = new UniformGroup({
       uAcross: asUniform(at.across),
       uDown: asUniform(at.down),
       uView: asUniform(at.view),
       uScale: asUniform(at.scale),
+      uHides: asUniform(at.hides),
     });
     super({
       ...programs,
-      resources: { relief: place, uHeights: heights, uHeightsSampler: heights.style },
+      resources: {
+        relief: place,
+        uHeights: heights,
+        uHeightsSampler: heights.style,
+        uUnseen: Texture.EMPTY.source,
+        uUnseenSampler: Texture.EMPTY.source.style,
+      },
       resolution: "inherit",
       antialias: "inherit",
     });
@@ -317,8 +346,19 @@ export class ReliefFilter extends Filter {
     this.heights.update();
   }
 
-  /** Follow the map to where it is on screen now. */
-  follow(p: ReliefPlace) {
+  /** Look past what `unseen` hides of the map, if anything; `gone` leaves that out altogether, rather than as floor. */
+  private hide(unseen: Texture | null, gone: boolean) {
+    const { source } = unseen ?? Texture.EMPTY;
+    if (this.resources["uUnseen"] !== source) {
+      this.resources["uUnseen"] = source;
+      this.resources["uUnseenSampler"] = source.style;
+    }
+    this.at.hides.set([unseen ? 1 : 0, gone ? 1 : 0, 0, 0]);
+  }
+
+  /** Follow the map to where it is on screen now, and what's hidden of it. */
+  follow(p: ReliefPlace, unseen: Texture | null, gone = false) {
+    this.hide(unseen, gone);
     this.at.across.set([...p.across, p.lowest]);
     this.at.down.set([...p.down, p.shaded ? 1 : 0]);
     this.at.view.set([p.middle.x, p.middle.y, p.lean, p.tinted ? 1 : 0]);
@@ -329,6 +369,14 @@ export class ReliefFilter extends Filter {
   }
 
   free() {
+    // Let go of the textures first, as Pixi has it.
+    const { source } = Texture.EMPTY;
+    Object.assign(this.resources, {
+      uHeights: source,
+      uHeightsSampler: source.style,
+      uUnseen: source,
+      uUnseenSampler: source.style,
+    });
     this.destroy();
     this.heights.destroy();
   }

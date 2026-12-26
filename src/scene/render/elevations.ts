@@ -30,11 +30,24 @@ export const LEVEL: HeightField = { width: 1, height: 1, data: new Uint8Array(1)
 
 /** A map with ground off the floor. */
 export interface Ground {
+  id: string;
   map: Transform;
   field: HeightField;
   /** How high its lowest ground is, and how much higher its highest, in world px. */
   base: number;
   peak: number;
+  /** Whether it's drawn over the fog, so nothing hides it. */
+  overFog: boolean;
+}
+
+/** The highest of `grounds` at `p`; 0, the floor, if there are none. */
+function highestAt(grounds: readonly Ground[], p: Point): number {
+  let highest = 0;
+  for (const { map, field, base, peak } of grounds) {
+    const share = heightAt({ field, map }, p);
+    if (share !== null) highest = Math.max(highest, base + peak * share);
+  }
+  return highest;
 }
 
 /** What decides an element's height, besides where it is. */
@@ -50,6 +63,8 @@ interface RisingScene {
   place: (element: SceneElement) => Transform;
   /** A map's heights as they're drawn now; null if it has none, or they haven't loaded. */
   heightsOf: (mapId: string) => HeightField | null;
+  /** Whether a place is hidden from this device altogether, out of sight or under fog. */
+  concealed: (p: Point) => boolean;
 }
 
 /**
@@ -120,7 +135,16 @@ export class Elevations {
     const base = this.toPx(map.elevation ?? 0);
     const peak = field ? this.toPx(peakOf(map, this.state.grid)) : 0;
     return base + peak > 0
-      ? [{ map: this.state.place(map), field: field ?? LEVEL, base, peak }]
+      ? [
+          {
+            id: map.id,
+            map: this.state.place(map),
+            field: field ?? LEVEL,
+            base,
+            peak,
+            overFog: map.layer === "aboveFog",
+          },
+        ]
       : [];
   }
 
@@ -134,27 +158,32 @@ export class Elevations {
 
   /** How high the ground is at `p`: the highest of the maps there. */
   groundAt(p: Point): number {
-    let highest = 0;
-    for (const { map, field, base, peak } of this.grounds) {
-      const share = heightAt({ field, map }, p);
-      if (share !== null) highest = Math.max(highest, base + peak * share);
-    }
-    return highest;
+    return highestAt(this.grounds, p);
+  }
+
+  /** The same, of the ground that shows: what's hidden is looked past (unseenGround.ts). */
+  private shownGroundAt(p: Point): number {
+    const ground = this.groundAt(p);
+    return ground > 0 && this.state.concealed(p)
+      ? highestAt(
+          this.grounds.filter((g) => g.overFog),
+          p,
+        )
+      : ground;
   }
 
   /** How high something at `p` rests, left to itself. */
-  private restAt(type: SceneElement["type"], p: Point): number {
+  private restAt(type: SceneElement["type"], p: Point, ground = this.groundAt(p)): number {
     if (type === "map") return 0;
-    return this.groundAt(p) + (type === "light" ? lampHeight(cellOf(this.state)) : 0);
+    return ground + (type === "light" ? lampHeight(cellOf(this.state)) : 0);
   }
 
   /** How high something is at `p`, once it's got there. */
-  private targetOf({ type, elevation }: Standing, p: Point): number {
+  private targetOf({ type, elevation }: Standing, p: Point, ground = this.groundAt(p)): number {
     if (!hasElevation({ type })) return 0;
-    if (elevation === undefined) return this.restAt(type, p);
+    if (elevation === undefined) return this.restAt(type, p, ground);
     const own = this.toPx(elevation);
     if (type === "map") return own;
-    const ground = this.groundAt(p);
     return type === "light" ? lampStandsAt(ground, own, cellOf(this.state)) : standsAt(ground, own);
   }
 
@@ -252,7 +281,10 @@ export class Elevations {
     const top = Math.max(this.tallest + hang, own);
     if (top === 0) return p;
     const at = (height: number) => this.traced(p, height);
-    const reaches = (height: number) => this.targetOf(element, at(height)) >= height;
+    const reaches = (height: number) => {
+      const place = at(height);
+      return this.targetOf(element, place, this.shownGroundAt(place)) >= height;
+    };
     let step = 0;
     while (step < STEPS && !reaches(top * (1 - step / STEPS))) step++;
     let below = top * (1 - step / STEPS);

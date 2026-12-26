@@ -8,6 +8,7 @@ import type { Point } from "../grid";
 import { peakOf } from "../heightField";
 import { leanOf } from "../relief";
 import type { MapElement, Transform } from "../types";
+import { LEVEL } from "./elevations";
 import { ReliefFilter } from "./reliefFilter";
 import type { ReliefPlace } from "./reliefFilter";
 import type { RenderState } from "./state";
@@ -62,8 +63,15 @@ export function reliefPlace(
   };
 }
 
+/** Where height maps come from, and what to call once one's here. */
+interface Fetching {
+  peers: PeerBlobs | null;
+  invalidate: () => void;
+}
+
 /** A map's height map as it's drawn: fetched, or shown as it's painted, over the map in `root`. */
 export default class ReliefView {
+  private readonly id: string;
   private readonly root: Container;
   private readonly peers: PeerBlobs | null;
   private readonly invalidate: () => void;
@@ -77,7 +85,9 @@ export default class ReliefView {
   private drawn: HeightField | null = null;
   private stale = false;
 
-  constructor(root: Container, peers: PeerBlobs | null, invalidate: () => void) {
+  constructor(id: string, root: Container, from: Fetching) {
+    const { peers, invalidate } = from;
+    this.id = id;
     this.root = root;
     this.peers = peers;
     this.invalidate = invalidate;
@@ -122,14 +132,19 @@ export default class ReliefView {
   /** Draw the map, placed at `t`, with its heights as seen by the camera now. */
   track(t: Transform, state: RenderState, resolution: number) {
     const { field } = this;
-    const peak = peakOf(this.map, state.grid);
-    if (!field || (peak === 0 && !state.heightsShown)) {
+    const peak = field ? peakOf(this.map, state.grid) : 0;
+    const base = ((this.map.elevation ?? 0) * state.grid.size) / state.grid.unit;
+    const unseen = state.unseenGround.of(this.id)?.texture ?? null;
+    // A map lifted whole leaves out what's hidden, for what's under it to show.
+    const gone = unseen !== null && base > 0;
+    const raised = field !== null && (peak > 0 || state.heightsShown);
+    if (!raised && !gone) {
       this.apply(null);
       return;
     }
-    const filter = this.filterFor(field);
-    const base = ((this.map.elevation ?? 0) * state.grid.size) / state.grid.unit;
-    filter.follow(reliefPlace({ t, field, peak, base }, state, resolution));
+    const heights = field ?? LEVEL;
+    const filter = this.filterFor(heights);
+    filter.follow(reliefPlace({ t, field: heights, peak, base }, state, resolution), unseen, gone);
     this.apply(filter);
   }
 

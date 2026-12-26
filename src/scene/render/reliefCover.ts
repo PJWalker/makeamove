@@ -46,12 +46,19 @@ export default class ReliefCover {
   }
 
   follow(s: RenderState, resolution: number) {
-    if (!this.root.visible) return;
+    if (!this.root.visible) {
+      // Hold on to nothing that may be freed while it's not drawn.
+      this.fit([]);
+      return;
+    }
     const { grounds, slope, lift } = s.elevations;
     const raised = slope === 0 && lift === 0 ? [] : grounds;
     const changed = this.fit(raised);
     for (const [i, ground] of raised.entries())
-      this.over[i]!.filter.follow(coverPlace(ground, s, resolution));
+      this.over[i]!.filter.follow(
+        coverPlace(ground, s, resolution),
+        s.unseenGround.of(ground.id)?.texture ?? null,
+      );
     if (changed) this.root.filters = [this.alone, ...this.over.map((o) => o.filter)];
   }
 

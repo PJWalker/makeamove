@@ -427,6 +427,7 @@ export default class ThreeScene {
     this.lamps.draw(this.renderer, this.camera, {
       ground: {
         maps: elevations.grounds,
+        unseen: this.state.unseenGround,
         tallest: elevations.tallest,
         slope: elevations.slope,
         rise: elevations.rise,
