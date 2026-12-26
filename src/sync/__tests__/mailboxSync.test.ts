@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { IndexeddbPersistence } from "y-indexeddb";
 import { Doc, applyUpdate, encodeStateAsUpdate } from "yjs";
 import type { Mailbox } from "../mailbox";
 import MailboxSync from "../mailboxSync";
@@ -28,6 +29,36 @@ function fakeMailbox() {
     },
     isClosed: () => closed,
   };
+}
+
+/** A mailbox that has answered, and a scene stored on this device with an edit made offline. */
+async function editedOffline(guid: string) {
+  const remote = Symbol("remote");
+  const { mailbox, published, resolveReady } = fakeMailbox();
+  const sync = new MailboxSync(mailbox, remote);
+  resolveReady();
+  await Promise.resolve();
+  const stored = new Doc({ guid });
+  const saved = new IndexeddbPersistence(guid, stored);
+  await saved.whenSynced;
+  stored.getMap("elements").set("known", 1);
+  const known = encodeStateAsUpdate(stored);
+  stored.getMap("elements").set("offline", 2);
+  // Closing waits for the writes above.
+  await saved.destroy();
+  return { sync, remote, mailbox, published, known };
+}
+
+/** Open the scene as the app does: attached first, then loaded from the device. */
+async function openStored(sync: MailboxSync, guid: string) {
+  const doc = new Doc({ guid });
+  doc.on("update", (update, origin) => {
+    sync.record(guid, update, origin);
+  });
+  sync.attach(doc);
+  const persistence = new IndexeddbPersistence(guid, doc);
+  await persistence.whenSynced;
+  return { doc, persistence };
 }
 
 describe("MailboxSync", () => {
@@ -107,6 +138,34 @@ describe("MailboxSync", () => {
 
     sync.destroy();
     sync2.destroy();
+  });
+
+  describe("a scene opened after the relays have answered", () => {
+    it("publishes the edits made offline, and only those", async () => {
+      const guid = "camp/scene-offline";
+      const { sync, mailbox, published, known } = await editedOffline(guid);
+      mailbox.onUpdate?.(guid, known);
+      await openStored(sync, guid);
+      expect(published).toHaveLength(1);
+      const peer = new Doc({ guid });
+      applyUpdate(peer, published[0]!.update);
+      expect(peer.getMap("elements").toJSON()).toEqual({});
+      applyUpdate(peer, known);
+      expect(peer.getMap("elements").toJSON()).toEqual({ known: 1, offline: 2 });
+      sync.destroy();
+    });
+
+    it("publishes nothing more when it's opened again", async () => {
+      const guid = "camp/scene-again";
+      const { sync, published } = await editedOffline(guid);
+      const { persistence } = await openStored(sync, guid);
+      expect(published).toHaveLength(1);
+      sync.detach(guid);
+      await persistence.destroy();
+      await openStored(sync, guid);
+      expect(published).toHaveLength(1);
+      sync.destroy();
+    });
   });
 
   it("skips blob channel traffic in SyncSession", async () => {

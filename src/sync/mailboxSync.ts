@@ -15,6 +15,9 @@ import type { Mailbox } from "./mailbox";
  * - Once initial stored events have arrived (`whenReady`), any local state the
  *   relays lack (eg initial campaign creation or offline edits made before
  *   connecting) is published as a single minimal diff per loaded document.
+ * - A subdocument opened after that (eg a scene edited offline while another
+ *   was open) gets the same once its stored state has loaded, measured against
+ *   what the relays were last known to have.
  * - Subsequent local updates are debounced and merged per document before
  *   publishing, and flushed immediately when the tab hides or the session
  *   closes, so keystrokes don't spam relays while edits still land on exit.
@@ -47,6 +50,10 @@ export default class MailboxSync {
   private readonly buffered = new Map<string, Uint8Array[]>();
   /** Updates seen from the mailbox before `whenReady`, to avoid re-publishing them. */
   private readonly initialSeen = new Map<string, Uint8Array[]>();
+  /** The state the relays have of each document closed since the last reconcile, as a state vector. */
+  private readonly relayed = new Map<string, Uint8Array>();
+  /** Open documents whose stored state hasn't been checked against the relays yet, with the state those have. */
+  private readonly unchecked = new Map<string, Uint8Array | undefined>();
   /** Local updates waiting for the debounce window before publishing. */
   private readonly pending = new Map<string, Uint8Array[]>();
   private debounceTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
@@ -117,34 +124,57 @@ export default class MailboxSync {
     if (this.destroyed || this.reconciled) return;
     this.reconciled = true;
     for (const [guid, doc] of this.docs) {
-      const seen = this.initialSeen.get(guid) ?? [];
-      const relaySv = stateVectorOf(seen);
-      const diff = relaySv ? encodeStateAsUpdate(doc, relaySv) : encodeStateAsUpdate(doc);
-      if (diff.byteLength > EMPTY_UPDATE_BYTES) {
-        this.pending.delete(guid);
-        void this.mailbox.publish(guid, diff).catch(() => undefined);
-      }
+      const relaySv = stateVectorOf(this.initialSeen.get(guid) ?? []);
+      if (this.publishMissing(doc, relaySv)) this.pending.delete(guid);
+      this.unchecked.set(guid, relaySv);
     }
     this.initialSeen.clear();
+  }
+
+  /** Publish what `doc` has beyond the state the relays have; whether there was anything. */
+  private publishMissing(doc: Doc, relaySv: Uint8Array | undefined): boolean {
+    const diff = encodeStateAsUpdate(doc, relaySv);
+    if (diff.byteLength <= EMPTY_UPDATE_BYTES) return false;
+    void this.mailbox.publish(doc.guid, diff).catch(() => undefined);
+    return true;
   }
 
   /** Register a loaded document and apply any mailbox updates buffered for it. */
   attach(doc: Doc) {
     this.docs.set(doc.guid, doc);
     const waiting = this.buffered.get(doc.guid);
+    if (this.reconciled)
+      this.unchecked.set(doc.guid, this.relayed.get(doc.guid) ?? stateVectorOf(waiting ?? []));
     if (!waiting) return;
     this.buffered.delete(doc.guid);
     for (const update of waiting) applyUpdate(doc, update, this.remoteOrigin);
   }
 
   detach(guid: string) {
+    const doc = this.docs.get(guid);
     this.docs.delete(guid);
+    if (!doc || !this.reconciled) return;
+    this.flush();
+    this.relayed.set(guid, encodeStateVector(doc));
+    this.unchecked.delete(guid);
+  }
+
+  /** A document's stored state has loaded: publish what the relays lack of it. */
+  private loaded(guid: string) {
+    const doc = this.docs.get(guid);
+    if (!doc || !this.unchecked.has(guid)) return;
+    this.publishMissing(doc, this.unchecked.get(guid));
+    this.unchecked.delete(guid);
   }
 
   /** Queue a local Yjs update for debounced publishing (ignores remote & IndexedDB loads). */
   record(guid: string, update: Uint8Array, origin: unknown) {
     if (this.destroyed) return;
-    if (origin === this.remoteOrigin || origin instanceof IndexeddbPersistence) return;
+    if (origin === this.remoteOrigin) return;
+    if (origin instanceof IndexeddbPersistence) {
+      this.loaded(guid);
+      return;
+    }
     const list = this.pending.get(guid);
     if (list) list.push(update);
     else this.pending.set(guid, [update]);
@@ -185,6 +215,8 @@ export default class MailboxSync {
     this.docs.clear();
     this.buffered.clear();
     this.initialSeen.clear();
+    this.relayed.clear();
+    this.unchecked.clear();
     this.mailbox.onUpdate = null;
     this.mailbox.close();
   }
