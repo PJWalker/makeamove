@@ -2,6 +2,8 @@ import { Matrix, RenderTexture } from "pixi.js";
 import type { Application, Container, Texture } from "pixi.js";
 import type { Transform } from "../types";
 import type { Ground } from "./elevations";
+import { looksIn, sameLooks } from "./looks";
+import type { Looks } from "./looks";
 
 /** Px in a picture of what's hidden to each height sample, for a sharper edge than the heights have. */
 const PER_SAMPLE = 2;
@@ -21,6 +23,8 @@ export interface Unseen {
 
 interface Picture extends Unseen {
   target: RenderTexture;
+  /** What it was drawn of. */
+  of: { cover: Looks | null; map: string };
 }
 
 /** From the world to a picture of all of `map`, `width` by `height` px. */
@@ -63,11 +67,16 @@ export default class UnseenGround {
     const kept = new Set(hiding.map((ground) => ground.id));
     for (const id of this.pictures.keys()) if (!kept.has(id)) this.drop(id);
     if (!cover) return;
+    const looks = looksIn(cover);
     for (const ground of hiding) {
       const { width, height } = sizeOf(ground);
       const old = this.pictures.get(ground.id)?.target;
       if (old && (old.width !== width || old.height !== height)) this.drop(ground.id);
       const picture = this.pictures.get(ground.id) ?? this.make(app, ground.id, { width, height });
+      const { x, y, w, h, rot } = ground.map;
+      const map = [x, y, w, h, rot].join(":");
+      if (picture.of.map === map && sameLooks(picture.of.cover, looks)) continue;
+      picture.of = { cover: looks, map };
       app.renderer.render({
         container: cover,
         target: picture.target,
@@ -86,6 +95,7 @@ export default class UnseenGround {
       target,
       texture: target,
       version: 0,
+      of: { cover: null, map: "" },
       canvas: () => {
         if (drawn?.version !== picture.version) {
           const canvas = app.renderer.extract.canvas({ target, resolution: 1 });

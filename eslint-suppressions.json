@@ -1712,6 +1712,11 @@
       "count": 1
     }
   },
+  "src/scene/__tests__/looks.test.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 2
+    }
+  },
   "src/scene/__tests__/moveKeys.test.ts": {
     "import/avoid-importing-barrel-files": {
       "count": 1
@@ -2228,6 +2233,11 @@
       "count": 1
     }
   },
+  "src/scene/render/looks.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
   "src/scene/render/mapView.ts": {
     "@typescript-eslint/max-params": {
       "count": 2
@@ -2323,6 +2333,11 @@
     }
   },
   "src/scene/render/sightMesh.ts": {
+    "import/avoid-importing-barrel-files": {
+      "count": 1
+    }
+  },
+  "src/scene/render/sightQuad.ts": {
     "import/avoid-importing-barrel-files": {
       "count": 1
     }

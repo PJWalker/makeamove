@@ -317,6 +317,7 @@ export function buildView(
 
     case "light": {
       const g = new Graphics();
+      let look = "";
       root.addChild(g);
       return {
         root,
@@ -327,6 +328,9 @@ export function buildView(
           const r = Math.min(t.w, t.h) / 2;
           // A drag on its reach handles, or picking its colour, previews the whole light, not just its transform.
           const { bright, dim, colour } = { ...element, ...t } as typeof element;
+          const next = [r, bright, dim, colour].join(":");
+          if (next === look) return;
+          look = next;
           g.clear()
             .circle(0, 0, dim)
             .stroke({ color: colour, width: 1.5, alpha: 0.35 })

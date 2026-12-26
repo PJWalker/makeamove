@@ -110,6 +110,8 @@ export class LightingLayer {
   /** Areas of solid dark, over everything else. */
   private readonly lightDark = new Graphics();
   private readonly sightG = new Graphics();
+  /** What the cover over what's out of sight was last drawn for. */
+  private covered = "";
   /** All that's in the sight layer, apart from how it's laid over raised ground. */
   readonly outOfSight = new Container();
   /** Areas of solid dark, laid over raised ground. */
@@ -223,15 +225,16 @@ export class LightingLayer {
     this.glowTint.visible = glowTint.bounds.isValid;
     this.lightDark.visible = dark.bounds.isValid;
 
-    const sg = this.sightG.clear();
     this.sightLayer.visible = Boolean(viewers?.length);
     this.sight = null;
     const seeing = new Set<string>();
     if (viewers?.length) {
-      sg.rect(box.x, box.y, box.w, box.h).fill({
-        color: UNSEEN,
-        alpha: remembered ? REMEMBERED_SHADE : 1,
-      });
+      const alpha = remembered ? REMEMBERED_SHADE : 1;
+      const covered = [box.x, box.y, box.w, box.h, alpha].join(":");
+      // Left alone while it's the same, so what's drawn from it can be too.
+      if (covered !== this.covered)
+        this.sightG.clear().rect(box.x, box.y, box.w, box.h).fill({ color: UNSEEN, alpha });
+      this.covered = covered;
       const sightWalls = sightSegments(
         placed.filter((element) => !s.hidden.has(element.id)),
         ajar,
