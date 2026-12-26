@@ -15,18 +15,14 @@ const WALL_SIZE = 4;
 /** How many numbers hold all the walls a lamp takes. */
 export const WALL_NUMBERS = MAX_WALLS * WALL_SIZE;
 
-/** `hidden(p, lamp, radius, wall)`: the share of a lamp that a wall hides from p. */
+/** `hidden(p, dir, dist, radius, wall)`: the share of a lamp, `dist` along `dir` from p, that a wall hides from there. */
 export const WALL_SHADE_GLSL = /* glsl */ `
 float discShare(float t) {
   float c = clamp(t, -1.0, 1.0);
   return 0.5 + (c * sqrt(1.0 - c * c) + asin(c)) / 3.14159265;
 }
 
-float hidden(vec2 p, vec2 lamp, float radius, vec4 s) {
-  vec2 to = lamp - p;
-  float dist = length(to);
-  if (dist < 1e-6) return 0.0;
-  vec2 dir = to / dist;
+float hidden(vec2 p, vec2 dir, float dist, float radius, vec4 s) {
   vec2 a = s.xy - p;
   vec2 b = s.zw - p;
   float da = dot(a, dir);
@@ -39,7 +35,11 @@ float hidden(vec2 p, vec2 lamp, float radius, vec4 s) {
   else if (db > dist) { b = mix(a, b, (dist - da) / (db - da)); db = dist; }
   vec2 n = vec2(-dir.y, dir.x);
   float r = max(radius, 1e-6);
-  return abs(discShare(dot(b, n) * dist / (db * r)) - discShare(dot(a, n) * dist / (da * r)));
+  float ta = dot(a, n) * dist / (da * r);
+  float tb = dot(b, n) * dist / (db * r);
+  // Most walls are clear of the lamp, to one side.
+  if (min(ta, tb) >= 1.0 || max(ta, tb) <= -1.0) return 0.0;
+  return abs(discShare(tb) - discShare(ta));
 }
 `;
 

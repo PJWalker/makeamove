@@ -18,6 +18,7 @@ export default class HeightMap {
   });
   private readonly scene = new Scene();
   private readonly grounds: GroundHeights;
+  private readonly ground: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly meshes: Mesh<PlaneGeometry, ShaderMaterial>[] = [];
 
   private readonly quad: PlaneGeometry;
@@ -25,12 +26,35 @@ export default class HeightMap {
   constructor(quad: PlaneGeometry) {
     this.quad = quad;
     this.grounds = new GroundHeights(quad);
-    this.scene.add(this.grounds.group);
+    this.ground = new Mesh(
+      quad,
+      new ShaderMaterial({
+        ...FLAT,
+        ...OVER,
+        uniforms: { map: { value: this.grounds.target.texture } },
+        vertexShader: /* glsl */ `
+void main() {
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+        fragmentShader: /* glsl */ `
+uniform sampler2D map;
+void main() {
+  gl_FragColor = texelFetch(map, ivec2(gl_FragCoord.xy), 0);
+}`,
+      }),
+    );
+    // Under the figures, which are drawn over it in order.
+    this.ground.renderOrder = -1;
+    this.scene.add(this.ground);
   }
 
-  draw(renderer: WebGLRenderer, camera: OrthographicCamera, lit: Lit) {
-    const { figures, cell } = lit;
-    this.grounds.follow(lit);
+  draw(renderer: WebGLRenderer, camera: OrthographicCamera, o: { lit: Lit; pixels: Vector2 }) {
+    const { figures, cell, size, ground } = o.lit;
+    this.grounds.draw(renderer, camera, o);
+    this.ground.visible = ground.maps.length > 0;
+    this.ground.position.set(size.width / 2, -size.height / 2, 0);
+    this.ground.scale.set(size.width, size.height, 1);
+    this.target.setSize(o.pixels.x, o.pixels.y);
     while (this.meshes.length < figures.length) {
       const mesh = new Mesh(
         this.quad,
@@ -76,6 +100,7 @@ void main() {
   dispose() {
     this.target.dispose();
     this.grounds.dispose();
+    this.ground.material.dispose();
     for (const mesh of this.meshes) mesh.material.dispose();
   }
 }

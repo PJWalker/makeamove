@@ -7,18 +7,15 @@ import {
   OneMinusSrcAlphaFactor,
   RedFormat,
   RGFormat,
-  ZeroFactor,
 } from "three";
 
-/** Cuts what's drawn out of what it's drawn over, by its opacity. */
-export const CUT = {
+/** Lays what's drawn over the rest, its colours already multiplied by its opacity. */
+export const OVER = {
   blending: CustomBlending,
   blendEquation: AddEquation,
-  blendSrc: ZeroFactor,
+  blendSrc: OneFactor,
   blendDst: OneMinusSrcAlphaFactor,
 } as const;
-/** Lays what's drawn over the rest, its colours already multiplied by its opacity. */
-export const OVER = { ...CUT, blendSrc: OneFactor } as const;
 /** Flat, stacked in the order they're drawn. */
 export const FLAT = { transparent: true, depthTest: false, depthWrite: false } as const;
 

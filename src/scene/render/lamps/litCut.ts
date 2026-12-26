@@ -1,8 +1,8 @@
-import { Mesh, ShaderMaterial, Vector2 } from "three";
+import { GLSL3, Mesh, ShaderMaterial, Vector2 } from "three";
 import type { PlaneGeometry, Texture } from "three";
 import { toScreen } from "../../camera";
 import { MAX_LEAN } from "../../relief";
-import { CUT, FLAT } from "./blending";
+import { FLAT, OVER } from "./blending";
 import type { Lit } from "./figures";
 
 const vertexShader = /* glsl */ `
@@ -13,6 +13,8 @@ void main() {
 }`;
 
 const fragmentShader = /* glsl */ `
+layout(location = 0) out vec4 light;
+layout(location = 1) out vec4 wash;
 varying vec2 vUv;
 uniform sampler2D map;
 // How high what's at each pixel is drawn as being (heightMap.ts).
@@ -28,11 +30,12 @@ void main() {
   vec2 screen = vec2(vUv.x, 1.0 - vUv.y) * uSize;
   // Where what's drawn here really is (traceBack in relief.ts).
   vec2 at = uMiddle + (screen + vec2(0.0, height * uLift) - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, height * uSlope));
-  gl_FragColor = texture2D(map, vec2(at.x / uSize.x, 1.0 - at.y / uSize.y));
+  light = vec4(texture2D(map, vec2(at.x / uSize.x, 1.0 - at.y / uSize.y)).a);
+  wash = vec4(0.0);
 }`;
 
 /**
- * What's lit whatever the lamps do, cut out of the darkness. It's drawn as if
+ * What's lit whatever the lamps do, added to their light. It's drawn as if
  * it were all on the floor, so what's higher up is lit by where it really is,
  * not by where it shows.
  */
@@ -44,7 +47,8 @@ export default class LitCut {
       quad,
       new ShaderMaterial({
         ...FLAT,
-        ...CUT,
+        ...OVER,
+        glslVersion: GLSL3,
         uniforms: {
           map: { value: null },
           uHeights: { value: null },

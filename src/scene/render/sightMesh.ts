@@ -43,10 +43,14 @@ uniform vec4 uWalls[${String(MAX_WALLS)}];
 ${WALL_SHADE_GLSL}
 void main() {
   float hid = 0.0;
-  int walls = int(uEye.w);
+  vec2 to = uEye.xy - vWorld;
+  float dist = length(to);
+  // On the eye itself, nothing's in the way.
+  int walls = dist < 1e-6 ? 0 : int(uEye.w);
+  vec2 dir = to / max(dist, 1e-6);
   for (int i = 0; i < ${String(MAX_WALLS)}; i++) {
     if (i >= walls || hid >= 1.0) break;
-    hid += hidden(vWorld, uEye.xy, uEye.z, uWalls[i]);
+    hid += hidden(vWorld, dir, dist, uEye.z, uWalls[i]);
   }
   finalColor = vec4(1.0 - min(hid, 1.0));
 }
@@ -95,12 +99,7 @@ fn discShare(t: f32) -> f32 {
   return 0.5 + (c * sqrt(1.0 - c * c) + asin(c)) / PI;
 }
 
-fn hidden(p: vec2<f32>, s: vec4<f32>) -> f32 {
-  let eye = sight.uEye;
-  let to = eye.xy - p;
-  let dist = length(to);
-  if (dist < 1e-6) { return 0.0; }
-  let dir = to / dist;
+fn hidden(p: vec2<f32>, dir: vec2<f32>, dist: f32, s: vec4<f32>) -> f32 {
   var a = s.xy - p;
   var b = s.zw - p;
   var da = dot(a, dir);
@@ -112,17 +111,25 @@ fn hidden(p: vec2<f32>, s: vec4<f32>) -> f32 {
   if (da > dist) { a = mix(a, b, (dist - da) / (db - da)); da = dist; }
   else if (db > dist) { b = mix(a, b, (dist - da) / (db - da)); db = dist; }
   let n = vec2<f32>(-dir.y, dir.x);
-  let r = max(eye.z, 1e-6);
-  return abs(discShare(dot(b, n) * dist / (db * r)) - discShare(dot(a, n) * dist / (da * r)));
+  let r = max(sight.uEye.z, 1e-6);
+  let ta = dot(a, n) * dist / (da * r);
+  let tb = dot(b, n) * dist / (db * r);
+  // Most walls are clear of the eye, to one side.
+  if (min(ta, tb) >= 1.0 || max(ta, tb) <= -1.0) { return 0.0; }
+  return abs(discShare(tb) - discShare(ta));
 }
 
 @fragment
 fn mainFrag(@location(0) world: vec2<f32>) -> @location(0) vec4<f32> {
   var hid = 0.0;
-  let walls = min(i32(sight.uEye.w), ${String(MAX_WALLS)});
+  let to = sight.uEye.xy - world;
+  let dist = length(to);
+  // On the eye itself, nothing's in the way.
+  let walls = select(min(i32(sight.uEye.w), ${String(MAX_WALLS)}), 0, dist < 1e-6);
+  let dir = to / max(dist, 1e-6);
   for (var i = 0; i < walls; i++) {
     if (hid >= 1.0) { break; }
-    hid += hidden(world, sight.uWalls[i]);
+    hid += hidden(world, dir, dist, sight.uWalls[i]);
   }
   return vec4<f32>(1.0 - min(hid, 1.0));
 }

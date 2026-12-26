@@ -1,5 +1,14 @@
-import { Group, LinearFilter, Mesh, ShaderMaterial, Vector2, Vector3 } from "three";
-import type { DataTexture, PlaneGeometry } from "three";
+import {
+  LinearFilter,
+  Mesh,
+  NearestFilter,
+  Scene,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  WebGLRenderTarget,
+} from "three";
+import type { DataTexture, OrthographicCamera, PlaneGeometry, WebGLRenderer } from "three";
 import type { HeightField } from "../../../media/heights";
 import { toScreen } from "../../camera";
 import { MAX_LEAN } from "../../relief";
@@ -7,7 +16,7 @@ import type { Ground } from "../elevations";
 import { onMap } from "../reliefView";
 import ResizableTexture, { heightTexture } from "../resizableTexture";
 import type { Unseen } from "../unseenGround";
-import { FLAT, HIGHER } from "./blending";
+import { FLAT, HIGHER, NUMBER_PAIRS } from "./blending";
 import type { Lit } from "./figures";
 
 /** Heights tried between a map's highest ground and its lowest, and halvings that then pin it down. */
@@ -94,9 +103,53 @@ function groundMesh(quad: PlaneGeometry) {
   );
 }
 
-/** The heights of maps' raised ground, the highest wherever they overlap. */
+/** All that the heights drawn depend on, to tell when they've changed. */
+function looksOf({ camera, size, ground }: Lit, pixels: Vector2): unknown[] {
+  const { x, y, zoom, tilt } = camera;
+  const { maps, unseen, slope, lift, middle, painted } = ground;
+  return [
+    pixels.x,
+    pixels.y,
+    size.width,
+    size.height,
+    x,
+    y,
+    zoom,
+    tilt,
+    slope,
+    lift,
+    middle.x,
+    middle.y,
+    painted,
+    ...maps.flatMap(({ id, field, base, peak, map }) => [
+      id,
+      field,
+      base,
+      peak,
+      map.x,
+      map.y,
+      map.w,
+      map.h,
+      map.rot,
+      unseen.of(id)?.version,
+    ]),
+  ];
+}
+
+/**
+ * The heights of maps' raised ground, the highest wherever they overlap.
+ * Finding what shows at each pixel is slow, so it's only done again when the
+ * view, or the ground, has changed.
+ */
 export default class GroundHeights {
-  readonly group = new Group();
+  readonly target = new WebGLRenderTarget(1, 1, {
+    ...NUMBER_PAIRS,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+  });
+  private readonly scene = new Scene();
+  /** What the heights were last drawn of. */
+  private drawn: unknown[] = [];
   private readonly quad: PlaneGeometry;
   private readonly meshes: ReturnType<typeof groundMesh>[] = [];
   private readonly textures = new Map<HeightField, DataTexture>();
@@ -106,11 +159,21 @@ export default class GroundHeights {
 
   constructor(quad: PlaneGeometry) {
     this.quad = quad;
-    // Under the figures, which are drawn over it in order.
-    this.group.renderOrder = -1;
   }
 
-  follow({ camera, size, ground }: Lit) {
+  /** Bring the heights up to date, `pixels` big. */
+  draw(renderer: WebGLRenderer, camera: OrthographicCamera, o: { lit: Lit; pixels: Vector2 }) {
+    const looks = looksOf(o.lit, o.pixels);
+    if (looks.length === this.drawn.length && looks.every((v, i) => v === this.drawn[i])) return;
+    this.drawn = looks;
+    this.follow(o.lit);
+    this.target.setSize(o.pixels.x, o.pixels.y);
+    renderer.setClearColor(0x00_00_00, 0);
+    renderer.setRenderTarget(this.target);
+    renderer.render(this.scene, camera);
+  }
+
+  private follow({ camera, size, ground }: Lit) {
     if (ground.painted !== this.painted) {
       // Heights being painted change where they are.
       this.painted = ground.painted;
@@ -130,7 +193,7 @@ export default class GroundHeights {
     while (this.meshes.length < ground.maps.length) {
       const mesh = groundMesh(this.quad);
       this.meshes.push(mesh);
-      this.group.add(mesh);
+      this.scene.add(mesh);
     }
     for (const [index, mesh] of this.meshes.entries()) {
       const map = ground.maps[index];
@@ -186,6 +249,7 @@ export default class GroundHeights {
   }
 
   dispose() {
+    this.target.dispose();
     for (const texture of this.textures.values()) texture.dispose();
     for (const { texture } of this.unseen.values()) texture.dispose();
     for (const mesh of this.meshes) mesh.material.dispose();
