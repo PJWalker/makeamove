@@ -3,12 +3,15 @@ import { store } from "../lib/store";
 import Lobby from "../lobby/Lobby";
 import { goToCampaign, routeCampaignId } from "../navigation/router";
 import { deleteLocalCampaign, openCampaign } from "../campaign/campaign";
+import { registryBlocked } from "../campaign/registry";
 import type { Campaign } from "../campaign/campaign";
 import tableCommands from "../workspace/commands/all";
 import extensionOf from "../systems/extensions";
 import { CampaignContext, CampaignReactContext } from "../workspace/campaignContext";
 import Button from "../ui/Button";
 import PeerBlobsContext from "../ui/blobImageContext";
+import ErrorBoundary from "../ui/ErrorBoundary";
+import Notices from "../ui/Notices";
 import Tooltip from "../ui/Tooltip";
 import { withTransition } from "../ui/transition";
 import { useQuery } from "../ui/useQuery";
@@ -58,7 +61,14 @@ function App() {
   const context = useOpenCampaign(id);
   return (
     <>
-      <Screen id={id} ctx={context} />
+      <ErrorBoundary
+        key={id}
+        what={id ? "This campaign" : "Make a Move"}
+        actions={id && <LobbyButton variant="secondary" />}
+      >
+        <Screen id={id} ctx={context} />
+      </ErrorBoundary>
+      <Notices />
       <Tooltip />
     </>
   );
@@ -74,6 +84,7 @@ function Screen({ id, ctx }: { id: string | null; ctx: CampaignContext | null })
   const removed = useQuery(campaign?.removed);
   const ready = useQuery(campaign?.ready);
   const error = useQuery(openError);
+  const blocked = useQuery(registryBlocked);
   if (ctx && campaign) {
     if (removed) return <Removed campaign={campaign} />;
     if (!ready) return <Waiting campaign={campaign} />;
@@ -88,7 +99,23 @@ function Screen({ id, ctx }: { id: string | null; ctx: CampaignContext | null })
     );
   }
   if (id) return <div className="loading">Opening campaign…</div>;
-  return <Lobby error={error} />;
+  return <Lobby error={blocked ? STORAGE_BLOCKED : error} />;
+}
+
+const STORAGE_BLOCKED =
+  "This browser isn't letting Make a Move store anything on this device, so campaigns can't be kept. Allow site data, or leave private browsing, then reload.";
+
+function LobbyButton({ variant }: { variant: "primary" | "secondary" }) {
+  return (
+    <Button
+      variant={variant}
+      onClick={() => {
+        goToCampaign(null);
+      }}
+    >
+      Back to the Lobby
+    </Button>
+  );
 }
 
 /** Shown to a player the GM removed; their device has left the room. */
@@ -109,14 +136,7 @@ function Removed({ campaign }: { campaign: Campaign }) {
         >
           Delete from This Device
         </Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            goToCampaign(null);
-          }}
-        >
-          Back to the Lobby
-        </Button>
+        <LobbyButton variant="primary" />
       </div>
     </main>
   );
@@ -173,14 +193,7 @@ function Waiting({ campaign }: { campaign: Campaign }) {
             Delete from This Device
           </Button>
         )}
-        <Button
-          variant={timedOut ? "primary" : "secondary"}
-          onClick={() => {
-            goToCampaign(null);
-          }}
-        >
-          Back to the Lobby
-        </Button>
+        <LobbyButton variant={timedOut ? "primary" : "secondary"} />
       </div>
     </main>
   );

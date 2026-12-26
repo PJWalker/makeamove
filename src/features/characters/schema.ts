@@ -8,6 +8,7 @@ import {
   optional,
   oneOf,
 } from "../../lib/guards";
+import { isColour } from "../../lib/colour";
 import { collection, lww, record, text } from "../../data/schema";
 import { systemCharacterData } from "../../systems/schema";
 import { TOKEN_STYLES } from "../../scene/types";
@@ -70,7 +71,7 @@ export const characterEntry = record({
   kind: lww(oneOf("pc", "npc")),
   folder: lww(isString),
   tokenStyle: lww(oneOf(...TOKEN_STYLES.map((s) => s.id))),
-  tokenColour: lww(isString),
+  tokenColour: lww(isColour),
   template: lww(isObject<TemplateSettings>),
   /** The template this is a copy of. */
   base: lww(isString),

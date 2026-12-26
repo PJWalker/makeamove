@@ -1,4 +1,5 @@
 import { newId } from "../lib/ids";
+import { notify } from "../lib/notices";
 import { store, watch } from "../lib/store";
 import type { CampaignDefaults } from "../campaign/campaign";
 import { device } from "../platform/device";
@@ -1463,6 +1464,7 @@ export default class SceneController implements ToolContext {
             return await importImage(file);
           } catch (error) {
             console.error(`Couldn't import ${file.name}`, error);
+            notify({ text: `Couldn't import ${file.name}.` });
             return null;
           }
         }),

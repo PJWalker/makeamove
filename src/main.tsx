@@ -9,5 +9,7 @@ import "./ui/sounds";
 import "./ui/sparkle";
 import "./ui/iconMotion";
 import App from "./app/App";
+import watchForUpdates from "./platform/appUpdate";
 
+watchForUpdates();
 createRoot(document.querySelector("#app")!).render(<App />);

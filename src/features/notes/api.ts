@@ -1,8 +1,8 @@
 import { generateKeyBetween } from "fractional-indexing";
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
 import { yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import Fuse from "fuse.js";
+import { persist, whenLoaded } from "../../data/persistence";
 import { newId } from "../../lib/ids";
 import { byOrder } from "../../lib/order";
 import { folderName, renameFolderIn, UNTITLED_FOLDER, unfile } from "../../campaign/folders";
@@ -267,16 +267,16 @@ export async function revealNote(campaign: Campaign, id: string) {
   if (!vault || !m) return;
   // The text as stored (the editor saves every change as it's made).
   const from = new Y.Doc();
-  const read = new IndexeddbPersistence(noteDatabaseName(vaultNoteGuid(campaign.id, id)), from);
-  await read.whenSynced;
+  const read = persist(noteDatabaseName(vaultNoteGuid(campaign.id, id)), from);
+  await whenLoaded(read);
   const text = Y.encodeStateAsUpdate(from);
   void read.destroy();
   from.destroy();
 
   // Saved first, then filled, so the copy is kept even before anyone opens it.
   const to = new Y.Doc({ guid: noteGuid(campaign.id, id) });
-  const save = new IndexeddbPersistence(noteDatabaseName(to.guid), to);
-  await save.whenSynced;
+  const save = persist(noteDatabaseName(to.guid), to);
+  await whenLoaded(save);
   Y.applyUpdate(to, text);
 
   campaign.notes.set(id, { ...m.read(), doc: to });

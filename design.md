@@ -143,6 +143,8 @@ Conventions {#conventions}
 - Keep CSS beside components. Global design-system CSS is limited to tokens, primitives, base styles and transitions.
 - Keep interface text functional: labels state what something is or does, without commentary.
 - Use design-system icons, named by meaning.
+- Contain failures: wrap each part of the UI that can fail by itself in ui/ErrorBoundary, and tell the player with notify (lib/notices.ts) when something they asked for, or their saved work, silently wouldn't happen.
+- Keep Yjs documents on the device with persist (data/persistence.ts), which reports failed saves and retries them.
 Testing and tooling {#testing}
 - Vite 8 builds the app and PWA service worker; content packs are separate chunks.
 - TypeScript 6 runs strict checks, including noUncheckedIndexedAccess and exactOptionalPropertyTypes. npm run build runs ESLint, tsc -b and Vite.

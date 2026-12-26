@@ -1,5 +1,6 @@
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
+import { persist, whenLoaded } from "../../data/persistence";
 import { store } from "../../lib/store";
 import { HybridClock } from "../../lib/hlc";
 import { newId } from "../../lib/ids";
@@ -9,6 +10,7 @@ import { device } from "../../platform/device";
 import { colourOf } from "../../scene/presence";
 import { list, rootOf } from "../../data/schema";
 import type { List } from "../../data/schema";
+import isChatMessage from "./schema";
 import type { ChatMessage } from "./types";
 
 /*
@@ -34,7 +36,7 @@ export function deleteChatData(chunks: List<Y.Doc>) {
 }
 
 /** A chunk of the log: up to CHUNK_SIZE messages, in the order they were posted. */
-const chunkShape = { messages: list<ChatMessage>() };
+const chunkShape = { messages: list(isChatMessage, "chat message") };
 
 interface LoadedChunk {
   doc: Y.Doc;
@@ -104,7 +106,7 @@ export class ChatLog {
     if (this.destroyed) return;
     document.load();
     const { messages } = rootOf(document, chunkShape);
-    const persistence = new IndexeddbPersistence(chatDbName(document.guid), document);
+    const persistence = persist(chatDbName(document.guid), document);
     this.loaded.set(document.guid, {
       doc: document,
       messages,
@@ -113,7 +115,7 @@ export class ChatLog {
         this.refresh();
       }),
     });
-    await persistence.whenSynced;
+    await whenLoaded(persistence);
     this.refresh();
   }
 
@@ -171,11 +173,7 @@ export class ChatLog {
    */
   remove(id: string): boolean {
     for (const { messages } of this.loaded.values()) {
-      const index = messages.toArray().findIndex((m) => m.id === id);
-      if (index !== -1) {
-        messages.delete(index);
-        return true;
-      }
+      if (messages.remove((m) => m.id === id)) return true;
     }
     return false;
   }

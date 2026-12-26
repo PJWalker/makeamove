@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useLayoutEffect } from "react";
 import { sceneOklchFromHex } from "../lib/colour";
 import type { Campaign } from "../campaign/campaign";
+import ErrorBoundary from "../ui/ErrorBoundary";
 import { useQuery } from "../ui/useQuery";
 import { windowLayer } from "../ui/windows";
 import { hasCombat } from "../features/combat/api";
@@ -117,25 +118,49 @@ function Tabletop({ campaign }: { campaign: Campaign }) {
           style={{ "--scene-colour": colour }}
           aria-label={scene ? `Scene: ${scene.name}` : "No scene"}
         >
-          <Suspense fallback={null}>
-            <SceneCanvas campaign={campaign} sceneId={scene?.id ?? null} />
-          </Suspense>
+          <ErrorBoundary what="The map">
+            <Suspense fallback={null}>
+              <SceneCanvas campaign={campaign} sceneId={scene?.id ?? null} />
+            </Suspense>
+          </ErrorBoundary>
         </div>
 
-        <CampaignDialogHost campaign={campaign} />
+        <ErrorBoundary what="The campaign's settings" fallback={null}>
+          <CampaignDialogHost campaign={campaign} />
+        </ErrorBoundary>
         <Toolbar isGm={campaign.isGm()} />
         <Sidebar side="left" campaign={campaign} />
         <Sidebar side="right" campaign={campaign} />
-        <FloatingWindows campaign={campaign} />
-        <EntityWindowHost campaign={campaign} />
-        <Hotbar campaign={campaign} />
-        <Palette campaign={campaign} />
-        <MovePrompt campaign={campaign} />
-        <GraphicDialogs campaign={campaign} />
-        <LinkPopups campaign={campaign} />
-        <ActionDialogs campaign={campaign} />
-        <ChatPopups campaign={campaign} />
-        <TutorialGuide />
+        <ErrorBoundary what="A window" fallback={null}>
+          <FloatingWindows campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="A pop-up" fallback={null}>
+          <EntityWindowHost campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="The hotbar" fallback={null}>
+          <Hotbar campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="The command palette" fallback={null}>
+          <Palette campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="The action prompt" fallback={null}>
+          <MovePrompt campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="The image picker" fallback={null}>
+          <GraphicDialogs campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="A pop-up" fallback={null}>
+          <LinkPopups campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="A dialog" fallback={null}>
+          <ActionDialogs campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="A chat bubble" fallback={null}>
+          <ChatPopups campaign={campaign} />
+        </ErrorBoundary>
+        <ErrorBoundary what="The tutorial" fallback={null}>
+          <TutorialGuide />
+        </ErrorBoundary>
       </div>
     </SystemExtensions>
   );

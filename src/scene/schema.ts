@@ -1,4 +1,5 @@
 import { arrayOf, isBoolean, isNumber, isObject, isString, oneOf } from "../lib/guards";
+import { isColour } from "../lib/colour";
 import { Invalid, collection, lww, record, variant } from "../data/schema";
 import type { Item, Shape } from "../data/schema";
 import { isBlobReference } from "../media/blobReference";
@@ -22,7 +23,7 @@ import type { SceneElement } from "./types";
  */
 
 const number_ = (fallback: number) => lww(isNumber).or(fallback);
-const colour = lww(isString).or("#ffffff");
+const colour = lww(isColour).or("#ffffff");
 const isPoints = arrayOf(isNumber);
 const isPositiveNumber = (value: unknown): value is number => isNumber(value) && value > 0;
 
@@ -73,8 +74,8 @@ const elementCases = {
   shape: {
     ...outline,
     shape: shapeKind,
-    stroke: lww(isString).or("#ffffffff"),
-    fill: lww(isString).or("#ffffff00"),
+    stroke: lww(isColour).or("#ffffffff"),
+    fill: lww(isColour).or("#ffffff00"),
     width: number_(2),
     template: lww(isBoolean),
   },

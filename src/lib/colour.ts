@@ -1,3 +1,10 @@
+import { isString } from "./guards";
+import type { Guard } from "./guards";
+import hexColourText from "./hexColour";
+
+/** A stored colour the canvas can draw: `#rgb`, `#rrggbb` or `#rrggbbaa`. */
+export const isColour: Guard<string> = (v): v is string => isString(v) && hexColourText(v);
+
 export interface Oklab {
   L: number;
   a: number;

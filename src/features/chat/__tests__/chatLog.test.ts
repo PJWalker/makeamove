@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
 import { commandText, contentFromText } from "../content";
 import SyncSession from "../../../sync/session";
@@ -72,6 +72,21 @@ describe("chat log", () => {
     await until(() => b.log.messages.value.length === 1, room);
     const mine = await b.log.post(text("answer"), { id: "b", name: "Bo" });
     expect(mine.hlc > theirs.hlc).toBe(true);
+  });
+
+  it("leaves out a message it can't read, and still removes the right one", async () => {
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+    const { a } = await pair();
+    const by = { id: "a", name: "Ann" };
+    // @ts-expect-error -- not a message this version can read
+    await a.log.post({ kind: "text", text: null }, by);
+    const kept = await a.log.post(text("kept"), by);
+    const gone = await a.log.post(text("gone"), by);
+    expect(a.log.messages.value.map((m) => m.id)).toEqual([kept.id, gone.id]);
+    expect(warn).toHaveBeenCalledOnce();
+    a.log.remove(gone.id);
+    expect(a.log.messages.value.map((m) => m.id)).toEqual([kept.id]);
+    warn.mockRestore();
   });
 
   it("keeps posting once a chunk fills up", async () => {

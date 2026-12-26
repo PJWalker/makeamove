@@ -4274,6 +4274,14 @@
       "count": 1
     }
   },
+  "src/ui/ErrorBoundary.tsx": {
+    "import/no-unassigned-import": {
+      "count": 1
+    },
+    "react-doctor/display-name": {
+      "count": 1
+    }
+  },
   "src/ui/FilterableMenu.tsx": {
     "@eslint-react/naming-convention-ref-name": {
       "count": 2
@@ -4307,6 +4315,14 @@
     },
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 3
+    }
+  },
+  "src/ui/Notices.tsx": {
+    "import/no-unassigned-import": {
+      "count": 1
+    },
+    "react-doctor/display-name": {
+      "count": 1
     }
   },
   "src/ui/Segmented.tsx": {

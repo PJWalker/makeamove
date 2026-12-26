@@ -1,6 +1,7 @@
 import { generateKeyBetween } from "fractional-indexing";
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
+import { persist, whenLoaded } from "../data/persistence";
 import { newId } from "../lib/ids";
 import { dataName } from "../platform/dataEpoch";
 import { device } from "../platform/device";
@@ -65,7 +66,7 @@ export class SceneDoc {
     this.elements = root.elements;
     this.settings = root.settings;
     this.explored = root.explored;
-    this.persistence = new IndexeddbPersistence(sceneDbName(document.guid), document);
+    this.persistence = persist(sceneDbName(document.guid), document);
     this.undo = new Y.UndoManager([this.elements.y, this.settings.y], {
       trackedOrigins: new Set([this.origin]),
       // Every committed action is its own undo step.
@@ -81,7 +82,7 @@ export class SceneDoc {
   static async open(document: Y.Doc, defaults: Partial<Grid> = {}): Promise<SceneDoc> {
     document.load();
     const s = new SceneDoc(document);
-    await s.persistence.whenSynced;
+    await whenLoaded(s.persistence);
     const missing = (Object.keys(defaults) as (keyof Grid)[]).filter(
       (k) => defaults[k] !== undefined && !s.settings.has(GRID_KEYS[k]),
     );

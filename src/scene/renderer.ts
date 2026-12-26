@@ -176,12 +176,15 @@ export default class SceneRenderer implements RenderState {
     top: 0,
   });
   onCameraChange: ((cam: Camera) => void) | null = null;
+  /** Told when the graphics card drops the canvas, as after sleep or a driver reset: this renderer can't draw any more. */
+  private onLost: (() => void) | null = null;
   /** Told, each frame, of the pins hidden from this viewer (out of sight, or leading somewhere they can't see). */
   onPinsHidden: ((ids: ReadonlySet<string>) => void) | null = null;
   /** What a pin leads to, on this device: its title and whether it's a GM page, or null if it isn't here. */
   private pinTarget: ((link: LinkReference) => PinTarget | null) | null = null;
 
-  async init(host: HTMLElement) {
+  async init(host: HTMLElement, onLost: (() => void) | null = null) {
+    this.onLost = onLost;
     await loadSdfFonts(CANVAS_FONTS);
     await this.app.init({
       width: host.clientWidth,
@@ -208,6 +211,7 @@ export default class SceneRenderer implements RenderState {
     this.three = new ThreeScene(this);
     this.three.resize(host.clientWidth, host.clientHeight);
     host.append(this.three.renderer.domElement);
+    this.watchLoss(this.three.renderer.domElement);
     const lighting = this.lightingLayer;
     const strata: Record<Stratum, Container> = {
       ...this.layers,
@@ -253,6 +257,19 @@ export default class SceneRenderer implements RenderState {
       }) ?? null;
     this.invalidate("camera");
   }
+
+  /** Say so, once, when either renderer loses the graphics card. */
+  private watchLoss(canvas: HTMLCanvasElement) {
+    for (const c of [canvas, this.app.canvas]) c.addEventListener("webglcontextlost", this.lost);
+    const { renderer } = this.app;
+    if ("gpu" in renderer) void renderer.gpu.device.lost.then(this.lost);
+  }
+
+  private readonly lost = () => {
+    if (this.destroyed) return;
+    this.onLost?.();
+    this.onLost = null;
+  };
 
   destroy() {
     this.destroyed = true;

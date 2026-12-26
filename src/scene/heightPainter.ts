@@ -1,6 +1,7 @@
 import { knownHeights, storeHeights } from "../media/heights";
 import type { HeightField } from "../media/heights";
 import type { BlobReference } from "../media/images";
+import { notify } from "../lib/notices";
 import { hits } from "./geometry";
 import { cellOr, DEFAULT_GRID } from "./grid";
 import type { Point } from "./grid";
@@ -86,6 +87,7 @@ export default class HeightPainter {
       relief = await storeHeights(field);
     } catch (error) {
       console.error(`Couldn't store the height map of map ${id}`, error);
+      notify({ text: "Couldn't save the heights you painted." });
     }
     const { scene, renderer } = this.c;
     scene.transact(() => {
