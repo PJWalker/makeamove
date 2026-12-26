@@ -1,6 +1,7 @@
+import { Matrix } from "pixi.js";
 import type { Container, Graphics } from "pixi.js";
-import { zoomDown } from "../camera";
 import type { Camera } from "../camera";
+import { floorMatrix } from "../floor";
 import type { Pose } from "../tokenMotion";
 import type { Transform } from "../types";
 import type ReliefView from "./reliefView";
@@ -39,10 +40,26 @@ export interface View {
   relief?: ReliefView;
 }
 
+/** The floor's matrix for `camera`, as Pixi has them. */
+function matrixOf(camera: Camera): Matrix {
+  const { a, b, c, d, tx, ty } = floorMatrix(camera);
+  return new Matrix(a, b, c, d, tx, ty);
+}
+
+/** Lay the world out as the camera sees it. */
+export function layOnFloor(world: Container, camera: Camera) {
+  world.setFromMatrix(matrixOf(camera));
+}
+
 /** Lay a drawing inside the world out in screen px instead, whatever the camera does. */
 export function onScreen(view: Container, camera: Camera) {
-  view.scale.set(1 / camera.zoom, 1 / zoomDown(camera));
-  view.position.set(-camera.x / camera.zoom, -camera.y / zoomDown(camera));
+  view.setFromMatrix(matrixOf(camera).invert());
+}
+
+/** Stand a drawing inside the world up to face the viewer, however the floor's turned, at the size it would be from above. */
+export function standUp(view: Container, camera: Camera) {
+  const upright = matrixOf({ ...camera, x: 0, y: 0 }).invert();
+  view.setFromMatrix(new Matrix(camera.zoom, 0, 0, camera.zoom).prepend(upright));
 }
 
 /** Graphics only free their own geometry when told to destroy their context. */

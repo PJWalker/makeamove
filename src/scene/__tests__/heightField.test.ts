@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Greyscale } from "../../media/greyscale";
-import { toScreen } from "../camera";
+import { ISOMETRIC, toScreen } from "../camera";
 import { findHeights } from "../detectHeights";
 import { DEFAULT_DETECT } from "../detectWalls";
 import { fromLocal } from "../geometry";
@@ -82,26 +82,29 @@ describe("finding heights in a map's image", () => {
 });
 
 describe("placing a height map on screen", () => {
-  it.each([0, 0.4])("finds each place on screen in the height map, tilted by %f", (tilt) => {
-    const camera = { x: 75, y: -40, zoom: 1.5, tilt };
-    const place = reliefPlace(
-      { t: map, field, peak: 10, base: 0 },
-      {
-        camera,
-        size: { width: 800, height: 600 },
-        heightsShown: true,
-        elevations: { slope: 0, lift: 0 },
-        grid: { ...DEFAULT_GRID, size: CELL, unit: 5 },
-      },
-      1,
-    );
-    // A quarter across the map and three quarters down it.
-    const at = toScreen(camera, fromLocal(map, { x: -map.w / 4, y: map.h / 4 }));
-    const screen = [at.x, at.y, 1];
-    const dot = (v: readonly number[]) => v.reduce((sum, n, i) => sum + n * screen[i]!, 0);
-    expect(dot(place.across)).toBeCloseTo(0.25);
-    expect(dot(place.down)).toBeCloseTo(0.75);
-    // Two cells of 5 ft, at 60 px a cell and 1.5 times the size.
-    expect(place.peak).toBeCloseTo(180);
-  });
+  it.each([0, 0.3, ISOMETRIC])(
+    "finds each place on screen in the height map, tilted by %f",
+    (tilt) => {
+      const camera = { x: 75, y: -40, zoom: 1.5, tilt };
+      const place = reliefPlace(
+        { t: map, field, peak: 10, base: 0 },
+        {
+          camera,
+          size: { width: 800, height: 600 },
+          heightsShown: true,
+          elevations: { slope: 0, lift: 0 },
+          grid: { ...DEFAULT_GRID, size: CELL, unit: 5 },
+        },
+        1,
+      );
+      // A quarter across the map and three quarters down it.
+      const at = toScreen(camera, fromLocal(map, { x: -map.w / 4, y: map.h / 4 }));
+      const screen = [at.x, at.y, 1];
+      const dot = (v: readonly number[]) => v.reduce((sum, n, i) => sum + n * screen[i]!, 0);
+      expect(dot(place.across)).toBeCloseTo(0.25);
+      expect(dot(place.down)).toBeCloseTo(0.75);
+      // Two cells of 5 ft, at 60 px a cell and 1.5 times the size.
+      expect(place.peak).toBeCloseTo(180);
+    },
+  );
 });

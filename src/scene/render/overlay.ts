@@ -1,11 +1,11 @@
 import { Graphics } from "pixi.js";
 import { toScreen, zoomDown } from "../camera";
-import type { Camera, Rect } from "../camera";
+import type { Camera } from "../camera";
+import { isDisc, rectBetween } from "../floor";
 import { corners } from "../geometry";
 import type { Point } from "../grid";
-import { isPlainToken } from "../types";
 import type { SceneElement, Transform } from "../types";
-import { HANDLE_SIZE, lightHandles, rotateHandlePosition } from "./handles";
+import { HANDLE_SIZE, knobFrame, lightHandles, rotateHandlePosition } from "./handles";
 import type { RenderState } from "./state";
 import { ACCENT, INK } from "./style";
 
@@ -18,7 +18,8 @@ export interface OverlayState {
   handles: boolean;
   /** Frame around a multi-selection, with a knob to rotate it as a group. */
   group: Transform | null;
-  marquee: Rect | null;
+  /** Where a marquee was started and where it's got to, in the world: opposite corners of a box on screen. */
+  marquee: { from: Point; to: Point } | null;
   /** The token this device's targets are measured from, if any. */
   rangeFrom: string | null;
 }
@@ -32,8 +33,8 @@ function screenCorners(t: Transform, cam: Camera): Point[] {
 const where = ({ x, y, w, h }: Transform) => ({ x, y, w, h });
 
 /** Draw the stem from the middle of a frame's top edge to its rotate knob; returns where the knob is. */
-function drawKnobStem(g: Graphics, t: Transform, points: Point[], cam: Camera): Point {
-  const [tl, tr] = points as [Point, Point];
+function drawKnobStem(g: Graphics, t: Transform, cam: Camera): Point {
+  const [tl, tr] = screenCorners(t, cam) as [Point, Point];
   const knob = rotateHandlePosition(t, cam);
   g.moveTo((tl.x + tr.x) / 2, (tl.y + tr.y) / 2)
     .lineTo(knob.x, knob.y)
@@ -55,7 +56,7 @@ export class OverlayLayer {
 
     for (const element of selected) {
       const t = s.elevations.seen(element);
-      if ((element.type === "token" && !isPlainToken(element)) || element.type === "light") {
+      if (isDisc(element)) {
         const c = toScreen(cam, t);
         const r = Math.min(t.w, t.h) / 2;
         g.ellipse(c.x, c.y, r * cam.zoom + GAP, r * zoomDown(cam) + GAP);
@@ -91,7 +92,7 @@ export class OverlayLayer {
       const element = selected[0]!;
       const t = s.elevations.seen(element);
       const points = screenCorners(t, cam);
-      const knob = drawKnobStem(g, t, points, cam);
+      const knob = drawKnobStem(g, knobFrame(element, t, cam), cam);
       for (const p of points) {
         g.rect(p.x - HANDLE_SIZE / 2, p.y - HANDLE_SIZE / 2, HANDLE_SIZE, HANDLE_SIZE);
       }
@@ -100,20 +101,19 @@ export class OverlayLayer {
     }
 
     if (group) {
-      const points = screenCorners(group, cam);
-      g.poly(points).stroke({
+      g.poly(screenCorners(group, cam)).stroke({
         color: ACCENT,
         alpha: 0.6,
         width: 1.5,
       });
-      const knob = drawKnobStem(g, group, points, cam);
+      const knob = drawKnobStem(g, group, cam);
       g.circle(knob.x, knob.y, HANDLE_SIZE / 2 + 1);
       g.fill(ACCENT).stroke({ color: INK, width: 1.5 });
     }
 
     if (marquee) {
-      const a = toScreen(cam, marquee);
-      g.rect(a.x, a.y, marquee.w * cam.zoom, marquee.h * zoomDown(cam))
+      const box = rectBetween(toScreen(cam, marquee.from), toScreen(cam, marquee.to));
+      g.rect(box.x, box.y, box.w, box.h)
         .fill({ color: ACCENT, alpha: 0.08 })
         .stroke({ color: ACCENT, alpha: 0.7, width: 1.5 });
     }

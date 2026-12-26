@@ -31,6 +31,10 @@ export function drawWake(g: Graphics, wake: Glide, look: WakeLook, now: number) 
   }
   const gap = SPACING[wake.style];
   const count = Math.min(80, Math.floor(wake.cells / gap));
+  // Which way it went, as it looks on screen.
+  const from = look.toScreen(wake.from);
+  const to = look.toScreen(wake.to);
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
   for (let i = 0; i < count; i++) {
     const along = (i * gap) / wake.cells;
     const age = now - passedAt(wake, along);
@@ -40,7 +44,7 @@ export function drawWake(g: Graphics, wake: Glide, look: WakeLook, now: number) 
       y: wake.from.y + (wake.to.y - wake.from.y) * along,
     };
     if (!look.clear(world)) continue;
-    mark(g, wake, { at: look.toScreen(world), i, p: clamp01(age / MARK_MS), ...look });
+    mark(g, wake, { at: look.toScreen(world), angle, i, p: clamp01(age / MARK_MS), ...look });
   }
   if (wake.style === "jump") landing(g, wake, look, now);
 }
@@ -61,10 +65,9 @@ function passedAt(wake: Glide, along: number): number {
 function mark(
   g: Graphics,
   wake: Glide,
-  { at, i, p, u, r }: WakeLook & { at: Point; i: number; p: number },
+  { at, angle, i, p, u, r }: WakeLook & { at: Point; angle: number; i: number; p: number },
 ) {
   const fade = 1 - p;
-  const angle = Math.atan2(wake.to.y - wake.from.y, wake.to.x - wake.from.x);
   const side = i % 2 ? 1 : -1;
   const across = { x: -Math.sin(angle), y: Math.cos(angle) };
   switch (wake.style) {

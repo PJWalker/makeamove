@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from "react";
 import menuTrigger from "../ui/menuTrigger";
-import { bounds } from "../scene/geometry";
+import { screenBox } from "../scene/floor";
 import { setMorphOrigin } from "../ui/morph";
 import { openPopup } from "../ui/popup";
 import { watch } from "../lib/store";
@@ -240,17 +240,10 @@ function useSceneCanvasInteractions(
     if (!controller || context.tools.activeTool.value !== "select") return;
     const hit = controller.hitTest(controller.toWorld(event.clientX, event.clientY));
     if (hit?.type !== "token") return;
-    const box = bounds([hit])!;
-    const { camera } = controller.renderer;
+    const { camera, elevations } = controller.renderer;
+    const box = screenBox(hit, elevations.seen(hit), camera);
     const host = hostReference.current!.getBoundingClientRect();
-    setMorphOrigin(
-      new DOMRect(
-        host.left + box.x * camera.zoom + camera.x,
-        host.top + box.y * camera.zoom + camera.y,
-        box.w * camera.zoom,
-        box.h * camera.zoom,
-      ),
-    );
+    setMorphOrigin(new DOMRect(host.left + box.x, host.top + box.y, box.w, box.h));
     setTokenTab(hit.characterId ? "character" : "token");
     setTokenOptions(hit.id);
   }

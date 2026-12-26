@@ -15,7 +15,7 @@ apps/web	Startup, #/c/<id> hash routing, lobby and shipped extension list.
 extensions/*	All features: core characters, chat, notes, scene, combat, dice and compendium; shared kit.pbta, kit.d20, kit.fitd; systems system.dungeon-world, system.dungeon-world-2, system.blades and system.dnd55e. Each extension owns its schema, commands, components and CSS.
 api	Public extension API: defineExtension, context and registry types; re-exports only approved lower-level packages.
 shell	Panel layout/docking, windows, dialogs, pop-ups, menus, command palette, hotbar, toolbar and context menus. It displays registered contributions.
-scene	Top-down Three.js canvas engine with retained PixiJS texture sources: tool host and gesture state machines, selection, camera, element and render-pass registries, change animator and React overlay slots.
+scene	Top-down or isometric Three.js canvas engine with retained PixiJS texture sources: tool host and gesture state machines, selection, camera, element and render-pass registries, change animator and React overlay slots.
 rules	Framework-neutral action pipeline, derivation graph and registries for stats, resources, conditions, tags, items, effects, sheet sections and creation steps.
 ui	React Aria-based design system, icons, tokens, motion helpers and useQuery.
 kernel	CampaignContext, extension lifecycle, command bus, registries, undo and permissions.

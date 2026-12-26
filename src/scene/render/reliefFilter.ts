@@ -65,8 +65,10 @@ vec2 inside(vec2 p) {
   vec2 at = vec2(dot(uAcross.xyz, vec3(p, 1.0)), dot(uDown.xyz, vec3(p, 1.0)));
   vec2 per = vec2(length(uAcross.xy), length(uDown.xy));
   vec2 edge = min(per / uScale.z, vec2(0.5));
-  vec2 by = (clamp(at, edge, 1.0 - edge) - at) / (per * per);
-  return p + by.x * uAcross.xy + by.y * uDown.xy;
+  vec2 by = clamp(at, edge, 1.0 - edge) - at;
+  // Back to the screen, where the map's two sides needn't be square to each other.
+  float turn = uAcross.x * uDown.y - uAcross.y * uDown.x;
+  return p + vec2(by.x * uDown.y - by.y * uAcross.y, by.y * uAcross.x - by.x * uDown.x) / turn;
 }
 
 vec2 traceBack(vec2 at, float height) {
@@ -166,8 +168,12 @@ fn inside(p: vec2<f32>) -> vec2<f32> {
   let at = vec2<f32>(dot(relief.uAcross.xyz, vec3<f32>(p, 1.0)), dot(relief.uDown.xyz, vec3<f32>(p, 1.0)));
   let per = vec2<f32>(length(relief.uAcross.xy), length(relief.uDown.xy));
   let edge = min(per / relief.uScale.z, vec2<f32>(0.5));
-  let by = (clamp(at, edge, 1.0 - edge) - at) / (per * per);
-  return p + by.x * relief.uAcross.xy + by.y * relief.uDown.xy;
+  let by = clamp(at, edge, 1.0 - edge) - at;
+  // Back to the screen, where the map's two sides needn't be square to each other.
+  let across = relief.uAcross;
+  let down = relief.uDown;
+  let turn = across.x * down.y - across.y * down.x;
+  return p + vec2<f32>(by.x * down.y - by.y * across.y, by.y * across.x - by.x * down.x) / turn;
 }
 
 fn traceBack(at: vec2<f32>, height: f32) -> vec2<f32> {

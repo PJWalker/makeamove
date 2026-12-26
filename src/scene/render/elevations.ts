@@ -1,9 +1,10 @@
 import type { HeightField } from "../../media/heights";
 import { reducedMotion } from "../../ui/transition";
 import type { Camera } from "../camera";
-import { riseOf, toWorld, zoomDown } from "../camera";
+import { ISOMETRIC, riseOf, toWorld } from "../camera";
 import { lampStandsAt, standsAt } from "../elevation";
 import { lampHeight } from "../figure";
+import { upScreen } from "../floor";
 import type { Grid, Point } from "../grid";
 import { heightAt, peakOf } from "../heightField";
 import { leanOf, leanOut, slopeOf, traceBack } from "../relief";
@@ -55,7 +56,8 @@ interface RisingScene {
  * How high everything on the scene is, in world px over its floor, and where
  * that makes it show. Seen from over the middle of the view, what's higher
  * leans further out (relief.ts), so what's on raised ground moves with it.
- * With the view tilted, it's also lifted up the screen by its height.
+ * In the isometric view nothing leans: it's lifted straight up the screen by
+ * its height instead.
  * Where things really are, for measuring, sight and light, never changes.
  */
 export class Elevations {
@@ -82,7 +84,9 @@ export class Elevations {
     this.tallest = Math.max(0, ...this.grounds.map((g) => g.base + g.peak));
     // Flat while heights are being worked on, so what's painted lands under the pointer.
     const flat = s.heightsShown || reducedMotion.matches;
-    this.slope = flat ? 0 : slopeOf(this.tallest, s.camera.zoom);
+    // An isometric view is as if from far away, so the lean goes as the view tilts.
+    const near = Math.max(0, 1 - s.camera.tilt / ISOMETRIC);
+    this.slope = flat ? 0 : slopeOf(this.tallest, s.camera.zoom) * near;
     const share = 1 - Math.exp(-Math.min(MAX_FRAME_MS, now - this.last) / RISE_MS);
     this.last = now;
     let moving = false;
@@ -106,9 +110,9 @@ export class Elevations {
     return heightsShown ? 0 : riseOf(camera.tilt) * camera.zoom;
   }
 
-  /** The same, in world px along the floor. */
-  get steep(): number {
-    return this.lift / zoomDown(this.state.camera);
+  /** The same, as how far that is across the floor, in world px. */
+  get rise(): Point {
+    return upScreen(this.state.camera, this.lift);
   }
 
   private groundOf(map: MapElement): Ground[] {
@@ -187,19 +191,27 @@ export class Elevations {
   /** Where a place as high as `height` shows. */
   private leaned<T extends Point>(p: T, height: number): T {
     const lean = leanOf(height, this.slope);
-    const lift = height * this.steep;
-    if (lean === 0 && lift === 0) return p;
+    if (lean === 0 && height * this.lift === 0) return p;
     const middle = this.middle();
-    return { ...p, x: leanOut(p.x, middle.x, lean), y: leanOut(p.y, middle.y, lean) - lift };
+    const { rise } = this;
+    return {
+      ...p,
+      x: leanOut(p.x, middle.x, lean) + height * rise.x,
+      y: leanOut(p.y, middle.y, lean) + height * rise.y,
+    };
   }
 
   /** The place as high as `height` that shows at `p`: the other way from `leaned`. */
   private traced<T extends Point>(p: T, height: number): T {
     const lean = leanOf(height, this.slope);
-    const lift = height * this.steep;
-    if (lean === 0 && lift === 0) return p;
+    if (lean === 0 && height * this.lift === 0) return p;
     const middle = this.middle();
-    return { ...p, x: traceBack(p.x, middle.x, lean), y: traceBack(p.y + lift, middle.y, lean) };
+    const { rise } = this;
+    return {
+      ...p,
+      x: traceBack(p.x - height * rise.x, middle.x, lean),
+      y: traceBack(p.y - height * rise.y, middle.y, lean),
+    };
   }
 
   /** Where an element shows: where it is (`place`), leaned out and a little bigger by its height. */

@@ -2251,9 +2251,6 @@
     }
   },
   "src/scene/render/overlay.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    },
     "@typescript-eslint/no-magic-numbers": {
       "count": 2
     },
@@ -2456,6 +2453,11 @@
       "count": 1
     },
     "unicorn/no-unreadable-array-destructuring": {
+      "count": 1
+    }
+  },
+  "src/scene/render/view.ts": {
+    "import/avoid-importing-barrel-files": {
       "count": 1
     }
   },

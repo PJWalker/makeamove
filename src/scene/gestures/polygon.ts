@@ -1,3 +1,4 @@
+import { toScreen } from "../camera";
 import type { Point } from "../grid";
 import { HANDLE_SIZE } from "../render/handles";
 import { polygonFrame } from "../geometry";
@@ -24,9 +25,10 @@ export default class PolygonDraft {
     this.draft.plan = plan;
     const pts = this.draft.points;
     const first = pts[0];
-    const cam = this.c.renderer.camera;
-    const onFirst =
-      first && Math.hypot((first.x - p.x) * cam.zoom, (first.y - p.y) * cam.zoom) <= HANDLE_SIZE;
+    const { camera } = this.c.renderer;
+    const at = toScreen(camera, p);
+    const start = first && toScreen(camera, first);
+    const onFirst = start && Math.hypot(start.x - at.x, start.y - at.y) <= HANDLE_SIZE;
     if (pts.length >= 3 && (onFirst || this.c.pressCount >= 2)) {
       this.finish();
       return;

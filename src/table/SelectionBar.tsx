@@ -2,8 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type SceneController from "../scene/controller";
 import type { ElementPatch } from "../scene/sceneDoc";
-import { bounds } from "../scene/geometry";
-import { toScreen } from "../scene/camera";
+import { boxRound, screenBox } from "../scene/floor";
 import { HANDLE_SIZE, ROTATE_HANDLE_GAP } from "../scene/render/handles";
 import { PEN_WIDTH_RANGE, PEN_LAYERS } from "../scene/tools";
 import type { SmartShapes, PenLayer } from "../scene/tools";
@@ -95,7 +94,8 @@ function useSelectionBar(controller: SceneController) {
   if (sel.length > 0 && sel !== last) setLast(sel);
   const shown = tool === "select" && sel.length > 0 && !pressing;
   const els = sel.length > 0 ? sel : last;
-  const b = bounds(els.map((element) => controller.renderer.elevations.seen(element)));
+  const { elevations } = controller.renderer;
+  const b = boxRound(els.map((element) => screenBox(element, elevations.seen(element), cam)));
 
   // Over the selection, or under it where there's no room above; inside the scene's open space.
   useLayoutEffect(() => {
@@ -104,12 +104,10 @@ function useSelectionBar(controller: SceneController) {
     const position = () => {
       const host = controller.host.getBoundingClientRect();
       const inset = controller.renderer.insets();
-      const top = toScreen(cam, { x: b.x + b.w / 2, y: b.y });
-      const bottom = toScreen(cam, { x: b.x + b.w / 2, y: b.y + b.h });
       const { offsetWidth: w, offsetHeight: h } = bar;
       const minY = host.top + inset.top + MARGIN;
-      const above = host.top + top.y - GAP - h;
-      const below = Math.max(minY, host.top + bottom.y + GAP);
+      const above = host.top + b.y - GAP - h;
+      const below = Math.max(minY, host.top + b.y + b.h + GAP);
       // At the top of the view when the selection is too tall for either, as a map often is.
       const fitsBelow = below + h <= host.bottom - MARGIN;
       let y = minY;
@@ -117,7 +115,7 @@ function useSelectionBar(controller: SceneController) {
       else if (fitsBelow) y = below;
       const minX = host.left + inset.left + MARGIN;
       const maxX = host.right - inset.right - MARGIN - w;
-      const inScene = Math.max(minX, Math.min(maxX, host.left + top.x - w / 2));
+      const inScene = Math.max(minX, Math.min(maxX, host.left + b.x + (b.w - w) / 2));
       const x = Math.max(host.left + MARGIN, Math.min(host.right - MARGIN - w, inScene));
       bar.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
       bar.dataset["below"] = String(above < minY && fitsBelow);

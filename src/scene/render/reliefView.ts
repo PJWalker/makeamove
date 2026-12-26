@@ -2,8 +2,9 @@ import type { Container } from "pixi.js";
 import { knownHeights, loadHeights } from "../../media/heights";
 import type { HeightField } from "../../media/heights";
 import type { PeerBlobs } from "../../media/images";
-import { zoomDown } from "../camera";
+import { toWorld, unturned, zoomDown } from "../camera";
 import type { Camera } from "../camera";
+import type { Point } from "../grid";
 import { peakOf } from "../heightField";
 import { leanOf } from "../relief";
 import type { MapElement, Transform } from "../types";
@@ -18,16 +19,19 @@ type Relief = Pick<MapElement, "elevation" | "peak" | "relief">;
 
 /** From a place on screen (x, y, 1) to how far across a map drawn as `t` it is, 0 to 1, and how far down. */
 export function onMap(t: Transform, camera: Camera): Pick<ReliefPlace, "across" | "down"> {
-  const { zoom } = camera;
-  const down = zoomDown(camera);
   const cos = Math.cos(t.rot);
   const sin = Math.sin(t.rot);
-  // From the map's middle, in the world, back along its own two sides.
-  const x0 = camera.x / zoom + t.x;
-  const y0 = camera.y / down + t.y;
+  // Across the floor, in the world, for each px across the screen and each px down it.
+  const right = unturned({ x: 1 / camera.zoom, y: 0 }, camera.tilt);
+  const down = unturned({ x: 0, y: 1 / zoomDown(camera) }, camera.tilt);
+  const start = toWorld(camera, { x: 0, y: 0 });
+  // From the map's middle, back along its own two sides.
+  const along = ({ x, y }: Point) => (cos * x + sin * y) / t.w;
+  const below = ({ x, y }: Point) => (cos * y - sin * x) / t.h;
+  const from = { x: start.x - t.x, y: start.y - t.y };
   return {
-    across: [cos / (zoom * t.w), sin / (down * t.w), HALF - (cos * x0 + sin * y0) / t.w],
-    down: [-sin / (zoom * t.h), cos / (down * t.h), HALF - (cos * y0 - sin * x0) / t.h],
+    across: [along(right), along(down), HALF + along(from)],
+    down: [below(right), below(down), HALF + below(from)],
   };
 }
 

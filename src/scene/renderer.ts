@@ -3,7 +3,6 @@ import type { LinkRef as LinkReference } from "../features/notes/links";
 import type { HeightField } from "../media/heights";
 import type { PeerBlobs } from "../media/images";
 import type { TokenStat } from "../systems/types";
-import { zoomDown } from "./camera";
 import type { Camera } from "./camera";
 import { DEFAULT_GRID } from "./grid";
 import type { Grid, Point } from "./grid";
@@ -38,6 +37,7 @@ import type { OverlayState } from "./render/overlay";
 import PresenceLayer from "./render/presence";
 import type { RenderPart, RenderState } from "./render/state";
 import Stems from "./render/stems";
+import { layOnFloor } from "./render/view";
 import { releaseTextures } from "./render/textures";
 import TokenLabelLayer from "./render/tokenLabels";
 import { isDowned } from "./downed";
@@ -371,8 +371,7 @@ export default class SceneRenderer implements RenderState {
     if (motion.lighting) d.lighting = true;
     const moving = this.elementLayer.play();
     if (d.camera) {
-      this.world.position.set(this.camera.x, this.camera.y);
-      this.world.scale.set(this.camera.zoom, zoomDown(this.camera));
+      layOnFloor(this.world, this.camera);
       d.grid = d.overlay = true;
     }
     const rising = this.elevations.settle(performance.now());
