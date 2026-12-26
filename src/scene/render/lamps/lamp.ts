@@ -1,4 +1,4 @@
-import { Mesh, ShaderMaterial, Vector2, Vector4, WebGLCubeRenderTarget } from "three";
+import { GLSL3, Mesh, ShaderMaterial, Vector2, Vector4, WebGLCubeRenderTarget } from "three";
 import type { PlaneGeometry, Texture } from "three";
 import { lampHeight } from "../../figure";
 import { floorMatrix } from "../../floor";
@@ -6,7 +6,7 @@ import { leanOf } from "../../relief";
 import { lightReach } from "../../vision";
 import type { LampLight } from "../lighting";
 import { packWalls, WALL_NUMBERS } from "../wallShade";
-import { CUT, FLAT, NUMBERS, OVER } from "./blending";
+import { FLAT, NUMBERS, OVER } from "./blending";
 import type { LampView } from "./crowd";
 import { gap, radiusOf, topOf } from "./figures";
 import type { Lit } from "./figures";
@@ -17,7 +17,7 @@ const VIEW_SIZE = 512;
 /** How see-through a token can be before it stops casting shadows. */
 const SOLID = 0.5;
 
-/** One lamp: its light, cut from the dark and washed over the map, and its views of the figures round it. */
+/** One lamp: its light, and its views of the figures round it. */
 export default class Lamp {
   private readonly uniforms = {
     uBox: { value: new Vector4() },
@@ -35,22 +35,25 @@ export default class Lamp {
     uSlope: { value: 0 },
     uRise: { value: new Vector2() },
   };
-  readonly cut: Mesh<PlaneGeometry, ShaderMaterial>;
-  readonly wash: Mesh<PlaneGeometry, ShaderMaterial>;
+  /** Its light and its colour, wherever it reaches. */
+  readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   private views: WebGLCubeRenderTarget | null = null;
   /** What its views were last drawn of. */
   private viewed = "";
 
   constructor(quad: PlaneGeometry) {
-    const program = {
-      ...FLAT,
-      uniforms: this.uniforms,
-      vertexShader: quadVertex,
-      fragmentShader: lampFragment,
-    };
-    this.cut = new Mesh(quad, new ShaderMaterial({ ...program, ...CUT }));
-    this.wash = new Mesh(quad, new ShaderMaterial({ ...program, ...OVER, defines: { WASH: "" } }));
-    for (const mesh of [this.cut, this.wash]) mesh.matrixAutoUpdate = false;
+    this.mesh = new Mesh(
+      quad,
+      new ShaderMaterial({
+        ...FLAT,
+        ...OVER,
+        glslVersion: GLSL3,
+        uniforms: this.uniforms,
+        vertexShader: quadVertex,
+        fragmentShader: lampFragment,
+      }),
+    );
+    this.mesh.matrixAutoUpdate = false;
   }
 
   update(
@@ -127,23 +130,19 @@ export default class Lamp {
     const middleY = box.y + box.h / 2;
     const x = a * middleX + c * middleY + tx;
     const y = b * middleX + d * middleY + ty;
-    for (const mesh of [this.cut, this.wash]) {
-      // prettier-ignore
-      mesh.matrix.set(
-        a * box.w, -c * box.h, 0, x,
-        -b * box.w, d * box.h, 0, -y,
-        0, 0, 1, 0,
-        0, 0, 0, 1,
-      );
-      mesh.matrixWorldNeedsUpdate = true;
-    }
+    // prettier-ignore
+    this.mesh.matrix.set(
+      a * box.w, -c * box.h, 0, x,
+      -b * box.w, d * box.h, 0, -y,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    );
+    this.mesh.matrixWorldNeedsUpdate = true;
   }
 
   dispose() {
-    for (const mesh of [this.cut, this.wash]) {
-      mesh.removeFromParent();
-      mesh.material.dispose();
-    }
+    this.mesh.removeFromParent();
+    this.mesh.material.dispose();
     this.views?.dispose();
   }
 }

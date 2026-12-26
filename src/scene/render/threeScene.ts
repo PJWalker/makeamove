@@ -146,8 +146,7 @@ export default class ThreeScene {
       this.stage,
       new AmbientLight(LOOK.white, LOOK.ambient),
       this.shadow,
-      this.lamps.wash,
-      this.lamps.dark,
+      ...this.lamps.over,
     );
     this.renderer.domElement.dataset["sceneRenderer"] = "3d";
     this.renderer.domElement.setAttribute("aria-label", "3D game canvas");
