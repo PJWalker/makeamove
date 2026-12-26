@@ -11,7 +11,7 @@ import "./Notices.css";
 export default function Notices() {
   const showing = useQuery(notices);
   return (
-    <div className="notices" role="alert">
+    <div className="notices">
       {showing.map((notice) => (
         <NoticeCard key={notice.text} notice={notice} />
       ))}
@@ -39,7 +39,7 @@ function NoticeCard({ notice }: { notice: Notice }) {
     };
   }, [notice, action]);
   return (
-    <div className="notice panel" ref={cardRef}>
+    <div className="notice panel" role="alert" ref={cardRef}>
       <span>{text}</span>
       {action && <Button onClick={handleAction}>{action.label}</Button>}
       <Button
