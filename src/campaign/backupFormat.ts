@@ -17,7 +17,8 @@ import {
   applyUpdate,
 } from "yjs";
 
-import { IndexeddbPersistence, storeState } from "y-indexeddb";
+import { storeState } from "y-indexeddb";
+import { persist, whenLoaded } from "../data/persistence";
 import { chatDbName as chatDatabaseName } from "../features/chat/chatLog";
 import { noteDbName as noteDatabaseName } from "../features/notes/noteDoc";
 import { vaultDbName as vaultDatabaseName, vaultGuid, vaultShape } from "../features/notes/vault";
@@ -126,8 +127,8 @@ export function subdocsOf(kind: BackupDocKind, document: Doc): { kind: BackupDoc
 /** Load a document as this device stored it. The caller destroys it. */
 async function readStoredDocument(kind: BackupDocKind, guid: string): Promise<Doc> {
   const document = new Doc({ guid });
-  const p = new IndexeddbPersistence(DB_NAMES[kind](guid), document);
-  await p.whenSynced;
+  const p = persist(DB_NAMES[kind](guid), document);
+  await whenLoaded(p);
   await p.destroy();
   return document;
 }
@@ -390,8 +391,8 @@ export const isGmBackup = (backup: CampaignBackup) => backup.docs.some((d) => d.
 /** Merge a document into this device's stored cop */
 export async function mergeStoredDoc(document: BackupDocument, after?: (document_: Doc) => void) {
   const stored = new Doc({ guid: document.guid });
-  const p = new IndexeddbPersistence(DB_NAMES[document.kind](document.guid), stored);
-  await p.whenSynced;
+  const p = persist(DB_NAMES[document.kind](document.guid), stored);
+  await whenLoaded(p);
   applyUpdate(stored, document.update);
   after?.(stored);
   await storeState(p);

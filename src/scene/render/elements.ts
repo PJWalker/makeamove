@@ -9,7 +9,7 @@ import type { SelectKind } from "../tools";
 import { wallShows } from "../wallRules";
 import type { WallMode } from "../wallRules";
 import { LAYERS } from "../types";
-import type { Layer, PinElement, TokenElement } from "../types";
+import type { Layer, PinElement, SceneElement, TokenElement } from "../types";
 import type { PinLook } from "../pins";
 import { reducedMotion } from "../../ui/transition";
 import { easeOut } from "../ease";
@@ -67,6 +67,8 @@ export default class ElementLayer {
   private readonly leaning = new Set<string>();
   /** Heights being painted, by map. */
   private readonly heights = new Map<string, HeightField>();
+  /** Elements that couldn't be drawn, by the content that failed, to leave alone until it changes. */
+  private readonly undrawable = new Map<string, string>();
   /** Whether a token's character is down. */
   downed: (token: TokenElement) => boolean = () => false;
 
@@ -196,38 +198,7 @@ export default class ElementLayer {
   sync() {
     const s = this.state;
     const seen = new Set<string>();
-    for (const element of s.elements) {
-      seen.add(element.id);
-      const key = contentKey(element);
-      let view = this.views.get(element.id);
-      if (view && view.key !== key) {
-        view.root.destroy(DESTROY_VIEW);
-        view = undefined;
-      }
-      const fresh = !view;
-      // Shown again while still fading out: the new view takes over.
-      this.leaving.get(element.id)?.view.root.destroy(DESTROY_VIEW);
-      this.leaving.delete(element.id);
-      if (!view) {
-        view = buildView(
-          element,
-          key,
-          () => {
-            if (view) view.revision = (view.revision ?? 0) + 1;
-            s.invalidate();
-          },
-          this.dropHighlightToken,
-          s.peers,
-        );
-        this.views.set(element.id, view);
-        view.relief?.paint(this.heights.get(element.id) ?? null);
-        // A new view isn't in a layer yet, so force a restack.
-        this.order = "";
-      }
-      view.apply(s.place(element));
-      if (element.type === "map") view.relief?.set(element);
-      this.settle(element.id, element.hidden ? HIDDEN_ALPHA : 1, fresh);
-    }
+    for (const element of s.elements) if (this.syncElement(element)) seen.add(element.id);
     this.previewed = new Set(s.previews.keys());
     for (const [id, view] of this.views) {
       if (seen.has(id)) continue;
@@ -249,6 +220,54 @@ export default class ElementLayer {
     this.restack();
   }
 
+  /** Bring an element's view up to date; false, once logged, if it can't be drawn, so the rest still are. */
+  private syncElement(element: SceneElement): boolean {
+    const key = contentKey(element);
+    if (this.undrawable.get(element.id) === key) return false;
+    try {
+      this.draw(element, key);
+      this.undrawable.delete(element.id);
+      return true;
+    } catch (error) {
+      console.error(`Can't draw ${element.type} ${element.name ?? ""} (${element.id})`, error);
+      this.undrawable.set(element.id, key);
+      return false;
+    }
+  }
+
+  private draw(element: SceneElement, key: string) {
+    const s = this.state;
+    let view = this.views.get(element.id);
+    if (view && view.key !== key) {
+      view.root.destroy(DESTROY_VIEW);
+      this.views.delete(element.id);
+      view = undefined;
+    }
+    const fresh = !view;
+    // Shown again while still fading out: the new view takes over.
+    this.leaving.get(element.id)?.view.root.destroy(DESTROY_VIEW);
+    this.leaving.delete(element.id);
+    if (!view) {
+      view = buildView(
+        element,
+        key,
+        () => {
+          if (view) view.revision = (view.revision ?? 0) + 1;
+          s.invalidate();
+        },
+        this.dropHighlightToken,
+        s.peers,
+      );
+      this.views.set(element.id, view);
+      view.relief?.paint(this.heights.get(element.id) ?? null);
+      // A new view isn't in a layer yet, so force a restack.
+      this.order = "";
+    }
+    view.apply(s.place(element));
+    if (element.type === "map") view.relief?.set(element);
+    this.settle(element.id, element.hidden ? HIDDEN_ALPHA : 1, fresh);
+  }
+
   /** Put the views in their layers in order, only when the order (or a layer) actually changed. */
   private restack() {
     const s = this.state;
@@ -256,8 +275,10 @@ export default class ElementLayer {
     if (order === this.order) return;
     this.order = order;
     for (const layer of LAYERS) this.layers[layer].removeChildren();
-    for (const element of s.elements)
-      this.layers[element.layer].addChild(this.views.get(element.id)!.root);
+    for (const element of s.elements) {
+      const view = this.views.get(element.id);
+      if (view) this.layers[element.layer].addChild(view.root);
+    }
     // What's fading out stays in its layer until it's gone.
     for (const { view, layer } of this.leaving.values()) this.layers[layer].addChild(view.root);
   }

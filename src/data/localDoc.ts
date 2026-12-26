@@ -1,9 +1,10 @@
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
 import { isObject } from "../lib/guards";
 import type { Guard } from "../lib/guards";
 import { store } from "../lib/store";
 import type { ReadonlyStore, Store } from "../lib/store";
+import { persist, whenLoaded } from "./persistence";
 import { collection, lww, rootOf } from "./schema";
 
 /*
@@ -28,13 +29,12 @@ export class LocalDoc {
   readonly #stops: (() => void)[] = [];
 
   private constructor(databaseName: string | null) {
-    this.#persistence =
-      databaseName === null ? null : new IndexeddbPersistence(databaseName, this.doc);
+    this.#persistence = databaseName === null ? null : persist(databaseName, this.doc);
   }
 
   static async open(databaseName: string): Promise<LocalDoc> {
     const d = new LocalDoc(databaseName);
-    await d.#persistence!.whenSynced;
+    await whenLoaded(d.#persistence!);
     return d;
   }
 

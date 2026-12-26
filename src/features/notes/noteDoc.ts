@@ -1,5 +1,6 @@
 import type * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
+import { persist, whenLoaded } from "../../data/persistence";
 import { dataName } from "../../platform/dataEpoch";
 
 /*
@@ -25,7 +26,7 @@ export class NoteDoc {
   private constructor(document: Y.Doc) {
     this.doc = document;
     this.body = document.getXmlFragment("body");
-    this.persistence = new IndexeddbPersistence(noteDbName(document.guid), document);
+    this.persistence = persist(noteDbName(document.guid), document);
   }
 
   /**
@@ -35,7 +36,7 @@ export class NoteDoc {
   static async open(document: Y.Doc, onText?: (body: Y.XmlFragment) => void): Promise<NoteDoc> {
     document.load();
     const n = new NoteDoc(document);
-    await n.persistence.whenSynced;
+    await whenLoaded(n.persistence);
     if (onText) {
       n.report = () => {
         n.reportTimer = undefined;

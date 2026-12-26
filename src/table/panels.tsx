@@ -7,6 +7,7 @@ import { device } from "../platform/device";
 import { useQuery } from "../ui/useQuery";
 import Avatar from "../ui/Avatar";
 import Button from "../ui/Button";
+import ErrorBoundary from "../ui/ErrorBoundary";
 import { PANELS } from "../workspace/panelLayout";
 import type { PanelId } from "../workspace/panelLayout";
 import { playedCharacterId } from "../features/characters/api";
@@ -57,9 +58,11 @@ const PANEL_COMPONENTS: Record<PanelId, ComponentType<{ campaign: Campaign }>> =
 export function PanelContent({ id, campaign }: { id: PanelId; campaign: Campaign }) {
   const Panel = PANEL_COMPONENTS[id];
   return (
-    <Suspense fallback={<output className="panel-loading">Loading…</output>}>
-      <Panel campaign={campaign} />
-    </Suspense>
+    <ErrorBoundary key={id} what={`The ${PANELS[id].label} panel`}>
+      <Suspense fallback={<output className="panel-loading">Loading…</output>}>
+        <Panel campaign={campaign} />
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 

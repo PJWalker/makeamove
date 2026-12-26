@@ -1,5 +1,7 @@
 import type * as Y from "yjs";
-import { arrayOf, isBoolean, isNumber, isObject, isString, oneOf } from "../lib/guards";
+import { arrayOf, isBoolean, isNumber, isObject, isString, objectOf, oneOf } from "../lib/guards";
+import type { Guard } from "../lib/guards";
+import { isColour } from "../lib/colour";
 import { collection, list, lww, record, subdoc } from "../data/schema";
 import type { Root } from "../data/schema";
 import { systemCampaignData } from "../systems/schema";
@@ -71,24 +73,28 @@ export const sceneEntry = record({
    * ("auto"). The UI is tinted from it when there is one, else from the map,
    * else from the default canvas colour.
    */
-  canvasColour: lww(isString),
+  canvasColour: lww(isColour),
   order: lww(isString).or("a0"),
   visibility: lww(oneOf("everyone", "owners", "gm")).or("everyone"),
   doc: subdoc(),
 });
 
+const isFolder = objectOf({ name: isString });
+const isNoteFolder: Guard<NoteFolder> = objectOf({ name: isString, order: isString });
+const isRemoval = objectOf({ name: isString, at: isNumber, by: isString });
+
 export const campaignShape = {
   meta: campaignMeta,
   members: collection(memberEntry, "member"),
   /** deviceId -> each player the GM removed. */
-  revoked: collection(lww(isObject<{ name: string; at: number; by: string }>), "removed member"),
+  revoked: collection(lww(isRemoval), "removed member"),
   scenes: collection(sceneEntry, "scene"),
-  sceneFolders: collection(lww(isObject<{ name: string }>), "scene folder"),
+  sceneFolders: collection(lww(isFolder), "scene folder"),
   characters: collection(characterEntry, "character"),
-  characterFolders: collection(lww(isObject<{ name: string }>), "character folder"),
+  characterFolders: collection(lww(isFolder), "character folder"),
   /** The index of note pages; each page's text is its subdocument. */
   notes: collection(noteEntry, "note"),
-  noteFolders: collection(lww(isObject<NoteFolder>), "note folder"),
+  noteFolders: collection(lww(isNoteFolder), "note folder"),
   /** `messageId/field` -> what changes about a chat message (chat/messageState.ts). */
   messageState: collection(lww<unknown>()),
   /** The turn tracker (combat/combat.ts). */

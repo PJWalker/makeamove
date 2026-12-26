@@ -1,0 +1,35 @@
+@layer components {
+  /* Short messages about something that went wrong (Notices.tsx), below the toolbar. */
+  .notices {
+    position: fixed;
+    /* Above every pop-up, however often they've been raised, but below menus. */
+    z-index: 9999;
+    inset-inline: 0;
+    top: 64px;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    pointer-events: none;
+  }
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: min(520px, 100%);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    background: var(--surface-raised);
+    box-shadow: var(--window-shadow);
+    pointer-events: auto;
+    transition:
+      opacity 180ms var(--ease),
+      transform 180ms var(--ease);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.97);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+}

@@ -1,8 +1,9 @@
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import { persist, whenLoaded } from "../data/persistence";
 import { store } from "../lib/store";
 import { dataName } from "../platform/dataEpoch";
-import { isObject } from "../lib/guards";
+import { isNumber, isString, objectOf, oneOf, optional } from "../lib/guards";
+import type { Guard } from "../lib/guards";
 import { collection, lww, rootOf } from "../data/schema";
 
 /**
@@ -15,29 +16,49 @@ export interface CampaignSummary {
   systemId: string;
   role: "gm" | "player";
   /** Secret from the invite link; the key to this campaign's room. */
-  roomKey?: string;
+  roomKey?: string | undefined;
   createdAt: number;
   lastOpenedAt: number;
 }
 
+const isCampaignSummary: Guard<CampaignSummary> = objectOf({
+  id: isString,
+  name: isString,
+  systemId: isString,
+  role: oneOf("gm", "player"),
+  roomKey: optional(isString),
+  createdAt: isNumber,
+  lastOpenedAt: isNumber,
+});
+
 const document = new Y.Doc();
 const { campaigns: list } = rootOf(document, {
-  campaigns: collection(lww(isObject<CampaignSummary>), "campaign entry"),
+  campaigns: collection(lww(isCampaignSummary), "campaign entry"),
 });
-const persistence = new IndexeddbPersistence(dataName("registry"), document);
+const persistence = persist(dataName("registry"), document);
 
 export const campaigns = store<CampaignSummary[]>([]);
 export const registryReady = store(false);
+/** Whether the browser won't keep anything for this app, so no campaign can be made or opened. */
+export const registryBlocked = store(false);
 
 function refresh() {
   campaigns.value = list.values().sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
 }
 
 list.observe(refresh);
-void persistence.whenSynced.then(() => {
+
+async function load() {
+  try {
+    await whenLoaded(persistence);
+  } catch {
+    registryBlocked.value = true;
+    return;
+  }
   refresh();
   registryReady.value = true;
-});
+}
+void load();
 
 export function upsertCampaign(summary: CampaignSummary) {
   list.set(summary.id, summary);

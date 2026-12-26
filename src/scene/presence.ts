@@ -1,6 +1,6 @@
 import type { Awareness } from "y-protocols/awareness";
 
-import { clampUserColour, oklabToHex } from "../lib/colour";
+import { clampUserColour, isColour, oklabToHex } from "../lib/colour";
 import type { Point } from "./grid";
 
 /** A member's colour, derived from their device id so every peer agrees on it. */
@@ -185,7 +185,7 @@ export class Presence {
       marks.push({
         id: user.id,
         name: user.name,
-        colour: user.colour ?? colourFor(user.id),
+        colour: isColour(user.colour) ? user.colour : colourFor(user.id),
         self: false,
         cursor: p.cursor,
         ping: this.remotePing(key, p, now),

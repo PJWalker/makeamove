@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { watch } from "../lib/store";
 import { device } from "../platform/device";
@@ -24,12 +24,26 @@ import bindSpectacle from "./sceneSpectacle";
 
 /* The scene canvas's subscriptions: what the renderer and the scene controller are fed from the table, and what they feed back. */
 
-/** The 3D renderer in `host`, kept current with the table's drops, token stats and condition marks. */
+/** Hands an error from outside rendering to the nearest error boundary. */
+function useFailure() {
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+  if (failure) throw failure.error;
+  return useCallback((error: unknown) => {
+    setFailure({ error });
+  }, []);
+}
+
+/**
+ * The 3D renderer in `host`, kept current with the table's drops, token stats
+ * and condition marks. `onLost` is told if the graphics card drops it.
+ */
 export function useSceneRenderer(
   campaign: Campaign,
   hostReference: RefObject<HTMLDivElement | null>,
+  onLost: () => void,
 ) {
   const context = useCampaign();
+  const fail = useFailure();
   const renderer = useConstant(() => new SceneRenderer(context.blobs));
   const [ready, setReady] = useState(false);
   const lastDropFlash = useRef(0);
@@ -47,13 +61,16 @@ export function useSceneRenderer(
   }, [context, ready, renderer]);
 
   useEffect(() => {
-    void renderer.init(hostReference.current!).then(() => {
-      setReady(true);
-    });
+    void renderer
+      .init(hostReference.current!, onLost)
+      .then(() => {
+        setReady(true);
+      })
+      .catch(fail);
     return () => {
       renderer.destroy();
     };
-  }, [renderer, hostReference]);
+  }, [renderer, hostReference, onLost, fail]);
 
   // Keep linked tokens' stats current as characters change.
   useEffect(() => {
@@ -253,6 +270,7 @@ export function useSceneController(
 ) {
   const context = useCampaign();
   const [controller, setController] = useState<SceneController | null>(null);
+  const fail = useFailure();
   useEffect(() => {
     if (!ready || !sceneId) return;
     const subdoc = campaign.sceneSubdoc(sceneId);
@@ -261,10 +279,11 @@ export function useSceneController(
     let scene: SceneDocument | null = null;
     let ctl: SceneController | null = null;
     let unbind: (() => void) | null = null;
-    void SceneDocument.open(subdoc, {
-      type: campaign.defaults().gridType,
-      ...systemOf(campaign).scene,
-    }).then((s) => {
+    const openScene = async () => {
+      const s = await SceneDocument.open(subdoc, {
+        type: campaign.defaults().gridType,
+        ...systemOf(campaign).scene,
+      });
       scene = s;
       if (cancelled) {
         s.destroy();
@@ -284,7 +303,8 @@ export function useSceneController(
       unbind = bindSceneDrops(context, campaign, ctl, hostReference.current!);
       // Handy for poking at the scene from the console while developing.
       if (import.meta.env.DEV) Object.assign(globalThis, { mamScene: ctl });
-    });
+    };
+    openScene().catch(fail);
     return () => {
       cancelled = true;
       ctl?.stop();
@@ -293,7 +313,7 @@ export function useSceneController(
       renderer.leaveScene();
       scene?.destroy();
     };
-  }, [context, ready, sceneId, campaign, renderer, hostReference]);
+  }, [context, ready, sceneId, campaign, renderer, hostReference, fail]);
   return controller;
 }
 

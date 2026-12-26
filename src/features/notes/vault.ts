@@ -1,5 +1,6 @@
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
+import { persist, whenLoaded } from "../../data/persistence";
 import { isString } from "../../lib/guards";
 import { collection, lww, record, rootOf, text } from "../../data/schema";
 import type { Root } from "../../data/schema";
@@ -76,7 +77,7 @@ export class Vault {
       shadowThreads: root.shadowThreads,
       shadowIdeas: root.shadowIdeas,
     };
-    this.persistence = new IndexeddbPersistence(vaultDbName(campaignId), this.doc);
+    this.persistence = persist(vaultDbName(campaignId), this.doc);
   }
 
   static async open(
@@ -87,7 +88,7 @@ export class Vault {
       : undefined,
   ): Promise<Vault> {
     const v = new Vault(campaignId, joinRoom, openMailbox);
-    await v.persistence.whenSynced;
+    await whenLoaded(v.persistence);
     if (!v.meta.has("key")) v.meta.set("key", newSecret());
     return v;
   }

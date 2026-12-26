@@ -13,6 +13,7 @@ import { device } from "../platform/device";
 import { useQuery } from "../ui/useQuery";
 import Avatar from "../ui/Avatar";
 import Button from "../ui/Button";
+import ErrorBoundary from "../ui/ErrorBoundary";
 import menuTrigger from "../ui/menuTrigger";
 import { LINK_NODE } from "../features/notes/links";
 import type { LinkKind } from "../features/notes/links";
@@ -217,7 +218,12 @@ export const Message = memo(function Message({
           </time>
         </header>
       )}
-      <MessageBody m={m} arriving={arriving} quickRoll={quickRoll} {...properties} />
+      <ErrorBoundary
+        what="A message"
+        fallback={<p className="muted">This message can&rsquo;t be shown.</p>}
+      >
+        <MessageBody m={m} arriving={arriving} quickRoll={quickRoll} {...properties} />
+      </ErrorBoundary>
     </article>
   );
 });

@@ -4,6 +4,7 @@ import menuTrigger from "../ui/menuTrigger";
 import { bounds } from "../scene/geometry";
 import { setMorphOrigin } from "../ui/morph";
 import { openPopup } from "../ui/popup";
+import { notify } from "../lib/notices";
 import { watch } from "../lib/store";
 import type SceneController from "../scene/controller";
 import type { SceneDoc as SceneDocument } from "../scene/sceneDoc";
@@ -82,13 +83,39 @@ function useCanvasCommands(
   );
 }
 
-/**
- * The scene canvas: hosts the top-down 3D renderer and wires it to the active
- * scene.
- */
+/** How long after losing the graphics card to start again, in ms: it needs a moment to come back. */
+const RESTART_MS = 1000;
+
+/** The scene canvas, started afresh whenever the graphics card drops it. */
 function SceneCanvas({ campaign, sceneId }: { campaign: Campaign; sceneId: string | null }) {
+  const [starts, setStarts] = useState(0);
+  const timerRef = useRef<ReturnType<typeof globalThis.setTimeout>>(undefined);
+  const onLost = useCallback(() => {
+    timerRef.current = globalThis.setTimeout(() => {
+      setStarts((n) => n + 1);
+    }, RESTART_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      clearTimeout(timerRef.current);
+    },
+    [],
+  );
+  return <LiveCanvas key={starts} campaign={campaign} sceneId={sceneId} onLost={onLost} />;
+}
+
+/** Hosts the top-down 3D renderer and wires it to the active scene. */
+function LiveCanvas({
+  campaign,
+  sceneId,
+  onLost,
+}: {
+  campaign: Campaign;
+  sceneId: string | null;
+  onLost: () => void;
+}) {
   const hostReference = useRef<HTMLDivElement>(null);
-  const { renderer, ready } = useSceneRenderer(campaign, hostReference);
+  const { renderer, ready } = useSceneRenderer(campaign, hostReference, onLost);
   const controller = useSceneController(campaign, renderer, ready, sceneId, hostReference);
   useSheetOnTokenSelect(campaign, controller);
   useLighting(campaign, controller);
@@ -266,6 +293,8 @@ function useSceneCanvasInteractions(
     setDropping(false);
     if (!controller || !event.dataTransfer?.files.length) return;
     event.preventDefault();
+    if (![...event.dataTransfer.files].some((file) => file.type.startsWith("image/")))
+      notify({ text: "Only images can be dropped on the map." });
     void controller.importFiles(
       event.dataTransfer.files,
       controller.toWorld(event.clientX, event.clientY),

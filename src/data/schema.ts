@@ -47,6 +47,8 @@ export interface TextField {
 
 export interface ListField<T> {
   readonly kind: "list";
+  readonly is: Guard<T> | undefined;
+  readonly label: string;
   readonly __type?: T;
 }
 
@@ -126,7 +128,15 @@ export const lww = <T>(is?: Guard<T>): LwwField<T> => makeLww<T, false>(is, NO_V
 
 export const counter = (): CounterField => ({ kind: "counter" });
 export const text = (): TextField => ({ kind: "text" });
-export const list = <T>(): ListField<T> => ({ kind: "list" });
+/**
+ * An ordered list. With `is`, anything else stored is left out of `toArray`;
+ * `label` names an item in the console ("chat message").
+ */
+export const list = <T>(is?: Guard<T>, label = "item"): ListField<T> => ({
+  kind: "list",
+  is,
+  label,
+});
 export const record = <S extends Shape>(shape: S): RecordField<S> => ({ kind: "record", shape });
 export const subdoc = (): SubdocField => ({ kind: "subdoc" });
 
@@ -300,7 +310,7 @@ function readSlot(field: Field, map: Slot, key: string): unknown {
       return raw instanceof Y.Doc ? raw : undefined;
     }
     case "list": {
-      return raw instanceof Y.Array ? listOf(raw) : undefined;
+      return raw instanceof Y.Array ? listOf(raw, field) : undefined;
     }
     case "record": {
       return raw instanceof Y.Map ? recOf(raw as Slot, field.shape) : undefined;
@@ -770,8 +780,16 @@ export function parseItems<I extends Field, T>(
 
 /** An ordered list of plain values. */
 export class List<T> implements Observable {
-  constructor(readonly y: Y.Array<T>) {}
+  private readonly field: Pick<ListField<T>, "is" | "label">;
 
+  constructor(
+    readonly y: Y.Array<T>,
+    field: Pick<ListField<T>, "is" | "label">,
+  ) {
+    this.field = field;
+  }
+
+  /** How many are stored, usable or not. */
   get length(): number {
     return this.y.length;
   }
@@ -780,8 +798,17 @@ export class List<T> implements Observable {
     return index < 0 || index >= this.y.length ? undefined : this.y.get(index);
   }
 
+  /** Every item that can be used. */
   toArray(): T[] {
-    return this.y.toArray();
+    const { is, label } = this.field;
+    const stored = this.y.toArray();
+    if (!is) return stored;
+    return stored.filter((item) => {
+      if (is(item)) return true;
+      const problem = `Skipping ${label}: not one this version can read`;
+      reportOnce(this.y, JSON.stringify(item), problem, item);
+      return false;
+    });
   }
 
   push(...items: T[]) {
@@ -792,8 +819,13 @@ export class List<T> implements Observable {
     this.y.insert(index, items);
   }
 
-  delete(index: number, count = 1) {
-    this.y.delete(index, count);
+  /** Delete the first usable item that matches; whether there was one. */
+  remove(matches: (item: T) => boolean): boolean {
+    const is = this.field.is ?? (() => true);
+    const index = this.y.toArray().findIndex((item) => is(item) && matches(item));
+    if (index === -1) return false;
+    this.y.delete(index);
+    return true;
   }
 
   observe(function_: () => void): () => void {
@@ -804,7 +836,8 @@ export class List<T> implements Observable {
   }
 }
 
-const listOf = (y: Y.Array<unknown>) => cached(List, y, () => new List(y));
+const listOf = (y: Y.Array<unknown>, field: ListField<unknown>) =>
+  cached(field, y, () => new List(y, field));
 const recOf = <S extends Shape>(y: Slot, shape: S) => cached(shape, y, () => new Rec(y, shape));
 const variantOf = (y: Slot, field: VariantField<string, Shape, Record<string, Shape>>) =>
   cached(field, y, () => new VariantRec(y, field));
@@ -841,7 +874,7 @@ export function rootOf<S extends Shape>(document: Y.Doc, shape: S): Root<S> {
           break;
         }
         case "list": {
-          out[key] = listOf(document.getArray(key));
+          out[key] = listOf(document.getArray(key), field);
           break;
         }
         case "text": {

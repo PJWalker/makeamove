@@ -1,5 +1,6 @@
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
+import { persist, whenLoaded } from "../data/persistence";
 import { store, watch } from "../lib/store";
 import { newId, newSecret } from "../lib/ids";
 
@@ -180,7 +181,7 @@ export class Campaign {
       entityGraphics: this.entityGraphics,
     } = this.root);
     this.systemData = new SystemData(this.root.ext, () => this.systemId);
-    this.persistence = new IndexeddbPersistence(campaignDatabaseName(id), this.doc);
+    this.persistence = persist(campaignDatabaseName(id), this.doc);
     this.chat = new ChatLog(this.root.chat, id, this.device.value.id);
     this.connection = new CampaignConnection(
       id,
@@ -195,11 +196,16 @@ export class Campaign {
   static async open(id: string, host: CampaignHost = {}): Promise<Campaign> {
     const c = new Campaign(id, host);
     open.add(c);
-    await c.persistence.whenSynced;
-    c.watchMeta();
-    c.upgradeSystemData();
-    await c.chat.start();
-    if (c.isGm()) c.vault.value = await Vault.open(id, c.joinRoom, c.openMailbox);
+    try {
+      await whenLoaded(c.persistence);
+      c.watchMeta();
+      c.upgradeSystemData();
+      await c.chat.start();
+      if (c.isGm()) c.vault.value = await Vault.open(id, c.joinRoom, c.openMailbox);
+    } catch (error) {
+      c.destroy();
+      throw error;
+    }
     return c;
   }
 
@@ -605,8 +611,8 @@ async function clearStoredDocument(
   clear: (document: Y.Doc) => Promise<void> | void,
 ) {
   const document = new Y.Doc();
-  const p = new IndexeddbPersistence(databaseName, document);
-  await p.whenSynced;
+  const p = persist(databaseName, document);
+  await whenLoaded(p);
   await clear(document);
   await p.clearData();
   document.destroy();
