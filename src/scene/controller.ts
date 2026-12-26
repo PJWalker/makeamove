@@ -14,7 +14,7 @@ import type { LinkRef as LinkReference } from "../features/notes/links";
 import { reducedMotion } from "../ui/transition";
 import { colourOf } from "./presence";
 import type { Presence } from "./presence";
-import { clampZoom, fitCamera, TILTED, tiltAt, toWorld, visibleWorld, zoomAt } from "./camera";
+import { clampZoom, fitCamera, ISOMETRIC, tiltAt, toWorld, visibleWorld, zoomAt } from "./camera";
 import type { Camera } from "./camera";
 import { readSceneCamera, saveSceneCamera } from "./cameraMemory";
 import { clipboardHtml } from "./clipboard";
@@ -551,7 +551,7 @@ export default class SceneController implements ToolContext {
             h: groupBounds.h,
             rot: 0,
           },
-      marquee: g?.marqueeRect && this.hover ? g.marqueeRect(this.hover) : null,
+      marquee: g?.marqueeTo && this.hover ? g.marqueeTo(this.hover) : null,
       rangeFrom: this.rangeFrom(),
     };
     this.renderer.invalidate("overlay");
@@ -635,6 +635,7 @@ export default class SceneController implements ToolContext {
     if (saved) {
       this.tilted.value = saved.tilt > 0;
       this.renderer.setCamera(saved);
+      this.finishTilt();
       return;
     }
     this.fit();
@@ -675,7 +676,7 @@ export default class SceneController implements ToolContext {
     this.zoomBy(clampZoom(zoom) / this.renderer.camera.zoom);
   }
 
-  /** Tilt the view, to see how high things are, or put it back straight above. This device's view alone. */
+  /** Turn and tilt the view to isometric, to see how high things are, or put it back straight above. This device's view alone. */
   toggleTilt() {
     // A drag goes by where things showed as it started.
     if (this.gesture) return;
@@ -686,7 +687,7 @@ export default class SceneController implements ToolContext {
     }
     cancelAnimationFrame(this.tiltFrame);
     const from = this.renderer.camera.tilt;
-    const to = this.tilted.value ? TILTED : 0;
+    const to = this.tilted.value ? ISOMETRIC : 0;
     let start: number | null = null;
     const step = (now: number) => {
       start ??= now;
@@ -705,7 +706,7 @@ export default class SceneController implements ToolContext {
   private finishTilt() {
     cancelAnimationFrame(this.tiltFrame);
     this.tiltFrame = 0;
-    const tilt = this.tilted.value ? TILTED : 0;
+    const tilt = this.tilted.value ? ISOMETRIC : 0;
     if (this.renderer.camera.tilt !== tilt) this.tiltTo(tilt);
   }
 

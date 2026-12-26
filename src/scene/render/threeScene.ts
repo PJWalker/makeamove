@@ -19,7 +19,8 @@ import {
   WebGLRenderer,
 } from "three";
 import type { Application, Bounds, Container, Rectangle } from "pixi.js";
-import { riseOf, squashOf, toScreen } from "../camera";
+import { riseOf, squashOf, toScreen, toWorld, unturned } from "../camera";
+import { turnAngle, turnParts } from "../floor";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
 import { leanOf } from "../relief";
@@ -149,7 +150,7 @@ export default class ThreeScene {
       this.lamps.dark,
     );
     this.renderer.domElement.dataset["sceneRenderer"] = "3d";
-    this.renderer.domElement.setAttribute("aria-label", "Top-down 3D game canvas");
+    this.renderer.domElement.setAttribute("aria-label", "3D game canvas");
   }
 
   resize(width: number, height: number) {
@@ -161,10 +162,18 @@ export default class ThreeScene {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Lay the stage as the view has it: tilted, the floor squashes down the screen, and height goes up it. */
+  /** Lay the stage as the view has it: tilted, the floor turns and squashes down the screen, and height goes up it. */
   private setStage() {
     const { x, y, tilt } = this.state.camera;
-    this.stage.matrix.set(1, 0, 0, x, 0, squashOf(tilt), riseOf(tilt), -y, 0, 0, 1, 0, 0, 0, 0, 1);
+    const { cos, sin } = turnParts(tilt);
+    const squash = squashOf(tilt);
+    // prettier-ignore
+    this.stage.matrix.set(
+      cos, sin, 0, x,
+      -squash * sin, squash * cos, riseOf(tilt), -y,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    );
     this.stage.matrixWorldNeedsUpdate = true;
   }
 
@@ -237,18 +246,24 @@ export default class ThreeScene {
     // Nearer the eye, so bigger.
     const scale = pose.scale * (1 + leanOf(high, s.elevations.slope));
     const cell = cellOf(s);
+    // A disc turns on the spot to stay upright on screen; a plain picture lies on the floor and turns with it.
+    const plain = isPlainToken(element);
+    const picture = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const offset = plain ? picture : unturned(picture, s.camera.tilt);
     const middle = {
-      x: view.root.x + dx * cell + box.x + box.width / 2,
-      y: view.root.y + dy * cell + box.y + box.height / 2,
+      x: view.root.x + dx * cell + offset.x,
+      y: view.root.y + dy * cell + offset.y,
     };
     const cx = middle.x * zoom;
     const cy = -middle.y * zoom;
     const shown = toScreen(s.camera, middle);
     const key = tokenTextureKey(view, transform);
     const resolution = Math.min(PICTURE.maxResolution, zoom * devicePixelRatio);
+    // However it's turned.
+    const reach = Math.hypot(box.width, box.height) * zoom;
     const onScreen =
-      Math.abs(shown.x - s.size.width / 2) < (s.size.width + box.width * zoom) / 2 &&
-      Math.abs(shown.y - s.size.height / 2) < (s.size.height + box.height * zoom) / 2;
+      Math.abs(shown.x - s.size.width / 2) < (s.size.width + reach) / 2 &&
+      Math.abs(shown.y - s.size.height / 2) < (s.size.height + reach) / 2;
     const changed = token.source !== view.root || token.key !== key;
     const blurred = this.settling === null && onScreen && token.resolution !== resolution;
     // The frame's budget runs from its first redraw, so each frame gets at least one done.
@@ -273,13 +288,13 @@ export default class ThreeScene {
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     token.mesh.position.set(cx, cy, height + thickness);
     token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
-    token.mesh.rotation.z = -tilt;
+    token.mesh.rotation.z = (plain ? 0 : turnAngle(s.camera.tilt)) - tilt;
     token.mesh.material.opacity = alpha;
     // Its colours are already multiplied by their alpha, so a fade has to dim them as well.
     token.mesh.material.color.setRGB(alpha, alpha, alpha, SRGBColorSpace);
     token.mesh.renderOrder = order;
     token.mesh.visible = true;
-    token.side.visible = !isPlainToken(element);
+    token.side.visible = !plain;
     token.side.position.set(cx, cy, height + thickness / 2);
     token.side.scale.set(box.width * zoom * scale, thickness, box.height * zoom * scale);
     token.side.material.color.set(element.colour);
@@ -383,10 +398,14 @@ export default class ThreeScene {
     this.camera.far = span * LOOK.cameraDepth;
     this.camera.updateProjectionMatrix();
     // Over the middle of the view, on the stage.
-    const { x, y, tilt } = this.state.camera;
-    const across = width / 2 - x;
-    const up = (y - height / 2) / squashOf(tilt);
-    this.light.position.set(across - span * LOOK.lightSlope, up + span * LOOK.lightSlope, span);
+    const { camera } = this.state;
+    const middle = toWorld(camera, { x: width / 2, y: height / 2 });
+    const across = middle.x * camera.zoom;
+    const up = -middle.y * camera.zoom;
+    // From the top left of the screen, however the floor's turned.
+    const slope = span * LOOK.lightSlope;
+    const from = unturned({ x: -slope, y: -slope }, camera.tilt);
+    this.light.position.set(across + from.x, up - from.y, span);
     this.light.target.position.set(across, up, 0);
     this.stage.updateMatrixWorld(true);
     const shadowCamera = this.light.shadow.camera;
@@ -408,9 +427,10 @@ export default class ThreeScene {
     this.lamps.draw(this.renderer, this.camera, {
       ground: {
         maps: elevations.grounds,
+        unseen: this.state.unseenGround,
         tallest: elevations.tallest,
         slope: elevations.slope,
-        steep: elevations.steep,
+        rise: elevations.rise,
         lift: elevations.lift,
         middle: elevations.middle(),
         painted: heightsPainted,
@@ -430,9 +450,9 @@ export default class ThreeScene {
     const shadowKey = [
       width,
       height,
-      x,
-      y,
-      tilt,
+      camera.x,
+      camera.y,
+      camera.tilt,
       ...[...this.tokens.values()].flatMap((t) =>
         t.mesh.visible
           ? [

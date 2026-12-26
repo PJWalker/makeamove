@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { TILTED } from "../camera";
+import { ISOMETRIC, toScreen } from "../camera";
+import type * as Handles from "../render/handles";
 import { setup, token } from "./controllerHarness";
 import type { Fire } from "./controllerHarness";
 
 const handles = vi.hoisted(() => ({ knob: { x: -999, y: -999 } }));
-vi.mock("../render/handles", () => ({
-  HANDLE_SIZE: 10,
+vi.mock("../render/handles", async (original) => ({
+  ...(await original<typeof Handles>()),
   rotateHandlePosition: () => handles.knob,
   lightHandles: () => [],
 }));
@@ -21,7 +22,7 @@ describe("SceneController", () => {
     const points = [-450, -450, 450, -450, 450, 450, -450, 450];
     const flying = { ...token("flying", 100, 300), elevation: 10 };
     const { c, renderer } = setup([flying, { ...over, points, bw: 900, bh: 900, locked: true }]);
-    renderer.camera = { ...renderer.camera, tilt: TILTED };
+    renderer.camera = { ...renderer.camera, tilt: ISOMETRIC };
     renderer.elevations.settle(0);
     c.select(["flying"]);
     const seen = renderer.elevations.seen(c.selected()[0]!);
@@ -263,13 +264,29 @@ describe("SceneController", () => {
     fire("pointermove", 100, 100);
     fire("pointermove", 200, 200);
     expect(renderer.overlayState.marquee).toEqual({
-      x: 50,
-      y: 50,
-      w: 150,
-      h: 150,
+      from: { x: 50, y: 50 },
+      to: { x: 200, y: 200 },
     });
     fire("pointerup", 200, 200);
     expect(c.selection.value.sort()).toEqual(["a", "b"]);
+  });
+
+  it("marquee selects what's inside it on screen in the isometric view", () => {
+    // Beside it on screen is up and to the right across the map.
+    const { c, renderer, fire } = setup([
+      token("a", 300, 300),
+      token("beside", 400, 200),
+      token("below", 400, 400),
+    ]);
+    renderer.camera = { x: 400, y: 0, zoom: 1, tilt: ISOMETRIC };
+    const a = toScreen(renderer.camera, { x: 300, y: 300 });
+    const beside = toScreen(renderer.camera, { x: 400, y: 200 });
+    expect(beside.y).toBeCloseTo(a.y);
+    fire("pointerdown", a.x - 60, a.y - 40);
+    fire("pointermove", a.x, a.y);
+    fire("pointermove", beside.x + 60, beside.y + 40);
+    fire("pointerup", beside.x + 60, beside.y + 40);
+    expect(c.selection.value.sort()).toEqual(["a", "beside"]);
   });
 
   it("rotates a multi-selection around its centre", () => {

@@ -43,6 +43,58 @@ lemma riseOf_ensures(tilt: real)
 {
 }
 
+function turnOf(tilt: real): real
+  requires ((0 as real) <= tilt)
+  requires (tilt < (1 as real))
+{
+  (tilt * TURN)
+}
+
+lemma turnOf_ensures(tilt: real)
+  requires ((0 as real) <= tilt)
+  requires (tilt < (1 as real))
+  ensures ((0 as real) <= turnOf(tilt))
+  ensures (turnOf(tilt) < (1 as real))
+  ensures ((tilt == (0 as real)) ==> (turnOf(tilt) == (0 as real)))
+{
+}
+
+function turned(p: CameraPoint, tilt: real): CameraPoint
+  requires ((0 as real) <= tilt)
+  requires (tilt < (1 as real))
+{
+  var cos := squashOf(turnOf(tilt));
+  var sin := riseOf(turnOf(tilt));
+  CameraPoint(((p.x * cos) - (p.y * sin)), ((p.x * sin) + (p.y * cos)))
+}
+
+lemma turned_ensures(p: CameraPoint, tilt: real)
+  requires ((0 as real) <= tilt)
+  requires (tilt < (1 as real))
+  ensures (unturned(turned(p, tilt), tilt).x == p.x)
+  ensures (unturned(turned(p, tilt), tilt).y == p.y)
+  ensures ((tilt == (0 as real)) ==> ((turned(p, tilt).x == p.x) && (turned(p, tilt).y == p.y)))
+{
+}
+
+function unturned(p: CameraPoint, tilt: real): CameraPoint
+  requires ((0 as real) <= tilt)
+  requires (tilt < (1 as real))
+{
+  var cos := squashOf(turnOf(tilt));
+  var sin := riseOf(turnOf(tilt));
+  CameraPoint(((p.x * cos) + (p.y * sin)), ((p.y * cos) - (p.x * sin)))
+}
+
+lemma unturned_ensures(p: CameraPoint, tilt: real)
+  requires ((0 as real) <= tilt)
+  requires (tilt < (1 as real))
+  ensures (turned(unturned(p, tilt), tilt).x == p.x)
+  ensures (turned(unturned(p, tilt), tilt).y == p.y)
+  ensures ((tilt == (0 as real)) ==> ((unturned(p, tilt).x == p.x) && (unturned(p, tilt).y == p.y)))
+{
+}
+
 function zoomDown(cam: Camera): real
   requires (cam.zoom > (0 as real))
   requires ((0 as real) <= cam.tilt)
@@ -80,7 +132,7 @@ function toWorld(cam: Camera, p: CameraPoint): CameraPoint
   requires ((0 as real) <= cam.tilt)
   requires (cam.tilt < (1 as real))
 {
-  CameraPoint(((p.x - cam.x) / cam.zoom), ((p.y - cam.y) / zoomDown(cam)))
+  unturned(CameraPoint(((p.x - cam.x) / cam.zoom), ((p.y - cam.y) / zoomDown(cam))), cam.tilt)
 }
 
 lemma toWorld_ensures(cam: Camera, p: CameraPoint)
@@ -97,7 +149,8 @@ function toScreen(cam: Camera, p: CameraPoint): CameraPoint
   requires ((0 as real) <= cam.tilt)
   requires (cam.tilt < (1 as real))
 {
-  CameraPoint(((p.x * cam.zoom) + cam.x), ((p.y * zoomDown(cam)) + cam.y))
+  var at := turned(p, cam.tilt);
+  CameraPoint(((at.x * cam.zoom) + cam.x), ((at.y * zoomDown(cam)) + cam.y))
 }
 
 lemma toScreen_ensures(cam: Camera, p: CameraPoint)
@@ -115,7 +168,7 @@ function zoomAt(cam: Camera, at: CameraPoint, factor: real): Camera
   requires (cam.tilt < (1 as real))
 {
   var zoom := clampZoom((cam.zoom * factor));
-  var w := toWorld(cam, at);
+  var w := turned(toWorld(cam, at), cam.tilt);
   Camera((at.x - (w.x * zoom)), (at.y - (w.y * (zoom * squashOf(cam.tilt)))), zoom, cam.tilt)
 }
 
@@ -138,8 +191,8 @@ function tiltAt(cam: Camera, at: CameraPoint, tilt: real): Camera
   requires ((0 as real) <= tilt)
   requires (tilt < (1 as real))
 {
-  var w := toWorld(cam, at);
-  Camera(cam.x, (at.y - (w.y * (cam.zoom * squashOf(tilt)))), cam.zoom, tilt)
+  var w := turned(toWorld(cam, at), tilt);
+  Camera((at.x - (w.x * cam.zoom)), (at.y - (w.y * (cam.zoom * squashOf(tilt)))), cam.zoom, tilt)
 }
 
 lemma tiltAt_ensures(cam: Camera, at: CameraPoint, tilt: real)
@@ -150,7 +203,6 @@ lemma tiltAt_ensures(cam: Camera, at: CameraPoint, tilt: real)
   requires (tilt < (1 as real))
   ensures (tiltAt(cam, at, tilt).tilt == tilt)
   ensures (tiltAt(cam, at, tilt).zoom == cam.zoom)
-  ensures (tiltAt(cam, at, tilt).x == cam.x)
   ensures (toWorld(tiltAt(cam, at, tilt), at).x == toWorld(cam, at).x)
   ensures (toWorld(tiltAt(cam, at, tilt), at).y == toWorld(cam, at).y)
 {
@@ -160,19 +212,40 @@ function visibleWorld(cam: Camera, width: real, height: real): Rect
   requires (cam.zoom > (0 as real))
   requires ((0 as real) <= cam.tilt)
   requires (cam.tilt < (1 as real))
+  requires (width >= (0 as real))
+  requires (height >= (0 as real))
 {
-  var tl := toWorld(cam, CameraPoint((0 as real), (0 as real)));
-  Rect(tl.x, tl.y, (width / cam.zoom), (height / zoomDown(cam)))
+  var middle := toWorld(cam, CameraPoint((width / (2 as real)), (height / (2 as real))));
+  var across := (width / cam.zoom);
+  var down := (height / zoomDown(cam));
+  var cos := squashOf(turnOf(cam.tilt));
+  var sin := riseOf(turnOf(cam.tilt));
+  var w := ((across * cos) + (down * sin));
+  var h := ((across * sin) + (down * cos));
+  Rect((middle.x - (w / (2 as real))), (middle.y - (h / (2 as real))), w, h)
 }
 
 lemma visibleWorld_ensures(cam: Camera, width: real, height: real)
   requires (cam.zoom > (0 as real))
   requires ((0 as real) <= cam.tilt)
   requires (cam.tilt < (1 as real))
-  ensures (toScreen(cam, CameraPoint(visibleWorld(cam, width, height).x, visibleWorld(cam, width, height).y)).x == (0 as real))
-  ensures (toScreen(cam, CameraPoint(visibleWorld(cam, width, height).x, visibleWorld(cam, width, height).y)).y == (0 as real))
-  ensures (toScreen(cam, CameraPoint((visibleWorld(cam, width, height).x + visibleWorld(cam, width, height).w), (visibleWorld(cam, width, height).y + visibleWorld(cam, width, height).h))).x == width)
-  ensures (toScreen(cam, CameraPoint((visibleWorld(cam, width, height).x + visibleWorld(cam, width, height).w), (visibleWorld(cam, width, height).y + visibleWorld(cam, width, height).h))).y == height)
+  requires (width >= (0 as real))
+  requires (height >= (0 as real))
+  ensures holds(visibleWorld(cam, width, height), toWorld(cam, CameraPoint((0 as real), (0 as real))))
+  ensures holds(visibleWorld(cam, width, height), toWorld(cam, CameraPoint(width, (0 as real))))
+  ensures holds(visibleWorld(cam, width, height), toWorld(cam, CameraPoint((0 as real), height)))
+  ensures holds(visibleWorld(cam, width, height), toWorld(cam, CameraPoint(width, height)))
+  ensures ((cam.tilt == (0 as real)) ==> ((visibleWorld(cam, width, height).w == (width / cam.zoom)) && (visibleWorld(cam, width, height).h == (height / cam.zoom))))
+{
+}
+
+function holds(r: Rect, p: CameraPoint): bool
+{
+  ((((r.x <= p.x) && (p.x <= (r.x + r.w))) && (r.y <= p.y)) && (p.y <= (r.y + r.h)))
+}
+
+lemma holds_ensures(r: Rect, p: CameraPoint)
+  ensures (holds(r, p) == ((((r.x <= p.x) && (p.x <= (r.x + r.w))) && (r.y <= p.y)) && (p.y <= (r.y + r.h))))
 {
 }
 
@@ -181,8 +254,11 @@ function fitCamera(bounds: Rect, width: real, height: real, tilt: real, padding:
   requires (tilt < (1 as real))
 {
   var squash := squashOf(tilt);
-  var zoom := clampZoom(MathMinReal(maxZoom, MathMinReal(((width - ((2 as real) * padding)) / MathMaxReal((1 as real), bounds.w)), ((height - ((2 as real) * padding)) / MathMaxReal((1 as real), (bounds.h * squash))))));
-  Camera(((width / (2 as real)) - ((bounds.x + (bounds.w / (2 as real))) * zoom)), ((height / (2 as real)) - ((bounds.y + (bounds.h / (2 as real))) * (zoom * squash))), zoom, tilt)
+  var cos := squashOf(turnOf(tilt));
+  var sin := riseOf(turnOf(tilt));
+  var zoom := clampZoom(MathMinReal(maxZoom, MathMinReal(((width - ((2 as real) * padding)) / MathMaxReal((1 as real), ((bounds.w * cos) + (bounds.h * sin)))), ((height - ((2 as real) * padding)) / MathMaxReal((1 as real), (((bounds.w * sin) + (bounds.h * cos)) * squash))))));
+  var middle := turned(CameraPoint((bounds.x + (bounds.w / (2 as real))), (bounds.y + (bounds.h / (2 as real)))), tilt);
+  Camera(((width / (2 as real)) - (middle.x * zoom)), ((height / (2 as real)) - (middle.y * (zoom * squash))), zoom, tilt)
 }
 
 lemma fitCamera_ensures(bounds: Rect, width: real, height: real, tilt: real, padding: real, maxZoom: real)
@@ -191,11 +267,13 @@ lemma fitCamera_ensures(bounds: Rect, width: real, height: real, tilt: real, pad
   ensures (MIN_ZOOM <= fitCamera(bounds, width, height, tilt, padding, maxZoom).zoom)
   ensures (fitCamera(bounds, width, height, tilt, padding, maxZoom).zoom <= (MAX_ZOOM as real))
   ensures (fitCamera(bounds, width, height, tilt, padding, maxZoom).tilt == tilt)
-  ensures ((visibleWorld(fitCamera(bounds, width, height, tilt, padding, maxZoom), width, height).x + (visibleWorld(fitCamera(bounds, width, height, tilt, padding, maxZoom), width, height).w / (2 as real))) == (bounds.x + (bounds.w / (2 as real))))
-  ensures ((visibleWorld(fitCamera(bounds, width, height, tilt, padding, maxZoom), width, height).y + (visibleWorld(fitCamera(bounds, width, height, tilt, padding, maxZoom), width, height).h / (2 as real))) == (bounds.y + (bounds.h / (2 as real))))
+  ensures (toWorld(fitCamera(bounds, width, height, tilt, padding, maxZoom), CameraPoint((width / (2 as real)), (height / (2 as real)))).x == (bounds.x + (bounds.w / (2 as real))))
+  ensures (toWorld(fitCamera(bounds, width, height, tilt, padding, maxZoom), CameraPoint((width / (2 as real)), (height / (2 as real)))).y == (bounds.y + (bounds.h / (2 as real))))
 {
 }
 
 const MIN_ZOOM: real := 0.05
 
 const MAX_ZOOM: int := 8
+
+const TURN: real := 0.8002

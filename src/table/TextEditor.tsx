@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { toScreen } from "../scene/camera";
+import { floorMatrix } from "../scene/floor";
 import type SceneController from "../scene/controller";
 import type { TextRequest } from "../scene/gestures/types";
 import { mapTextOutline } from "../scene/render/elementViews";
@@ -27,7 +28,7 @@ function TextEditor({
   request: TextRequest;
   onDone: () => void;
 }) {
-  const { ref, el, look, scale, at, host, colour, finish, restyle } = useTextEditor(
+  const { ref, el, look, scale, at, floor, host, colour, finish, restyle } = useTextEditor(
     controller,
     request,
     onDone,
@@ -48,7 +49,7 @@ function TextEditor({
       style={{
         left: `${host.left + at.x}px`,
         top: `${host.top + at.y}px`,
-        rotate: `${el?.rot ?? 0}rad`,
+        transform: `matrix(${floor.join(",")}) rotate(${el?.rot ?? 0}rad)`,
         fontFamily: fontFamily(look.font),
         fontWeight: textWeight(look.bold),
         fontStyle: look.italic ? "italic" : "normal",
@@ -106,6 +107,9 @@ function useTextEditor(controller: SceneController, request: TextRequest, onDone
   const look = element ?? controller.newTextLook("");
   const scale = (element ? element.w / element.bw : 1) * cam.zoom;
   const at = toScreen(cam, element ? controller.renderer.elevations.seen(element) : request.at);
+  // Lying on the floor, as the text does on the map.
+  const { a, b, c, d } = floorMatrix(cam);
+  const floor = [a / cam.zoom, b / cam.zoom, c / cam.zoom, d / cam.zoom, 0, 0];
   const host = controller.host.getBoundingClientRect();
   const colour = cssColour(look.colour);
   // What it held when the editor opened, kept as edits arrive.
@@ -158,7 +162,7 @@ function useTextEditor(controller: SceneController, request: TextRequest, onDone
     tools.setTextStyle(patch);
   };
 
-  return { ref: reference, el: element, look, scale, at, host, colour, finish, restyle };
+  return { ref: reference, el: element, look, scale, at, floor, host, colour, finish, restyle };
 }
 
 export default TextEditor;

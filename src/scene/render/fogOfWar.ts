@@ -29,6 +29,8 @@ const GM_STRENGTH = 0.45;
  */
 export class FogOfWarLayer {
   readonly view = new Container();
+  /** All that's in it, apart from how it's laid over raised ground. */
+  readonly painted = new Container();
   /** The fog, laid over raised ground. */
   readonly laid = new ReliefCover(this.view);
   fog: FogOfWar = { mode: "none", explored: new Map() };
@@ -48,13 +50,15 @@ export class FogOfWarLayer {
   };
   private readonly sights: SightMesh[] = [];
 
-  constructor(private readonly state: RenderState) {}
+  constructor(private readonly state: RenderState) {
+    this.view.addChild(this.painted);
+  }
 
   draw(sight: Sight | null, box: Box) {
     const { mode, explored } = this.fog;
     const passes = fogPasses(mode);
     this.view.visible = passes.length > 0;
-    this.view.removeChildren();
+    this.painted.removeChildren();
     if (!this.view.visible) {
       this.setSights(0);
       return;
@@ -87,7 +91,7 @@ export class FogOfWarLayer {
         box,
         walls: sight!.walls,
       });
-    this.view.addChild(...passes.map((p) => this.passes[p]));
+    this.painted.addChild(...passes.map((p) => this.passes[p]));
   }
 
   /** Keep `n` sights, one for each place the viewers see from. */
@@ -108,6 +112,12 @@ export class FogOfWarLayer {
   clear(p: Point, inSight: boolean, vision: boolean): boolean {
     const { mode, cover } = this.coverAt(p, inSight);
     return fogShade(mode, vision, cover) === "clear";
+  }
+
+  /** Whether nothing of a place shows to this device, not even as it's remembered. */
+  conceals(p: Point, inSight: boolean, vision: boolean): boolean {
+    const { mode, cover } = this.coverAt(p, inSight);
+    return fogShade(mode, vision, cover) === "unseen";
   }
 
   /** Whether a token there shows to this device: one it sees through (`own`) always, else as fog.ts's `tokenShows` decides. */

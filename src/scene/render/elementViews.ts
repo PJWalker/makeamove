@@ -12,6 +12,7 @@ import type { SdfTextOptions } from "./sdfText";
 import { ACCENT, cabin, flat, fraunces, INK, textFont } from "./style";
 import { iconTextureFor, textureFor } from "./textures";
 import { buildMapView } from "./mapView";
+import { standUp } from "./view";
 import type { View } from "./view";
 
 /**
@@ -391,7 +392,10 @@ export function buildView(
       label.y = PIN.labelTop;
       const body = new Container();
       body.addChild(marker, label);
-      root.addChild(body);
+      // Upright on screen, whatever the floor does.
+      const stand = new Container();
+      stand.addChild(body);
+      root.addChild(stand);
       return {
         root,
         key,
@@ -400,6 +404,9 @@ export function buildView(
           root.position.set(t.x, t.y);
           marker.rotation = t.rot;
           body.scale.set(t.w / PIN.size, t.h / PIN.size);
+        },
+        track: ({ camera }) => {
+          standUp(stand, camera);
         },
       };
     }

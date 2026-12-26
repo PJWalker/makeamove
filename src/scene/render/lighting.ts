@@ -110,6 +110,8 @@ export class LightingLayer {
   /** Areas of solid dark, over everything else. */
   private readonly lightDark = new Graphics();
   private readonly sightG = new Graphics();
+  /** All that's in the sight layer, apart from how it's laid over raised ground. */
+  readonly outOfSight = new Container();
   /** Areas of solid dark, laid over raised ground. */
   readonly darkCover = new ReliefCover(this.lightDark);
   /** The cover over what's out of sight, laid over raised ground. */
@@ -124,7 +126,8 @@ export class LightingLayer {
     this.lightLayer.addChild(this.lit, this.lightDark);
     this.tintLayer.addChild(this.glowTint, this.lampTint);
     // Sight covers the view and erases what's seen.
-    this.sightLayer.addChild(this.sightG);
+    this.outOfSight.addChild(this.sightG);
+    this.sightLayer.addChild(this.outOfSight);
   }
 
   /**
@@ -261,7 +264,7 @@ export class LightingLayer {
     let sight = this.sights.get(id);
     if (!sight) {
       sight = new SightMesh();
-      this.sightLayer.addChild(sight.mesh);
+      this.outOfSight.addChild(sight.mesh);
       this.sights.set(id, sight);
     }
     return sight;

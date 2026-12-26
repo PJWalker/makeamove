@@ -1,4 +1,5 @@
 import { toScreen } from "../camera";
+import type { Camera } from "../camera";
 import { snapSize } from "../grid";
 import type { Point } from "../grid";
 import {
@@ -10,7 +11,13 @@ import {
   rotationTowards,
 } from "../geometry";
 import type { Corner } from "../geometry";
-import { HANDLE_SIZE, lightHandles, rotateHandlePosition } from "../render/handles";
+import {
+  HANDLE_SIZE,
+  knobFrame,
+  lightHandles,
+  rotateHandlePosition,
+  uprightTurn,
+} from "../render/handles";
 import type { LightPart } from "../render/handles";
 import type { LightElement, SceneElement, Transform } from "../types";
 import type { Gesture, ToolContext } from "./types";
@@ -25,13 +32,14 @@ export type Handle =
   | { kind: "light"; part: LightPart }
   | { kind: "rotate" };
 
-const RESIZE_CURSORS = ["nwse-resize", "nesw-resize", "nwse-resize", "nesw-resize"];
+/** Resize cursors by which way they point on screen: right, then every eighth of a turn clockwise. */
+const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 
-/** The cursor over each of a light's handles, which sit right, up-right and down-right of it. */
-const LIGHT_CURSORS: Record<LightPart, string> = {
-  lamp: "ew-resize",
-  bright: "nesw-resize",
-  dim: "nwse-resize",
+/** Which way each of a light's handles lies from it across the floor. */
+const LIGHT_WAYS: Record<LightPart, Point> = {
+  lamp: { x: 1, y: 0 },
+  bright: { x: 1, y: -1 },
+  dim: { x: 1, y: 1 },
 };
 
 /** Where an element shows, without the rest of what it holds. */
@@ -55,18 +63,22 @@ export function handleAt(c: ToolContext, screen: Point): Handle | null {
     const h = under.find((h) => h.part !== "lamp") ?? under[0];
     return h ? { kind: "light", part: h.part } : null;
   }
-  if (near(rotateHandlePosition(element, cam))) return { kind: "rotate" };
+  if (near(rotateHandlePosition(knobFrame(element, element, cam), cam))) return { kind: "rotate" };
   const corner = corners(element).findIndex((p) => near(toScreen(cam, p)));
   return corner === -1 ? null : { kind: "corner", corner: corner as Corner };
 }
 
-/** The cursor over a handle of `el`. */
-export function handleCursor(element: Transform, handle: Handle): string {
+/** The cursor over a handle of `element`. */
+export function handleCursor(element: Transform, handle: Handle, cam: Camera): string {
   if (handle.kind === "rotate") return "grab";
-  if (handle.kind === "light") return LIGHT_CURSORS[handle.part];
-  // A resize cursor that matches the corner's direction once rotated.
-  const turns = Math.round(element.rot / (Math.PI / 2));
-  return RESIZE_CURSORS[(((handle.corner + turns) % 4) + 4) % 4]!;
+  // A resize cursor that matches which way the handle lies on screen, once all's turned.
+  const way =
+    handle.kind === "light"
+      ? LIGHT_WAYS[handle.part]
+      : fromLocal({ ...element, x: 0, y: 0 }, CORNER_SIGNS[handle.corner]);
+  const shown = toScreen({ ...cam, x: 0, y: 0 }, way);
+  const eighths = Math.round(Math.atan2(shown.y, shown.x) / (Math.PI / 4));
+  return RESIZE_CURSORS[(eighths + 8) % 4]!;
 }
 
 /** Start dragging the handle pressed: of the group frame if there is one, else of the one selected element. */
@@ -112,7 +124,8 @@ function rotate(c: ToolContext, element: SceneElement): Gesture {
     move(e, pointer) {
       const world = c.renderer.elevations.level(element, pointer);
       // Shift snaps to 15° steps.
-      const rot = rotationTowards(element, world, e.shiftKey ? 15 : 0);
+      const towards = rotationTowards(element, world, e.shiftKey ? 15 : 0);
+      const rot = towards + uprightTurn(element, c.renderer.camera);
       c.renderer.previews.set(element.id, { ...element, rot });
       c.renderer.invalidate("previews", "overlay");
     },

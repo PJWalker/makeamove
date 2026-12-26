@@ -40,15 +40,16 @@ export default class Stems {
       if (element.type !== "token" || s.hidden.has(element.id)) continue;
       if (!elevations.aloft(element) || !shown(element)) continue;
       const seen = elevations.seen(element);
-      const body = toScreen(camera, { x: seen.x, y: seen.y + seen.h / 2 });
+      const body = toScreen(camera, seen);
+      const under = body.y + (seen.h / 2) * zoomDown(camera);
       const foot = toScreen(camera, elevations.onGround(s.place(element)));
-      const alpha = Math.min(1, (foot.y - toScreen(camera, seen).y) / FULL_LIFT);
+      const alpha = Math.min(1, (foot.y - body.y) / FULL_LIFT);
       if (alpha <= 0) continue;
       const radius = (Math.min(seen.w, seen.h) / 2) * RING;
       for (const stroke of STROKES) {
         const line = { ...stroke, alpha: stroke.alpha * alpha };
         g.ellipse(foot.x, foot.y, radius * camera.zoom, radius * zoomDown(camera)).stroke(line);
-        if (foot.y > body.y) g.moveTo(foot.x, foot.y).lineTo(body.x, body.y).stroke(line);
+        if (foot.y > under) g.moveTo(foot.x, foot.y).lineTo(body.x, under).stroke(line);
       }
       g.circle(foot.x, foot.y, DOT).fill({ color: WHITE, alpha });
     }

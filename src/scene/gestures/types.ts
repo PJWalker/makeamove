@@ -1,5 +1,4 @@
 import type { Store } from "../../lib/store";
-import type { Rect } from "../camera";
 import type { Point } from "../grid";
 import type HeightPainter from "../heightPainter";
 import type { Presence } from "../presence";
@@ -53,7 +52,7 @@ export interface Gesture {
   /** The frame to draw around a multi-selection while it runs. */
   groupFrame?(): Transform;
   /** The marquee to draw, given where the pointer is. */
-  marqueeRect?(hover: Point): Rect;
+  marqueeTo?(hover: Point): { from: Point; to: Point };
 }
 
 /** An action's area waiting to be placed: its shape and size in world px, and who to tell. */

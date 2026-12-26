@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { toScreen } from "../camera";
+import { holds, toScreen, zoomDown } from "../camera";
 import type { Rect } from "../camera";
 import type { Point } from "../grid";
 import type { TokenStat } from "../../systems/types";
@@ -133,7 +133,8 @@ export default class TokenLabelLayer {
         this.breaks.delete(key);
         return false;
       });
-      const foot = toScreen(cam, { x: t.x, y: t.y + t.h / 2 });
+      const middle = toScreen(cam, t);
+      const foot = { x: middle.x, y: middle.y + (t.h / 2) * zoomDown(cam) };
       let y = foot.y + 3;
       let bars: Box | null = null;
       let wideBars: Box | null = null;
@@ -201,13 +202,7 @@ export default class TokenLabelLayer {
           plan.stats.map((stat) => this.barZoom.get(`${plan.id}:${stat.id}`)?.scale ?? 1),
         );
         for (const [index, bar] of zoomed.bars.entries()) {
-          if (
-            pointer.x >= bar.x &&
-            pointer.x <= bar.x + bar.w &&
-            pointer.y >= bar.y &&
-            pointer.y <= bar.y + bar.h
-          )
-            hoveredBar = { tokenId: plan.id, statId: plan.stats[index]!.id };
+          if (holds(bar, pointer)) hoveredBar = { tokenId: plan.id, statId: plan.stats[index]!.id };
         }
       }
     }
