@@ -36,7 +36,7 @@ function remember(hash: string, field: HeightField) {
 export const knownHeights = (hash: string): HeightField | null => known.get(hash) ?? null;
 
 /** Heights as pixels: opaque greys. */
-function heightPixels({ data }: HeightField): Uint8ClampedArray<ArrayBuffer> {
+export function heightPixels({ data }: HeightField): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(data.length * CHANNELS);
   for (let index = 0; index < data.length; index++)
     pixels.fill(data[index]!, index * CHANNELS, index * CHANNELS + CHANNELS - 1);

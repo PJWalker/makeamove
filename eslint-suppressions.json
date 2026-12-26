@@ -1712,11 +1712,6 @@
       "count": 1
     }
   },
-  "src/scene/__tests__/heightTexels.test.ts": {
-    "import/avoid-importing-barrel-files": {
-      "count": 1
-    }
-  },
   "src/scene/__tests__/looks.test.ts": {
     "import/avoid-importing-barrel-files": {
       "count": 2
