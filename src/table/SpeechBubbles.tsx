@@ -6,10 +6,9 @@ import { bubblePlaceOf } from "../features/chat/types";
 import type { ChatMessage } from "../features/chat/types";
 import { markRead } from "../features/chat/unread";
 import { linkLabel } from "../features/notes/targets";
-import { toScreen } from "../scene/camera";
+import { screenBox } from "../scene/floor";
 import type SceneController from "../scene/controller";
 import { pinInside } from "../scene/edgePin";
-import { bounds } from "../scene/geometry";
 import { growFrom, leave } from "../ui/morph";
 import { useQuery } from "../ui/useQuery";
 import { useCampaign } from "../workspace/campaignContext";
@@ -140,13 +139,10 @@ export default SpeechBubbles;
 function tokenRect(controller: SceneController, tokenId: string): DOMRect | null {
   const token = controller.allElements().find((element) => element.id === tokenId);
   if (!token) return null;
-  const b = bounds([controller.renderer.elevations.seen(token)]);
-  if (!b) return null;
   const host = controller.host.getBoundingClientRect();
-  const cam = controller.renderer.camera;
-  const a = toScreen(cam, { x: b.x, y: b.y });
-  const z = toScreen(cam, { x: b.x + b.w, y: b.y + b.h });
-  return new DOMRect(host.left + a.x, host.top + a.y, z.x - a.x, z.y - a.y);
+  const { camera, elevations } = controller.renderer;
+  const box = screenBox(token, elevations.seen(token), camera);
+  return new DOMRect(host.left + box.x, host.top + box.y, box.w, box.h);
 }
 
 /** One token's bubbles, over it, following it as it and the camera move. */

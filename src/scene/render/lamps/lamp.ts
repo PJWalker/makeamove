@@ -1,7 +1,7 @@
 import { Mesh, ShaderMaterial, Vector2, Vector4, WebGLCubeRenderTarget } from "three";
 import type { PlaneGeometry, Texture } from "three";
-import { toScreen, zoomDown } from "../../camera";
 import { lampHeight } from "../../figure";
+import { floorMatrix } from "../../floor";
 import { leanOf } from "../../relief";
 import { lightReach } from "../../vision";
 import type { LampLight } from "../lighting";
@@ -33,7 +33,7 @@ export default class Lamp {
     uPixels: { value: new Vector2(1, 1) },
     uMiddle: { value: new Vector2() },
     uSlope: { value: 0 },
-    uSteep: { value: 0 },
+    uRise: { value: new Vector2() },
   };
   readonly cut: Mesh<PlaneGeometry, ShaderMaterial>;
   readonly wash: Mesh<PlaneGeometry, ShaderMaterial>;
@@ -50,6 +50,7 @@ export default class Lamp {
     };
     this.cut = new Mesh(quad, new ShaderMaterial({ ...program, ...CUT }));
     this.wash = new Mesh(quad, new ShaderMaterial({ ...program, ...OVER, defines: { WASH: "" } }));
+    for (const mesh of [this.cut, this.wash]) mesh.matrixAutoUpdate = false;
   }
 
   update(
@@ -81,15 +82,21 @@ export default class Lamp {
     );
     const from = { x: at.x, y: at.y, height };
     // Room for what's lit to lean out and lift on high ground, as far as it can.
-    const { middle, slope, steep, tallest } = scene.ground;
+    const { middle, slope, rise, tallest } = scene.ground;
     const top = Math.max(tallest, ...scene.figures.map((f) => f.plane));
     const most = leanOf(top, slope);
     const span = reach + most * (Math.hypot(at.x - middle.x, at.y - middle.y) + reach * 2);
-    const up = top * steep;
-    u.uBox.value.set(at.x - span, at.y - span - up, span * 2, span * 2 + up);
+    // Up the screen is never right or down across the floor.
+    const box = {
+      x: at.x - span + top * rise.x,
+      y: at.y - span + top * rise.y,
+      w: span * 2 - top * rise.x,
+      h: span * 2 - top * rise.y,
+    };
+    u.uBox.value.set(box.x, box.y, box.w, box.h);
     u.uMiddle.value.set(middle.x, middle.y);
     u.uSlope.value = slope;
-    u.uSteep.value = steep;
+    u.uRise.value.set(rise.x, rise.y);
     u.uLamp.value.set(at.x, at.y, height, lamp.radius);
     u.uFalloff.value = [bright, dim, lamp.level];
     u.uColour.value = lamp.colour;
@@ -114,10 +121,21 @@ export default class Lamp {
       this.viewed = key;
     }
     u.uDistances.value = this.views?.texture ?? null;
-    const centre = toScreen(scene.camera, { x: at.x, y: at.y - up / 2 });
+    // The box as it lies on the floor; up is up in Three.js, but down on screen.
+    const { a, b, c, d, tx, ty } = floorMatrix(scene.camera);
+    const middleX = box.x + box.w / 2;
+    const middleY = box.y + box.h / 2;
+    const x = a * middleX + c * middleY + tx;
+    const y = b * middleX + d * middleY + ty;
     for (const mesh of [this.cut, this.wash]) {
-      mesh.position.set(centre.x, -centre.y, 0);
-      mesh.scale.set(span * 2 * scene.camera.zoom, (span * 2 + up) * zoomDown(scene.camera), 1);
+      // prettier-ignore
+      mesh.matrix.set(
+        a * box.w, -c * box.h, 0, x,
+        -b * box.w, d * box.h, 0, -y,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+      );
+      mesh.matrixWorldNeedsUpdate = true;
     }
   }
 

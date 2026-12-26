@@ -2,11 +2,13 @@ import type { Container } from "pixi.js";
 import { knownHeights, loadHeights } from "../../media/heights";
 import type { HeightField } from "../../media/heights";
 import type { PeerBlobs } from "../../media/images";
-import { zoomDown } from "../camera";
+import { toWorld, unturned, zoomDown } from "../camera";
 import type { Camera } from "../camera";
+import type { Point } from "../grid";
 import { peakOf } from "../heightField";
 import { leanOf } from "../relief";
 import type { MapElement, Transform } from "../types";
+import { LEVEL } from "./elevations";
 import { ReliefFilter } from "./reliefFilter";
 import type { ReliefPlace } from "./reliefFilter";
 import type { RenderState } from "./state";
@@ -18,16 +20,19 @@ type Relief = Pick<MapElement, "elevation" | "peak" | "relief">;
 
 /** From a place on screen (x, y, 1) to how far across a map drawn as `t` it is, 0 to 1, and how far down. */
 export function onMap(t: Transform, camera: Camera): Pick<ReliefPlace, "across" | "down"> {
-  const { zoom } = camera;
-  const down = zoomDown(camera);
   const cos = Math.cos(t.rot);
   const sin = Math.sin(t.rot);
-  // From the map's middle, in the world, back along its own two sides.
-  const x0 = camera.x / zoom + t.x;
-  const y0 = camera.y / down + t.y;
+  // Across the floor, in the world, for each px across the screen and each px down it.
+  const right = unturned({ x: 1 / camera.zoom, y: 0 }, camera.tilt);
+  const down = unturned({ x: 0, y: 1 / zoomDown(camera) }, camera.tilt);
+  const start = toWorld(camera, { x: 0, y: 0 });
+  // From the map's middle, back along its own two sides.
+  const along = ({ x, y }: Point) => (cos * x + sin * y) / t.w;
+  const below = ({ x, y }: Point) => (cos * y - sin * x) / t.h;
+  const from = { x: start.x - t.x, y: start.y - t.y };
   return {
-    across: [cos / (zoom * t.w), sin / (down * t.w), HALF - (cos * x0 + sin * y0) / t.w],
-    down: [-sin / (zoom * t.h), cos / (down * t.h), HALF - (cos * y0 - sin * x0) / t.h],
+    across: [along(right), along(down), HALF + along(from)],
+    down: [below(right), below(down), HALF + below(from)],
   };
 }
 
@@ -58,8 +63,15 @@ export function reliefPlace(
   };
 }
 
+/** Where height maps come from, and what to call once one's here. */
+interface Fetching {
+  peers: PeerBlobs | null;
+  invalidate: () => void;
+}
+
 /** A map's height map as it's drawn: fetched, or shown as it's painted, over the map in `root`. */
 export default class ReliefView {
+  private readonly id: string;
   private readonly root: Container;
   private readonly peers: PeerBlobs | null;
   private readonly invalidate: () => void;
@@ -73,7 +85,9 @@ export default class ReliefView {
   private drawn: HeightField | null = null;
   private stale = false;
 
-  constructor(root: Container, peers: PeerBlobs | null, invalidate: () => void) {
+  constructor(id: string, root: Container, from: Fetching) {
+    const { peers, invalidate } = from;
+    this.id = id;
     this.root = root;
     this.peers = peers;
     this.invalidate = invalidate;
@@ -118,14 +132,19 @@ export default class ReliefView {
   /** Draw the map, placed at `t`, with its heights as seen by the camera now. */
   track(t: Transform, state: RenderState, resolution: number) {
     const { field } = this;
-    const peak = peakOf(this.map, state.grid);
-    if (!field || (peak === 0 && !state.heightsShown)) {
+    const peak = field ? peakOf(this.map, state.grid) : 0;
+    const base = ((this.map.elevation ?? 0) * state.grid.size) / state.grid.unit;
+    const unseen = state.unseenGround.of(this.id)?.texture ?? null;
+    // A map lifted whole leaves out what's hidden, for what's under it to show.
+    const gone = unseen !== null && base > 0;
+    const raised = field !== null && (peak > 0 || state.heightsShown);
+    if (!raised && !gone) {
       this.apply(null);
       return;
     }
-    const filter = this.filterFor(field);
-    const base = ((this.map.elevation ?? 0) * state.grid.size) / state.grid.unit;
-    filter.follow(reliefPlace({ t, field, peak, base }, state, resolution));
+    const heights = field ?? LEVEL;
+    const filter = this.filterFor(heights);
+    filter.follow(reliefPlace({ t, field: heights, peak, base }, state, resolution), unseen, gone);
     this.apply(filter);
   }
 

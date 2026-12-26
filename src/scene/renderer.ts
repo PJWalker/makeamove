@@ -3,7 +3,6 @@ import type { LinkRef as LinkReference } from "../features/notes/links";
 import type { HeightField } from "../media/heights";
 import type { PeerBlobs } from "../media/images";
 import type { TokenStat } from "../systems/types";
-import { zoomDown } from "./camera";
 import type { Camera } from "./camera";
 import { DEFAULT_GRID } from "./grid";
 import type { Grid, Point } from "./grid";
@@ -38,6 +37,8 @@ import type { OverlayState } from "./render/overlay";
 import PresenceLayer from "./render/presence";
 import type { RenderPart, RenderState } from "./render/state";
 import Stems from "./render/stems";
+import UnseenGround from "./render/unseenGround";
+import { layOnFloor } from "./render/view";
 import { releaseTextures } from "./render/textures";
 import TokenLabelLayer from "./render/tokenLabels";
 import { isDowned } from "./downed";
@@ -89,6 +90,7 @@ export default class SceneRenderer implements RenderState {
   >;
   readonly motions: Motions = new Motions(this);
   readonly elevations: Elevations = new Elevations(this);
+  readonly unseenGround: UnseenGround = new UnseenGround();
   /** Plays what happens on the scene: actions, items changing hands, conditions. */
   readonly spectacle: Spectacle = new Spectacle(this);
   private readonly gridLayer = new GridLayer();
@@ -260,6 +262,7 @@ export default class SceneRenderer implements RenderState {
     this.resizeObserver?.disconnect();
     this.stopFetcherWatch?.();
     this.three?.destroy();
+    this.unseenGround.destroy();
     if (this.app.renderer) {
       this.app.destroy({ removeView: true, releaseGlobalResources: true }, { children: true });
       releaseTextures();
@@ -371,20 +374,20 @@ export default class SceneRenderer implements RenderState {
     if (motion.lighting) d.lighting = true;
     const moving = this.elementLayer.play();
     if (d.camera) {
-      this.world.position.set(this.camera.x, this.camera.y);
-      this.world.scale.set(this.camera.zoom, zoomDown(this.camera));
+      layOnFloor(this.world, this.camera);
       d.grid = d.overlay = true;
     }
     const rising = this.elevations.settle(performance.now());
     if (rising) Object.assign(d, { lighting: true, overlay: true });
     if (flatChanged) this.elementLayer.syncElevations();
-    this.elementLayer.track(this.app.renderer.resolution);
     if (d.elements || d.previews) d.overlay = true;
     if (d.grid) this.gridLayer.draw(this);
     if (d.elements || d.previews || d.camera || d.lighting) {
       this.lightingLayer.draw(this.lighting, this.viewers, this.fogLayer.fog.mode !== "none");
       this.fogLayer.draw(this.lightingLayer.sight, this.lightingLayer.box);
     }
+    if (flatChanged) this.findUnseenGround();
+    this.elementLayer.track(this.app.renderer.resolution);
     if (flatChanged) this.layCovers();
     this.elementLayer.syncHidden(
       this.showHelpers,
@@ -430,6 +433,25 @@ export default class SceneRenderer implements RenderState {
 
   private readonly shown = (token: TokenElement) => this.tokenShown(token);
 
+  /** Picture the raised ground that's hidden from this device, to look past it. */
+  private findUnseenGround() {
+    const { grounds, slope, lift } = this.elevations;
+    const flat = slope === 0 && lift === 0;
+    this.unseenGround.draw(this.app, flat ? [] : grounds, this.solidCover());
+  }
+
+  /** What hides places from this device altogether: the fog, or without any, being out of sight; null for the GM. */
+  private solidCover(): Container | null {
+    if (this.fogLayer.fog.mode !== "none")
+      return this.fogLayer.seeAll ? null : this.fogLayer.painted;
+    return this.lightingLayer.sight ? this.lightingLayer.outOfSight : null;
+  }
+
+  concealed(p: Point): boolean {
+    const { sight } = this.lightingLayer;
+    return this.fogLayer.conceals(p, this.lightingLayer.inSight(p), sight !== null);
+  }
+
   /** Lay solid dark, sight and fog over raised ground, clear of the tokens shown over it, and draw what those stand over. */
   private layCovers() {
     const { resolution } = this.app.renderer;
@@ -438,6 +460,7 @@ export default class SceneRenderer implements RenderState {
     this.sightClearing.draw(this, this.shown);
     this.fogClearing.draw(this, this.shown);
     this.stems.draw(this.shown);
+    this.unseenGround.sweep();
   }
 
   /** Keep drawing tokens that hover or bob, and conditions that show on a token, for as long as any do. */

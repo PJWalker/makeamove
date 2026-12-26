@@ -1,5 +1,6 @@
-import type { Rect } from "../camera";
-import { bounds, contains } from "../geometry";
+import { toScreen } from "../camera";
+import { rectBetween, screenBox } from "../floor";
+import { contains } from "../geometry";
 import type { Point } from "../grid";
 import moveSelection from "./move";
 import { editRequest } from "./text";
@@ -71,41 +72,32 @@ function doubleClick(c: ToolContext, world: Point): Gesture | null | undefined {
 /** The cursor over the canvas while selecting, before any press: over a handle, or an element. */
 export function hoverCursor(c: ToolContext, world: Point, screen: Point): string | undefined {
   const handle = handleAt(c, screen);
-  if (handle) return handleCursor(c.selected()[0]!, handle);
+  if (handle) return handleCursor(c.selected()[0]!, handle, c.renderer.camera);
   return c.hitTest(world) ? "move" : undefined;
 }
 
-/** The rectangle with corners at a and b. */
-function rectBetween(a: Point, b: Point): Rect {
-  return {
-    x: Math.min(a.x, b.x),
-    y: Math.min(a.y, b.y),
-    w: Math.abs(b.x - a.x),
-    h: Math.abs(b.y - a.y),
-  };
-}
-
 /**
- * Selecting everything inside a dragged rectangle, added to `base`. A press
+ * Selecting everything inside a rectangle dragged on screen, added to `base`. A press
  * on an unselected map (`pick`) that doesn't become a drag selects the map.
  */
 function marquee(c: ToolContext, start: Point, base: string[], pick: string | null): Gesture {
   let moved = !pick;
   return {
     kind: "marquee",
-    marqueeRect: (hover) => rectBetween(start, hover),
+    marqueeTo: (hover) => ({ from: start, to: hover }),
     move(_e, world) {
       if (!moved) {
         if (!dragged(c, start, world)) return;
         moved = true;
       }
-      const rect = rectBetween(start, world);
+      const { camera, elevations } = c.renderer;
+      const rect = rectBetween(toScreen(camera, start), toScreen(camera, world));
       const inside = c
         .allElements()
         .flatMap((element) =>
           !element.locked &&
           c.pickable(element) &&
-          contains(rect, bounds([c.renderer.elevations.seen(element)])!)
+          contains(rect, screenBox(element, elevations.seen(element), camera))
             ? [element.id]
             : [],
         );

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { HeightField } from "../../media/heights";
-import { riseOf, TILTED, toScreen } from "../camera";
+import { ISOMETRIC, riseOf, toScreen } from "../camera";
 import { DEFAULT_GRID } from "../grid";
+import type { Point } from "../grid";
 import { HIGHEST } from "../relief";
 import { Elevations } from "../render/elevations";
 import type { LightElement, MapElement, SceneElement, TokenElement } from "../types";
@@ -62,6 +63,7 @@ function sceneOf(...elements: SceneElement[]) {
     heightsShown: false,
     place: (element: SceneElement) => element,
     heightsOf: () => field,
+    concealed: (_: Point) => false,
   };
   const elevations = new Elevations(scene);
   let now = 0;
@@ -121,22 +123,22 @@ it("a lamp hangs over the ground until it's given a height, which may be lower",
   expect(elevations.elevationFor(lamp, 12)).toBe(12);
 });
 
-/** The same, in a tilted view. */
+/** The same, in the isometric view. */
 const tilted = (...elements: SceneElement[]) => {
   const { scene, elevations, settle } = sceneOf(...elements);
-  scene.camera = { ...scene.camera, tilt: TILTED };
+  scene.camera = { ...scene.camera, tilt: ISOMETRIC };
   settle();
   return { scene, elevations };
 };
 
-describe("a tilted view", () => {
-  it("lifts a flying token up the screen by its height", () => {
+describe("the isometric view", () => {
+  it("lifts a flying token straight up the screen by its height, wherever it is", () => {
     const flying = { ...hero, x: 200, elevation: 30 };
     const { scene, elevations } = tilted(flying);
-    // In the middle of the view, so the lean doesn't move it too.
-    const middle = { ...flying, y: elevations.middle().y };
-    const up = toScreen(scene.camera, middle).y - toScreen(scene.camera, elevations.seen(middle)).y;
-    expect(up).toBeCloseTo(CELL * 6 * riseOf(TILTED));
+    const [ground, seen] = [flying, elevations.seen(flying)].map((p) => toScreen(scene.camera, p));
+    expect(seen!.x).toBeCloseTo(ground!.x);
+    expect(ground!.y - seen!.y).toBeCloseTo(CELL * 6 * riseOf(ISOMETRIC));
+    expect(elevations.seen(flying).w).toBeCloseTo(flying.w);
   });
 
   it.each([
@@ -148,5 +150,14 @@ describe("a tilted view", () => {
     const { elevations } = tilted(token);
     const back = elevations.under(token, elevations.seen(token));
     expect(Math.hypot(back.x - token.x, back.y - token.y)).toBeLessThan(0.5);
+  });
+
+  it("points past raised ground that's hidden, at the floor that shows behind it", () => {
+    const { scene, elevations } = tilted();
+    // Shows on the raised half, but it's floor behind that if the raised half isn't there.
+    const top = elevations.onGround({ x: CELL * 6, y: CELL * 5 });
+    expect(elevations.under({ type: "token" }, top).x).toBeCloseTo(CELL * 6, 0);
+    scene.concealed = (p) => p.x > CELL * 5;
+    expect(elevations.under({ type: "token" }, top)).toMatchObject(top);
   });
 });

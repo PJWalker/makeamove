@@ -42,6 +42,7 @@ export function setup(els: object[]) {
     elements: [] as SceneElement[],
     heightsShown: false,
     heightsOf: () => null,
+    concealed: () => false,
     place: (element: SceneElement) => element,
     setCamera: () => {},
     setGrid: () => {},

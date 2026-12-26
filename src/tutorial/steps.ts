@@ -82,14 +82,14 @@ export const STEPS: readonly Step[] = [
     id: "tilt",
     section: "Playing",
     title: "See How High It Flies",
-    text: "Press T to tilt the view. The Hero now shows up over the map, with a line down to the spot it's flying over. Only you see it that way.",
+    text: "Press T for the isometric view, which turns and tilts the map so its squares show as diamonds. The Hero now shows up over the map, with a line down to the spot it's flying over. Only you see it that way.",
     goal: { kind: "tilted" },
   },
   {
     id: "untilt",
     section: "Playing",
     title: "Look Straight Down",
-    text: "You can move, draw and measure while the view's tilted, just as you did before. Once you've had a look around, press T again to go back to looking straight down.",
+    text: "You can move, draw and measure in the isometric view, just as you did before. The keys still follow the map's squares, so W moves up and to the right. Once you've had a look around, press T again to go back to looking straight down.",
     goal: { kind: "tilted" },
   },
   {

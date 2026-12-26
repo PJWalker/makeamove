@@ -115,7 +115,7 @@ export function buildMapView(
       invalidate();
     });
 
-  const relief = new ReliefView(root, peers, invalidate);
+  const relief = new ReliefView(element.id, root, { peers, invalidate });
   const fit = () => {
     sprite?.setSize(size.w, size.h);
     if (!tiled) return;

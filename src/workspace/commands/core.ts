@@ -85,8 +85,8 @@ export const fitToScene = command({
 export const tiltView = command({
   id: "view.tilt",
   params: isNothing,
-  title: "Tilt View",
-  aliases: ["3d view", "top down", "reset tilt", "angle", "perspective"],
+  title: "Isometric View",
+  aliases: ["tilt view", "3d view", "top down", "reset tilt", "angle", "perspective"],
   keys: ["T"],
   icon: IconTilt,
   transact: false,
