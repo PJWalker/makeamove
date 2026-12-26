@@ -252,6 +252,20 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 }
 `;
 
+/** What's hidden of a map (unseenGround.ts). */
+interface Hidden {
+  texture: Texture;
+  /** Changes whenever the picture does. */
+  version: number;
+}
+
+/** Set numbers a shader's given; whether any changed. */
+function put(into: Float32Array, values: readonly number[]): boolean {
+  const old = [...into];
+  into.set(values);
+  return into.some((v, i) => v !== old[i]);
+}
+
 /** How many numbers a vec4 holds. */
 const VEC4 = 4;
 const vec4 = () => new Float32Array(VEC4);
@@ -291,6 +305,10 @@ export class ReliefFilter extends Filter {
   /** What the place's uniforms hold, by reference. */
   private readonly at: Record<"across" | "down" | "hides" | "scale" | "view", Float32Array>;
   private readonly place: UniformGroup;
+  /** Goes up whenever what it draws changes. */
+  version = 0;
+  /** Which picture of what's hidden it last drew with. */
+  private hidden = 0;
 
   constructor(field: HeightField) {
     programs ??= {
@@ -344,25 +362,33 @@ export class ReliefFilter extends Filter {
   repaint(field: HeightField) {
     this.pixels.set(heightPixels(field));
     this.heights.update();
+    this.version++;
   }
 
-  /** Look past what `unseen` hides of the map, if anything; `gone` leaves that out altogether, rather than as floor. */
-  private hide(unseen: Texture | null, gone: boolean) {
-    const { source } = unseen ?? Texture.EMPTY;
+  /** Look past what `unseen` hides of the map, if anything; `gone` leaves that out altogether, rather than as floor. Whether that's changed. */
+  private hide(unseen: Hidden | null, gone: boolean): boolean {
+    const { source } = unseen?.texture ?? Texture.EMPTY;
+    const version = unseen?.version ?? 0;
+    const changed = this.resources["uUnseen"] !== source || this.hidden !== version;
+    this.hidden = version;
     if (this.resources["uUnseen"] !== source) {
       this.resources["uUnseen"] = source;
       this.resources["uUnseenSampler"] = source.style;
     }
-    this.at.hides.set([unseen ? 1 : 0, gone ? 1 : 0, 0, 0]);
+    return put(this.at.hides, [unseen ? 1 : 0, gone ? 1 : 0, 0, 0]) || changed;
   }
 
   /** Follow the map to where it is on screen now, and what's hidden of it. */
-  follow(p: ReliefPlace, unseen: Texture | null, gone = false) {
-    this.hide(unseen, gone);
-    this.at.across.set([...p.across, p.lowest]);
-    this.at.down.set([...p.down, p.shaded ? 1 : 0]);
-    this.at.view.set([p.middle.x, p.middle.y, p.lean, p.tinted ? 1 : 0]);
-    this.at.scale.set([p.peak, p.sample, p.resolution, p.lift]);
+  follow(p: ReliefPlace, unseen: Hidden | null, gone = false) {
+    const changes = [
+      this.hide(unseen, gone),
+      put(this.at.across, [...p.across, p.lowest]),
+      put(this.at.down, [...p.down, p.shaded ? 1 : 0]),
+      put(this.at.view, [p.middle.x, p.middle.y, p.lean, p.tinted ? 1 : 0]),
+      put(this.at.scale, [p.peak, p.sample, p.resolution, p.lift]),
+    ];
+    if (!changes.includes(true)) return;
+    this.version++;
     this.place.update();
     // Room for high ground to move past the map's edge, or onto the screen from under it, as far as it can.
     this.padding = Math.ceil(p.lean * Math.hypot(p.middle.x, p.middle.y) + p.lift);

@@ -29,12 +29,20 @@ import LampLights from "./lamps/lampLights";
 import type { LampOrders } from "./lamps/lampLights";
 import type { Figure } from "./lamps/figures";
 import type { LightingLayer } from "./lighting";
+import { looksOf, sameLooks } from "./looks";
+import type { Looks } from "./looks";
 import { cellOf } from "./motions";
 import drawPasses from "./passes";
 import type { RenderState } from "./state";
 import { disposeSurface, paint, raster, surface } from "./surface";
 import type { Surface } from "./surface";
 import type { View } from "./view";
+
+/** A picture of flat drawings, and how they looked, and the size of the view, when it was last up to date. */
+interface FlatSurface extends Surface {
+  looks: Looks | null;
+  view: string;
+}
 
 interface TokenSurface extends Surface {
   side: Mesh<CylinderGeometry, MeshStandardMaterial>;
@@ -114,7 +122,7 @@ export default class ThreeScene {
     new PlaneGeometry(1, 1),
     new ShadowMaterial({ opacity: 0.3, depthTest: false, depthWrite: false }),
   );
-  private readonly layers: Surface[] = [];
+  private readonly layers: FlatSurface[] = [];
   private readonly tokens = new Map<string, TokenSurface>();
   private readonly failed = new Set<string>();
   private shadowKey = "";
@@ -340,6 +348,8 @@ export default class ThreeScene {
       token.figure = null;
     }
     const lampOrders: LampOrders = { dark: null, wash: null };
+    const view = [width, height, app.renderer.resolution].join(":");
+    const drawn: { layer: FlatSurface; roots: Container[] }[] = [];
     let layerIndex = 0;
     let moving = false;
     let firstToken = -1;
@@ -351,13 +361,19 @@ export default class ThreeScene {
         let layer = this.layers[layerIndex];
         const fresh = !layer;
         if (!layer) {
-          layer = surface();
+          layer = { ...surface(), looks: null, view: "" };
           this.layers.push(layer);
           this.scene.add(layer.mesh);
         }
         layerIndex++;
         // Hovering tokens alone leave the flat drawings as they were.
-        if (drawing.flatChanged || fresh) raster(app, pass.roots, layer);
+        if (drawing.flatChanged || fresh) {
+          // Moving a token leaves the map under it, mostly the slowest to draw, as it was.
+          if (layer.view !== view || !sameLooks(layer.looks, looksOf(pass.roots)))
+            raster(app, pass.roots, layer);
+          layer.view = view;
+          drawn.push({ layer, roots: pass.roots });
+        }
         layer.mesh.position.set(width / 2, -height / 2, 0);
         layer.mesh.scale.set(width, height, 1);
         layer.mesh.renderOrder = order;
@@ -423,6 +439,8 @@ export default class ThreeScene {
     const lit = lampOrders.dark !== null && lighting.lit.bounds.isValid;
     if (lit && drawing.flatChanged) raster(app, [lighting.lit], this.lit);
     const { elevations, heightsPainted } = this.state;
+    // Drawing one picture hides the others' drawings for a moment, which counts as a change, so look once all are done.
+    for (const { layer, roots } of drawn) layer.looks = looksOf(roots);
     this.lamps.draw(this.renderer, this.camera, {
       ground: {
         maps: elevations.grounds,

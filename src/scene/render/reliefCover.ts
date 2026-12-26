@@ -55,10 +55,7 @@ export default class ReliefCover {
     const raised = slope === 0 && lift === 0 ? [] : grounds;
     const changed = this.fit(raised);
     for (const [i, ground] of raised.entries())
-      this.over[i]!.filter.follow(
-        coverPlace(ground, s, resolution),
-        s.unseenGround.of(ground.id)?.texture ?? null,
-      );
+      this.over[i]!.filter.follow(coverPlace(ground, s, resolution), s.unseenGround.of(ground.id));
     if (changed) this.root.filters = [this.alone, ...this.over.map((o) => o.filter)];
   }
 

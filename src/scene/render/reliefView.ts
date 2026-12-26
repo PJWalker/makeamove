@@ -134,7 +134,7 @@ export default class ReliefView {
     const { field } = this;
     const peak = field ? peakOf(this.map, state.grid) : 0;
     const base = ((this.map.elevation ?? 0) * state.grid.size) / state.grid.unit;
-    const unseen = state.unseenGround.of(this.id)?.texture ?? null;
+    const unseen = state.unseenGround.of(this.id);
     // A map lifted whole leaves out what's hidden, for what's under it to show.
     const gone = unseen !== null && base > 0;
     const raised = field !== null && (peak > 0 || state.heightsShown);

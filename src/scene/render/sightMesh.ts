@@ -4,12 +4,13 @@ import {
   Geometry,
   GlProgram,
   GpuProgram,
-  Mesh,
   Shader,
   UniformGroup,
 } from "pixi.js";
 import type { Point } from "../grid";
 import type { Segment } from "../vision";
+import { sameLooks } from "./looks";
+import SightQuad from "./sightQuad";
 import { MAX_WALLS, packWalls, WALL_NUMBERS, WALL_SHADE_GLSL } from "./wallShade";
 
 /*
@@ -153,7 +154,7 @@ export interface Eye {
 
 /** A viewer's sight: one quad, erased from the cover it's drawn over. */
 export class SightMesh {
-  readonly mesh: Mesh<Geometry, Shader>;
+  readonly mesh: SightQuad;
   private readonly eye = new Float32Array([0, 0, 0, 0]);
   private readonly walls = new Float32Array(WALL_NUMBERS);
   private readonly uniforms: UniformGroup;
@@ -190,14 +191,17 @@ export class SightMesh {
       gpuProgram: programs.gpu,
       resources: { sight: this.uniforms },
     });
-    this.mesh = new Mesh({ geometry, shader, blendMode: "erase" });
+    this.mesh = new SightQuad({ geometry, shader, blendMode: "erase" });
   }
 
   update({ at, radius, box, walls }: Eye) {
     const { x, y, w, h } = box;
+    const old = [...this.positions, ...this.eye, ...this.walls];
     this.positions.set([x, y, x + w, y, x + w, y + h, x, y + h]);
-    this.mesh.geometry.getBuffer("aPosition").update();
     this.eye.set([at.x, at.y, radius, packWalls(this.walls, at, walls)]);
+    if (sameLooks(old, [...this.positions, ...this.eye, ...this.walls])) return;
+    this.mesh.version++;
+    this.mesh.geometry.getBuffer("aPosition").update();
     this.uniforms.update();
   }
 
