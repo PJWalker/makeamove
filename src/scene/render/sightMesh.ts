@@ -103,6 +103,12 @@ fn discShare(t: f32) -> f32 {
 fn hidden(p: vec2<f32>, dir: vec2<f32>, dist: f32, s: vec4<f32>) -> f32 {
   var a = s.xy - p;
   var b = s.zw - p;
+  let n = vec2<f32>(-dir.y, dir.x);
+  let r = max(sight.uEye.z, 1e-6);
+  // Most walls are clear of the eye, to one side: from p it's never wider than it is.
+  let sa = dot(a, n);
+  let sb = dot(b, n);
+  if (min(sa, sb) >= r || max(sa, sb) <= -r) { return 0.0; }
   var da = dot(a, dir);
   var db = dot(b, dir);
   let near = dist * 1e-4;
@@ -111,11 +117,8 @@ fn hidden(p: vec2<f32>, dir: vec2<f32>, dist: f32, s: vec4<f32>) -> f32 {
   else if (db < near) { b = mix(a, b, (near - da) / (db - da)); db = near; }
   if (da > dist) { a = mix(a, b, (dist - da) / (db - da)); da = dist; }
   else if (db > dist) { b = mix(a, b, (dist - da) / (db - da)); db = dist; }
-  let n = vec2<f32>(-dir.y, dir.x);
-  let r = max(sight.uEye.z, 1e-6);
   let ta = dot(a, n) * dist / (da * r);
   let tb = dot(b, n) * dist / (db * r);
-  // Most walls are clear of the eye, to one side.
   if (min(ta, tb) >= 1.0 || max(ta, tb) <= -1.0) { return 0.0; }
   return abs(discShare(tb) - discShare(ta));
 }

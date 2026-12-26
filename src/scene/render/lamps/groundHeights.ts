@@ -13,6 +13,7 @@ import type { HeightField } from "../../../media/heights";
 import { toScreen } from "../../camera";
 import { MAX_LEAN } from "../../relief";
 import type { Ground } from "../elevations";
+import { CLEAR_WITHIN, heightTexels, ROUGHLY, STRIDE } from "../heightTexels";
 import { onMap } from "../reliefView";
 import ResizableTexture, { heightTexture } from "../resizableTexture";
 import type { Unseen } from "../unseenGround";
@@ -60,12 +61,33 @@ bool reaches(vec2 p, float height) {
   return uBase + uPeak * textureLod(uField, at, 0.0).r >= height;
 }
 
+// Whether nothing's as tall as the least of the heights along a stretch of the line of sight, so it's clear.
+bool clear(vec2 p, vec2 q, float least) {
+  vec2 across = vec2(dot(uAcross.xy, q - p), dot(uDown.xy, q - p)) * vec2(textureSize(uField, 0));
+  if (0.5 * max(abs(across.x), abs(across.y)) > ${CLEAR_WITHIN.toFixed(1)}) return false;
+  vec3 middle = vec3(0.5 * (p + q), 1.0);
+  float tallest = textureLod(uField, vec2(dot(uAcross, middle), dot(uDown, middle)), 0.0).g;
+  return uBase + uPeak * (tallest + ${String(ROUGHLY)}) < least;
+}
+
+float heightOf(int step) {
+  return uBase + uPeak * max(0.0, 1.0 - float(step) / uSteps);
+}
+
 void main() {
   vec2 screen = vec2(vUv.x, 1.0 - vUv.y) * uSize;
   float above = uBase + uPeak;
   float below = -1.0;
   for (int i = 0; i <= ${String(MOST_STEPS)}; i++) {
-    float h = uBase + uPeak * max(0.0, 1.0 - float(i) / uSteps);
+    float h = heightOf(i);
+    if (i % ${String(STRIDE)} == 0) {
+      float least = heightOf(i + ${String(STRIDE - 1)});
+      if (clear(traceBack(screen, h), traceBack(screen, least), least)) {
+        above = least;
+        i += ${String(STRIDE - 1)};
+        continue;
+      }
+    }
     if (reaches(traceBack(screen, h), h)) { below = h; break; }
     above = h;
   }
@@ -177,7 +199,10 @@ export default class GroundHeights {
     if (ground.painted !== this.painted) {
       // Heights being painted change where they are.
       this.painted = ground.painted;
-      for (const texture of this.textures.values()) texture.needsUpdate = true;
+      for (const [field, texture] of this.textures) {
+        texture.image.data?.set(heightTexels(field));
+        texture.needsUpdate = true;
+      }
     }
     const used = new Set(ground.maps.map((map) => map.field));
     for (const [field, texture] of this.textures) {

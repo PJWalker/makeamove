@@ -7,8 +7,8 @@ import {
   Texture,
   UniformGroup,
 } from "pixi.js";
-import { heightPixels } from "../../media/heights";
 import type { HeightField } from "../../media/heights";
+import { CLEAR_WITHIN, heightTexels, ROUGHLY, STRIDE } from "./heightTexels";
 
 /*
  * Draws a map with its height map (scene/relief.ts), per pixel, over the map
@@ -18,7 +18,9 @@ import type { HeightField } from "../../media/heights";
  * first part of the map tall enough to show there (`traceBack` in relief.ts,
  * which this mirrors). High ground also shades itself, and what's beside it,
  * lit from the top left as tokens are. Ground that's hidden from this device
- * (unseenGround.ts) is looked past, down to the floor.
+ * (unseenGround.ts) is looked past, down to the floor. Stretches with nothing
+ * nearby tall enough to matter (heightTexels.ts) are passed over in one go,
+ * which finds just the same ground.
  */
 
 // Numbers for the shaders, as they're written there.
@@ -34,6 +36,8 @@ const SHADOW = "0.38";
 const SHADING = "0.22";
 /** How far shadows reach, as a share of how tall what casts them is. */
 const REACH = "0.7";
+/** How much higher than a place what's beside it has to be to shade it enough to see. */
+const FAINT = "0.0045";
 /** How strongly heights show, in gold, while they're being worked on. */
 const TINT = "0.6";
 
@@ -84,6 +88,15 @@ vec2 traceBack(vec2 at, float height) {
   return uView.xy + (at + vec2(0.0, uScale.w * height) - uView.xy) / (1.0 + uView.z * height);
 }
 
+// Whether all of a stretch from p to q is lower than least.
+bool clear(vec2 p, vec2 q, float least) {
+  vec2 across = vec2(dot(uAcross.xy, q - p), dot(uDown.xy, q - p)) * vec2(textureSize(uHeights, 0));
+  if (0.5 * max(abs(across.x), abs(across.y)) > ${CLEAR_WITHIN.toFixed(1)}) return false;
+  vec3 middle = vec3(0.5 * (p + q), 1.0);
+  float tallest = textureLod(uHeights, vec2(dot(uAcross.xyz, middle), dot(uDown.xyz, middle)), 0.0).g;
+  return mix(uAcross.w, 1.0, tallest) + ${String(ROUGHLY)} < least;
+}
+
 void main() {
   vec2 screen = vTextureCoord * uInputSize.xy + uOutputFrame.xy;
   vec2 ground = screen;
@@ -94,6 +107,14 @@ void main() {
     float below = 0.0;
     for (int i = 0; i <= ${STEPS}; i++) {
       float h = max(0.0, 1.0 - float(i) / steps);
+      if (i % ${String(STRIDE)} == 0) {
+        float least = max(0.0, 1.0 - float(i + ${String(STRIDE - 1)}) / steps);
+        if (clear(traceBack(screen, h), traceBack(screen, least), least)) {
+          above = least;
+          i += ${String(STRIDE - 1)};
+          continue;
+        }
+      }
       if (heightAt(traceBack(screen, h)) >= h) { below = h; break; }
       above = h;
     }
@@ -113,6 +134,10 @@ void main() {
   }
   vec4 colour = textureLod(uTexture, clamp((ground - uOutputFrame.xy) * uInputSize.zw, uInputClamp.xy, uInputClamp.zw), 0.0);
 
+  if (uDown.w == 0.0 && uView.w == 0.0) {
+    finalColor = colour;
+    return;
+  }
   float here = heightAt(ground);
   float e = max(1.0, uScale.y);
   vec2 slope = vec2(
@@ -124,7 +149,12 @@ void main() {
   // Each pixel starts its samples at its own offset, so shadows fade without bands.
   float offset = fract(52.9829189 * fract(dot(floor(screen * uScale.z), vec2(0.06711056, 0.00583715))));
   float shadow = 0.0;
-  for (int i = 1; i <= ${SHADOW_STEPS}; i++) {
+  // Nothing's shaded with nothing nearby that's higher.
+  vec2 reached = ground - vec2(0.7071) * uScale.x * ${REACH};
+  vec2 halfway = mix(ground, reached, 0.5);
+  float least = here + ${FAINT};
+  bool open = clear(ground, halfway, least) && clear(halfway, reached, least);
+  for (int i = 1; i <= ${SHADOW_STEPS} && !open; i++) {
     float t = (float(i) - offset) / ${SHADOW_STEPS}.0;
     float over = heightAt(ground - vec2(0.7071) * uScale.x * ${REACH} * t) - here - t;
     shadow = max(shadow, clamp(over * 5.0, 0.0, 1.0) * (1.0 - 0.5 * t));
@@ -200,6 +230,16 @@ fn traceBack(at: vec2<f32>, height: f32) -> vec2<f32> {
   return relief.uView.xy + (at + vec2<f32>(0.0, relief.uScale.w * height) - relief.uView.xy) / (1.0 + relief.uView.z * height);
 }
 
+// Whether all of a stretch from p to q is lower than least.
+fn clear(p: vec2<f32>, q: vec2<f32>, least: f32) -> bool {
+  let across = vec2<f32>(dot(relief.uAcross.xy, q - p), dot(relief.uDown.xy, q - p)) * vec2<f32>(textureDimensions(uHeights));
+  if (0.5 * max(abs(across.x), abs(across.y)) > ${CLEAR_WITHIN.toFixed(1)}) { return false; }
+  let middle = vec3<f32>(0.5 * (p + q), 1.0);
+  let at = vec2<f32>(dot(relief.uAcross.xyz, middle), dot(relief.uDown.xyz, middle));
+  let tallest = textureSampleLevel(uHeights, uHeightsSampler, at, 0.0).g;
+  return mix(relief.uAcross.w, 1.0, tallest) + ${String(ROUGHLY)} < least;
+}
+
 @fragment
 fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   let screen = uv * gfu.uInputSize.xy + gfu.uOutputFrame.xy;
@@ -212,6 +252,14 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     var below = 0.0;
     for (var i = 0; i <= ${STEPS}; i++) {
       let h = max(0.0, 1.0 - f32(i) / steps);
+      if (i % ${String(STRIDE)} == 0) {
+        let least = max(0.0, 1.0 - f32(i + ${String(STRIDE - 1)}) / steps);
+        if (clear(traceBack(screen, h), traceBack(screen, least), least)) {
+          above = least;
+          i += ${String(STRIDE - 1)};
+          continue;
+        }
+      }
       if (heightAt(traceBack(screen, h)) >= h) { below = h; break; }
       above = h;
     }
@@ -230,6 +278,7 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   let at = clamp((ground - gfu.uOutputFrame.xy) * gfu.uInputSize.zw, gfu.uInputClamp.xy, gfu.uInputClamp.zw);
   let colour = textureSampleLevel(uTexture, uSampler, at, 0.0);
 
+  if (relief.uDown.w == 0.0 && relief.uView.w == 0.0) { return colour; }
   let here = heightAt(ground);
   let e = max(1.0, scale.y);
   let slope = vec2<f32>(
@@ -241,7 +290,11 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   // Each pixel starts its samples at its own offset, so shadows fade without bands.
   let offset = fract(52.9829189 * fract(dot(floor(screen * scale.z), vec2<f32>(0.06711056, 0.00583715))));
   var shadow = 0.0;
-  for (var i = 1; i <= ${SHADOW_STEPS}; i++) {
+  // Nothing's shaded with nothing nearby that's higher.
+  let reached = ground - vec2<f32>(0.7071) * scale.x * ${REACH};
+  let halfway = mix(ground, reached, 0.5);
+  let open = clear(ground, halfway, here + ${FAINT}) && clear(halfway, reached, here + ${FAINT});
+  for (var i = 1; i <= ${SHADOW_STEPS} && !open; i++) {
     let t = (f32(i) - offset) / ${SHADOW_STEPS}.0;
     let over = heightAt(ground - vec2<f32>(0.7071) * scale.x * ${REACH} * t) - here - t;
     shadow = max(shadow, clamp(over * 5.0, 0.0, 1.0) * (1.0 - 0.5 * t));
@@ -323,7 +376,7 @@ export class ReliefFilter extends Filter {
         name: "relief",
       }),
     };
-    const pixels = new Uint8Array(heightPixels(field));
+    const pixels = heightTexels(field);
     const heights = new BufferImageSource({
       resource: pixels,
       width: field.width,
@@ -360,7 +413,7 @@ export class ReliefFilter extends Filter {
 
   /** Take on other heights, of the same size as those it was made with. */
   repaint(field: HeightField) {
-    this.pixels.set(heightPixels(field));
+    this.pixels.set(heightTexels(field));
     this.heights.update();
     this.version++;
   }

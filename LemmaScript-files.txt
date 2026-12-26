@@ -67,3 +67,4 @@ src/scene/figure.ts
 src/scene/relief.ts
 src/scene/elevation.ts
 src/lib/hexColour.ts
+src/scene/tallest.ts

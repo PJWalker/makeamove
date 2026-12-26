@@ -25,6 +25,12 @@ float discShare(float t) {
 float hidden(vec2 p, vec2 dir, float dist, float radius, vec4 s) {
   vec2 a = s.xy - p;
   vec2 b = s.zw - p;
+  vec2 n = vec2(-dir.y, dir.x);
+  float r = max(radius, 1e-6);
+  // Most walls are clear of the lamp, to one side: from p it's never wider than it is.
+  float sa = dot(a, n);
+  float sb = dot(b, n);
+  if (min(sa, sb) >= r || max(sa, sb) <= -r) return 0.0;
   float da = dot(a, dir);
   float db = dot(b, dir);
   float near = dist * 1e-4;
@@ -33,11 +39,8 @@ float hidden(vec2 p, vec2 dir, float dist, float radius, vec4 s) {
   else if (db < near) { b = mix(a, b, (near - da) / (db - da)); db = near; }
   if (da > dist) { a = mix(a, b, (dist - da) / (db - da)); da = dist; }
   else if (db > dist) { b = mix(a, b, (dist - da) / (db - da)); db = dist; }
-  vec2 n = vec2(-dir.y, dir.x);
-  float r = max(radius, 1e-6);
   float ta = dot(a, n) * dist / (da * r);
   float tb = dot(b, n) * dist / (db * r);
-  // Most walls are clear of the lamp, to one side.
   if (min(ta, tb) >= 1.0 || max(ta, tb) <= -1.0) return 0.0;
   return abs(discShare(tb) - discShare(ta));
 }
