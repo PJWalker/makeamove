@@ -367,7 +367,10 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let ne = sampleColor(clamp(uv + vec2<f32>(step.x, -step.y), vec2<f32>(0.0), vec2<f32>(1.0)));
   let sw = sampleColor(clamp(uv + vec2<f32>(-step.x, step.y), vec2<f32>(0.0), vec2<f32>(1.0)));
   let se = sampleColor(clamp(uv + vec2<f32>(step.x, step.y), vec2<f32>(0.0), vec2<f32>(1.0)));
-  return (c + nw + ne + sw + se) * 0.125;
+  // What a speck has left behind stands out further than its size, so that a broad brush nearby comes to cover it.
+  let mean = (c + nw + ne + sw + se) * 0.125;
+  let most = max(max(max(nw.a, ne.a), max(sw.a, se.a)), c.a * 0.25);
+  return vec4<f32>(mean.rgb, max(mean.a, most * 0.65));
 }
 `,
   gl: /* glsl */ `
@@ -379,7 +382,10 @@ vec4 effect(vec2 uv) {
   vec4 ne = sampleColor(clamp(uv + vec2(step.x, -step.y), vec2(0.0), vec2(1.0)));
   vec4 sw = sampleColor(clamp(uv + vec2(-step.x, step.y), vec2(0.0), vec2(1.0)));
   vec4 se = sampleColor(clamp(uv + vec2(step.x, step.y), vec2(0.0), vec2(1.0)));
-  return (c + nw + ne + sw + se) * 0.125;
+  // What a speck has left behind stands out further than its size, so that a broad brush nearby comes to cover it.
+  vec4 mean = (c + nw + ne + sw + se) * 0.125;
+  float most = max(max(max(nw.a, ne.a), max(sw.a, se.a)), c.a * 0.25);
+  return vec4(mean.rgb, max(mean.a, most * 0.65));
 }
 `,
 };
