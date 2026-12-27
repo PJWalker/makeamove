@@ -195,8 +195,9 @@ export default class GroundSearch {
     });
   }
 
-  draw({ app, size: { width, height } }: Stage) {
-    this.texture.resize(width, height, app.renderer.resolution);
+  /** `density` px to each screen px: the same as the filter's drawn at, so each pixel's own start is found. */
+  draw({ app, size: { width, height } }: Stage, density: number) {
+    this.texture.resize(width, height, density);
     this.corners.set([0, 0, width, 0, width, height, 0, height]);
     this.mesh.geometry.getBuffer("aPosition").update();
     app.renderer.render({ container: this.mesh, target: this.texture, clear: true });
