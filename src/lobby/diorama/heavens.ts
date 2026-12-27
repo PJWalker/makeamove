@@ -21,7 +21,6 @@ import vapourTexture from "./vapourTexture";
 export const SKY_BACK = -76;
 
 export const ORB_KINDS = { none: 0, sun: 1, moon: 2, eclipse: 3 } as const;
-export type OrbKind = keyof typeof ORB_KINDS;
 
 const HEADER = {
   gpu: /* wgsl */ `
