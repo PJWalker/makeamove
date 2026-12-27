@@ -93,6 +93,20 @@ export const STEPS: readonly Step[] = [
     goal: { kind: "tilted" },
   },
   {
+    id: "turn-board",
+    section: "Playing",
+    title: "Turn the Board",
+    text: "Press ] to rotate the board to the right, or [ to rotate it to the left. On a touch screen, twist it with two fingers. If you'd rather scroll, hold Alt as you do. Round tokens and names stay upright, and no-one else's view changes.",
+    goal: { kind: "turned" },
+  },
+  {
+    id: "straighten-board",
+    section: "Playing",
+    title: "Put It Straight",
+    text: String.raw`The movement keys go by what's on your screen, so W still moves the Hero up it. Press \ to straighten the board, or twist it back until it settles.`,
+    goal: { kind: "turned" },
+  },
+  {
     id: "palette",
     section: "Playing",
     title: "Say What to Do",

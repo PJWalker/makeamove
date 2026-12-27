@@ -252,6 +252,9 @@ const SHORTCUTS: [string, string][] = [
   ["⇧1", "Fit the scene"],
   ["⇧0", "Zoom to 100%"],
   ["T", "Switch to the isometric view, or back to top down"],
+  ["[ / ]", "Rotate the board left or right"],
+  ["\\", "Straighten the board"],
+  ["Alt + scroll", "Rotate the board freely"],
   ["Ctrl/⌘ + Z", "Undo your last change"],
   ["Ctrl/⌘ + ⇧Z", "Redo"],
   ["Ctrl/⌘ + D", "Duplicate"],
@@ -266,7 +269,7 @@ const SHORTCUTS: [string, string][] = [
 const GESTURES: [string, string][] = [
   ["Tap", "Select a token, or open a tab"],
   ["Drag", "Move a token, or use the current tool"],
-  ["Two fingers", "Pan and zoom the map, whatever the tool"],
+  ["Two fingers", "Pan, zoom and rotate the board, whatever the tool"],
   ["Touch and hold", "Open the menu for a token, tab or row"],
 ];
 

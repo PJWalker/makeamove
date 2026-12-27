@@ -1688,7 +1688,7 @@
       "count": 2
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 10
+      "count": 9
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 5
@@ -1900,7 +1900,7 @@
       "count": 1
     },
     "@typescript-eslint/no-shadow": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

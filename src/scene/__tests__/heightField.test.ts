@@ -4,6 +4,7 @@ import { ISOMETRIC, toScreen } from "../camera";
 import { findHeights } from "../detectHeights";
 import { DEFAULT_DETECT } from "../detectWalls";
 import { fromLocal } from "../geometry";
+import { turnBy } from "../floor";
 import { DEFAULT_GRID } from "../grid";
 import type { Point } from "../grid";
 import { HeightStroke, fillShape, flatField } from "../heightField";
@@ -83,9 +84,9 @@ describe("finding heights in a map's image", () => {
 
 describe("placing a height map on screen", () => {
   it.each([0, 0.3, ISOMETRIC])(
-    "finds each place on screen in the height map, tilted by %f",
+    "finds each place on screen in the height map, tilted by %f on a turned board",
     (tilt) => {
-      const camera = { x: 75, y: -40, zoom: 1.5, tilt };
+      const camera = { x: 75, y: -40, zoom: 1.5, tilt, turn: turnBy(0.7) };
       const place = reliefPlace(
         { t: map, field, peak: 10, base: 0 },
         {

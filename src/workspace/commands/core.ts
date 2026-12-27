@@ -8,7 +8,10 @@ import {
   IconRelationships,
   IconSettings,
   IconSidebarHide,
+  IconStraighten,
   IconTilt,
+  IconTurnLeft,
+  IconTurnRight,
   IconUndo,
 } from "../../ui/icons";
 import { goToCampaign } from "../../navigation/router";
@@ -96,6 +99,60 @@ export const tiltView = command({
   section: "arrange",
   menu: { canvas: () => [{ params: undefined }] },
   run: (context) => context.canvas.canvasCommands.value?.controller.toggleTilt(),
+});
+
+/** Where turning the board sits in the scene's menu. */
+const TURN_BOARD = { title: "Rotate Board", icon: IconTurnRight };
+
+/** Turn the board one way or the other: this device's view of it alone. */
+const turnCommand = (
+  side: "left" | "right",
+  look: Pick<TableCommand, "aliases" | "icon" | "keys" | "title">,
+) =>
+  command({
+    id: `view.turn.${side}`,
+    params: isNothing,
+    ...look,
+    transact: false,
+    available: (context) => context.canvas.canvasCommands.value !== null || "Open a scene first",
+    offers: () => [{ params: undefined }],
+    section: "arrange",
+    submenu: TURN_BOARD,
+    menu: { canvas: () => [{ params: undefined }] },
+    run: (context) => context.canvas.canvasCommands.value?.controller.turnBoard(side === "right"),
+  });
+
+export const turnRight = turnCommand("right", {
+  title: "Rotate Board Right",
+  aliases: ["turn the board", "rotate view", "rotate map", "clockwise"],
+  keys: ["]"],
+  icon: IconTurnRight,
+});
+export const turnLeft = turnCommand("left", {
+  title: "Rotate Board Left",
+  aliases: ["turn the board", "rotate view", "rotate map", "anticlockwise", "counterclockwise"],
+  keys: ["["],
+  icon: IconTurnLeft,
+});
+
+export const straighten = command({
+  id: "view.straighten",
+  params: isNothing,
+  title: "Straighten Board",
+  aliases: ["reset rotation", "unrotate", "north up"],
+  keys: ["\\"],
+  icon: IconStraighten,
+  transact: false,
+  available: (context) => {
+    const open = context.canvas.canvasCommands.value;
+    if (!open) return "Open a scene first";
+    return open.controller.boardAngle.value !== 0 || "The board's already straight";
+  },
+  offers: () => [{ params: undefined }],
+  section: "arrange",
+  submenu: TURN_BOARD,
+  menu: { canvas: () => [{ params: undefined }] },
+  run: (context) => context.canvas.canvasCommands.value?.controller.straightenBoard(),
 });
 
 export const toggleAutohide = command({
@@ -218,6 +275,9 @@ export const coreCommands = [
   redo,
   fitToScene,
   tiltView,
+  turnRight,
+  turnLeft,
+  straighten,
   toggleAutohide,
   openSettings,
   openRelationships,

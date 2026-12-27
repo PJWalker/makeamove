@@ -4,6 +4,7 @@ import type { HeightField } from "../../media/heights";
 import type { PeerBlobs } from "../../media/images";
 import { toWorld, unturned, zoomDown } from "../camera";
 import type { Camera } from "../camera";
+import { floorTurn } from "../floor";
 import type { Point } from "../grid";
 import { peakOf } from "../heightField";
 import { leanOf } from "../relief";
@@ -23,8 +24,9 @@ export function onMap(t: Transform, camera: Camera): Pick<ReliefPlace, "across" 
   const cos = Math.cos(t.rot);
   const sin = Math.sin(t.rot);
   // Across the floor, in the world, for each px across the screen and each px down it.
-  const right = unturned({ x: 1 / camera.zoom, y: 0 }, camera.tilt);
-  const down = unturned({ x: 0, y: 1 / zoomDown(camera) }, camera.tilt);
+  const turn = floorTurn(camera);
+  const right = unturned({ x: 1 / camera.zoom, y: 0 }, turn);
+  const down = unturned({ x: 0, y: 1 / zoomDown(camera) }, turn);
   const start = toWorld(camera, { x: 0, y: 0 });
   // From the map's middle, back along its own two sides.
   const along = ({ x, y }: Point) => (cos * x + sin * y) / t.w;

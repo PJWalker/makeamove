@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { ISOMETRIC, toScreen } from "../camera";
-import { floorMatrix, screenBox, upScreen } from "../floor";
+import { floorMatrix, screenBox, turnBy, UNTURNED, upScreen } from "../floor";
 import { handleCursor } from "../gestures/transform";
 import { rotateHandlePosition } from "../render/handles";
 import type { SceneElement } from "../types";
 
-const above = { x: 30, y: -20, zoom: 1.5, tilt: 0 };
+const above = { x: 30, y: -20, zoom: 1.5, tilt: 0, turn: UNTURNED };
 const isometric = { ...above, tilt: ISOMETRIC };
 const square = { x: 100, y: 100, w: 60, h: 60, rot: 0 };
 const wall: SceneElement = {
@@ -19,7 +19,7 @@ const wall: SceneElement = {
 };
 
 describe("the floor on screen", () => {
-  it.each([above, isometric, { ...above, tilt: 0.2 }])(
+  it.each([above, isometric, { ...above, tilt: 0.2, turn: turnBy(2) }])(
     "has a matrix that's toScreen: %o",
     (cam) => {
       const p = { x: 123, y: -45 };

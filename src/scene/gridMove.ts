@@ -3,10 +3,38 @@
  * One-cell moves by keyboard (controller.ts).
  * Proved with LemmaScript: every move lands on a neighbouring cell, up and
  * down on a hex grid zigzag so that two of them go straight, and the opposite
- * move always comes back to where it started.
+ * move always comes back to where it started. Keys go by the board as it's
+ * turned: each quarter turn takes them on to the next way round.
  */
 
 export type Direction = "down" | "left" | "right" | "up";
+
+/** Quarter turns that bring the board back to where it was. */
+const WHOLE_TURN = 4;
+
+/** The way across the board that shows where `direction` did, once it's turned a quarter clockwise. */
+function quarterBack(direction: Direction): Direction {
+  //@ verify
+  //@ ensures quarterBack(quarterBack(quarterBack(quarterBack(direction)))) === direction
+  if (direction === "up") return "left";
+  if (direction === "left") return "down";
+  if (direction === "down") return "right";
+  return "up";
+}
+
+/** The way across a board turned `quarters` clockwise that shows as `direction` on screen. */
+export function acrossTurned(direction: Direction, quarters: number): Direction {
+  //@ verify
+  //@ ensures quarters === 0 ==> \result === direction
+  //@ ensures acrossTurned(direction, quarters + 1) === quarterBack(\result)
+  //@ ensures acrossTurned(direction, quarters + 4) === \result
+  const left = ((quarters % WHOLE_TURN) + WHOLE_TURN) % WHOLE_TURN;
+  if (left === 0) return direction;
+  const once = quarterBack(direction);
+  if (left === 1) return once;
+  const twice = quarterBack(once);
+  return left === 2 ? twice : quarterBack(twice);
+}
 
 /** A move in half cells across and rows down, the units both square and hex cells line up in. */
 interface GridStep {

@@ -4,6 +4,7 @@ import type { HeightField } from "../media/heights";
 import type { PeerBlobs } from "../media/images";
 import type { TokenStat } from "../systems/types";
 import type { Camera } from "./camera";
+import { UNTURNED } from "./floor";
 import { DEFAULT_GRID } from "./grid";
 import type { Grid, Point } from "./grid";
 import type { PresenceMark } from "./presence";
@@ -137,7 +138,7 @@ export default class SceneRenderer implements RenderState {
   private stopFetcherWatch: (() => void) | null = null;
   private three: ThreeScene | null = null;
 
-  camera: Camera = { x: 0, y: 0, zoom: 1, tilt: 0 };
+  camera: Camera = { x: 0, y: 0, zoom: 1, tilt: 0, turn: UNTURNED };
   grid: Grid = DEFAULT_GRID;
   /** Live transforms while dragging; committed to the CRDT on release. */
   readonly previews = new Map<string, Transform>();

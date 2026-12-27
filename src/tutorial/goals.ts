@@ -38,7 +38,9 @@ export type Goal =
   /** Tilt the view. */
   | { kind: "tilted" }
   /** Pick a tool. */
-  | { kind: "tool"; tool: ToolId };
+  | { kind: "tool"; tool: ToolId }
+  /** Turn the board. */
+  | { kind: "turned" };
 
 /** Where one of the dungeon's pieces is, whether it's locked, and whether it's open if it's a door. */
 export interface PieceState {
@@ -60,6 +62,8 @@ export interface World {
   tool: ToolId;
   /** Whether the view is tilted. */
   tilted: boolean;
+  /** How far the board's turned, in radians. */
+  boardAngle: number;
   tally: Partial<Record<Tally, number>>;
   pieces: Partial<Record<PieceKey, PieceState>>;
 }
@@ -126,6 +130,8 @@ export function goalMet(goal: Goal, before: World, now: World): boolean {
     toolMatches: goal.kind === "tool" && now.tool === goal.tool,
     beforeTilted: before.tilted,
     nowTilted: now.tilted,
+    beforeAngle: before.boardAngle,
+    nowAngle: now.boardAngle,
     ...tallySnapshot(goal, before, now),
     ...pieceSnapshot(goal, before, now),
   });
@@ -139,6 +145,7 @@ export function rebase(before: World, now: World): World {
   return {
     tool: before.tool,
     tilted: before.tilted,
+    boardAngle: before.boardAngle,
     tally: { ...now.tally, ...before.tally },
     pieces: { ...now.pieces, ...before.pieces },
   };
