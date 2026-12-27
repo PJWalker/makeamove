@@ -60,7 +60,7 @@ function tileNoise(
 }
 
 /** Seamless multi-octave fBm in [0, 1]. */
-function tileFbm(
+export function tileFbm(
   uv: readonly [number, number],
   period: readonly [number, number],
   { octaves, seed }: { octaves: number; seed: number },

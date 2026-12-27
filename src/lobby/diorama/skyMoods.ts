@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import type { Around, Haze } from "./celBits";
+import type { Around, Haze, Scatter } from "./celBits";
 import { blend, linear } from "./kit";
 import type { Vec3 } from "./kit";
 import { scale } from "./vec";
@@ -60,8 +60,19 @@ export interface SkySpec {
   /** Optional tint colour the sky backing shifts toward halfway through the scene. */
   shiftTint?: readonly [number, number, number] | undefined;
   stars?: number | undefined;
-  clouds?: { lit: string; shade: string; count: number; low: number; high: number } | undefined;
+  /** Clouds: their colours, how much of the sky the high ones cover (0 to 1), and how high they're heaped on the horizon. */
+  clouds?: { lit: string; shade: string; cover: number; heaped: number } | undefined;
   aurora?: readonly string[] | undefined;
+}
+
+/** Turns one glow in the air into another, or fades it if there's nothing to turn into. */
+function shiftScatter(from: Scatter | undefined, to: Scatter | undefined, t: number) {
+  if (!from) return undefined;
+  if (!to) return { ...from, colour: scale([...from.colour], 1 - t) };
+  return {
+    towards: blend([...from.towards], [...to.towards], t),
+    colour: blend([...from.colour], [...to.colour], t),
+  };
 }
 
 /** Smoothly interpolates `from` toward `to` (or applies a subtle ambient contrast shift if `to` is omitted). */
@@ -83,6 +94,7 @@ export function shiftMood(
         start: from.haze.start + (to.haze.start - from.haze.start) * t,
         density: from.haze.density + (to.haze.density - from.haze.density) * t,
         most: from.haze.most + (to.haze.most - from.haze.most) * t,
+        scatter: shiftScatter(from.haze.scatter, to.haze.scatter, t),
       },
       around: {
         sky: scale(blend(from.ambience.sky, to.ambience.sky, t), str),
@@ -159,7 +171,7 @@ function celestialWeather(
         stars: 170,
         aurora: undefined,
         clouds: spec.clouds
-          ? { ...spec.clouds, lit: "#242c4c", shade: "#0a0d1c", count: 5 }
+          ? { ...spec.clouds, lit: "#242c4c", shade: "#0a0d1c", cover: 0.42 }
           : undefined,
       },
       mood: {
@@ -262,7 +274,7 @@ function celestialWeather(
       stars: 180,
       aurora: ["#3aff9a", "#4ae0ff", "#b86aff", "#ff5ca8"],
       clouds: spec.clouds
-        ? { ...spec.clouds, lit: "#48a898", shade: "#141a34", count: 5 }
+        ? { ...spec.clouds, lit: "#48a898", shade: "#141a34", cover: 0.42 }
         : undefined,
     },
     mood: {
@@ -350,7 +362,8 @@ export default function weatherMood(
             ...spec.clouds,
             lit: palette.cloudLit,
             shade: palette.cloudShade,
-            count: Math.max(9, spec.clouds.count + 1),
+            cover: weather === "storm" ? 0.95 : 0.85,
+            heaped: spec.clouds.heaped * 1.3,
           }
         : undefined,
     },

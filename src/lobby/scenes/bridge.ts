@@ -10,9 +10,12 @@ import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { lumpy, rock } from "../diorama/props";
-import { HOURS, outdoors, sky } from "../diorama/sky";
-import { applyWeather, groundMist, pickWeather } from "../diorama/weather";
+import { lumpy } from "../diorama/props";
+import { awayFromLight, HOURS, outdoors, sky } from "../diorama/sky";
+import { airTones } from "../diorama/air";
+import { cloudSea } from "../diorama/vapour";
+import { applyWeather, pickWeather } from "../diorama/weather";
+import { pinnacle } from "./crags";
 
 /*
  * A weathered stone bridge spanning a misty abyss: arched masonry piers
@@ -81,8 +84,10 @@ export default function bridge(d: Diorama, seed: string) {
   d.light({ ...mood, rim: Math.min(1, mood.rim + 0.3) });
   sky(d, { ...spec, horizon: -8 });
 
+  // Whatever stands ahead goes to the other side of the picture from the sun or moon.
+  const away = awayFromLight(spec);
   const width = d.between(3.4, 4.6);
-  const curve = d.between(-0.045, 0.045);
+  const curve = away * d.between(0.02, 0.05);
   const archRise = d.between(0.9, 2.2);
   const span = (z: number) => Math.sin(z * curve) * 3.5;
   const deckY = (z: number) => Math.sin(Math.min(1, Math.max(0, -z / -FAR)) * Math.PI) * archRise;
@@ -143,44 +148,37 @@ export default function bridge(d: Diorama, seed: string) {
     pier(d, [span(z), deckY(z), z], { width, stone });
   }
 
-  // Stepped rocky crags, ledges and buttress outcrops flanking the chasm (no flat vertical slabs).
+  // Pinnacles standing out of the cloud to either side, near ones broad and dark, far ones tall and pale.
   const cliffColour = shade(stone, -0.32);
+  const cliffTop = shade(cliffColour, 0.4);
   for (const side of [-1, 1] as const) {
-    for (let z = -6; z > FAR - 14; z -= d.between(6.5, 9.5)) {
-      const baseX = span(z) + side * d.between(13, 21);
-      const crag = d.piece([baseX, -12, z]);
-      for (let tier = 0; tier < 3; tier++) {
-        const tierSize = d.between(3.4, 5.4) * (1 - tier * 0.18);
-        const tierTall = d.between(1.6, 2.6);
-        rock(crag, {
-          at: [
-            side * tier * d.between(0.4, 1) + d.between(-0.7, 0.7),
-            tier * d.between(2.2, 3),
-            d.between(-1.1, 1.1),
-          ],
-          size: tierSize,
-          tall: tierTall,
-          colour: shade(cliffColour, d.between(-0.18, 0.14) + tier * 0.08),
-          top: shade(cliffColour, 0.28),
-          finish: tier % 2 === 0 ? "shale" : "stone",
-        });
-      }
+    for (let z = -9; z > FAR - 14; z -= d.between(5.5, 8.5)) {
+      const back = z / (FAR - 14);
+      const tall = d.between(15, 21) + back * 13;
+      pinnacle(d.piece([span(z) + side * (d.between(11, 17) + back * d.between(2, 22)), -18, z]), {
+        radius: d.between(2.1, 3.6),
+        tall,
+        colour: shade(cliffColour, d.between(-0.18, 0.12)),
+        top: cliffTop,
+        lean: d.between(-1.6, 1.6),
+        finish: d.pick(["shale", "stone"] as const),
+      });
     }
   }
   // A ruined tower on a stack of rock beside the far gatehouse, giving the chasm its scale.
-  const towerSide = d.random() < 0.5 ? -1 : 1;
+  const towerSide = away;
   const towerZ = d.between(-40, -34);
   const towerX = span(towerZ) + towerSide * d.between(8, 11);
   const stack = d.piece([towerX, -14, towerZ]);
-  rock(stack, {
-    size: 4.2,
-    tall: 2.4,
+  pinnacle(stack, {
+    radius: 4.4,
+    tall: 11.6,
     colour: cliffColour,
-    top: shade(cliffColour, 0.28),
+    top: cliffTop,
     finish: "shale",
   });
   landmark(d, d.pick(["ruinedTowerTall", "ruinedTowerBroken"] as const), {
-    at: [towerX, -14 + 4.2 * 2.4 * 1.2, towerZ],
+    at: [towerX, -14 + 11, towerZ],
     tall: d.between(7, 10),
     turn: d.between(0, Math.PI * 2),
   });
@@ -197,22 +195,9 @@ export default function bridge(d: Diorama, seed: string) {
   const farZ = FAR + 3;
   d.feature = gatehouse(d, [span(farZ), deckY(farZ), farZ]);
 
-  // Layered chasm mist drifting below the bridge deck, plus weather & beats.
-  groundMist(d, {
-    height: () => -4.6,
-    colour: mood.haze.colour,
-    count: 10,
-    near: -8,
-    far: -42,
-  });
-  groundMist(d, {
-    height: () => -8.8,
-    colour: blend(mood.haze.colour, mood.ambience.sky, 0.28),
-    count: 10,
-    near: -10,
-    far: -46,
-  });
-  applyWeather(d, weather, { height: (_, z) => deckY(z), mistColour: mood.haze.colour });
+  // Cloud filling the chasm below, lit from above; plus weather & beats.
+  cloudSea(d, { top: -4.6, ...airTones(mood, 1.2) });
+  applyWeather(d, weather, { mood, ground: deckY });
   if (hour === "night" && weather === "clear") shootingStar(d, { horizon: -8 });
   if (d.random() < 0.55) {
     flushingFlock(d, { at: [span(-18) + 3, deckY(-18) - 2, -18], kind: "birds", count: 7 });
@@ -232,10 +217,10 @@ export default function bridge(d: Diorama, seed: string) {
 
   const spot = (z: number, across: number): Vec3 => [span(z) + across, deckY(z), z];
   const halfRoad = Math.max(0.7, width / 2 - 0.65);
-  d.aside = [0.7, 2.2];
-  d.above = [1.4, 2.6];
-  d.third = 0.33;
-  d.pullback = [6.8, 11.2];
+  d.aside = [1.1, 1.7];
+  d.above = [1.6, 2.6];
+  d.third = 0.5;
+  d.pullback = [5.8, 8.4];
   party(d, [spot(-0.6, -0.55), spot(-2.4, 0.55), spot(-4.5, -0.4), spot(-6.5, 0.45)], {
     seed,
     daylight: hour === "day",

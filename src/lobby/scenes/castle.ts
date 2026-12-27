@@ -3,6 +3,8 @@ import { cutOut } from "../diorama/outline";
 import { box } from "../diorama/solids";
 import { distantSilhouette, flushingFlock } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
+import { dust } from "../diorama/air";
+import { scale } from "../diorama/vec";
 import { blend, hsl, linear, shade } from "../diorama/kit";
 import type { Vec3 } from "../diorama/kit";
 import { flame, TORCHLIGHT } from "../diorama/fire";
@@ -35,9 +37,9 @@ const OUTSIDE = ["#9ab8ff", "#fff0d8", "#ffb070"].map((hex) => linear(hex));
 function flight(d: Diorama): Flight {
   // From dead straight to a spiral turning about 2.5 m from its middle.
   const curving = d.random() < 0.35 ? 0 : (d.random() < 0.5 ? -1 : 1) * d.between(0.03, 0.4);
-  // Each step rises one brick course and runs one or two courses deep, so step edges fall on mortar lines.
-  const tread = MASONRY_COURSE * (1 + d.roll(2));
-  const width = d.between(2, 5.5);
+  // Each step rises one brick course and runs two or three courses deep, so step edges fall on mortar lines.
+  const tread = MASONRY_COURSE * (2 + d.roll(2));
+  const width = d.between(3, 5.8);
   const down = d.random() < 0.4;
   return {
     curve: curving,
@@ -47,7 +49,7 @@ function flight(d: Diorama): Flight {
     // Going down, the hindmost of the party stand at the head of the stair, so nothing behind them rises into the view.
     from: down ? Math.ceil((PARTY - 1.5 * GAP + 0.1) / tread) * tread : 0,
     length: d.between(22, 34),
-    headroom: d.between(3.6, 7),
+    headroom: d.between(5, 8.5),
     ribs: d.random() < 0.6 ? d.between(2.5, 6) : undefined,
   };
 }
@@ -239,11 +241,24 @@ export default function castle(d: Diorama, seed: string) {
   flame(brazier, [0, 1.78, 0], 1.15);
   d.pointLight([0, 2.1, 0], TORCHLIGHT, { strength: 5.4, reach: 11, period: 3.4, piece: brazier });
 
+  // Dust turning in whatever light falls down the stair, and the light at its end streaming back along it.
+  const dustHigh = Math.max(stepAt(stair, 0), stepAt(stair, 14)) + stair.headroom;
+  const dustLow = Math.min(stepAt(stair, 0), stepAt(stair, 14));
+  dust(d, {
+    from: [-stair.width / 2, dustLow, -15],
+    to: [stair.width / 2, dustHigh, 5],
+    colour: scale(blend(outside, TORCHLIGHT, light ? 0.3 : 0.8), 1.1),
+    count: 420,
+    radius: 0.013,
+  });
+  d.lightAt = d.feature;
+  d.beams = { strength: 0.6, within: true };
   // Keep the camera inside the vaulted stairway corridor with the party clearly below top UI.
   d.aside = [0, Math.min(0.42, stair.width * 0.14)];
-  d.above = stair.rise < 0 ? [drop / 2 + 1.4, drop / 2 + 1.9] : [0.8 - drop / 2, 1.5 - drop / 2];
+  d.above = stair.rise < 0 ? [drop / 2 + 1.9, drop / 2 + 2.4] : [0.7 - drop / 2, 1.3 - drop / 2];
   d.third = stair.rise < 0 ? 0 : 0.16;
-  d.pullback = stair.rise < 0 ? [4.4, 5.4] : [4.6, 6.2];
+  d.pullback = stair.rise < 0 ? [4, 5] : [5.4, 6.8];
+  d.low = stair.rise < 0 ? [0.4, 0.5] : [0.66, 0.74];
   strays(d, () => beside(along(stair.curve, 9 + d.random() * 4), 0, stepAt(stair, 11)));
   if (d.random() < 0.5) {
     const s = Math.min(stair.length - 3, 16);

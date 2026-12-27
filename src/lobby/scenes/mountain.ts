@@ -2,7 +2,7 @@
 import { icosahedron } from "../diorama/polyhedra";
 import { cylinder, plane } from "../diorama/solids";
 import { distantSilhouette, fallingDebris, shootingStar } from "../diorama/beats";
-import type { Diorama } from "../diorama/diorama";
+import type { Diorama, Mood } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, placed, shade, spanning } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
@@ -15,7 +15,9 @@ import { party } from "../diorama/party";
 import { lumpy, rock, snowCap } from "../diorama/props";
 import strays from "../diorama/strays";
 import { pine } from "../diorama/trees";
-import { HOURS, outdoors, sky } from "../diorama/sky";
+import { awayFromLight, HOURS, outdoors, sky } from "../diorama/sky";
+import { airTones, dustColour, snowfall } from "../diorama/air";
+import { cloudSea } from "../diorama/vapour";
 import { applyWeather, pickWeather } from "../diorama/weather";
 import { scouting } from "./common";
 
@@ -56,46 +58,45 @@ function range(
     slopeZ: d.between(0.85, 1.45),
   }));
   const seed = d.roll(9999);
+  /** Sharp crests running every way, as frost and ice cut them, 0 to 1. */
+  const crests = (x: number, z: number, layer: number) =>
+    (1 - Math.abs(fbm(x, z, seed + layer) * 2 - 1)) ** 2;
   const heightAt = (x: number, z: number) => {
+    // Wander off the straight, so no slope runs true.
+    const wx = x + (fbm(x * 0.09, z * 0.09, seed + 1) - 0.5) * 9;
+    const wz = z + (fbm(x * 0.09, z * 0.09, seed + 2) - 0.5) * 9;
     let peakY = tall * 0.08;
     for (const peak of peaks) {
-      const dx = Math.abs(x - peak.x) * (x < peak.x ? peak.left : peak.right);
-      const dz = Math.abs(z - peak.z) * peak.slopeZ;
-      // Sharp pyramidal arête profile with slight concavity down the flanks.
-      const dist = Math.hypot(dx, dz * 0.95);
-      const h = peak.y - dist;
-      if (h > peakY) peakY = h;
+      const dx = Math.abs(wx - peak.x) * (wx < peak.x ? peak.left : peak.right);
+      const dz = Math.abs(wz - peak.z) * peak.slopeZ;
+      peakY = Math.max(peakY, peak.y - Math.hypot(dx, dz * 0.95));
     }
     const edgeFade = Math.max(0, 1 - (Math.abs(z) / (depth * 0.52)) ** 2.2);
-    // Carve a high alpine pass dip in the centre so tall peaks frame left/right and top-centre sky stays open.
-    const passDip = 1 - 0.42 * Math.exp(-((x / 18) ** 2));
+    // A high pass dipping in the middle, so tall peaks stand to left and right and the sky there stays open.
+    const passDip = 1 - 0.5 * Math.exp(-((x / 20) ** 2));
+    const up = Math.min(1, peakY / tall);
     const crag =
-      (fbm(x * 0.14, z * 0.14, seed) - 0.5) * tall * 0.18 +
-      (1 - Math.abs(fbm(x * 0.34, z * 0.28, seed + 3) * 2 - 1)) * tall * 0.11;
+      (crests(wx * 0.09, wz * 0.09, 3) - 0.35) * tall * 0.3 +
+      (crests(wx * 0.22, wz * 0.22, 4) - 0.35) * tall * 0.15 * (0.4 + up) +
+      (crests(wx * 0.55, wz * 0.55, 5) - 0.35) * tall * 0.055;
     return -34 + 30 * edgeFade + Math.max(0, (peakY * passDip + crag) * edgeFade);
   };
   const sheet = plane({
     width,
     height: depth,
-    widthSegments: Math.round(width * 0.65),
-    heightSegments: 18,
+    widthSegments: Math.round(width * 1.25),
+    heightSegments: 30,
   });
   sheet.rotateX(-Math.PI / 2);
   sheet.moved(([x, , z]) => [x, heightAt(x, z), z]).computeNormals();
   sheet.paint(([x, y, z], index) => {
     const [, up] = sheet.normalAt(index);
     const row = Math.min(1, Math.max(0, (y + 10) / (tall + 6)));
-    const snowline = tall * (0.38 + (fbm(x * 0.18, z * 0.18, seed + 7) - 0.5) * 0.28);
-    const gully = Math.max(0, Math.sin(x * 0.42 + fbm(x * 0.08, y * 0.08, seed) * 5)) ** 2;
-    const snow = Math.min(
-      1,
-      Math.max(
-        0,
-        (y - snowline) / (tall * 0.28) + gully * 0.55 + (up - 0.55) * 0.8 - (1 - row) * 0.45,
-      ),
-    );
-    const bare = blend(shade(colour, -0.35), colour, row ** 0.7);
-    return blend(bare, blend(shade(lit, -0.35), lit, row), snow);
+    const patch = fbm(x * 0.3, z * 0.3, seed + 7) - 0.5;
+    // Snow lies on whatever isn't too steep to hold it, the more so the higher up.
+    const snow = Math.min(1, Math.max(0, (up - 0.62 + row * 0.24 + patch * 0.5) * 3.4));
+    const bare = blend(shade(colour, -0.4), colour, row ** 0.7);
+    return blend(bare, blend(shade(lit, -0.3), lit, row), snow);
   });
   piece.solid(sheet, "own", { finish: "stone" });
 }
@@ -172,27 +173,6 @@ function flags(piece: Piece, from: Vec3, to: Vec3) {
   }
 }
 
-/** Sea of alpine valley clouds drifting below both flanks of the ridge. */
-function valleyClouds(d: Diorama, ridge: (z: number) => number, cloudTint: Vec3) {
-  for (let index = 0; index < 18; index++) {
-    const side: -1 | 1 = index % 2 === 0 ? -1 : 1;
-    const cz = d.between(-52, -14);
-    const cx = ridge(cz) + side * d.between(12, 44);
-    const cy = d.between(-13.5, -7.8);
-    const bank = d.piece([cx, cy, cz]).moving();
-    bank.sheen(
-      lumpy(icosahedron({ radius: d.between(5, 10), detail: 2 }), 0.22, { seed: d.roll(999) }),
-      cloudTint,
-      { size: [2.4, 0.22, 1.45] },
-    );
-    const driftSpeed = d.between(0.18, 0.42);
-    const driftPhase = d.between(0, 6);
-    d.onPose((seconds) => {
-      bank.hinge.position.x = cx + Math.sin(seconds * driftSpeed + driftPhase) * 2.6;
-    });
-  }
-}
-
 /**
  * Where the ridge leads, just to `side` of it: a castle keeping the pass, or
  * the towers of one long fallen. Returns the point to frame.
@@ -206,7 +186,7 @@ function pass(
   }: { ridge: (z: number) => number; height: (x: number, z: number) => number; side: number },
 ) {
   const farZ = d.between(-36, -30);
-  const farX = ridge(farZ) + side * d.between(2.5, 4.5);
+  const farX = ridge(farZ) + side * d.between(4, 6);
   const turn = d.between(-0.6, 0.6);
   if (d.random() < 0.5) {
     return landmark(d, "hilltopCastle", {
@@ -226,6 +206,20 @@ function pass(
     at: [farX, height(farX, farZ) - 0.6, farZ],
     tall: d.between(9, 12),
     turn,
+  });
+}
+
+/** Snow blowing across the ridge on the wind, harder in a storm. */
+function blowingSnow(
+  d: Diorama,
+  { mood, wind, storm }: { mood: Mood; wind: -1 | 1; storm: boolean },
+) {
+  snowfall(d, {
+    from: [-24, -6, -34],
+    to: [24, 13, 9],
+    wind: [wind * (storm ? 6 : 1.7), storm ? -1.6 : -0.7, 0.3],
+    heavy: storm,
+    colour: blend(SNOW, dustColour(mood), 0.5),
   });
 }
 
@@ -296,13 +290,15 @@ export default function mountain(d: Diorama, seed: string) {
       snow: blend(rangeSnow, mood.haze.colour, far),
     });
   }
-  valleyClouds(d, ridge, blend(mood.haze.colour, rangeSnow, 0.14));
+  // A sea of cloud filling the valleys, the ridge and the peaks standing out of it.
+  const air = airTones(mood, hour === "night" ? 1.5 : 1.15);
+  cloudSea(d, { top: -7, ...air });
   // Crags along the ridge, and pines in the snow down the slopes.
   for (let index = 0; index < 14; index++) {
     const z = d.between(FAR * 0.8, -3);
     const x = ridge(z) + (d.random() < 0.5 ? -1 : 1) * d.between(2.8, 6);
     rock(d.piece([x, height(x, z) - 0.2, z]), {
-      size: d.between(0.6, 1.85),
+      size: d.between(0.6, z > -10 ? 1.05 : 1.85),
       colour: shade(stones[1]!, -0.22),
       top: blend(stones[2]!, SNOW, 0.28),
       tall: d.between(1, 2.2),
@@ -320,7 +316,8 @@ export default function mountain(d: Diorama, seed: string) {
   }
   // A cairn and weathered snow-capped alpine shrine beside the way, prayer flags strung across.
   const cairnZ = d.between(-12, -8);
-  const cairnSide = d.random() < 0.5 ? -1 : 1;
+  const away = awayFromLight(spec);
+  const cairnSide = -away;
   const cairnX = ridge(cairnZ) + cairnSide * 1.8;
   const marker = d.piece([cairnX, height(cairnX, cairnZ), cairnZ]);
   const shrine = d.piece([
@@ -359,12 +356,11 @@ export default function mountain(d: Diorama, seed: string) {
     },
   );
   flags(marker, [0, top + 1.35, 0], [poleAt[0], poleAt[1] + 2.5, poleAt[2]]);
-  d.feature = pass(d, { ridge, height, side: -cairnSide });
+  d.feature = pass(d, { ridge, height, side: away });
   // Snow blowing across the ridge on the wind (heavier in a storm).
   const wind: -1 | 1 = d.random() < 0.5 ? -1 : 1;
   if (weather === "storm") d.flashSun();
-  else if (weather === "mist" || weather === "fireworks")
-    applyWeather(d, weather, { height, mistColour: mood.haze.colour, wind });
+  else applyWeather(d, weather, { mood, ground: (z) => height(ridge(z), z) - 1.5, wind });
   if (hour === "night" && weather === "clear") shootingStar(d, { horizon: -6 });
   if (d.random() < 0.55) {
     distantSilhouette(d, {
@@ -377,19 +373,7 @@ export default function mountain(d: Diorama, seed: string) {
     const sx = ridge(z) + wind * 3.5;
     fallingDebris(d, { at: [sx, height(sx, z) + 3.2, z], colour: SNOW, drop: 3.4 });
   }
-  const flakes = weather === "storm" ? 115 : 70;
-  for (let index = 0; index < flakes; index++) {
-    const z = d.between(-24, 2);
-    const flake = d.piece([0, 0, z]).part();
-    flake.glow(icosahedron({ radius: d.between(0.015, 0.035), detail: 0 }), SNOW);
-    const [speed, y, offset] = [d.between(2.5, 5), d.between(0, 5), d.between(0, 40)];
-    d.onPose((seconds) => {
-      const across = ((seconds * speed + offset) % 40) - 20;
-      flake.hinge.position.x = across * wind;
-      flake.hinge.position.y =
-        height(0, z) + y + Math.sin(seconds * 3 + offset) * 0.3 - across * 0.04;
-    });
-  }
+  blowingSnow(d, { mood, wind, storm: weather === "storm" });
   const spot = (z: number, across: number): Vec3 => {
     const at = z + d.between(-0.5, 0.5);
     const x = ridge(at) + across;
@@ -397,10 +381,10 @@ export default function mountain(d: Diorama, seed: string) {
   };
   strays(d, () => spot(-14 - d.random() * 4, d.between(-1.2, 1.2)));
   // Seen from off to one side, what lies ahead on the opposite third; keep party hats below top UI.
-  d.aside = [0.4, 1.6];
+  d.aside = [1.6, 2.8];
   d.above = [0.7, 1.35];
-  d.third = 0.34;
-  d.pullback = [7.6, 11.4];
+  d.third = 0.62;
+  d.pullback = [6, 8.4];
   party(d, [spot(-0.6, -0.8), spot(-2.4, 0.8), spot(-4.6, -0.5), spot(-6.8, 0.6)], {
     seed,
     daylight: hour === "day",

@@ -7,6 +7,7 @@ import { blend, linear, shade } from "./kit";
 import type { Piece, Vec3 } from "./kit";
 import { icosahedron } from "./polyhedra";
 import { lumpy } from "./props";
+import { scale } from "./vec";
 import { cone, cylinder, sphere } from "./solids";
 
 /*
@@ -278,7 +279,7 @@ function addJetShells(head: Piece, glow: Glow, jetMat: BaseMaterial3D) {
       }),
       (at) => {
         const along = Math.min(1, Math.max(0, at[2] / shell.long));
-        return shine(glow, shell.hottest * (1 - along * 0.88) ** 0.55);
+        return scale(shine(glow, shell.hottest * (1 - along * 0.88) ** 0.55), 0.13);
       },
     );
   }
@@ -300,7 +301,7 @@ function addPlumes(
         seed: d.roll(999),
         scale: 3.4,
       }),
-      isSmoke ? colours.smoke : shine(colours.glow, d.between(0.45, 0.88)),
+      isSmoke ? colours.smoke : scale(shine(colours.glow, d.between(0.45, 0.88)), 0.15),
     );
     const angle = d.between(0, Math.PI * 2);
     const off = d.between(isSmoke ? 0.55 : 0.1, isSmoke ? 1.45 : 0.95);
@@ -453,7 +454,7 @@ export default function buildBreath(head: Piece, spec: BreathSpec) {
   // and pillars blocking the dragon's breath cast crisp shadows across the lair,
   // blindingly bright so auto-exposure pulls the rest of the lair into deep shadow.
   const plumeLight = d.spotLight([0, 0.25, 2.2], lightColour, {
-    strength: 68,
+    strength: 34,
     reach: 32,
     coneAngle: 54,
     penumbra: 0.55,

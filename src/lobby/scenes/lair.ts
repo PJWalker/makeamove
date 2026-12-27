@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { icosahedron, octahedron } from "../diorama/polyhedra";
+import { octahedron } from "../diorama/polyhedra";
 import { box, cone, cylinder, sphere } from "../diorama/solids";
 import { fallingDebris } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
 import dragon from "../diorama/dragon";
 import { ground } from "../diorama/ground";
+import { dust, embers, mistBanks } from "../diorama/air";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Finish, Piece, Vec3 } from "../diorama/kit";
 import { placePart } from "../diorama/meshPack";
@@ -16,7 +17,8 @@ import { lumpy, rock, shaft } from "../diorama/props";
 import strays from "../diorama/strays";
 import { scale } from "../diorama/vec";
 import { tunnel } from "./caveTunnel";
-import { arch, scouting, strata, wing } from "./common";
+import { arch, scouting, strata } from "./common";
+import { wing } from "./crags";
 
 /*
  * A dragon's lair: a vast domed chamber, its floor heaped with gold, ruined
@@ -250,11 +252,42 @@ function lairColumns(d: Diorama, height: (x: number, z: number) => number) {
   }
 }
 
+/** What hangs in the lair's air, and the daylight falling into it. */
+function lairAir(d: Diorama) {
+  // Daylight falling through a crack in the roof onto the hoard, dust turning in it.
+  const beam = d.piece([0, 0, LAIR + 3]);
+  shaft(beam, {
+    at: [0, 8, -1],
+    width: 3.4,
+    long: 16,
+    colour: scale(linear("#ffd8a8"), 0.08),
+    turn: [0.35, 0, 0],
+  });
+  dust(d, {
+    from: [-2.6, 0.5, LAIR + 0.5],
+    to: [2.6, 13, LAIR + 5.5],
+    colour: scale(linear("#fff0c0"), 1.4),
+    count: 260,
+    radius: 0.03,
+  });
+  // Embers from the fires and the beast itself, over smoke lying along the floor.
+  embers(d, { from: [-9, 0, -26], to: [9, 9, 5], count: 360, radius: 0.02 });
+  const smoke = linear("#4a2a1c");
+  mistBanks(d, {
+    tones: { lit: scale(smoke, 1.3), shade: scale(smoke, 0.4) },
+    tall: 2,
+    near: -8,
+    far: LAIR - 2,
+    count: 5,
+    thick: 0.4,
+  });
+}
+
 export default function lair(d: Diorama, seed: string) {
   d.light({
     haze: { colour: linear("#080508"), start: 4, density: 0.042, most: 0.94 },
-    sun: { from: [d.between(-0.3, 0.3), 1, 0.35], colour: linear("#c8b4a0"), strength: 0.28 },
-    ambience: { sky: linear("#1c1828"), ground: linear("#3a2216"), strength: 0.28 },
+    sun: { from: [d.between(-0.3, 0.3), 1, -0.5], colour: linear("#c4cfe8"), strength: 0.55 },
+    ambience: { sky: linear("#2c2a48"), ground: linear("#4a2a18"), strength: 0.55 },
     rim: 0.9,
   });
   d.backdrop = linear("#050306");
@@ -303,7 +336,6 @@ export default function lair(d: Diorama, seed: string) {
     arch(piece, banded, {
       opening: d.between(9, 11),
       height: d.between(10, 12.5),
-      reach: 16,
       thick: 2.6,
       rough: 0.6,
       hanging: 6,
@@ -317,7 +349,6 @@ export default function lair(d: Diorama, seed: string) {
       wing(d.piece([side * d.between(9, 11), 0, z]), banded, {
         side,
         height: d.between(5, 10),
-        thick: 2,
         overhang: d.random() < 0.4,
         finish: wallFinish,
       });
@@ -367,27 +398,9 @@ export default function lair(d: Diorama, seed: string) {
       slab: wallFinish === "shale",
     });
   }
-  // Daylight falling through a crack in the roof onto the hoard, dust turning in it.
-  const beam = d.piece([0, 0, LAIR + 3]);
-  shaft(beam, {
-    at: [0, 8, -1],
-    width: 3.4,
-    long: 16,
-    colour: scale(linear("#ffd8a8"), 0.08),
-    turn: [0.35, 0, 0],
-  });
-  for (let index = 0; index < 24; index++) {
-    const mote = beam.part([d.between(-1.4, 1.4), d.between(1, 12), d.between(-1, 1)]);
-    mote.glow(icosahedron({ radius: 0.025, detail: 0 }), linear("#fff0c0"));
-    const [phase, speed] = [d.between(0, 10), d.between(0.1, 0.3)];
-    d.onPose((seconds) => {
-      mote.body.position.set(
-        Math.sin(seconds * speed + phase) * 0.4,
-        Math.sin(seconds * speed * 0.7 + phase * 2) * 0.6,
-        0,
-      );
-    });
-  }
+  lairAir(d);
+  d.lightAt = [beast.hinge.position.x, 4.6, LAIR + 2.5];
+  d.beams = { strength: 0.18, within: true };
   fallingDebris(d, { at: [d.between(-2, 2), 11, LAIR + 4], colour: rocks[1]!, drop: 11, count: 6 });
   // Old bones of those who came before, and a broken spear.
   for (let index = 0; index < 3; index++) {
@@ -435,10 +448,10 @@ export default function lair(d: Diorama, seed: string) {
   };
   strays(d, () => spot(-9 - d.random() * 3, d.pick([-1, 1]) * d.between(1.6, 3)));
   // Pulled-back dramatic framing locked onto the dragon, keeping the upper centre clear for UI.
-  d.aside = [0.3, 1.1];
-  d.above = [1.6, 2.5];
-  d.third = 0.14;
-  d.pullback = [6.2, 9.8];
+  d.aside = [1, 1.8];
+  d.above = [0.8, 1.6];
+  d.third = 0.44;
+  d.pullback = [5, 7.4];
   d.lockTarget = true;
   party(d, [spot(-0.6, -0.9), spot(-2.4, 0.9), spot(-4.6, -0.5), spot(-6.8, 0.7)], {
     seed,

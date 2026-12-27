@@ -137,14 +137,14 @@ export default function dragon(piece: Piece) {
 
   // Warm hoard under-lighting & subtle cool rim accent so the dragon's sculpted scales, horns, and arched wings read dramatically.
   d.pointLight([0, 1.4, 3.2], linear("#ffb454"), {
-    strength: 7.5,
+    strength: 17,
     reach: 14,
     period: 4.2,
     piece,
   });
   d.pointLight([-1.2, 6.4, -1.6], linear("#6a94d8"), {
-    strength: 6.5,
-    reach: 16,
+    strength: 17,
+    reach: 18,
     period: 7.5,
     kind: "steady",
     piece,
@@ -155,7 +155,7 @@ export default function dragon(piece: Piece) {
   /** Where it turns to breathe in the `n`th burst: across, and down (kept sweeping toward the party). */
   const aim = (n: number): [number, number] => [
     (random(n) - 0.5) * 1.05,
-    random(n + 0.5) * 0.3 + 0.1,
+    random(n + 0.5) * 0.25 + 0.3,
   ];
   d.onPose((seconds) => {
     const { across, down, rearing } = gaze(aim, seconds);

@@ -2,7 +2,7 @@
 import { icosahedron } from "../diorama/polyhedra";
 import { cylinder, plane } from "../diorama/solids";
 import { distantSilhouette, flushingFlock, shootingStar } from "../diorama/beats";
-import type { Diorama } from "../diorama/diorama";
+import type { Diorama, Mood } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
@@ -11,11 +11,12 @@ import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { lumpy, rock, shaft } from "../diorama/props";
+import { lumpy, rock } from "../diorama/props";
 import strays from "../diorama/strays";
 import { birch, deadTree, fern, meadow, mushroom, oak, pine, tuft } from "../diorama/trees";
-import { HOURS, outdoors, sky } from "../diorama/sky";
+import { awayFromLight, HOURS, outdoors, sky } from "../diorama/sky";
 import type { Hour } from "../diorama/sky";
+import { airTones, dust, dustColour, glimmers, mistBanks } from "../diorama/air";
 import { applyWeather, fallingLeaves, pickWeather } from "../diorama/weather";
 
 /*
@@ -259,6 +260,30 @@ function gladeRuins(
   }
 }
 
+/** Mist lying among the trees, thicker where they close in, and the light catching whatever's in the air. */
+function woodlandAir(
+  d: Diorama,
+  { mood, ground: floor, dusty }: { mood: Mood; ground: (z: number) => number; dusty: boolean },
+) {
+  mistBanks(d, {
+    tones: airTones(mood),
+    ground: (z) => floor(z) - 0.3,
+    tall: 2.4,
+    near: -9,
+    far: -44,
+    count: 5,
+    thick: 0.42,
+  });
+  if (dusty)
+    dust(d, {
+      from: [-9, 0, -20],
+      to: [9, 6.5, 7],
+      colour: dustColour(mood, 2.2),
+      count: 620,
+      radius: 0.018,
+    });
+}
+
 export default function forest(d: Diorama, seed: string) {
   const hour = d.pick(HOURS);
   const weather = pickWeather(d);
@@ -270,7 +295,8 @@ export default function forest(d: Diorama, seed: string) {
       : mood,
   );
   sky(d, spec);
-  const bend = d.between(2, 4) * (d.random() < 0.5 ? -1 : 1);
+  // The trail bends away from the sun or moon, leaving its light a gap to stream through.
+  const bend = d.between(2, 4) * awayFromLight(spec);
   const phase = d.between(0, 6);
   const trail = (z: number) => Math.sin(z * 0.07 + phase) * bend - Math.sin(phase) * bend;
   const brookSide = d.random() < 0.5 ? -1 : 1;
@@ -403,24 +429,24 @@ export default function forest(d: Diorama, seed: string) {
       }
     }
   }
-  if (hour !== "night" && weather !== "rain" && weather !== "storm") {
-    const ray = hour === "day" ? linear("#5a6040") : linear("#6a4020");
-    const slant = d.between(0.25, 0.45) * (d.random() < 0.5 ? -1 : 1);
-    for (let index = 0; index < 4; index++) {
-      const z = d.between(-30, -6);
-      const piece = d.piece([trail(z) + d.between(-5, 5), 0, z]);
-      shaft(piece, {
-        at: [0, 7, 0],
-        width: d.between(1.4, 2.6),
-        long: 16,
-        colour: ray,
-        turn: [0, 0, slant],
-      });
-    }
-  }
-  applyWeather(d, weather, { height, mistColour: mood.haze.colour });
+  woodlandAir(d, {
+    mood,
+    ground: (z) => height(trail(z), z),
+    dusty: hour !== "night" && weather !== "rain" && weather !== "storm",
+  });
+  applyWeather(d, weather, { mood, ground: (z) => height(trail(z), z) });
   if (season === SEASONS[1]) fallingLeaves(d, { colours: leaves, height });
-  if (hour === "night" && weather !== "storm") fireflies(d, { trail, height });
+  if (hour === "night" && weather !== "storm") {
+    fireflies(d, { trail, height });
+    glimmers(d, {
+      from: [-10, 0.1, -26],
+      to: [10, 3.6, 5],
+      colours: [
+        [1.6, 2.1, 0.5],
+        [2.1, 1.8, 0.4],
+      ],
+    });
+  }
   if (hour === "night" && weather === "clear") shootingStar(d);
   if (d.random() < 0.7) {
     const z = d.between(-18, -10);
@@ -436,9 +462,11 @@ export default function forest(d: Diorama, seed: string) {
     return ground_(trail(at) + across, at);
   };
   strays(d, () => spot(-10 - d.random() * 6), { soil: true });
-  d.aside = [0.4, 1.8];
+  d.aside = [0.5, 1.8];
+  d.above = [0.8, 1.6];
   d.third = 0.34;
-  d.pullback = [5.8, 9.8];
+  d.pullback = [5.2, 7.8];
+  d.beams.strength = 1.5;
   party(d, [spot(-0.6, -1), spot(-2.4, 1), spot(-4.8, -0.6), spot(-7.2, 0.8)], {
     daylight: hour === "day",
     seed,

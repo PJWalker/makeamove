@@ -12,9 +12,10 @@ import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import shipModel from "../diorama/meshes/ship.json";
 import { fbm } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { outdoors, sky } from "../diorama/sky";
+import { awayFromLight, outdoors, sky } from "../diorama/sky";
 import type { Hour } from "../diorama/sky";
-import { applyWeather, groundMist, pickWeather } from "../diorama/weather";
+import { airTones, mistBanks } from "../diorama/air";
+import { applyWeather, pickWeather } from "../diorama/weather";
 
 /*
  * A dramatic, MTG card-art inspired gothic harbour dockside: weathered timber
@@ -154,11 +155,16 @@ export default function harbour(d: Diorama, seed: string) {
   sky(d, { ...spec, horizon: -2 });
 
   const pierWidth = d.between(4.5, 5.6);
-  const shipSide: -1 | 1 = d.random() < 0.5 ? -1 : 1;
+  // The ship goes to the other side of the picture from the sun or moon, whose light lies along the open water.
+  const shipSide: -1 | 1 = awayFromLight(spec);
 
   // Wide animated harbour water with calm painterly swells and rich dusk sky/sun reflections.
   const waterDeep = hour === "night" ? linear("#050d1e") : linear("#0c1f36");
   const waterGlint = linear({ dawn: "#f0b48c", dusk: "#ea9458", night: "#6c9ed8" }[hour]);
+  // Its lamps lie along the water in long, broken paths.
+  const lampSide: -1 | 1 = shipSide === 1 ? -1 : 1;
+  const lampX = lampSide * (pierWidth / 2 - 0.15);
+  const lampRow = [-8.4, -16.4, -24.4];
   const sea = d.flowingPiece([0, 0, 0], {
     speed: 0.52,
     scale: 0.34,
@@ -168,6 +174,14 @@ export default function harbour(d: Diorama, seed: string) {
     waveAmp: weather === "storm" ? 0.34 : 0.2,
     chop: weather === "storm" ? 1.05 : 0.68,
     foam: weather === "storm" ? 0.48 : 0.22,
+    lampColour: TORCHLIGHT,
+    lamps: [
+      ...lampRow.map((z) => ({
+        at: [lampX + lampSide * 0.7, DECK_Y + 2.5, z] as Vec3,
+        strength: 1.6,
+      })),
+      { at: [-shipSide * 4, DECK_Y + 2.4, -26], strength: 2 },
+    ],
   });
   const waterSheet = plane({ width: 130, height: 115, widthSegments: 76, heightSegments: 100 });
   waterSheet.rotateX(-Math.PI / 2);
@@ -199,10 +213,7 @@ export default function harbour(d: Diorama, seed: string) {
   }
 
   // Ornate gothic streetlamps placed past the foreground UI zone so no pole bisects the title/buttons.
-  const lampSide: -1 | 1 = shipSide === 1 ? -1 : 1;
-  for (const z of [-8.4, -16.4, -24.4]) {
-    dockLantern(d, [lampSide * (pierWidth / 2 - 0.15), DECK_Y, z], lampSide);
-  }
+  for (const z of lampRow) dockLantern(d, [lampX, DECK_Y, z], lampSide);
   const shipAt: Vec3 = [shipSide * (pierWidth / 2 + 5.2), -0.1, -18.5];
   dockCargo(d, { pierWidth, shipSide, shipAt });
   // At the pier's head, a stone quay with a tavern on it, its windows lit for whoever comes ashore.
@@ -247,12 +258,12 @@ export default function harbour(d: Diorama, seed: string) {
   d.feature = [shipSide * 2.2, 4.8, -15.5];
   d.above = [0.25, 1.05];
   d.aside = [0.55, 1.95];
-  d.third = 0.34;
-  d.pullback = [6.2, 10.6];
+  d.third = 0.42;
+  d.pullback = [5.8, 8.6];
 
-  // Harbour mist kept past z = -9.5 so no blurry pale circles appear in the lower-left foreground water.
-  groundMist(d, { height: () => 0.45, colour: mood.haze.colour, count: 12, near: -9.5, far: -40 });
-  applyWeather(d, weather, { height: () => DECK_Y, mistColour: mood.haze.colour });
+  // Sea mist, thickening with distance.
+  mistBanks(d, { tones: airTones(mood), near: -14, far: -58, count: 5, thick: 0.5 });
+  applyWeather(d, weather, { mood });
   if (hour === "night" && weather === "clear") shootingStar(d, { horizon: -2 });
   if (d.random() < 0.65) {
     flushingFlock(d, {

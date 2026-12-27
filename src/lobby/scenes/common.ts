@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { Outline, extruded } from "../diorama/outline";
+import { Solid } from "../diorama/solid";
 import { cylinder, lathe } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { blend, shade } from "../diorama/kit";
@@ -25,10 +26,10 @@ export function rugged(
   { bulges, rough }: { bulges: number; rough: number },
 ) {
   const points: [number, number][] = [];
-  const steps = Math.max(8, bulges * 8);
+  const steps = Math.max(24, bulges * 22);
   const [nx, ny] = [-(to[1] - from[1]), to[0] - from[0]];
   const length = Math.hypot(nx, ny) || 1;
-  const waves = [0.55, 0.3, 0.15].map((share, octave) => ({
+  const waves = [0.72, 0.21, 0.07].map((share, octave) => ({
     share,
     rate: bulges * 2 ** octave * d.between(0.8, 1.2),
     phase: d.between(0, 6),
@@ -119,14 +120,14 @@ const SPRING_RANGE: Record<ArchShape, readonly [number, number]> = {
 
 /** Crown shaping for an arch silhouette. */
 function archCrown(archShape: ArchShape, sin: number) {
-  if (archShape === "lintel") return { lift: sin ** 0.35, pinch: 1, wobbleMul: 0.65 };
-  if (archShape === "fissure") return { lift: sin ** 1.75, pinch: 1 - 0.18 * sin, wobbleMul: 1 };
-  return { lift: sin, pinch: 1, wobbleMul: 1 };
+  if (archShape === "lintel") return { lift: sin ** 0.35, pinch: 1 };
+  if (archShape === "fissure") return { lift: sin ** 1.75, pinch: 1 - 0.18 * sin };
+  return { lift: sin, pinch: 1 };
 }
 
 /**
- * A flat of rock with an arched opening through it, standing across the
- * passage: the opening's edges break into shards, as the outer edge does.
+ * A rib of rock arching over the passage: rounded where it stands out into
+ * the way, and running back into the walls before and behind it.
  */
 export function arch(
   piece: Piece,
@@ -134,7 +135,7 @@ export function arch(
   {
     opening,
     height,
-    reach = 14,
+    reach = 6,
     thick = 0.9,
     rough = 0.35,
     hanging = 0,
@@ -145,72 +146,48 @@ export function arch(
   }: Arch,
 ) {
   const d = piece.diorama;
-  const shape = new Outline();
-  const top = height + d.between(3, 6);
-  shape.moveTo(-opening - reach, -1);
-  for (const [x, y] of rugged(
-    d,
-    [
-      [-opening - reach, -1],
-      [-opening - reach * 0.6, top],
-    ],
-    { bulges: 4, rough: 1.4 },
-  ))
-    shape.lineTo(x, y);
-  shape.lineTo(opening + reach * 0.6, top);
-  for (const [x, y] of rugged(
-    d,
-    [
-      [opening + reach * 0.6, top],
-      [opening + reach, -1],
-    ],
-    { bulges: 4, rough: 1.4 },
-  ))
-    shape.lineTo(x, y);
-  shape.lineTo(opening + reach, -1);
-  shape.lineTo(opening, -1);
-  // The opening: up one side, over the arch, and down the other.
   const [lowSpring, highSpring] = SPRING_RANGE[archShape];
   const spring = height * d.between(lowSpring, highSpring);
-  for (const [x, y] of rugged(
-    d,
-    [
-      [opening, -1],
-      [opening * d.between(0.85, 1.05), spring],
-    ],
-    { bulges: 3, rough: rough * 1.4 },
-  ))
-    shape.lineTo(x, y);
-  const crown = 48;
-  const [p1, p2] = [d.between(0, 6), d.between(0, 6)];
-  const underside: [number, number][] = [];
-  for (let step = 0; step <= crown; step++) {
-    const angle = (step / crown) * Math.PI;
-    const sin = Math.sin(angle);
-    const cos = Math.cos(angle);
-    const wobble = rough * (0.7 * Math.sin(angle * 5 + p1) + 0.3 * Math.sin(angle * 13 + p2));
-    const { lift, pinch, wobbleMul } = archCrown(archShape, sin);
-    const point: [number, number] = [
-      cos * (opening * pinch + wobble) + skew * sin,
-      spring + lift * (height - spring) + wobble * wobbleMul,
+  const foot = -1.5;
+  /** The edge of the opening: up its right side, over its crown, and down its left. */
+  const edge = (t: number): [number, number] => {
+    const jamb = 0.24;
+    if (t < jamb) return [opening, foot + (spring - foot) * (t / jamb)];
+    if (t > 1 - jamb) return [-opening, foot + (spring - foot) * ((1 - t) / jamb)];
+    const angle = ((t - jamb) / (1 - 2 * jamb)) * Math.PI;
+    const { lift, pinch } = archCrown(archShape, Math.sin(angle));
+    return [
+      Math.cos(angle) * opening * pinch + skew * Math.sin(angle),
+      spring + lift * (height - spring),
     ];
-    underside.push(point);
-    shape.lineTo(...point);
+  };
+  const [along, across] = [96, 20];
+  const seed = d.roll(9999);
+  const positions: number[] = [];
+  const underside: [number, number][] = [];
+  for (let step = 0; step <= along; step++) {
+    const [ex, ey] = edge(step / along);
+    const [fromX, fromY] = [ex, Math.max(0.4, ey - spring * 0.55)];
+    const long = Math.hypot(fromX, fromY);
+    const [ox, oy] = [fromX / long, fromY / long];
+    const lump = (fbm(ex * 0.28 + 5, ey * 0.28, seed) - 0.5) * (1.2 + rough * 4);
+    for (let ring = 0; ring <= across; ring++) {
+      const v = (ring / across) * 2 - 1;
+      const grain = (fbm(ex * 0.9 + v * 2.2, ey * 0.9 - v * 1.7, seed + 1) - 0.5) * rough * 2;
+      const out = lump + grain + Math.abs(v) ** 1.9 * reach;
+      positions.push(ex + ox * out, ey + oy * out, v * (thick * 1.3 + 0.9));
+      if (ring === across / 2) underside.push([ex + ox * out, ey + oy * out]);
+    }
   }
-  for (const [x, y] of rugged(
-    d,
-    [
-      [-opening * d.between(0.85, 1.05), spring],
-      [-opening, -1],
-    ],
-    { bulges: 3, rough: rough * 1.4 },
-  ))
-    shape.lineTo(x, y);
-  shape.lineTo(-opening, -1);
-  const solid = extruded(shape, { depth: thick, curveSegments: 2 });
-  // Gently roughen the arch's faces so torchlight catches sculpted rock ridges rather than flat cut-outs.
-  const sculpted = lumpy(solid, 0.045, { seed: d.roll(999), scale: 0.7 });
-  piece.solid(sculpted, colour, { at: [0, 0, -thick / 2], faceted: true, finish });
+  const indices: number[] = [];
+  for (let step = 0; step < along; step++) {
+    for (let ring = 0; ring < across; ring++) {
+      const near = step * (across + 1) + ring;
+      const next = near + across + 1;
+      indices.push(near, next, near + 1, near + 1, next, next + 1);
+    }
+  }
+  piece.solid(new Solid(positions, { indices }).computeNormals(), colour, { finish });
   for (let drip = 0; drip < hanging; drip++) {
     const x = d.between(-0.75, 0.75) * opening;
     const nearest = underside.toSorted(
@@ -226,7 +203,7 @@ export function arch(
 }
 
 /** The colour `paint` gives at `at`. */
-function paintAt(paint: Paint, at: Vec3): Vec3 {
+export function paintAt(paint: Paint, at: Vec3): Vec3 {
   if (typeof paint === "function") return paint(at);
   return paint === "own" ? [0.5, 0.5, 0.5] : paint;
 }
@@ -283,7 +260,7 @@ export function stalactite(
   const count = cluster ? 2 + d.roll(2) : 1;
   for (let index = 0; index < count; index++) {
     const minor = index > 0;
-    const long = minor ? d.between(0.45, 1.35) : d.between(0.6, 2.3);
+    const long = minor ? d.between(1, 1.9) : d.between(1.2, 2.9);
     const radius = minor ? d.between(0.05, 0.12) : d.between(0.11, 0.28);
     const flare = minor ? 1.5 : 2.2;
     const rings = !minor && d.random() < 0.45 ? 3 + d.roll(4) : 0;
@@ -296,7 +273,7 @@ export function stalactite(
       lumpy(spire({ radius, long, flare, rings }), 0.1, { seed: d.roll(999), scale: 3 }),
       dripPaint(rock, top, long),
       {
-        at: [across, top + 0.15, depth],
+        at: [across, top + 0.95, depth],
         turn: [Math.PI, 0, d.between(-0.08, 0.08)],
         size: [1, 1, Math.min(1, deep / (2 * radius * (1 + flare)))],
         finish,
@@ -366,48 +343,6 @@ export function speleothem(
     turn: [d.between(-0.04, 0.04), d.between(0, 6), d.between(-0.04, 0.04)],
     finish,
   });
-}
-
-/** A rock buttress standing to one side, its inner edge jagged or overhanging. */
-export function wing(
-  piece: Piece,
-  colour: Paint,
-  {
-    side,
-    height,
-    reach = 10,
-    thick = 0.8,
-    overhang = false,
-    finish = "stone",
-  }: {
-    side: -1 | 1;
-    height: number;
-    reach?: number;
-    thick?: number;
-    overhang?: boolean;
-    finish?: Finish;
-  },
-) {
-  const d = piece.diorama;
-  // Drawn mirrored for the left, rather than flipped, so its faces still face out.
-  const shape = new Outline();
-  shape.moveTo(0, -1);
-  const lean = overhang ? -d.between(0.4, 1.3) : d.between(0.2, 1.4);
-  for (const [x, y] of rugged(
-    d,
-    [
-      [0, -1],
-      [lean, height],
-    ],
-    { bulges: 4, rough: 0.85 },
-  ))
-    shape.lineTo(x * side, y);
-  shape.lineTo(reach * side, height + d.between(0, 3));
-  shape.lineTo(reach * side, -1);
-  const solid = extruded(shape, { depth: thick, curveSegments: 2 });
-  // Gently roughen the arch's faces so torchlight catches sculpted rock ridges rather than flat cut-outs.
-  const sculpted = lumpy(solid, 0.045, { seed: d.roll(999), scale: 0.7 });
-  piece.solid(sculpted, colour, { at: [0, 0, -thick / 2], faceted: true, finish });
 }
 
 /** An overhanging sedimentary rock shelf jutting from one wall, with optional hanging stalactites. */

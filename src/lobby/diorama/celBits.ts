@@ -1,5 +1,6 @@
 import { BaseMaterial3D, createLightingBit } from "@pixi/3d";
 import type { ShaderBit } from "@pixi/3d";
+import { unit } from "./solid";
 import { SURFACES } from "./surfaces";
 import type { Finish } from "./surfaces";
 import surfaceTexture from "./textures";
@@ -32,6 +33,11 @@ fn hazeShare(toEye: f32, start: f32, density: f32, most: f32) -> f32 {
   let thick = max(toEye - start, 0.0) * density;
   return (1.0 - exp(-(thick * thick + thick) * 0.5)) * most;
 }
+// Air glows round the sun or moon: a broad bloom about it, and a tighter one inside that.
+fn hazeTowards(colour: vec3<f32>, along: vec3<f32>, sun: vec4<f32>, glow: vec3<f32>) -> vec3<f32> {
+  let facing = max(dot(along, sun.xyz), 0.0);
+  return colour + glow * sun.w * (0.34 * pow(facing, 5.0) + 0.6 * pow(facing, 28.0));
+}
 `,
   gl: /* glsl */ `
 float paintHash(vec3 p) {
@@ -51,6 +57,10 @@ float hazeShare(float toEye, float start, float density, float most) {
   float thick = max(toEye - start, 0.0) * density;
   return (1.0 - exp(-(thick * thick + thick) * 0.5)) * most;
 }
+vec3 hazeTowards(vec3 colour, vec3 along, vec4 sun, vec3 glow) {
+  float facing = max(dot(along, sun.xyz), 0.0);
+  return colour + glow * sun.w * (0.34 * pow(facing, 5.0) + 0.6 * pow(facing, 28.0));
+}
 `,
 };
 
@@ -58,6 +68,9 @@ float hazeShare(float toEye, float start, float density, float most) {
 export const HAZE_BINDINGS = {
   hazeColour: "vec4<f32>",
   hazeShape: "vec4<f32>",
+  // Which way the sun or moon is, and how strongly the air glows round it; then the glow's colour.
+  hazeSun: "vec4<f32>",
+  hazeGlow: "vec4<f32>",
 } as const;
 
 /** The shared header: noise and haze. */
@@ -274,7 +287,7 @@ const celLightingBit = backlit(
   let celHazeAmt = hazeShare(celToEye, material.hazeShape.x, material.hazeShape.y * celLowMist, material.hazeColour.a);
   let celHazeCol = mix(material.hazeColour.rgb, mix(material.hazeColour.rgb, material.sky.rgb, 0.32), smoothstep(-1.0, 16.0, input.vPosition.y));
   let celAerial = mix(celLit, vec3<f32>(dot(celLit, vec3<f32>(0.2126, 0.7152, 0.0722))), celHazeAmt * 0.22);
-  finalColor = mix(celAerial, celHazeCol, celHazeAmt);
+  finalColor = mix(celAerial, hazeTowards(celHazeCol, -viewDir, material.hazeSun, material.hazeGlow.rgb), celHazeAmt);
 `,
       gl: /* glsl */ `
   vec3 celAround = mix(material.ground.rgb, material.sky.rgb, smoothstep(-0.8, 0.9, normal.y));
@@ -291,7 +304,7 @@ const celLightingBit = backlit(
   float celHazeAmt = hazeShare(celToEye, material.hazeShape.x, material.hazeShape.y * celLowMist, material.hazeColour.a);
   vec3 celHazeCol = mix(material.hazeColour.rgb, mix(material.hazeColour.rgb, material.sky.rgb, 0.32), smoothstep(-1.0, 16.0, vPosition.y));
   vec3 celAerial = mix(celLit, vec3(dot(celLit, vec3(0.2126, 0.7152, 0.0722))), celHazeAmt * 0.22);
-  finalColor = mix(celAerial, celHazeCol, celHazeAmt);
+  finalColor = mix(celAerial, hazeTowards(celHazeCol, -viewDir, material.hazeSun, material.hazeGlow.rgb), celHazeAmt);
 `,
     },
   }),
@@ -384,12 +397,24 @@ export interface Haze {
   density: number;
   /** The most it ever covers, so the farthest things still show a little. */
   most: number;
+  /** The sun or moon shining through it, if there is one out. */
+  scatter?: Scatter | undefined;
+}
+
+/** Light scattered through the air round the sun or moon. */
+export interface Scatter {
+  /** Which way the sun or moon is. */
+  towards: readonly [number, number, number];
+  /** Linear RGB. */
+  colour: readonly [number, number, number];
 }
 
 /** Sets a material's haze. */
-export function setHaze(material: BaseMaterial3D, { colour, start, density, most }: Haze) {
+export function setHaze(material: BaseMaterial3D, { colour, start, density, most, scatter }: Haze) {
   material.data["hazeColour"] = [...colour, most];
   material.data["hazeShape"] = [start, density, 0, 0];
+  material.data["hazeSun"] = scatter ? [...unit([...scatter.towards]), 1] : [0, 1, 0, 0];
+  material.data["hazeGlow"] = [...(scatter?.colour ?? [0, 0, 0]), 1];
 }
 
 /** What each lit material's surface is, to set its light all around later. */

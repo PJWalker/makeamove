@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { icosahedron } from "../diorama/polyhedra";
 import { box, cylinder, plane } from "../diorama/solids";
 import { fallingDebris, flushingFlock } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
+import { embers, glimmers, mistBanks } from "../diorama/air";
+import { scale } from "../diorama/vec";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Finish, Piece, Vec3 } from "../diorama/kit";
 import { rockStacks } from "../diorama/landmarks";
@@ -11,11 +12,13 @@ import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { crystals, lumpy, rock } from "../diorama/props";
+import { crystals, rock } from "../diorama/props";
 import strays from "../diorama/strays";
 import { tunnel } from "./caveTunnel";
 import type { TunnelSculpt } from "./caveTunnel";
-import { arch, scouting, strata, wing } from "./common";
+import { arch, scouting, strata } from "./common";
+import { wing } from "./crags";
+import { driftRafts, riverFall } from "./cavernRiver";
 
 /*
  * A deep cavern: the party picking their way along a ledge of black basalt
@@ -52,12 +55,12 @@ const LAVA: Fluid = {
 };
 const WATER: Fluid = {
   bright: "#5ad8e0",
-  dark: "#0e3a52",
+  dark: "#0a2a40",
   crust: "#d8f0f8",
   glow: "#4ad8ff",
   rising: "#c8f0ff",
   haze: "#061826",
-  ambience: ["#365878", "#1a4a5a"],
+  ambience: ["#4a6c98", "#226a7a"],
   walls: ["#2c3440", "#222a34", "#384250", "#1c2230"],
 };
 
@@ -81,124 +84,6 @@ function columns(piece: Piece, colour: Vec3) {
   }
 }
 
-/** Glowing embers or mist spray rising off the cavern's river. */
-function risingMotes(
-  d: Diorama,
-  { edge, side, colour }: { edge: (z: number) => number; side: -1 | 1; colour: Vec3 },
-) {
-  for (let index = 0; index < 40; index++) {
-    const z = d.between(-26, 2);
-    const mote = d.piece([edge(z) + side * d.between(0.5, 8), -1, z]).part();
-    mote.glow(icosahedron({ radius: d.between(0.02, 0.05), detail: 0 }), colour);
-    const [speed, drift, phase] = [d.between(0.4, 1), d.between(-0.4, 0.4), d.between(0, 20)];
-    d.onPose((seconds) => {
-      const t = ((seconds * speed + phase) % 6) / 6;
-      mote.hinge.position.set(drift * t * 4 + Math.sin(seconds + phase) * 0.2, t * 7, 0);
-      mote.hinge.scale.set(1 - t, 1 - t, 1 - t);
-    });
-  }
-}
-
-interface RiverSpec {
-  edge: (z: number) => number;
-  side: -1 | 1;
-  bright: Vec3;
-  dark: Vec3;
-  lava: boolean;
-}
-
-/** A fall of lava or water pouring from high on the far cliff into the river. */
-function riverFall(
-  d: Diorama,
-  {
-    edge,
-    side,
-    bright,
-    dark,
-    glow,
-    walls,
-    lava,
-  }: RiverSpec & { glow: Vec3; walls: readonly Vec3[] },
-) {
-  const fallZ = d.between(-34, -26);
-  const fallX = edge(fallZ) + side * d.between(8.5, 11.5);
-  const fall = d.piece([fallX, -1.2, fallZ]);
-  d.feature = [fall.hinge.position.x, 3.2, fallZ];
-  // Sculpted organic cascading streams broken by protruding basalt rock chutes.
-  const cascade = d.flowingPiece(
-    [fallX, -1.2, fallZ],
-    {
-      speed: lava ? 1.6 : 2.8,
-      scale: lava ? 0.65 : 1.1,
-      shimmer: lava ? 0.65 : 0.55,
-      glint: bright,
-      emissive: lava ? 0.9 : 0.35,
-    },
-    { ground: false },
-  );
-  for (let sheet = 0; sheet < 3; sheet++) {
-    const wide = d.between(0.42, 0.78);
-    const chuteSeed = d.roll(999);
-    const stream = lumpy(
-      cylinder({
-        radiusTop: wide * 0.65,
-        radiusBottom: wide * 1.45,
-        height: 11.4,
-        radialSegments: 12,
-        heightSegments: 22,
-        openEnded: true,
-      }),
-      0.24,
-      { seed: chuteSeed, scale: 0.75 },
-    ).moved(([x, y, z]) => {
-      const drop = Math.max(0, 1 - (y + 5.7) / 11.4);
-      return [x + Math.sin(y * 0.55 + sheet * 1.7) * 0.42, y, z + drop * drop * 1.45];
-    });
-    cascade.glow(
-      stream,
-      (at) => {
-        const edgeCool = Math.min(1, Math.abs(at[0]) / Math.max(0.3, wide * 1.1));
-        const core = blend(bright, dark, 0.25 + edgeCool * 0.62);
-        return blend(core, shade(dark, -0.6), Math.max(0, edgeCool - 0.55) * 1.2);
-      },
-      { at: [(sheet - 1) * 0.95, 5.7, -sheet * 0.35], size: [1, 1, 0.58] },
-    );
-  }
-  // Sculpted rock lip & mid-fall crags splitting the cascade naturally.
-  const chuteRock = shade(walls[1] ?? walls[0]!, -0.28);
-  const chuteFinish: Finish = lava ? "basalt" : "stone";
-  for (const [rx, ry, rz, sz, tall] of [
-    [0, 11.2, -0.5, 2.6, 0.65],
-    [-1.4, 7.6, -0.1, 1.1, 0.9],
-    [1.3, 5.2, 0.2, 0.95, 0.9],
-    [-0.2, 3.1, 0.4, 0.75, 0.9],
-  ] as const) {
-    rock(fall, {
-      at: [rx, ry, rz],
-      size: sz,
-      colour: chuteRock,
-      tall,
-      finish: chuteFinish,
-    });
-  }
-  for (let splash = 0; splash < 6; splash++) {
-    const blob = lumpy(icosahedron({ radius: d.between(0.22, 0.52), detail: 1 }), 0.28, {
-      seed: d.roll(999),
-      scale: 3,
-    });
-    fall.glow(blob, blend(dark, bright, d.between(0.45, 0.85)), {
-      at: [d.between(-1.2, 1.2), 0.18, d.between(0.4, 1.6)],
-      size: [1.2, 0.45, 1.1],
-    });
-  }
-  d.pointLight([0, 2.2, 1.4], glow, {
-    strength: lava ? 7.2 : 4,
-    reach: 14,
-    period: 3,
-    piece: fall,
-  });
-}
-
 /** Builds the cavern's tunnel shell, arches, and wall buttresses. */
 function cavernWalls(
   d: Diorama,
@@ -210,7 +95,10 @@ function cavernWalls(
     lava,
     wallFinish,
     dripFinish,
+    open,
   }: {
+    /** Where the roof has fallen in, letting the sky down onto what's below. */
+    open: Vec3;
     walls: readonly Vec3[];
     side: -1 | 1;
     path: (z: number) => number;
@@ -239,12 +127,12 @@ function cavernWalls(
     profile: lava ? d.pick(["canyon", "dome"]) : d.pick(["grotto", "dome", "terraced"]),
     sculpt,
     finish: wallFinish,
+    skylight: { x: open[0], z: open[2] + 1.5, radius: 4.2 },
   });
   for (let z = -8; z > FAR; z -= d.between(11, 15)) {
     arch(d.piece([side * 2, 0, z]), banded, {
       opening: d.between(9.5, 12),
       height: d.between(11, 14.5),
-      reach: 16,
       thick: 2.6,
       rough: 0.8,
       hanging: 6,
@@ -261,58 +149,43 @@ function cavernWalls(
       ...base,
       side: opp,
       height: d.between(4, 9),
-      thick: 2,
     });
     wing(d.piece([edge(z) + side * d.between(11, 14), -1.2, z]), banded, {
       ...base,
       side,
       height: d.between(6, 12),
-      thick: 2.2,
     });
   }
 }
 
-/** Cracked volcanic magma-crust rafts or water ripples drifting down the cavern's river. */
-function driftRafts(
+/** Embers riding up off the lava, or spray off the water, over smoke or mist lit from beneath by it. */
+function cavernAir(
   d: Diorama,
-  { edge, side, fluid, bright, dark, lava }: RiverSpec & { fluid: Fluid },
+  { side, fluid, lava }: { side: -1 | 1; fluid: Fluid; lava: boolean },
 ) {
-  const crust = linear(fluid.crust);
-  for (let index = 0; index < (lava ? 14 : 22); index++) {
-    const from = d.between(FAR, 2);
-    const x = edge(from) + side * d.between(1, 9);
-    const plate = d.piece([x, -1.03, from], { ground: true }).moving();
-    const size = d.between(0.45, 1.35);
-    if (lava) {
-      const raft = lumpy(icosahedron({ radius: size, detail: 1 }), 0.42, {
-        seed: d.roll(999),
-        scale: 2.6,
-      });
-      const glowAt = (at: Vec3) => {
-        const rim = Math.min(1, Math.hypot(at[0], at[2]) / Math.max(0.25, size));
-        return blend(crust, linear("#7a2210"), Math.max(0, rim - 0.58) * 1.4);
-      };
-      plate.solid(raft, glowAt, {
-        size: [d.between(0.85, 1.35), d.between(0.14, 0.24), d.between(0.65, 1.2)],
-        turn: [0, d.between(0, Math.PI * 2), 0],
-        finish: "basalt",
-      });
-      plate.glow(
-        box({ width: size * 1.25, height: 0.02, depth: 0.06 }),
-        blend(dark, bright, 0.55),
-        {
-          at: [0, 0.04, 0],
-          turn: [0, d.between(0, Math.PI), 0],
-        },
-      );
-    } else {
-      plate.glow(box({ width: size * 1.6, height: 0.01, depth: 0.05 }), blend(crust, dark, 0.4));
-    }
-    const speed = d.between(0.22, 0.46);
-    d.onPose((seconds) => {
-      plate.hinge.position.z = ((from - FAR + seconds * speed) % (2 - FAR)) + FAR;
+  const glow = linear(fluid.glow);
+  const over = side === 1 ? ([-5, 14] as const) : ([-14, 5] as const);
+  const rising = linear(fluid.rising);
+  if (lava)
+    embers(d, { from: [over[0], -1.2, -32], to: [over[1], 11, 6], count: 520, radius: 0.026 });
+  else
+    glimmers(d, {
+      from: [over[0], -1, -32],
+      to: [over[1], 8, 6],
+      colours: [scale(rising, 1.6), scale(glow, 1.4)],
+      count: 260,
+      radius: 0.03,
     });
-  }
+  // Smoke or spray over the river, lit from beneath by it.
+  const vapourTone = blend(linear(fluid.haze), glow, lava ? 0.2 : 0.14);
+  mistBanks(d, {
+    tones: { lit: scale(vapourTone, 1.5), shade: scale(vapourTone, 0.6) },
+    ground: -1.4,
+    tall: 3,
+    near: -8,
+    far: FAR,
+    thick: 0.45,
+  });
 }
 
 export default function cavern(d: Diorama, seed: string) {
@@ -371,12 +244,20 @@ export default function cavern(d: Diorama, seed: string) {
   const bright = linear(fluid.bright);
   const dark = linear(fluid.dark);
   const shoreFoam = lava ? linear("#ff9a30") : linear("#c8f0ff");
+  const glow = linear(fluid.glow);
+  const fallZ = d.between(-26, -21);
+  const fallAt: Vec3 = [edge(fallZ) + side * d.between(4.4, 6), -1.2, fallZ];
   const river = d.flowingPiece([0, 0, 0], {
     speed: lava ? 0.42 : 0.95,
     scale: lava ? 0.55 : 0.85,
-    shimmer: lava ? 0.7 : 0.52,
+    shimmer: lava ? 0.7 : 0.2,
     glint: bright,
     emissive: lava ? 1 : 0.25,
+    waveAmp: lava ? 0 : 0.05,
+    chop: lava ? 0 : 0.7,
+    foam: lava ? 0 : 0.12,
+    lampColour: glow,
+    lamps: lava ? [] : [{ at: [fallAt[0], 7, fallZ], strength: 5 }],
   });
   const surface = plane({ width: 40, height: 70, widthSegments: 36, heightSegments: 60 });
   surface.rotateX(-Math.PI / 2);
@@ -386,7 +267,11 @@ export default function cavern(d: Diorama, seed: string) {
     const fromShore = Math.abs(at[0] - edge(at[2]));
     const lap = Math.max(0, 1 - fromShore / 1.35) * (0.4 + flow * 0.8);
     const body = blend(dark, bright, Math.min(1, Math.max(0, (flow - 0.42) * 3.2)) ** 1.3);
-    return blend(body, shoreFoam, Math.min(0.85, lap * 0.75));
+    return blend(
+      lava ? body : blend(dark, body, 0.3),
+      shoreFoam,
+      Math.min(0.85, lap * (lava ? 0.75 : 0.3)),
+    );
   });
   // Rocky shoreline shelves & jagged volcanic rim boulders breaking up the ledge edge.
   for (let z = 3; z > -36; z -= d.between(1.2, 2.2)) {
@@ -400,8 +285,7 @@ export default function cavern(d: Diorama, seed: string) {
       finish: wallFinish,
     });
   }
-  driftRafts(d, { edge, side, fluid, bright, dark, lava });
-  const glow = linear(fluid.glow);
+  driftRafts(d, { edge, side, far: FAR, crust: linear(fluid.crust), bright, dark, lava });
   for (let index = 0; index < 4; index++) {
     const z = 2 - index * 9 - d.between(0, 3);
     d.pointLight([edge(z) + side * d.between(1.5, 4), -0.4, z], glow, {
@@ -417,7 +301,7 @@ export default function cavern(d: Diorama, seed: string) {
     period: 7.5,
     kind: "steady",
   });
-  cavernWalls(d, { walls, side, path, edge, lava, wallFinish, dripFinish });
+  cavernWalls(d, { open: fallAt, walls, side, path, edge, lava, wallFinish, dripFinish });
   // Cracks in the ledge glowing with what runs beneath.
   for (let index = 0; index < 14; index++) {
     const z = d.between(-30, -2);
@@ -434,7 +318,7 @@ export default function cavern(d: Diorama, seed: string) {
       at = [at[0] + Math.sin(turn) * long, 0, at[2] - Math.cos(turn) * long];
     }
   }
-  riverFall(d, { edge, side, bright, dark, glow, walls, lava });
+  riverFall(d, { at: fallAt, bright, dark, glow, walls, lava });
   // Basalt columns across the river, and on the ledge's edge well ahead, where they hide no one.
   const basalt = shade(walls[1] ?? walls[0]!, -0.2);
   for (let index = 0; index < 9; index++) {
@@ -458,7 +342,7 @@ export default function cavern(d: Diorama, seed: string) {
         finish: wallFinish,
       });
   }
-  risingMotes(d, { edge, side, colour: linear(fluid.rising) });
+  cavernAir(d, { side, fluid, lava });
   if (d.random() < 0.55) {
     const z = d.between(-22, -12);
     fallingDebris(d, {
@@ -484,9 +368,10 @@ export default function cavern(d: Diorama, seed: string) {
   };
   strays(d, () => spot(-10 - d.random() * 5, d.between(-1, 1)));
   // Wide establishing framing putting the chasm & waterfall on the opposite third (top-centre open).
-  d.aside = [0.4, 1.8];
-  d.third = 0.34;
-  d.pullback = [6.4, 10.4];
+  d.aside = [0.8, 1.9];
+  d.above = [0.9, 1.7];
+  d.third = 0.5;
+  d.pullback = [5.2, 7.6];
   party(d, [spot(-0.6, -0.6), spot(-2.4, 0.6), spot(-4.6, -0.4), spot(-6.8, 0.5)], {
     seed,
     owl: false,

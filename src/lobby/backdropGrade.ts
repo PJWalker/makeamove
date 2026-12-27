@@ -6,12 +6,14 @@ import { UniformGroup } from "pixi.js";
 import AmbientOcclusionEffect from "./backdropAo";
 import type { BackdropParams } from "./backdropParams";
 import PainterlyEffect from "./backdropPainterly";
+import ShaftsEffect from "./backdropShafts";
 
 /*
  * The finish on the backdrop's picture, as post effects on the view, working
  * on the colours as lit (linear light), so every scene, a sunlit forest or a
  * cave lit by one torch, ends up painted in the same range:
  *   - half-resolution bilateral SSAO deepening contact shadows in crevices;
+ *   - shafts of light streaming from the sun, moon or fire (backdropShafts.ts);
  *   - an exposure measured once per frame into a 1x1 target (6x6 log-average)
  *     that brings dim scenes up and bright ones down part of the way;
  *   - shallow depth of field focused on the party, softening the distance into
@@ -58,9 +60,9 @@ vec4 effect(vec2 _uv) {
 const EXPOSURE_APPLY: EffectFragment = {
   gpu: /* wgsl */ `
 fn effect(uv: vec2<f32>) -> vec4<f32> {
-  let exposure = sampleColor2(vec2<f32>(0.5, 0.5)).r * fx.uExposure.x;
+  let exposure = sampleColor2(vec2<f32>(0.5, 0.5)).r * fx.uExpose.x;
   let lit = min(sampleColor(uv).rgb, vec3<f32>(36.0)) * exposure;
-  let vignetteAmt = fx.uExposure.y;
+  let vignetteAmt = fx.uExpose.y;
   let dark = fx.uDark.rgb;
   let corner = length((uv - 0.5) * vec2<f32>(1.0, 0.8)) * 1.6;
   let topBand = smoothstep(0.0, 0.24, uv.y);
@@ -72,9 +74,9 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 `,
   gl: /* glsl */ `
 vec4 effect(vec2 uv) {
-  float exposure = sampleColor2(vec2(0.5, 0.5)).r * uExposure.x;
+  float exposure = sampleColor2(vec2(0.5, 0.5)).r * uExpose.x;
   vec3 lit = min(sampleColor(uv).rgb, vec3(36.0)) * exposure;
-  float vignetteAmt = uExposure.y;
+  float vignetteAmt = uExpose.y;
   vec3 dark = uDark.rgb;
   float corner = length((uv - 0.5) * vec2(1.0, 0.8)) * 1.6;
   float topBand = smoothstep(0.0, 0.24, uv.y);
@@ -91,18 +93,18 @@ const MIN_EXPOSURE_BIAS = 0.1;
 /** Brings the picture to its exposure and applies the vignette/scrim before depth of field, bloom, and paint. */
 class ExposureEffect extends PostEffect {
   protected override readonly uniforms = new UniformGroup({
-    uExposure: { value: new Float32Array([1, 1, 0, 0]), type: "vec4<f32>" },
+    uExpose: { value: new Float32Array([1, 1, 0, 0]), type: "vec4<f32>" },
     uDark: { value: new Float32Array([0, 0, 0, 0]), type: "vec4<f32>" },
   });
 
   /** Multiplies the auto-measured exposure (default 1.0). */
   setBias(bias: number) {
-    this.writeLane(this.uniforms, "uExposure", 0, Math.max(MIN_EXPOSURE_BIAS, bias));
+    this.writeLane(this.uniforms, "uExpose", 0, Math.max(MIN_EXPOSURE_BIAS, bias));
   }
 
   /** Sets corner vignette strength before bloom and painterly brushwork (0..1). */
   setVignette(vignette: number) {
-    this.writeLane(this.uniforms, "uExposure", 1, Math.max(0, Math.min(1, vignette)));
+    this.writeLane(this.uniforms, "uExpose", 1, Math.max(0, Math.min(1, vignette)));
   }
 
   /** Sets the dark colour the vignette fades into, in linear light. */
@@ -145,12 +147,14 @@ class ExposureEffect extends PostEffect {
 /** The passes that finish the backdrop's picture, in order, plus handles for dynamic uniforms. */
 export default function backdropGrade() {
   const ao = new AmbientOcclusionEffect();
+  const shafts = new ShaftsEffect();
   const exposure = new ExposureEffect();
   const bloom = new BloomEffect({ threshold: 2.5, intensity: 0.96, radius: 0.96 });
   const painterly = new PainterlyEffect();
   return {
-    passes: [ao, exposure, bloom, painterly],
+    passes: [ao, shafts, exposure, bloom, painterly],
     ao,
+    shafts,
     exposure,
     bloom,
     painterly,

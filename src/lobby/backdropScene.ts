@@ -63,6 +63,7 @@ export function buildScene(kind: SceneKind, seed = freshSeed()) {
       above: diorama.above,
       aside: diorama.aside,
       third: diorama.third,
+      low: diorama.low,
       pullback: diorama.pullback,
       lockTarget: diorama.lockTarget,
       style: diorama.cameraStyle,
