@@ -8,6 +8,10 @@ const SHADE = "0.85";
 /** How many places on the lamp each pixel looks for: first for what's in the way, then for how much shows. */
 const SEARCHES = "12";
 const SAMPLES = "32";
+/** The most figures a lamp's told the places of, to tell where none can be in its way. */
+export const MAX_KNOWN = 16;
+/** How far to the side of where it's looked for a view may see, for each px from the lamp: more than a px of it. */
+const VIEW_SLACK = "0.005";
 /** A lamp's quad, over its reach. */
 export const quadVertex = /* glsl */ `
 uniform vec4 uBox;
@@ -36,6 +40,10 @@ uniform samplerCube uDistances;
 uniform float uRange;
 // How near any figure comes; 0 if there are none.
 uniform float uNearest;
+// Each figure's middle from the lamp, how far it stands out from that, and how far off the furthest of it is.
+uniform vec4 uFigures[${String(MAX_KNOWN)}];
+// How many there are, which may be more than that.
+uniform int uFigureCount;
 // How high what's drawn at each pixel stands, and how high it's drawn as being.
 uniform sampler2D uHeights;
 // What everything leans out from, how much further for each px it's up, and how far that lifts it.
@@ -61,19 +69,32 @@ vec2 spot(int i, int n, float turn) {
   return sqrt((float(i) + 0.5) / float(n)) * vec2(cos(angle), sin(angle));
 }
 
+// Whether any figure may be in the way of light going this far from the lamp, over the floor, spread so wide.
+bool mayMeet(vec2 away, float spread) {
+  if (uFigureCount > ${String(MAX_KNOWN)}) return true;
+  for (int i = 0; i < uFigureCount; i++) {
+    vec4 f = uFigures[i];
+    vec2 off = f.xy - away * clamp(dot(f.xy, away) / max(dot(away, away), 1e-6), 0.0, 1.0);
+    float room = f.z + f.w * (spread + ${VIEW_SLACK});
+    if (dot(off, off) <= room * room) return true;
+  }
+  return false;
+}
+
 // How much of the lamp figures hide from p.
 float figureShade(vec3 p) {
   vec3 away = p - vec3(uLamp.x, -uLamp.y, uLamp.z);
   float far = length(away);
   if (uNearest <= 0.0 || uNearest >= far || away.z >= 0.0) return 0.0;
+  // The lamp, seen from p past something at a distance, spreads this wide in the lamp's views.
+  float spread = uLamp.w * (1.0 / uNearest - 1.0 / far);
+  if (!mayMeet(away.xy, spread)) return 0.0;
   vec3 dir = away / far;
   vec3 across = normalize(cross(dir, abs(dir.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
   vec3 along = cross(dir, across);
   // Each pixel turns its samples its own way, so soft edges have no bands.
   float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float inFront = far * 0.99 / uRange;
-  // The lamp, seen from p past something at a distance, spreads this wide in the lamp's views.
-  float spread = uLamp.w * (1.0 / uNearest - 1.0 / far);
   float sum = 0.0;
   float found = 0.0;
   for (int i = 0; i < ${SEARCHES}; i++) {

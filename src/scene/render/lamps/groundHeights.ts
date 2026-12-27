@@ -49,9 +49,8 @@ uniform float uSteps;
 // What's hidden of the ground, where it's solid, and so is looked past; and whether any is.
 uniform sampler2D uUnseen;
 uniform bool uHides;
-// Which step to start from (below), if that's known.
+// Which step to start from (below), if that's known, as it is with STARTED.
 uniform sampler2D uStarts;
-uniform bool uStarted;
 
 vec2 traceBack(vec2 at, float height) {
   return uMiddle + (at + vec2(0.0, height * uLift) - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, height * uSlope));
@@ -71,8 +70,13 @@ bool reaches(vec2 p, float height) {
 
 void main() {
   vec2 screen = vec2(vUv.x, 1.0 - vUv.y) * uSize;
-  int first = uStarted ? int(texelFetch(uStarts, ivec2(gl_FragCoord.xy), 0).r * ${BYTE} + 0.5) : 0;
+#ifdef STARTED
+  int first = int(texelFetch(uStarts, ivec2(gl_FragCoord.xy), 0).r * ${BYTE} + 0.5);
   float above = uBase + uPeak * (first > 0 ? max(0.0, 1.0 - float(first - 1) / uSteps) : 1.0);
+#else
+  const int first = 0;
+  float above = uBase + uPeak;
+#endif
   float below = -1.0;
   for (int i = first; i <= ${String(MOST_STEPS)}; i++) {
     float h = uBase + uPeak * max(0.0, 1.0 - float(i) / uSteps);
@@ -133,7 +137,16 @@ function startsOf(mesh: ReturnType<typeof groundMesh>) {
   const scene = new Scene();
   const over = new Mesh(mesh.geometry, material);
   scene.add(over);
-  return { target, material, scene, over };
+  // Apart from the one that starts at the top, as only having the code for it slows down a moving view.
+  const started = new ShaderMaterial({
+    ...FLAT,
+    ...HIGHER,
+    defines: { STARTED: "" },
+    uniforms: mesh.material.uniforms,
+    vertexShader,
+    fragmentShader,
+  });
+  return { target, material, scene, over, plain: mesh.material, started };
 }
 
 function groundMesh(quad: PlaneGeometry) {
@@ -156,7 +169,6 @@ function groundMesh(quad: PlaneGeometry) {
         uUnseen: { value: null },
         uHides: { value: false },
         uStarts: { value: null },
-        uStarted: { value: false },
       },
       vertexShader,
       fragmentShader,
@@ -243,7 +255,8 @@ export default class GroundHeights {
     if (moved) this.started = false;
     // What's hidden changed while the view held still, as when a player's token moves, so it's worth it.
     else if (!this.started) this.start(renderer, camera, o.pixels);
-    for (const mesh of this.meshes) mesh.material.uniforms["uStarted"]!.value = this.started;
+    for (const [index, starts] of this.starts.entries())
+      this.meshes[index]!.material = this.started ? starts.started : starts.plain;
     renderer.setRenderTarget(this.target);
     renderer.render(this.scene, camera);
   }
@@ -343,9 +356,9 @@ export default class GroundHeights {
     for (const texture of this.textures.values()) texture.dispose();
     for (const { texture } of this.unseen.values()) texture.dispose();
     for (const mesh of this.meshes) mesh.material.dispose();
-    for (const { target, material } of this.starts) {
+    for (const { target, material, plain, started } of this.starts) {
       target.dispose();
-      material.dispose();
+      for (const m of [material, plain, started]) m.dispose();
     }
   }
 }

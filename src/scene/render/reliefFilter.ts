@@ -152,7 +152,11 @@ void main() {
 }
 `;
 
-const wgsl = /* wgsl */ `
+/**
+ * Whether the search starts from a step that's known is settled before the
+ * shader's made, as only having the code for it slows down a moving view.
+ */
+const wgsl = (started: boolean) => /* wgsl */ `
 struct GlobalFilterUniforms {
   uInputSize: vec4<f32>,
   uInputPixel: vec4<f32>,
@@ -232,10 +236,10 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   let reach = distance(screen, traceBack(screen, 1.0)) * scale.z;
   if (reach > 0.25) {
     let steps = clamp(ceil(reach), 4.0, ${STEPS}.0);
-    let first = firstStep(screen);
-    var above = select(1.0, max(0.0, 1.0 - f32(first - 1) / steps), first > 0);
+    ${started ? "let first = firstStep(screen);" : ""}
+    var above = ${started ? "select(1.0, max(0.0, 1.0 - f32(first - 1) / steps), first > 0)" : "1.0"};
     var below = 0.0;
-    for (var i = first; i <= ${STEPS}; i++) {
+    for (var i = ${started ? "first" : "0"}; i <= ${STEPS}; i++) {
       let h = max(0.0, 1.0 - f32(i) / steps);
       if (heightAt(traceBack(screen, h)) >= h) { below = h; break; }
       above = h;
@@ -298,7 +302,14 @@ const VEC4 = 4;
 const vec4 = () => new Float32Array(VEC4);
 const asUniform = (value: Float32Array) => ({ value, type: "vec4<f32>" as const });
 
-let programs: { glProgram: GlProgram; gpuProgram: GpuProgram } | null = null;
+const gpuProgram = (started: boolean) =>
+  GpuProgram.from({
+    vertex: { source: wgsl(started), entryPoint: "mainVertex" },
+    fragment: { source: wgsl(started), entryPoint: "mainFragment" },
+    name: started ? "relief-started" : "relief",
+  });
+
+let programs: { glProgram: GlProgram; gpuProgram: GpuProgram; started: GpuProgram } | null = null;
 
 /** Where a map and its heights are on screen. */
 export interface ReliefPlace {
@@ -351,11 +362,8 @@ export class ReliefFilter extends Filter {
         fragment: glFragment,
         name: "relief",
       }),
-      gpuProgram: GpuProgram.from({
-        vertex: { source: wgsl, entryPoint: "mainVertex" },
-        fragment: { source: wgsl, entryPoint: "mainFragment" },
-        name: "relief",
-      }),
+      gpuProgram: gpuProgram(false),
+      started: gpuProgram(true),
     };
     const pixels = new Uint8Array(heightPixels(field));
     const heights = new BufferImageSource({
@@ -375,7 +383,8 @@ export class ReliefFilter extends Filter {
       uHides: asUniform(at.hides),
     });
     super({
-      ...programs,
+      glProgram: programs.glProgram,
+      gpuProgram: programs.gpuProgram,
       resources: {
         relief: place,
         uHeights: heights,
@@ -456,6 +465,7 @@ export class ReliefFilter extends Filter {
       this.at.hides[2] = 0;
       this.place.update();
     }
+    if (programs) this.gpuProgram = this.at.hides[2]! > 0 ? programs.started : programs.gpuProgram;
     super.apply(system, input, output, clear);
   }
 

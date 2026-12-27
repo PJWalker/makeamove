@@ -72,3 +72,13 @@ export function gap(from: LampPlace, figure: Figure, cell: number): number {
   const top = topOf(figure, cell);
   return Math.hypot(Math.max(0, beside), Math.max(0, from.height - top, figure.base - from.height));
 }
+
+/** How far off the furthest of a figure is from a lamp. */
+export function furthest(from: LampPlace, figure: Figure, cell: number): number {
+  const beside = Math.hypot(figure.x - from.x, figure.y - from.y) + radiusOf(figure);
+  const top = topOf(figure, cell);
+  return Math.hypot(
+    beside,
+    Math.max(Math.abs(top - from.height), Math.abs(figure.base - from.height)),
+  );
+}
