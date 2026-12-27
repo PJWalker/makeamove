@@ -4,7 +4,8 @@ import { box, circle, cylinder } from "../diorama/solids";
 import type { Diorama } from "../diorama/diorama";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Finish, Vec3 } from "../diorama/kit";
-import { lumpy, rock, shaft } from "../diorama/props";
+import { lumpy, shaft } from "../diorama/props";
+import { rock } from "../diorama/rocks";
 import { scale } from "../diorama/vec";
 
 /*

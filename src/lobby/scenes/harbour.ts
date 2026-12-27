@@ -16,6 +16,7 @@ import { awayFromLight, outdoors, sky } from "../diorama/sky";
 import type { Hour } from "../diorama/sky";
 import { airTones, mistBanks } from "../diorama/air";
 import { applyWeather, pickWeather } from "../diorama/weather";
+import { pinnacle } from "./crags";
 
 /*
  * A dramatic, MTG card-art inspired gothic harbour dockside: weathered timber
@@ -138,12 +139,27 @@ function headland(d: Diorama, side: number) {
   placePart(fort, landmarks, "gothicGatehouse");
 }
 
-/** A jagged sea stack standing out of the water at `at`. */
+/** A cluster of sea stacks: the sea's cut them from one headland, dark and weeded where the tide reaches, whitened by birds at the top. */
 function seaStack(d: Diorama, at: Vec3, scale: number) {
   const stack = d.piece(at);
-  stack.body.rotation.y = d.between(0, Math.PI * 2);
-  stack.body.scale.set(scale, scale, scale);
-  placePart(stack, harbourProps, "seaStack");
+  const [rock, weed, pale] = [linear("#5b5a62"), linear("#1d2620"), linear("#b9b4a6")];
+  const colour = (point: Vec3) =>
+    blend(weed, rock, Math.min(1, Math.max(0, (point[1] - 0.5) / (1.6 * scale))));
+  const heads = 2 + d.roll(3);
+  for (let head = 0; head < heads; head++) {
+    const share = head === 0 ? 1 : d.between(0.28, 0.66);
+    const angle = d.between(0, Math.PI * 2);
+    const out = head === 0 ? 0 : scale * d.between(1.6, 2.8);
+    pinnacle(stack, {
+      at: [Math.cos(angle) * out, -1.2, Math.sin(angle) * out],
+      radius: scale * (0.7 + share * 0.75),
+      tall: scale * share * 7.2 + 1.2,
+      colour,
+      top: pale,
+      lean: d.between(-0.5, 0.5) * scale,
+      finish: "shale",
+    });
+  }
 }
 
 export default function harbour(d: Diorama, seed: string) {

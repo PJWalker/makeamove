@@ -118,6 +118,10 @@ export default defineConfig({
               name: "backdrop-party",
               test: /[/\\]diorama[/\\]meshes[/\\](?:dog|dwarf|ranger|warrior|wizard)\.json/,
             },
+            {
+              name: "backdrop-props",
+              test: /[/\\]diorama[/\\]meshes[/\\](?:dragon|harbourProps|sceneLandmarks|ship|strays)\.json/,
+            },
             // Each rulebook's parsed rules (inlined at build time) in a chunk of its own.
             {
               name: "rules-dnd-classes",

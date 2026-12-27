@@ -4,7 +4,7 @@ import { unit } from "./solid";
 import { SURFACES } from "./surfaces";
 import type { Finish } from "./surfaces";
 import surfaceTexture from "./textures";
-import { setWind, windBit } from "./wind";
+import { flutterBit, setWind, windBit } from "./wind";
 import type { Wind } from "./wind";
 
 /*
@@ -424,7 +424,9 @@ const finishes = new WeakMap<BaseMaterial3D, Finish>();
 
 /** A lit surface, coloured by its vertices, textured and bump-mapped by its finish; it can be blown about by `wind`. */
 export function celMaterial(finish: Finish, wind?: Wind) {
-  const bits = wind ? [windBit, celSurfaceBit, celLightingBit] : [celSurfaceBit, celLightingBit];
+  const leafy = finish === "foliage";
+  const stirred = [...(wind ? [windBit] : []), ...(leafy ? [flutterBit] : [])];
+  const bits = [...stirred, celSurfaceBit, celLightingBit];
   const material = new BaseMaterial3D({
     label: `cel ${finish}${wind ? " windblown" : ""}`,
     vertexColors: true,
@@ -443,6 +445,8 @@ export function celMaterial(finish: Finish, wind?: Wind) {
   material.data["finishB"] = [sheen, sparkle, 1, tile];
   material.data["finishC"] = [bump, contrast, warp, macro];
   if (wind) setWind(material, wind, 0);
+  // A leaf shows from both sides, each lit as the mass it's part of.
+  if (leafy) material.state.culling = false;
   finishes.set(material, finish);
   return material;
 }
@@ -451,8 +455,9 @@ export function celMaterial(finish: Finish, wind?: Wind) {
 export function setAround(material: BaseMaterial3D, { sky, ground }: Around, rim: number) {
   material.data["sky"] = [...sky, 1];
   material.data["ground"] = [...ground, 1];
-  const { sheen, sparkle, tile } = SURFACES[finishes.get(material) ?? "matte"];
-  material.data["finishB"] = [sheen, sparkle, rim, tile];
+  const surface = SURFACES[finishes.get(material) ?? "matte"];
+  const { sheen, sparkle, tile } = surface;
+  material.data["finishB"] = [sheen, sparkle, rim * surface.rim, tile];
 }
 
 /**

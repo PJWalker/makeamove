@@ -12,7 +12,7 @@ import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { crystals, rock } from "../diorama/props";
+import { crystals, rock } from "../diorama/rocks";
 import strays from "../diorama/strays";
 import { tunnel } from "./caveTunnel";
 import type { TunnelSculpt } from "./caveTunnel";

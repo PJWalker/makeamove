@@ -282,14 +282,14 @@ const SAMPLERS: Record<Finish, { sample: Sampler; bumpStrength: number }> = {
   foliage: {
     bumpStrength: 3.4,
     sample(u, v) {
-      const { f1, edge, id } = tileCells([u, v], [10, 10], 401);
-      const leaf = 1 - smoothstep(0, 0.55, f1);
-      const dab = tileFbm([u, v], [8, 8], { octaves: 3, seed: 419 });
-      const vein = smoothstep(0.03, 0.18, edge);
-      const height = leaf * 0.6 + vein * 0.25 + dab * 0.15;
-      const value = 0.5 + (id - 0.5) * 0.44 + (leaf - 0.45) * 0.35 + (dab - 0.5) * 0.2;
-      const temp = clamp01(0.5 + (id - 0.5) * 0.8 + (leaf - 0.5) * 0.3);
-      return { height, value, temp };
+      // Dappled light, soft: the leaves themselves are modelled.
+      const dapple = tileFbm([u, v], [7, 7], { octaves: 3, seed: 419 });
+      const patch = tileFbm([u, v], [3, 3], { octaves: 2, seed: 401 });
+      return {
+        height: dapple,
+        value: 0.5 + (dapple - 0.5) * 0.7 + (patch - 0.5) * 0.3,
+        temp: clamp01(0.5 + (patch - 0.5) * 0.9 + (dapple - 0.5) * 0.3),
+      };
     },
   },
 

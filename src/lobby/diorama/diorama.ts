@@ -27,6 +27,7 @@ import type {
   SpotLightOptions,
   Vec3,
 } from "./kit";
+import { setFlutter } from "./wind";
 import { unit } from "./solid";
 import type { Solid } from "./solid";
 import { scale } from "./vec";
@@ -174,6 +175,7 @@ export class Diorama {
       additive: this.keep(glowMaterial({ additive: true })),
     };
     this.made.push(this.skyMaterial, this.skyGlowMaterial);
+    setFlutter(this.materials.foliage, 0);
   }
 
   private keep<T extends BaseMaterial3D>(material: T) {
@@ -438,6 +440,7 @@ export class Diorama {
     for (const [index, flicker] of this.flickers.entries()) {
       flicker.light.intensity = flicker.strength * strengthAt(flicker, seconds, index);
     }
+    setFlutter(this.materials.foliage, seconds);
     for (const motion of this.motions) motion(seconds);
   }
 

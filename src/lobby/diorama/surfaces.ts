@@ -44,6 +44,8 @@ export interface Surface {
   metal: number;
   /** How much it brightens where it turns away from the viewer, as velvet's nap does. */
   sheen: number;
+  /** How strongly its edges catch a light behind it: full on people and things, less on the land, so they stand out from it. */
+  rim: number;
   /** How much it glints, as snow does. */
   sparkle: number;
   /** Triplanar texture repeat rate (cycles per metre), bump strength, and albedo detail contrast. */
@@ -58,6 +60,7 @@ export interface Surface {
 
 export const SURFACES: Record<Finish, Surface> = {
   matte: {
+    rim: 1,
     diffuse: 1,
     shine: 0.06,
     tightness: 8,
@@ -71,58 +74,63 @@ export const SURFACES: Record<Finish, Surface> = {
     macro: 0,
   },
   stone: {
+    rim: 0.45,
     diffuse: 0.98,
-    shine: 0.14,
+    shine: 0.045,
     tightness: 14,
     metal: 0,
     sheen: 0,
     sparkle: 0,
-    tile: 0.28,
-    bump: 0.18,
-    contrast: 0.22,
+    tile: 0.36,
+    bump: 0.26,
+    contrast: 0.3,
     warp: 0.32,
     macro: 0.22,
   },
   shale: {
+    rim: 0.4,
     diffuse: 0.97,
-    shine: 0.12,
+    shine: 0.05,
     tightness: 12,
     metal: 0,
     sheen: 0,
     sparkle: 0,
-    tile: 0.26,
-    bump: 0.2,
-    contrast: 0.24,
+    tile: 0.36,
+    bump: 0.28,
+    contrast: 0.3,
     warp: 0.22,
     macro: 0.24,
   },
   limestone: {
+    rim: 0.45,
     diffuse: 0.94,
-    shine: 0.28,
+    shine: 0.12,
     tightness: 20,
     metal: 0,
     sheen: 0.06,
     sparkle: 0,
     tile: 0.3,
-    bump: 0.16,
-    contrast: 0.2,
+    bump: 0.22,
+    contrast: 0.24,
     warp: 0.26,
     macro: 0.22,
   },
   basalt: {
+    rim: 0.45,
     diffuse: 0.92,
-    shine: 0.22,
+    shine: 0.1,
     tightness: 20,
     metal: 0,
     sheen: 0,
     sparkle: 0,
     tile: 0.28,
-    bump: 0.22,
-    contrast: 0.24,
+    bump: 0.3,
+    contrast: 0.3,
     warp: 0.28,
     macro: 0.26,
   },
   masonry: {
+    rim: 0.6,
     diffuse: 0.98,
     shine: 0.12,
     tightness: 12,
@@ -136,6 +144,7 @@ export const SURFACES: Record<Finish, Surface> = {
     macro: 0.14,
   },
   bark: {
+    rim: 0.6,
     diffuse: 0.96,
     shine: 0.08,
     tightness: 10,
@@ -149,19 +158,21 @@ export const SURFACES: Record<Finish, Surface> = {
     macro: 0.18,
   },
   foliage: {
+    rim: 0.4,
     diffuse: 1.04,
     shine: 0.1,
     tightness: 10,
     metal: 0,
-    sheen: 0.18,
+    sheen: 0.42,
     sparkle: 0,
     tile: 0.82,
-    bump: 0.22,
-    contrast: 0.34,
+    bump: 0.06,
+    contrast: 0.2,
     warp: 0.2,
     macro: 0.16,
   },
   earth: {
+    rim: 0.3,
     diffuse: 0.96,
     shine: 0.05,
     tightness: 8,
@@ -175,6 +186,7 @@ export const SURFACES: Record<Finish, Surface> = {
     macro: 0.2,
   },
   metal: {
+    rim: 1,
     diffuse: 0.3,
     shine: 2.4,
     tightness: 48,
@@ -188,6 +200,7 @@ export const SURFACES: Record<Finish, Surface> = {
     macro: 0,
   },
   velvet: {
+    rim: 1,
     diffuse: 0.72,
     shine: 0,
     tightness: 1,
@@ -201,6 +214,7 @@ export const SURFACES: Record<Finish, Surface> = {
     macro: 0,
   },
   snow: {
+    rim: 0.5,
     diffuse: 0.86,
     shine: 0.16,
     tightness: 14,
@@ -214,8 +228,9 @@ export const SURFACES: Record<Finish, Surface> = {
     macro: 0.12,
   },
   scales: {
+    rim: 1,
     diffuse: 0.85,
-    shine: 0.75,
+    shine: 0.5,
     tightness: 28,
     metal: 0.25,
     sheen: 0.18,
@@ -228,6 +243,7 @@ export const SURFACES: Record<Finish, Surface> = {
   },
   // Oiled leather, brushed hair, polished wood: a broad, soft gleam in its own colour.
   satin: {
+    rim: 1,
     diffuse: 0.88,
     shine: 0.24,
     tightness: 12,

@@ -1,18 +1,14 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { icosahedron } from "./polyhedra";
-import { cone, cylinder, plane } from "./solids";
+import { plane } from "./solids";
 
-import { blend, linear, placed, shade } from "./kit";
+import { blend, linear } from "./kit";
 import { Solid } from "./solid";
-import type { Finish, Piece, Vec3 } from "./kit";
+import type { Piece, Vec3 } from "./kit";
 import { scale } from "./vec";
 
 /*
- * Things that stand about in the dioramas: rocks, trees, grass, flames,
- * crystals, and the odd thing left lying where it has no business being.
- * Each is built of simple solids pushed and pulled into more natural shapes,
- * coloured in smooth washes, so the lighting can model them as a painter
- * would.
+ * Shapes the dioramas' pieces share: solids pushed out of true, light falling
+ * through the air, and snow settling on whatever is under it.
  */
 
 /**
@@ -133,122 +129,4 @@ export function snowCap(
   const cap = new Solid(positions, { indices: keptIndices }).computeNormals();
   cap.paint((_, index) => blend(rim, colour, Math.min(1, keptCover[index]! * 1.6)));
   return cap;
-}
-
-/**
- * A rock: a rounded, weathered boulder (or flat-topped slab), flat underneath,
- * lightening where it faces up. Smooth-shaded and finely subdivided, so it
- * reads as stone rather than as a low-poly model.
- */
-export function rock(
-  piece: Piece,
-  {
-    at = [0, 0, 0],
-    size = 1,
-    colour = linear("#6a6270"),
-    top,
-    tall = 1,
-    snow = false,
-    finish = "stone",
-    slab = false,
-  }: {
-    at?: Vec3;
-    size?: number;
-    colour?: Vec3;
-    top?: Vec3 | undefined;
-    tall?: number;
-    snow?: Vec3 | boolean;
-    finish?: Finish;
-    slab?: boolean;
-  } = {},
-) {
-  const d = piece.diorama;
-  const spread: [number, number, number, number] = slab
-    ? [1.15, 1.75, 1.05, 1.55]
-    : [0.9, 1.4, 0.8, 1.2];
-  const geometry = lumpy(
-    lumpy(
-      lumpy(icosahedron({ radius: 1, detail: 4 }), slab ? 0.35 : 0.5, {
-        seed: d.roll(9999),
-        scale: d.between(1, 1.6),
-      }),
-      0.1,
-      { seed: d.roll(9999), scale: 4 },
-    ),
-    // Fine pitting and grain, so light breaks up over the surface.
-    0.025,
-    { seed: d.roll(9999), scale: 11 },
-  );
-  const topClip = slab ? 0.42 : 99;
-  geometry.moved(([x, y, z]) => [x, Math.min(topClip, Math.max(-0.35, y)), z]);
-  const capped = top ?? shade(colour, 0.35);
-  const height = size * tall * (slab ? 0.65 : 1);
-  const shaped = placed(geometry, {
-    at: [at[0], at[1] + height * 0.3, at[2]],
-    size: [size * d.between(spread[0], spread[1]), height, size * d.between(spread[2], spread[3])],
-    turn: [0, d.between(0, 6), d.between(-0.15, 0.15)],
-  });
-  piece.solid(
-    shaped,
-    piece.rooted(
-      (point) =>
-        blend(
-          colour,
-          capped,
-          Math.min(1, Math.max(0, (point[1] - at[1] - height * 0.2) / (height * 0.7))) ** 1.5,
-        ),
-      height * 0.25,
-    ),
-    { finish },
-  );
-  if (snow) {
-    const cap = snowCap(shaped, {
-      colour: snow === true ? linear("#eef3fa") : snow,
-      thickness: 0.07 + size * 0.055,
-      seed: d.roll(9999),
-    });
-    if (cap) piece.solid(cap, "own", { finish: "snow" });
-  }
-}
-
-/** A crystal's glow: dim and deep at its root at height `base`, brightening up its shaft to a pale tip. */
-function crystalGlow(tone: Vec3, base: number, tall: number) {
-  return (point: Vec3) =>
-    blend(
-      shade(tone, -1.6),
-      blend(tone, [1, 1, 1], 0.3),
-      Math.min(1, Math.max(0, (point[1] - base) / (tall * 1.2))) ** 1.4,
-    );
-}
-
-/** A cluster of crystals: hexagonal prisms with pointed tips, glowing. */
-export function crystals(
-  piece: Piece,
-  at: Vec3,
-  { colour, size = 1, count = 5 }: { colour: Vec3; size?: number; count?: number },
-) {
-  const d = piece.diorama;
-  for (let index = 0; index < count; index++) {
-    const tall = size * d.between(0.4, 1.1) * (index === 0 ? 1.4 : 1);
-    const radius = size * d.between(0.07, 0.14);
-    const lean: Vec3 = [d.between(-0.5, 0.5), 0, d.between(-0.6, 0.6)];
-    const tone = blend(colour, [1, 1, 1], d.between(0, 0.35));
-    const base: Vec3 = [
-      at[0] + d.between(-0.25, 0.25) * size,
-      at[1],
-      at[2] + d.between(-0.2, 0.2) * size,
-    ];
-    const prism = cylinder({
-      radiusTop: radius,
-      radiusBottom: radius,
-      height: tall,
-      radialSegments: 6,
-    });
-    prism.translate(0, tall / 2, 0);
-    const tip = cone({ radius, height: radius * 2.2, radialSegments: 6 });
-    tip.translate(0, tall + radius * 1.1, 0);
-    const glowing = crystalGlow(tone, base[1], tall);
-    piece.crystal(prism, glowing, { at: base, turn: lean });
-    piece.crystal(tip, glowing, { at: base, turn: lean });
-  }
 }

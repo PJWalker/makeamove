@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { icosahedron } from "../diorama/polyhedra";
 import { cylinder, plane } from "../diorama/solids";
 import { distantSilhouette, fallingDebris, shootingStar } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
@@ -7,12 +6,13 @@ import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Paint, Piece, Vec3 } from "../diorama/kit";
 import { landmark } from "../diorama/landmarks";
-import { placePart, placeTinted } from "../diorama/meshPack";
-import naturePack from "../diorama/meshes/naturePack.json";
+import { leafage } from "../diorama/leaves";
+import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
+import { swept } from "../diorama/sweep";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { lumpy, rock } from "../diorama/props";
+import { rock } from "../diorama/rocks";
 import strays from "../diorama/strays";
 import { awayFromLight, HOURS, outdoors, sky } from "../diorama/sky";
 import { airTones, dust, dustColour, mistBanks } from "../diorama/air";
@@ -75,31 +75,74 @@ function mesa(
   }
 }
 
-/** A sculpted natural sandstone arch spanning high across the canyon. */
+/** A natural arch of sandstone spanning high across the canyon: its beds worn back between ledges, its feet broad in the walls. */
 function stoneArch(d: Diorama, z: number, { span, height }: { span: number; height: number }) {
   const piece = d.piece([0, -0.4, z]);
-  piece.body.scale.set(span / 12.2, height / 8.1, 1);
   piece.body.rotation.y = d.between(-0.14, 0.14);
-  placePart(piece, naturePack, "sandstoneArch");
+  const seed = d.roll(9999);
+  const steps = 84;
+  const path = Array.from({ length: steps }, (_, index) => {
+    const along = index / (steps - 1);
+    const angle = -0.22 + along * (Math.PI + 0.44);
+    const crown = Math.max(0, Math.sin(along * Math.PI));
+    return {
+      at: [
+        Math.cos(angle) * span,
+        Math.sin(angle) * height + (fbm(along * 6, 3, seed) - 0.5) * 1.6,
+        Math.sin(along * Math.PI * 2) * 1.1,
+      ] as Vec3,
+      radius: (3.1 - crown * 1.75) * (0.75 + fbm(along * 9, 7, seed) * 0.5),
+    };
+  });
+  const arch = swept(path, { around: 30 });
+  arch
+    .moved(([x, y, depth]) => {
+      // Beds lie level, so each ledge runs right round it; soft ones are cut back.
+      const bed = fbm(y * 0.75 + 20, (x + depth) * 0.05 + 20, seed + 2);
+      const ledge = Math.min(1, Math.max(0, (bed - 0.42) * 6));
+      const rib = fbm(x * 0.55 + 40, y * 0.35 + depth * 0.4 + 20, seed + 3) - 0.5;
+      const centre = path[Math.round(Math.min(1, Math.max(0, 0.5 - x / span / 2)) * (steps - 1))]!;
+      const out = 1 + (ledge - 0.6) * 0.2 + rib * 0.42;
+      return [
+        x,
+        centre.at[1] + (y - centre.at[1]) * (Math.abs(x) < span * 0.7 ? out : 1),
+        depth * out,
+      ];
+    })
+    .computeNormals();
+  const [dark, middle, light, cap] = ["#6c2e1c", "#a85230", "#d8884e", "#e4a668"].map((hex) =>
+    linear(hex),
+  );
+  arch.paint(([x, y, depth], index) => {
+    const [, up] = arch.normalAt(index);
+    const bed = fbm(y * 0.75 + 20, (x + depth) * 0.05 + 20, seed + 2);
+    const fine = fbm(y * 2.6 + 9, x * 0.1 + 30, seed + 5);
+    const own = blend(dark!, bed > 0.5 ? light! : middle!, Math.min(1, bed * 0.8 + fine * 0.5));
+    return blend(shade(own, (fine - 0.5) * 0.6), cap!, Math.min(0.85, Math.max(0, up - 0.3) * 1.5));
+  });
+  piece.solid(arch, "own", { finish: "shale" });
   return [0, height * 0.72, z] as Vec3;
 }
 
-/** Low desert scrub bush clinging to the sand. */
+/** A low sagebrush clinging to the sand: woody stems, and small grey-green leaves the sun has bleached. */
 function scrub(piece: Piece, at: Vec3) {
   const d = piece.diorama;
   const sage = linear("#6c7a48");
-  for (let tuft = 0; tuft < 4; tuft++) {
+  for (let mound = 0; mound < 3; mound++) {
+    const size = d.between(0.2, 0.36);
     piece.solid(
-      lumpy(icosahedron({ radius: d.between(0.16, 0.32), detail: 1 }), 0.25, {
-        seed: d.roll(999),
-        scale: 5,
+      leafage(d, {
+        at: [at[0] + d.between(-0.3, 0.3), at[1] + size * 0.45, at[2] + d.between(-0.3, 0.3)],
+        radius: [size * 1.3, size * 0.95, size * 1.2],
+        sprigs: 70,
+        leaf: 0.085,
+        slim: 0.4,
+        hang: -0.5,
+        colour: shade(sage, d.between(-0.3, 0.1)),
+        lit: linear("#c9c48a"),
       }),
-      shade(sage, d.between(-0.2, 0.2)),
-      {
-        at: [at[0] + d.between(-0.25, 0.25), at[1] + 0.14, at[2] + d.between(-0.25, 0.25)],
-        size: [1.3, 0.7, 1.2],
-        finish: "foliage",
-      },
+      "own",
+      { finish: "foliage" },
     );
   }
 }
@@ -290,12 +333,12 @@ export default function canyon(d: Diorama, seed: string) {
     const piece = d.piece([x, height(x, z) - 0.08, z]);
     if (d.random() < 0.55) {
       const s = d.between(0.45, 1.35);
-      piece.body.rotation.y = d.between(0, Math.PI * 2);
-      piece.body.scale.set(s, s * d.between(0.65, 1.15), s);
-      placeTinted(piece, {
-        model: naturePack,
-        part: "heroBoulder",
-        tint: shade(d.pick(rocks), 0.25),
+      const stone = d.pick(rocks);
+      rock(piece, {
+        size: s,
+        tall: d.between(0.7, 1.15),
+        colour: stone,
+        top: blend(stone, sandLight, 0.6),
       });
     } else {
       scrub(piece, [0, 0, 0]);

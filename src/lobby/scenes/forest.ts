@@ -11,9 +11,11 @@ import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { lumpy, rock } from "../diorama/props";
+import { lumpy } from "../diorama/props";
+import { rock } from "../diorama/rocks";
 import strays from "../diorama/strays";
-import { birch, deadTree, fern, meadow, mushroom, oak, pine, tuft } from "../diorama/trees";
+import { birch, deadTree, oak, pine } from "../diorama/trees";
+import { fern, flower, meadow, mushroom, tuft } from "../diorama/undergrowth";
 import { awayFromLight, HOURS, outdoors, sky } from "../diorama/sky";
 import type { Hour } from "../diorama/sky";
 import { airTones, dust, dustColour, glimmers, mistBanks } from "../diorama/air";
@@ -356,11 +358,13 @@ export default function forest(d: Diorama, seed: string) {
       const animated = z > -22;
       const piece = animated ? d.piece(ground_(x, z)).moving() : d.piece(ground_(x, z));
       const kind = d.random();
+      const detail = z > -20 ? 1 : 0;
       const size = near ? d.between(1.2, 1.5) : d.between(0.8, 1.3);
-      if (kind < 0.4) oak(piece, { height: 7 * size, leaves: d.pick(leaves) });
-      else if (kind < 0.72) pine(piece, { height: 8 * size, leaves: pines });
-      else if (kind < 0.92) birch(piece, { height: 7 * size, leaves: shade(d.pick(leaves), 0.4) });
-      else deadTree(piece, { height: 5 * size });
+      if (kind < 0.4) oak(piece, { height: 7 * size, leaves: d.pick(leaves), detail });
+      else if (kind < 0.72) pine(piece, { height: 8 * size, leaves: pines, detail });
+      else if (kind < 0.92)
+        birch(piece, { height: 7 * size, leaves: shade(d.pick(leaves), 0.4), detail });
+      else deadTree(piece, { height: 5 * size, detail });
       const sway = d.between(0, 6);
       if (animated) {
         d.onPose((seconds) => {
@@ -371,7 +375,7 @@ export default function forest(d: Diorama, seed: string) {
   }
   for (let x = -60; x < 60; x += d.between(3, 6)) {
     const piece = d.piece(ground_(x, FAR - d.between(0, 6)));
-    pine(piece, { height: d.between(9, 14), leaves: pines });
+    pine(piece, { height: d.between(9, 14), leaves: pines, detail: 0 });
   }
   const blades = grass.map((tone) => shade(tone, -0.1 + night));
   for (let z = 2; z > -26; z -= 4) {
@@ -405,12 +409,11 @@ export default function forest(d: Diorama, seed: string) {
           colour: d.pick(grass),
           size: 1.4,
         });
-      for (let dab = 0; dab < 5; dab++) {
-        piece.solid(
-          icosahedron({ radius: d.between(0.035, 0.065), detail: 0 }),
-          shade(d.pick(blooms), night * 0.6),
-          { at: [d.between(-0.55, 0.55), d.between(0.18, 0.42), d.between(-0.45, 0.45)] },
-        );
+      for (let bloom = 0; bloom < 7; bloom++) {
+        flower(piece, [d.between(-0.55, 0.55), 0, d.between(-0.45, 0.45)], {
+          petal: shade(d.pick(blooms), night * 0.6),
+          stalk: shade(grass[0]!, -0.4),
+        });
       }
     } else if (roll < 0.72)
       rock(piece, {

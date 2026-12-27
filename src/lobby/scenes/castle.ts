@@ -16,8 +16,9 @@ import { MASONRY_COURSE } from "../diorama/textures";
 import { arch, banner, sconce, window_ } from "./masonry";
 import type { Light } from "./masonry";
 import runner from "./stairRunner";
-import { along, BEND, beside, GAP, inTheWay, PARTY, ribs, stepAt, steps, walls } from "./stairway";
+import { along, BEND, beside, GAP, inTheWay, PARTY, ribs, stepAt, steps } from "./stairway";
 import type { Flight, Masonry, Sight } from "./stairway";
+import walls from "./stairWalls";
 
 /*
  * Inside a castle: the party on a stairway, every part of which is drawn

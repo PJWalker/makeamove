@@ -293,10 +293,18 @@ class Figure:
                 thin.ratio = keep(count, low) / count
                 apply_modifiers(obj)
 
-    def shade_hollows(self, reach: float, depth: float, rays: int = 22):
-        """Darkens each corner by how closed in it is, warmly, as light bounces about in there."""
+    def shade_hollows(self, reach: float, depth: float, *, apart: bool = False, rays: int = 22):
+        """Darkens each corner by how closed in it is, warmly, as light bounces about in there; parts that stand `apart` don't shade each other."""
+        if not apart:
+            self._shade(self.pieces, reach, depth, rays)
+            return
+        for part in {obj["part"] for obj in self.pieces}:
+            self._shade([obj for obj in self.pieces if obj["part"] == part], reach, depth, rays)
+
+    @staticmethod
+    def _shade(pieces: list[bpy.types.Object], reach: float, depth: float, rays: int):
         verts, faces = [], []
-        for obj in self.pieces:
+        for obj in pieces:
             start = len(verts)
             verts.extend(v.co.copy() for v in obj.data.vertices)
             faces.extend([start + i for i in p.vertices] for p in obj.data.polygons)
@@ -307,7 +315,7 @@ class Figure:
             a = i * 2.399963
             r = math.sqrt(1 - z * z)
             ways.append(Vector((r * math.cos(a), r * math.sin(a), z)))
-        for obj in self.pieces:
+        for obj in pieces:
             if obj["batch"] == "glow":
                 continue
             mesh = obj.data
@@ -326,11 +334,11 @@ class Figure:
                 r, g, b, _ = colours.data[loop.index].color
                 colours.data[loop.index].color = (r * share**0.86, g * share, b * share**1.04, 1)
 
-    def pack(self, *, budget: int = 24000, reach: float = 0.2, depth: float = 0.72):
+    def pack(self, *, budget: int = 24000, reach: float = 0.2, depth: float = 0.72, apart: bool = False):
         self.pare(budget)
         for obj, paint in zip(self.pieces, self.paints):
             paint_mesh_object(obj, **paint)
-        self.shade_hollows(reach, depth)
+        self.shade_hollows(reach, depth, apart=apart)
         export_model(
             os.path.join(REPO_ROOT, "src", "lobby", "diorama", "meshes", f"{self.name}.json"),
             origin_by_part={part: tuple(at) for part, at in self.origins.items()},
