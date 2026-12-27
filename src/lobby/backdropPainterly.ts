@@ -15,6 +15,9 @@ import type { Vec3 } from "./diorama/kit";
  *        - A:  perceptual ΔE between the current scene and the persistent painted canvas
  *   2. `painterly:strokes` reads the Dual-Kawase-blurred `guide` in 1 fetch per cell,
  *      marching a colour-hugging streamline polyline with adaptive width shrinking.
+ *      On high-density screens the strokes are traced at three quarters of the picture's
+ *      resolution: they're most of the pass's cost, and too soft-edged to show it.
+ *      Their colour is held multiplied by alpha, so that edges scale up cleanly.
  *   3. `painterly:composite` blends the new strokes onto the persistent canvas, then
  *      `painterly:save` persists it across frames (and across resizes without resetting).
  *   4. `painterly:finish` applies filmic shoulder, colour harmony, and vibrance.
@@ -488,7 +491,6 @@ fn evalStrokeGrid(
   let shift = (hash22(salt * 0.37) - vec2<f32>(0.5)) * cellPx;
   let shifted = cssPx + shift;
   let baseCell = floor(shifted / cellPx);
-  let farthest = max(strokeMin * 1.45, strokeMax * 1.85) * lenScale * 1.08 + max(strokeMin * 0.44, strokeMax * 0.54) * 0.784;
 
   var bestCol = vec3<f32>(0.0);
   var bestAlpha = 0.0;
@@ -506,10 +508,6 @@ fn evalStrokeGrid(
       let rnd = hash22(id + salt);
       let seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
       let delta = cssPx - seedPx;
-      // Leave out strokes too far off to reach here at their longest and widest.
-      if (dot(delta, delta) > farthest * farthest) {
-        continue;
-      }
       let seedUv = clamp(seedPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
 
       // Single half-res guide fetch supplies flow tangent (RG), high-pass detail (B), and canvas ΔE (A).
@@ -604,13 +602,7 @@ fn evalStrokeGrid(
       var bestArc = 0.0;
       var bestSignedSide = 1.0;
 
-      let within = max(max(strokeMin * 0.40, halfWid), 1.0) * 1.36;
       for (var k = 0; k < segCount; k++) {
-        // Stop once neither the way so far nor what's left of it can come within the stroke's width of here.
-        let left = f32(segCount - k) * stepLen;
-        if (min(sqrt(bestDSq), distance(cssPx, curPos) - left) > within) {
-          break;
-        }
         let curUv = clamp(curPos * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
         let gDirRaw = sampleColor2(curUv).rg;
         let gLen = length(gDirRaw);
@@ -783,7 +775,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     }
   }
 
-  return vec4<f32>(outRgb, outAlpha);
+  return vec4<f32>(outRgb * outAlpha, outAlpha);
 }
 `,
   gl: /* glsl */ `
@@ -849,7 +841,6 @@ StrokeHit evalStrokeGrid(
   vec2 shift = (hash22(salt * 0.37) - vec2(0.5)) * cellPx;
   vec2 shifted = cssPx + shift;
   vec2 baseCell = floor(shifted / cellPx);
-  float farthest = max(strokeMin * 1.45, strokeMax * 1.85) * lenScale * 1.08 + max(strokeMin * 0.44, strokeMax * 0.54) * 0.784;
 
   vec3 bestCol = vec3(0.0);
   float bestAlpha = 0.0;
@@ -869,10 +860,6 @@ StrokeHit evalStrokeGrid(
       vec2 rnd = hash22(id + salt);
       vec2 seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
       vec2 delta = cssPx - seedPx;
-      // Leave out strokes too far off to reach here at their longest and widest.
-      if (dot(delta, delta) > farthest * farthest) {
-        continue;
-      }
       vec2 seedUv = clamp(seedPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
 
       vec4 guide = sampleColor2(seedUv);
@@ -965,14 +952,8 @@ StrokeHit evalStrokeGrid(
       float bestArc = 0.0;
       float bestSignedSide = 1.0;
 
-      float within = max(max(strokeMin * 0.40, halfWid), 1.0) * 1.36;
       for (int k = 0; k < 64; k++) {
         if (k >= segCount) {
-          break;
-        }
-        // Stop once neither the way so far nor what's left of it can come within the stroke's width of here.
-        float left = float(segCount - k) * stepLen;
-        if (min(sqrt(bestDSq), distance(cssPx, curPos) - left) > within) {
           break;
         }
         vec2 curUv = clamp(curPos * pixelRatio * texel, vec2(0.0), vec2(1.0));
@@ -1145,7 +1126,7 @@ vec4 effect(vec2 uv) {
     }
   }
 
-  return vec4(outRgb, outAlpha);
+  return vec4(outRgb * outAlpha, outAlpha);
 }
 `,
 };
@@ -1158,13 +1139,13 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   if (isInit) {
     let ground = fx.uGrade.rgb * 0.75 + vec3<f32>(0.014, 0.012, 0.010);
     let blendW = smoothstep(0.0, 0.30, stroke.a);
-    return vec4<f32>(mix(ground, stroke.rgb, blendW), 1.0);
+    return vec4<f32>(mix(ground, stroke.rgb / max(stroke.a, 0.001), blendW), 1.0);
   }
   let prev = sampleColor2(uv);
   if (stroke.a <= 0.015) {
     return prev;
   }
-  return vec4<f32>(mix(prev.rgb, stroke.rgb, stroke.a), 1.0);
+  return vec4<f32>(prev.rgb * (1.0 - stroke.a) + stroke.rgb, 1.0);
 }
 `,
   gl: /* glsl */ `
@@ -1174,13 +1155,13 @@ vec4 effect(vec2 uv) {
   if (isInit) {
     vec3 ground = uGrade.rgb * 0.75 + vec3(0.014, 0.012, 0.010);
     float blendW = smoothstep(0.0, 0.30, stroke.a);
-    return vec4(mix(ground, stroke.rgb, blendW), 1.0);
+    return vec4(mix(ground, stroke.rgb / max(stroke.a, 0.001), blendW), 1.0);
   }
   vec4 prev = sampleColor2(uv);
   if (stroke.a <= 0.015) {
     return prev;
   }
-  return vec4(mix(prev.rgb, stroke.rgb, stroke.a), 1.0);
+  return vec4(prev.rgb * (1.0 - stroke.a) + stroke.rgb, 1.0);
 }
 `,
 };
@@ -1293,6 +1274,9 @@ vec4 effect(vec2 uv) {
 }
 `,
 };
+
+/** The strokes' share of the picture's resolution on high-density screens. */
+const DENSE_STROKES = 0.75;
 
 /** Paints detail-adaptive, long-sweeping brushstrokes onto a persistent canvas via a quarter-res high-pass & flow guide. */
 export default class PainterlyEffect extends PostEffect {
@@ -1525,7 +1509,11 @@ export default class PainterlyEffect extends PostEffect {
       format: "rgba16float",
       label: "painterly:guide",
     });
-    const strokeLayer = graph.createColor({ format: "rgba16float", label: "painterly:strokes" });
+    const strokeLayer = graph.createColor({
+      resolution: devicePixelRatio > 1 ? DENSE_STROKES : 1,
+      format: "rgba16float",
+      label: "painterly:strokes",
+    });
     const canvasNext = graph.createColor({ format: "rgba16float", label: "painterly:next" });
     const canvasStore = graph.importColor((session) => this.ensureCanvas(session));
 
