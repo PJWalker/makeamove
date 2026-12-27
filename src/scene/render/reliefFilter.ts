@@ -113,6 +113,11 @@ void main() {
   }
   vec4 colour = textureLod(uTexture, clamp((ground - uOutputFrame.xy) * uInputSize.zw, uInputClamp.xy, uInputClamp.zw), 0.0);
 
+  // A cover is only moved, not shaded.
+  if (uDown.w == 0.0 && uView.w == 0.0) {
+    finalColor = colour;
+    return;
+  }
   float here = heightAt(ground);
   float e = max(1.0, uScale.y);
   vec2 slope = vec2(
@@ -230,6 +235,8 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   let at = clamp((ground - gfu.uOutputFrame.xy) * gfu.uInputSize.zw, gfu.uInputClamp.xy, gfu.uInputClamp.zw);
   let colour = textureSampleLevel(uTexture, uSampler, at, 0.0);
 
+  // A cover is only moved, not shaded.
+  if (relief.uDown.w == 0.0 && relief.uView.w == 0.0) { return colour; }
   let here = heightAt(ground);
   let e = max(1.0, scale.y);
   let slope = vec2<f32>(
