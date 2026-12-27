@@ -294,7 +294,7 @@ export function applyWeather(
   const mist = { tones: airTones(mood), ground, wind };
   switch (weather) {
     case "mist": {
-      mistBanks(d, { ...mist, thick: 0.8, tall: 4.2, count: 8 });
+      mistBanks(d, { ...mist, thick: 0.8, tall: 4.2, count: 5 });
       break;
     }
     case "rain": {

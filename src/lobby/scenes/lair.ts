@@ -278,8 +278,8 @@ function lairAir(d: Diorama) {
     tall: 2,
     near: -8,
     far: LAIR - 2,
-    count: 5,
-    thick: 0.4,
+    count: 3,
+    thick: 0.5,
   });
 }
 

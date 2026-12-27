@@ -152,10 +152,10 @@ export default function dragon(piece: Piece) {
 
   const poseBreath = buildBreath(head, kind);
   const random = hashed(d.between(0, 100));
-  /** Where it turns to breathe in the `n`th burst: across, and down (kept sweeping toward the party). */
+  /** Where it turns to breathe in the `n`th burst: across, and down, so that it pours onto the floor ahead of the party, clear of the title. */
   const aim = (n: number): [number, number] => [
     (random(n) - 0.5) * 1.05,
-    random(n + 0.5) * 0.25 + 0.3,
+    random(n + 0.5) * 0.16 + 0.6,
   ];
   d.onPose((seconds) => {
     const { across, down, rearing } = gaze(aim, seconds);

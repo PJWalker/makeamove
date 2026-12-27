@@ -8,7 +8,8 @@ import { UniformGroup } from "pixi.js";
  * whatever stands in front of it, or from a fire. At quarter resolution:
  *
  *   1. Keep only the light near its source: open sky, or for a source within
- *      the scene, whatever burns brightly there.
+ *      the scene, whatever burns brightly there, held down so that a flame's
+ *      few fierce spots don't draw hard streaks.
  *   2. Draw that out away from the source, twice over: once in strides that
  *      shorten towards it, then again evenly between them, so that sixteen
  *      reads apiece come to 256.
@@ -29,7 +30,7 @@ const KEEP: EffectFragment = {
   gpu: /* wgsl */ `
 fn effect(uv: vec2<f32>) -> vec4<f32> {
   let far = linearDepth(sampleDepth(uv));
-  let seen = min(sampleColor(uv).rgb, vec3<f32>(9.0));
+  let seen = min(sampleColor(uv).rgb, vec3<f32>(mix(9.0, 3.0, fx.uBeam.w)));
   let screen = texel();
   let apart = length((uv - fx.uBeam.xy) * vec2<f32>(screen.y / screen.x, 1.0));
   let bright = dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -41,7 +42,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   gl: /* glsl */ `
 vec4 effect(vec2 uv) {
   float far = linearDepth(sampleDepth(uv));
-  vec3 seen = min(sampleColor(uv).rgb, vec3(9.0));
+  vec3 seen = min(sampleColor(uv).rgb, vec3(mix(9.0, 3.0, uBeam.w)));
   vec2 screen = texel();
   float apart = length((uv - vec2(uBeam.x, 1.0 - uBeam.y)) * vec2(screen.y / screen.x, 1.0));
   float bright = dot(seen, vec3(0.2126, 0.7152, 0.0722));

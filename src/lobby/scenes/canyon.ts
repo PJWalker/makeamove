@@ -312,8 +312,8 @@ export default function canyon(d: Diorama, seed: string) {
     ground: (z) => height(wash(z), z) - 0.2,
     tall: 1.5,
     near: -7,
-    count: 5,
-    thick: 0.4,
+    count: 3,
+    thick: 0.5,
   });
   dust(d, { from: [-9, 0, -20], to: [9, 6, 7], colour: dustColour(mood, 1.6) });
 

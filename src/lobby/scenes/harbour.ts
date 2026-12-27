@@ -262,7 +262,7 @@ export default function harbour(d: Diorama, seed: string) {
   d.pullback = [5.8, 8.6];
 
   // Sea mist, thickening with distance.
-  mistBanks(d, { tones: airTones(mood), near: -14, far: -58, count: 5, thick: 0.5 });
+  mistBanks(d, { tones: airTones(mood), near: -14, far: -58, count: 3, thick: 0.62 });
   applyWeather(d, weather, { mood });
   if (hour === "night" && weather === "clear") shootingStar(d, { horizon: -2 });
   if (d.random() < 0.65) {

@@ -31,7 +31,7 @@ export function mistBanks(
     tall = 3.2,
     near = -4,
     far = -34,
-    count = 6,
+    count = 4,
     thick = 0.5,
     wind = 1,
   }: {

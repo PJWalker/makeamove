@@ -42,24 +42,27 @@ const vapourBit: ShaderBit = {
   let vpDrift = vec2<f32>(vpTime * material.vapourState.y / material.vapourState.z, vpTime * 0.0035);
   let vpSpot = vpAt * 0.16 + material.vapourState.w - vpDrift * 0.16;
   let vpWarp = sampleVapour(vpSpot * 0.6 + vec2<f32>(vpTime * 0.0013, 0.4)).rg - 0.5;
-  let vpBroad = sampleVapour(vpSpot + vpWarp * 0.16).r;
   let vpFine = sampleVapour(vpSpot * 2.9 - vpDrift * 0.2 + vpWarp * 0.3).a;
-  let vpThick = vpBroad * 0.72 + vpFine * 0.28;
-  let vpSun = normalize(mix(vec2<f32>(material.hazeSun.x, material.hazeSun.y), material.hazeSun.xz, vpFlat) + vec2<f32>(0.0001)) * 0.03;
-  let vpNearer = sampleVapour(vpSpot + vpWarp * 0.16 + vpSun).r * 0.72 + vpFine * 0.28;
-  let vpCover = material.vapourShade.w;
-  let vpWisp = smoothstep(1.0 - vpCover, 1.0 - vpCover + material.vapourLie.y, vpThick);
-  let vpLumps = sampleVapour(input.vPosition.xy / material.vapourState.z * 0.3 + material.vapourState.w * 3.0 - vpDrift * 0.3).b;
-  let vpHeight = sampleVapour(vec2<f32>(vpSpot.x * 0.8, material.vapourState.w)).r;
-  let vpUnder = 0.2 + vpHeight * 0.85 - input.vSheet.y + (vpLumps - 0.5) * 0.42 + (vpFine - 0.5) * 0.16;
-  let vpHeaped = material.vapourLie.z;
-  let vpBody = mix(vpWisp, smoothstep(0.0, 0.1, vpUnder), vpHeaped);
-  let vpMound = clamp(exp(-max(vpUnder, 0.0) * 3.4) * 0.85 + (vpLumps - 0.45) * 0.9, 0.0, 1.0);
-  let vpLight = mix(clamp(0.5 + (vpThick - vpNearer) * 4.0 + (vpFine - 0.5) * 0.35, 0.0, 1.0), vpMound, vpHeaped);
+  var vpBody = 0.0;
+  var vpLight = 0.0;
+  if (material.vapourLie.z > 0.5) {
+    let vpLumps = sampleVapour(input.vPosition.xy / material.vapourState.z * 0.3 + material.vapourState.w * 3.0 - vpDrift * 0.3).b;
+    let vpHeight = sampleVapour(vec2<f32>(vpSpot.x * 0.8, material.vapourState.w)).r;
+    let vpUnder = 0.2 + vpHeight * 0.85 - input.vSheet.y + (vpLumps - 0.5) * 0.42 + (vpFine - 0.5) * 0.16;
+    vpBody = smoothstep(0.0, 0.1, vpUnder);
+    vpLight = clamp(exp(-max(vpUnder, 0.0) * 3.4) * 0.85 + (vpLumps - 0.45) * 0.9, 0.0, 1.0);
+  } else {
+    let vpThick = sampleVapour(vpSpot + vpWarp * 0.16).r * 0.72 + vpFine * 0.28;
+    let vpSun = normalize(mix(vec2<f32>(material.hazeSun.x, material.hazeSun.y), material.hazeSun.xz, vpFlat) + vec2<f32>(0.0001)) * 0.03;
+    let vpNearer = sampleVapour(vpSpot + vpWarp * 0.16 + vpSun).r * 0.72 + vpFine * 0.28;
+    let vpCover = material.vapourShade.w;
+    vpBody = smoothstep(1.0 - vpCover, 1.0 - vpCover + material.vapourLie.y, vpThick);
+    vpLight = clamp(0.5 + (vpThick - vpNearer) * 4.0 + (vpFine - 0.5) * 0.35, 0.0, 1.0);
+  }
   let vpEye = input.vPosition - camera.uCameraPosition.xyz;
   let vpFar = length(vpEye);
   let vpAlong = vpEye / max(vpFar, 0.001);
-  let vpEdge = min(min(input.vSheet.x, 1.0 - input.vSheet.x) * 4.0, mix(min(input.vSheet.y, 1.0 - input.vSheet.y) * mix(2.6, 4.0, vpFlat), 1.0, vpHeaped));
+  let vpEdge = min(min(input.vSheet.x, 1.0 - input.vSheet.x) * 4.0, mix(min(input.vSheet.y, 1.0 - input.vSheet.y) * mix(2.6, 4.0, vpFlat), 1.0, material.vapourLie.z));
   let vpTone = hazeTowards(mix(material.vapourShade.rgb, material.vapourLit.rgb, vpLight), vpAlong, material.hazeSun, material.hazeGlow.rgb * (0.7 + vpLight * 0.7));
   let vpHaze = hazeShare(vpFar, material.hazeShape.x, material.hazeShape.y, material.hazeColour.a) * 0.7;
   albedo = mix(vpTone, hazeTowards(material.hazeColour.rgb, vpAlong, material.hazeSun, material.hazeGlow.rgb), vpHaze) * material.baseColor.rgb;
@@ -77,24 +80,27 @@ const vapourBit: ShaderBit = {
   vec2 vpDrift = vec2(vpTime * material.vapourState.y / material.vapourState.z, vpTime * 0.0035);
   vec2 vpSpot = vpAt * 0.16 + material.vapourState.w - vpDrift * 0.16;
   vec2 vpWarp = sampleVapour(vpSpot * 0.6 + vec2(vpTime * 0.0013, 0.4)).rg - 0.5;
-  float vpBroad = sampleVapour(vpSpot + vpWarp * 0.16).r;
   float vpFine = sampleVapour(vpSpot * 2.9 - vpDrift * 0.2 + vpWarp * 0.3).a;
-  float vpThick = vpBroad * 0.72 + vpFine * 0.28;
-  vec2 vpSun = normalize(mix(vec2(material.hazeSun.x, material.hazeSun.y), material.hazeSun.xz, vpFlat) + vec2(0.0001)) * 0.03;
-  float vpNearer = sampleVapour(vpSpot + vpWarp * 0.16 + vpSun).r * 0.72 + vpFine * 0.28;
-  float vpCover = material.vapourShade.w;
-  float vpWisp = smoothstep(1.0 - vpCover, 1.0 - vpCover + material.vapourLie.y, vpThick);
-  float vpLumps = sampleVapour(vPosition.xy / material.vapourState.z * 0.3 + material.vapourState.w * 3.0 - vpDrift * 0.3).b;
-  float vpHeight = sampleVapour(vec2(vpSpot.x * 0.8, material.vapourState.w)).r;
-  float vpUnder = 0.2 + vpHeight * 0.85 - vSheet.y + (vpLumps - 0.5) * 0.42 + (vpFine - 0.5) * 0.16;
-  float vpHeaped = material.vapourLie.z;
-  float vpBody = mix(vpWisp, smoothstep(0.0, 0.1, vpUnder), vpHeaped);
-  float vpMound = clamp(exp(-max(vpUnder, 0.0) * 3.4) * 0.85 + (vpLumps - 0.45) * 0.9, 0.0, 1.0);
-  float vpLight = mix(clamp(0.5 + (vpThick - vpNearer) * 4.0 + (vpFine - 0.5) * 0.35, 0.0, 1.0), vpMound, vpHeaped);
+  float vpBody = 0.0;
+  float vpLight = 0.0;
+  if (material.vapourLie.z > 0.5) {
+    float vpLumps = sampleVapour(vPosition.xy / material.vapourState.z * 0.3 + material.vapourState.w * 3.0 - vpDrift * 0.3).b;
+    float vpHeight = sampleVapour(vec2(vpSpot.x * 0.8, material.vapourState.w)).r;
+    float vpUnder = 0.2 + vpHeight * 0.85 - vSheet.y + (vpLumps - 0.5) * 0.42 + (vpFine - 0.5) * 0.16;
+    vpBody = smoothstep(0.0, 0.1, vpUnder);
+    vpLight = clamp(exp(-max(vpUnder, 0.0) * 3.4) * 0.85 + (vpLumps - 0.45) * 0.9, 0.0, 1.0);
+  } else {
+    float vpThick = sampleVapour(vpSpot + vpWarp * 0.16).r * 0.72 + vpFine * 0.28;
+    vec2 vpSun = normalize(mix(vec2(material.hazeSun.x, material.hazeSun.y), material.hazeSun.xz, vpFlat) + vec2(0.0001)) * 0.03;
+    float vpNearer = sampleVapour(vpSpot + vpWarp * 0.16 + vpSun).r * 0.72 + vpFine * 0.28;
+    float vpCover = material.vapourShade.w;
+    vpBody = smoothstep(1.0 - vpCover, 1.0 - vpCover + material.vapourLie.y, vpThick);
+    vpLight = clamp(0.5 + (vpThick - vpNearer) * 4.0 + (vpFine - 0.5) * 0.35, 0.0, 1.0);
+  }
   vec3 vpEye = vPosition - uCameraPosition.xyz;
   float vpFar = length(vpEye);
   vec3 vpAlong = vpEye / max(vpFar, 0.001);
-  float vpEdge = min(min(vSheet.x, 1.0 - vSheet.x) * 4.0, mix(min(vSheet.y, 1.0 - vSheet.y) * mix(2.6, 4.0, vpFlat), 1.0, vpHeaped));
+  float vpEdge = min(min(vSheet.x, 1.0 - vSheet.x) * 4.0, mix(min(vSheet.y, 1.0 - vSheet.y) * mix(2.6, 4.0, vpFlat), 1.0, material.vapourLie.z));
   vec3 vpTone = hazeTowards(mix(material.vapourShade.rgb, material.vapourLit.rgb, vpLight), vpAlong, material.hazeSun, material.hazeGlow.rgb * (0.7 + vpLight * 0.7));
   float vpHaze = hazeShare(vpFar, material.hazeShape.x, material.hazeShape.y, material.hazeColour.a) * 0.7;
   albedo = mix(vpTone, hazeTowards(material.hazeColour.rgb, vpAlong, material.hazeSun, material.hazeGlow.rgb), vpHaze) * material.baseColor.rgb;
@@ -199,7 +205,7 @@ export function cloudSea(
     shade,
     near = -9,
     far = -60,
-    banks = 9,
+    banks = 7,
     tall = 7,
     drift = 0.35,
   }: {

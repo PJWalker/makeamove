@@ -271,8 +271,8 @@ function woodlandAir(
     tall: 2.4,
     near: -9,
     far: -44,
-    count: 5,
-    thick: 0.42,
+    count: 3,
+    thick: 0.55,
   });
   if (dusty)
     dust(d, {

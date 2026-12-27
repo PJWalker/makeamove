@@ -108,6 +108,9 @@ function lit({ spec, mood }: { spec: SkySpec; mood: Mood }, strength: number) {
       sun: { ...mood.sun, from: [side * 0.72, Math.max(0.36, orb.y / 60), -0.62] as Vec3 },
       haze: {
         ...mood.haze,
+        // Clear air about the party, who stand against the far haze.
+        start: mood.haze.start + 3,
+        density: mood.haze.density * 0.82,
         scatter: {
           towards: [orb.x, orb.y - 2, SKY_BACK] as Vec3,
           colour: scale(linear(orb.glow[0] ?? orb.colour), strength),
