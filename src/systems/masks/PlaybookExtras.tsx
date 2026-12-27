@@ -19,6 +19,9 @@ type Sheet = ReturnType<typeof useSheet>;
 const MAX_DOOM = 5;
 const MAX_BURN = 3;
 
+/** What a ticked item is saved as: the saved list is split at commas, so an item can't hold one. */
+const savedItem = (item: string): string => item.replaceAll(",", "");
+
 function ChecklistField({
   sheet,
   field,
@@ -46,10 +49,10 @@ function ChecklistField({
           <label>
             <input
               type="checkbox"
-              checked={selected.has(item)}
+              checked={selected.has(savedItem(item))}
               disabled={!editable}
               onChange={() => {
-                toggle(item);
+                toggle(savedItem(item));
               }}
             />
             <span>
