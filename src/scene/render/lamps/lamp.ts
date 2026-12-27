@@ -8,12 +8,15 @@ import type { LampLight } from "../lighting";
 import { packWalls, WALL_NUMBERS } from "../wallShade";
 import { FLAT, NUMBERS, OVER } from "./blending";
 import type { LampView } from "./crowd";
-import { gap, radiusOf, topOf } from "./figures";
+import { furthest, gap, radiusOf, topOf } from "./figures";
 import type { Lit } from "./figures";
-import { lampFragment, quadVertex } from "./lampShader";
+import { lampFragment, MAX_KNOWN, quadVertex } from "./lampShader";
 
 /** The size of each of a lamp's six views, in px. */
 const VIEW_SIZE = 512;
+/** How many numbers a figure is to the shader, and how many hold all it's told of. */
+const FIGURE_SIZE = 4;
+const FIGURE_NUMBERS = MAX_KNOWN * FIGURE_SIZE;
 /** How see-through a token can be before it stops casting shadows. */
 const SOLID = 0.5;
 
@@ -29,6 +32,8 @@ export default class Lamp {
     uDistances: { value: null as Texture | null },
     uRange: { value: 1 },
     uNearest: { value: 0 },
+    uFigures: { value: new Float32Array(FIGURE_NUMBERS) },
+    uFigureCount: { value: 0 },
     uHeights: { value: null as Texture | null },
     uPixels: { value: new Vector2(1, 1) },
     uMiddle: { value: new Vector2() },
@@ -40,6 +45,8 @@ export default class Lamp {
   private views: WebGLCubeRenderTarget | null = null;
   /** What its views were last drawn of. */
   private viewed = "";
+  /** What each of them was. */
+  private contents: string[] | null = null;
 
   constructor(quad: PlaneGeometry) {
     this.mesh = new Mesh(
@@ -59,7 +66,7 @@ export default class Lamp {
   update(
     lamp: LampLight,
     scene: Lit,
-    o: { heights: Texture; pixels: Vector2; look: (from: LampView) => void },
+    o: { heights: Texture; pixels: Vector2; look: (from: LampView) => string[] },
   ) {
     const u = this.uniforms;
     const { at, bright, dim } = lamp;
@@ -107,6 +114,12 @@ export default class Lamp {
     u.uRange.value = range;
     u.uNearest.value =
       near.length > 0 ? Math.max(1, Math.min(...near.map((f) => gap(from, f, scene.cell)))) : 0;
+    u.uFigureCount.value = near.length;
+    for (const [index, f] of near.slice(0, MAX_KNOWN).entries())
+      u.uFigures.value.set(
+        [f.x - at.x, at.y - f.y, radiusOf(f), furthest(from, f, scene.cell)],
+        index * FIGURE_SIZE,
+      );
     u.uHeights.value = o.heights;
     u.uPixels.value.copy(o.pixels);
     if (near.length > 0) {
@@ -120,7 +133,14 @@ export default class Lamp {
       ].join(":");
       this.views ??= new WebGLCubeRenderTarget(VIEW_SIZE, NUMBERS);
       if (key !== this.viewed)
-        o.look({ from, range, nearest: u.uNearest.value, figures: near, into: this.views });
+        this.contents = o.look({
+          from,
+          range,
+          nearest: u.uNearest.value,
+          figures: near,
+          into: this.views,
+          drawn: this.contents,
+        });
       this.viewed = key;
     }
     u.uDistances.value = this.views?.texture ?? null;
