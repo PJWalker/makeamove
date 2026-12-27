@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers, import/avoid-importing-barrel-files, max-lines */
-import { FullscreenPass, PostEffect, passthroughFragment } from "@pixi/3d";
+import { FullscreenPass, PostEffect } from "@pixi/3d";
 import type { EffectFragment, EffectIO, RenderGraph, RenderSession } from "@pixi/3d";
 import { RenderTexture, UniformGroup } from "pixi.js";
 import HistoryLoadPass from "./backdropHistoryPass";
@@ -25,7 +25,7 @@ import type { Vec3 } from "./diorama/kit";
  *
  * `uGrade`   is (darkR, darkG, darkB, devicePixelRatio).
  * `uTone`    is (peakLuminance, focusDistance, unused, unused).
- * `uPaint`   is (brushStrength, canvasGrain, saturationBoost, clarity).
+ * `uPaint`   is (brushStrength, canvasGrain, saturationBoost, unused).
  * `uStyle`   is (colorBreak, frameIndex, unused, paintInProgress).
  * `uFlowA`   is (focusScreenX, focusScreenY, radialWeight, vortexWeight).
  * `uFlowB`   is (driftX, driftY, waveFreq, curlMix).
@@ -510,16 +510,41 @@ vec4 effect(vec2 uv) {
 };
 
 /**
- * Copies the canvas to its store row for row. On WebGL a pass turns the
- * picture over when it draws into a texture of our own rather than one of the
- * graph's, and HistoryLoadPass doesn't, so it has to be turned back here or
- * each frame would paint over the last one's reflection.
+ * Copies the canvas to its store row for row, and lets whatever no longer
+ * matches the picture at all (where a leaf, an ember or a lock of hair has
+ * moved on, and no stroke has yet fallen) sink away within a second or so. The
+ * variety in the brushwork itself is too slight to be touched, and the picture
+ * comes in blurred, so that no detail finer than the brush comes with it.
+ *
+ * On WebGL a pass turns the picture over when it draws into a texture of our
+ * own rather than one of the graph's, and HistoryLoadPass doesn't, so it has
+ * to be turned back here or each frame would paint over the last one's
+ * reflection.
  */
 const SAVE: EffectFragment = {
-  gpu: passthroughFragment.gpu,
+  gpu: /* wgsl */ `
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+  let paint = sampleColor(uv).rgb;
+  let picture = sampleColor2(uv).rgb;
+  let gap = sqrt(max(paint, vec3<f32>(0.0)) / (1.0 + max(paint, vec3<f32>(0.0)) * 0.45))
+    - sqrt(max(picture, vec3<f32>(0.0)) / (1.0 + max(picture, vec3<f32>(0.0)) * 0.45));
+  let stray = smoothstep(0.1, 0.28, length(gap * vec3<f32>(0.62, 0.82, 0.46)));
+  // Slower where the picture is the brighter, or a spark passing would draw its own path.
+  let pace = mix(0.03, 0.18, smoothstep(-0.05, 0.05, dot(gap, vec3<f32>(0.333))));
+  return vec4<f32>(mix(paint, picture, stray * pace), 1.0);
+}
+`,
   gl: /* glsl */ `
 vec4 effect(vec2 uv) {
-  return sampleColor(vec2(uv.x, mix(uv.y, 1.0 - uv.y, uFxTexel.z)));
+  vec2 at = vec2(uv.x, mix(uv.y, 1.0 - uv.y, uFxTexel.z));
+  vec3 paint = sampleColor(at).rgb;
+  vec3 picture = sampleColor2(at).rgb;
+  vec3 gap = sqrt(max(paint, vec3(0.0)) / (1.0 + max(paint, vec3(0.0)) * 0.45))
+    - sqrt(max(picture, vec3(0.0)) / (1.0 + max(picture, vec3(0.0)) * 0.45));
+  float stray = smoothstep(0.1, 0.28, length(gap * vec3(0.62, 0.82, 0.46)));
+  // Slower where the picture is the brighter, or a spark passing would draw its own path.
+  float pace = mix(0.03, 0.18, smoothstep(-0.05, 0.05, dot(gap, vec3(0.333))));
+  return vec4(mix(paint, picture, stray * pace), 1.0);
 }
 `,
 };
@@ -604,10 +629,6 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   if (brushMix < 0.999) {
     light = mix(sampleColor(uv).rgb, canvas.rgb, brushMix);
   }
-
-  // The party, where the eye goes, shows a little of its true form through the paint.
-  let party = 1.0 - smoothstep(1.2, 4.5, abs(linearDepth(sampleDepth(uv)) - fx.uTone.y));
-  light = mix(light, sampleColor(uv).rgb, party * fx.uPaint.w);
 
   // Lines in burnt umber, not black, so that they belong to the paint.
   light *= mix(vec3<f32>(1.0), vec3<f32>(0.3, 0.22, 0.24), contour(uv) * fx.uWidths.w * brushMix);
@@ -702,10 +723,6 @@ vec4 effect(vec2 uv) {
 
   vec4 canvas = sampleColor2(uv);
   vec3 light = brushMix < 0.999 ? mix(sampleColor(uv).rgb, canvas.rgb, brushMix) : canvas.rgb;
-
-  // The party, where the eye goes, shows a little of its true form through the paint.
-  float party = 1.0 - smoothstep(1.2, 4.5, abs(linearDepth(sampleDepth(uv)) - uTone.y));
-  light = mix(light, sampleColor(uv).rgb, party * uPaint.w);
 
   // Lines in burnt umber, not black, so that they belong to the paint.
   light *= mix(vec3(1.0), vec3(0.3, 0.22, 0.24), contour(uv) * uWidths.w * brushMix);
@@ -889,19 +906,8 @@ export default class PainterlyEffect extends PostEffect {
     };
   }
 
-  /** Sets how far the paint stands up from the canvas, how strongly contours are drawn in, how far the canvas's weave shows, and how much of the party's true form shows through the paint. */
-  setSurface({
-    relief,
-    lineWork,
-    grain,
-    clarity,
-  }: {
-    relief: number;
-    lineWork: number;
-    grain: number;
-    clarity: number;
-  }) {
-    this.writeLane(this.uniforms, "uPaint", 3, Math.max(0, Math.min(1, clarity)));
+  /** Sets how far the paint stands up from the canvas, how strongly contours are drawn in, and how far the canvas's weave shows. */
+  setSurface({ relief, lineWork, grain }: { relief: number; lineWork: number; grain: number }) {
     this.writeLane(this.uniforms, "uCells", 3, Math.max(0, relief));
     this.writeLane(this.uniforms, "uWidths", 3, Math.max(0, Math.min(1, lineWork)));
     this.writeLane(this.uniforms, "uPaint", 1, Math.max(0, grain));
@@ -1127,7 +1133,7 @@ export default class PainterlyEffect extends PostEffect {
         renderer: io.renderer,
         label: "painterly:save",
         fragment: SAVE,
-        reads: { color: canvasNext },
+        reads: { color: canvasNext, color2: kawaseHalf },
         writes: canvasStore,
       }),
     );

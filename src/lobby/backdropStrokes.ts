@@ -261,11 +261,12 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   var place = 1.0;
   if (grid == 0) {
     // Once there is a painting, the broad brush keeps off its details.
-    place = select(1.0 - 0.95 * max(smoothstep(0.12, 0.45, detail), close), 1.0, fx.uStyle.y < 0.5 || fx.uStyle.w < 0.6);
+    place = select(1.0 - 0.95 * max(smoothstep(0.12, 0.45, detail), close * 0.85), 1.0, fx.uStyle.y < 0.5 || fx.uStyle.w < 0.6);
   } else if (grid == 1) {
-    place = mix(0.4, 1.0, max(smoothstep(0.03, 0.3, detail), close * 0.75));
+    place = mix(0.4, 1.0, max(smoothstep(0.03, 0.3, detail), close));
   } else {
-    place = fx.uRefresh.z * max(smoothstep(0.1, 0.42, detail) * mix(0.5, 1.0, close), close * (0.3 + 0.5 * smoothstep(0.02, 0.15, detail)));
+    // The party are painted too: fine strokes only pick out what the middle brush can't say.
+    place = fx.uRefresh.z * max(smoothstep(0.1, 0.42, detail) * mix(0.6, 0.32, close), close * 0.1);
   }
   if (hash21(id + salt * 3.1 + vec2<f32>(5.3, 71.9)) > place) {
     return none;
@@ -454,11 +455,12 @@ vec4 effect(vec2 uv) {
   float place = 1.0;
   if (grid == 0) {
     // Once there is a painting, the broad brush keeps off its details.
-    place = uStyle.y < 0.5 || uStyle.w < 0.6 ? 1.0 : 1.0 - 0.95 * max(smoothstep(0.12, 0.45, detail), close);
+    place = uStyle.y < 0.5 || uStyle.w < 0.6 ? 1.0 : 1.0 - 0.95 * max(smoothstep(0.12, 0.45, detail), close * 0.85);
   } else if (grid == 1) {
-    place = mix(0.4, 1.0, max(smoothstep(0.03, 0.3, detail), close * 0.75));
+    place = mix(0.4, 1.0, max(smoothstep(0.03, 0.3, detail), close));
   } else {
-    place = uRefresh.z * max(smoothstep(0.1, 0.42, detail) * mix(0.5, 1.0, close), close * (0.3 + 0.5 * smoothstep(0.02, 0.15, detail)));
+    // The party are painted too: fine strokes only pick out what the middle brush can't say.
+    place = uRefresh.z * max(smoothstep(0.1, 0.42, detail) * mix(0.6, 0.32, close), close * 0.1);
   }
   if (hash21(id + salt * 3.1 + vec2(5.3, 71.9)) > place) {
     return none;

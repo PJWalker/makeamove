@@ -74,12 +74,12 @@ function woodlandStream(
   const stream = d.flowingPiece([0, 0, 0], {
     speed: 1.05,
     scale: 0.95,
-    shimmer: hour === "night" ? 0.42 : 0.68,
+    shimmer: 0.36,
     glint: waterGlint,
     emissive: 0.05,
     waveAmp: 0.022,
     chop: 0.72,
-    foam: 0.24,
+    foam: 0.1,
   });
   const streamDepth = 58;
   const waterRibbon = plane({
@@ -95,16 +95,16 @@ function woodlandStream(
       const half = brookWidth(z) * 1.15;
       const cx = brook(z) + x * half * 2;
       const bed = height(brook(z), z);
-      return [cx, bed + 0.34, z];
+      return [cx, bed + 0.3 + Math.sin(z * 2.3) * Math.abs(x) * 0.05, z];
     })
     .computeNormals();
   stream.glow(waterRibbon, (at) => {
     const ripple = fbm(at[0] * 1.5, at[2] * 0.6, knoll + 5);
     const half = brookWidth(at[2]);
     const bank = Math.min(1, Math.abs(at[0] - brook(at[2])) / Math.max(0.5, half));
-    const foam = Math.max(0, bank - 0.68) * 2.4 * (0.45 + ripple * 0.85);
-    const body = blend(waterDeep, waterGlint, Math.max(0, ripple - 0.32) * 1.1 + bank * 0.28);
-    return blend(body, waterFoam, Math.min(0.85, foam));
+    const foam = Math.max(0, bank - 0.8) * 2 * (0.45 + ripple * 0.85);
+    const body = blend(waterDeep, waterGlint, Math.max(0, ripple - 0.32) * 1.1 + bank * 0.1);
+    return blend(body, waterFoam, Math.min(0.5, foam));
   });
   // Naturalistic rocky shorelines: mossy boulders, river cobble clusters, and waterside reeds along both banks.
   const cobble = linear("#6c6864");

@@ -102,7 +102,6 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
       { key: "relief", label: "Paint relief", min: 0, max: 3, step: 0.05, format: fmt2 },
       { key: "lineWork", label: "Drawn contours", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "canvasGrain", label: "Canvas weave", min: 0, max: 2, step: 0.05, format: fmt2 },
-      { key: "partyClarity", label: "Party clarity", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "repaintDelta", label: "Repaint ΔE", min: 0.02, max: 0.3, step: 0.005, format: fmt3 },
       {
         key: "paintInSeconds",

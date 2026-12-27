@@ -81,8 +81,6 @@ export interface BackdropParams {
   lineWork: number;
   /** How far the canvas's weave shows through. */
   canvasGrain: number;
-  /** How much of the party's true form shows through the paint. */
-  partyClarity: number;
   repaintDelta: number;
   paintInSeconds: number;
   guideBlur: number;
@@ -111,7 +109,7 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
 
   debugView: "final",
   brushStrength: 1,
-  strokeMin: 2,
+  strokeMin: 2.5,
   strokeMax: 14,
   strokeLength: 6,
   curveSegments: 10,
@@ -123,7 +121,6 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   relief: 1,
   lineWork: 0.5,
   canvasGrain: 0.5,
-  partyClarity: 0.4,
   repaintDelta: 0.045,
   paintInSeconds: 1,
   guideBlur: 0.7,

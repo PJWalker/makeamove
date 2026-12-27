@@ -186,7 +186,6 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams): 
     relief: params.relief,
     lineWork: params.lineWork,
     grain: params.canvasGrain,
-    clarity: params.partyClarity,
   });
   grade.painterly.setStrokeShape({
     regionBend: params.regionBend,
