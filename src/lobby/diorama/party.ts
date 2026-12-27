@@ -1,15 +1,16 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import flightPlan from "../wispFlight";
 import { icosahedron } from "./polyhedra";
-import { box, capsule, cone, cylinder, sphere } from "./solids";
+import { box, capsule, cylinder, sphere } from "./solids";
 import { colourLight } from "./diorama";
 import type { Diorama } from "./diorama";
 import { flame, halo, TORCHLIGHT } from "./fire";
 import { blend, linear, shade } from "./kit";
 import type { Vec3 } from "./kit";
 import { add, sub } from "./vec";
-import { alive, DARK_LEATHER, LEATHER } from "./gear";
+import { alive, LEATHER } from "./gear";
 import type { Hold } from "./gear";
+import dog from "./dog";
 import dwarf from "./dwarf";
 import ranger from "./ranger";
 import warrior from "./warrior";
@@ -22,7 +23,7 @@ import wizard from "./wizard";
  * packs) to look like they've a long way still to go. Depending on the scene
  * and seed they advance in a staggered column, huddle to plan their move,
  * spread abreast along a ridge or dock, or pause round a campfire — sometimes
- * as a smaller scouting trio, and sometimes with a loyal hound or perched owl.
+ * as a smaller scouting trio, and sometimes with a loyal dog or perched owl.
  */
 
 export type Formation = "camp" | "column" | "huddle" | "line";
@@ -139,59 +140,6 @@ function campfire(d: Diorama, at: Vec3) {
       turn: [0, yaw + 0.4, 0],
     });
   }
-}
-
-/** A loyal camp hound standing alert beside the party, wagging its tail. */
-function hound(d: Diorama, at: Vec3, yaw: number) {
-  const piece = d.piece(at);
-  piece.body.rotation.y = yaw;
-  alive(piece);
-  const fur = d.pick([linear("#6a4a32"), linear("#3a3438"), linear("#9a764c")]);
-  piece.solid(capsule({ radius: 0.14, length: 0.44, capSegments: 6, radialSegments: 12 }), fur, {
-    at: [0, 0.42, 0],
-    turn: [Math.PI / 2, 0, 0],
-    size: [0.95, 1, 1.1],
-  });
-  for (const sx of [-0.08, 0.08]) {
-    for (const sz of [-0.18, 0.18]) {
-      piece.solid(
-        cylinder({ radiusTop: 0.032, radiusBottom: 0.025, height: 0.36, radialSegments: 6 }),
-        shade(fur, -0.15),
-        {
-          at: [sx, 0.18, sz],
-        },
-      );
-    }
-  }
-  const head = piece.part([0, 0.56, -0.26]);
-  head.solid(sphere({ radius: 0.11, widthSegments: 10, heightSegments: 8 }), fur, {
-    size: [0.92, 0.95, 1.25],
-  });
-  head.solid(cone({ radius: 0.04, height: 0.12, radialSegments: 5 }), shade(fur, -0.25), {
-    at: [-0.07, 0.1, 0.02],
-    turn: [0.1, 0, 0.25],
-  });
-  head.solid(cone({ radius: 0.04, height: 0.12, radialSegments: 5 }), shade(fur, -0.25), {
-    at: [0.07, 0.1, 0.02],
-    turn: [0.1, 0, -0.25],
-  });
-  head.solid(sphere({ radius: 0.045, widthSegments: 8, heightSegments: 6 }), DARK_LEATHER, {
-    at: [0, -0.02, -0.14],
-  });
-  const tail = piece.part([0, 0.46, 0.25]);
-  tail.solid(
-    cylinder({ radiusTop: 0.018, radiusBottom: 0.03, height: 0.28, radialSegments: 5 }),
-    fur,
-    {
-      at: [0, 0.12, 0.06],
-      turn: [0.55, 0, 0],
-    },
-  );
-  const phase = d.between(0, 6);
-  d.onPose((seconds) => {
-    tail.body.rotation.z = Math.sin(seconds * 5.2 + phase) * 0.32;
-    head.body.rotation.y = Math.sin(seconds * 0.7 + phase) * 0.26;
-  });
 }
 
 /** A perched owl on a nearby post or rock, turning its head watchfully. */
@@ -315,6 +263,23 @@ function arrange(
   return { spots, yaws };
 }
 
+/** Beside whichever of the party, and on whichever side, leaves a dog most in view: nobody before it, and about as far off as the second nearest, as the nearest may be half out of the picture. */
+function besideParty(spots: readonly Vec3[], safeX: (x: number, z: number) => number) {
+  const [nearest = 0, second = nearest] = spots.map((at) => at[2]).toSorted((a, b) => b - a);
+  let best = { at: spots[0] ?? ([0, 0, 0] as Vec3), score: -Infinity };
+  for (const [x, y, z] of spots) {
+    for (const side of [-1, 1]) {
+      const across = safeX(x + side * 0.95, z);
+      const clear = spots.map((other) =>
+        Math.hypot(other[0] - across, Math.min(0, other[2] - z + 0.2)),
+      );
+      const score = Math.min(1.1, ...clear) - Math.abs(second - z) * 0.2;
+      if (score > best.score) best = { at: [across, y, z], score };
+    }
+  }
+  return best.at;
+}
+
 function addCompanion(
   d: Diorama,
   spots: readonly Vec3[],
@@ -335,9 +300,10 @@ function addCompanion(
   const side = clampX ? -outward : outward;
   const safeX = (x: number, z: number) => (clampX ? clampX(x, z) : x);
   if (companionRoll < 0.2) {
-    const hz = anchor[2] - 0.35;
-    const hx = safeX(anchor[0] + side * 0.85, hz);
-    hound(d, [hx, d.land?.height(hx, hz) ?? anchor[1], hz], d.between(-0.4, 0.4));
+    const [x, y, z] = besideParty(spots, safeX);
+    const middle = spots.reduce((sum, at) => sum + at[0], 0) / spots.length;
+    // Turned across the way, towards the party, so that it's seen from the side.
+    dog(d.piece([x, d.land?.height(x, z) ?? y, z]), (x < middle ? -1 : 1) * d.between(0.9, 1.4));
   } else if (allowOwl && companionRoll < 0.34 && formation !== "camp") {
     const oz = anchor[2] - 1.1;
     const ox = safeX(anchor[0] + side * 1.15, oz);
