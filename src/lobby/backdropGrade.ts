@@ -177,9 +177,18 @@ export function applyGradeParams(grade: BackdropGrade, params: BackdropParams): 
   grade.bloom.threshold = params.bloomThreshold;
   grade.bloom.radius = params.bloomRadius;
   grade.painterly.setBrushStrength(params.brushStrength);
-  grade.painterly.setStrokeRange(params.strokeMin, params.strokeMax);
+  grade.painterly.setBrushes({
+    least: params.strokeMin,
+    most: params.strokeMax,
+    length: params.strokeLength,
+  });
+  grade.painterly.setSurface({
+    relief: params.relief,
+    lineWork: params.lineWork,
+    grain: params.canvasGrain,
+    clarity: params.partyClarity,
+  });
   grade.painterly.setStrokeShape({
-    strokeLength: params.strokeLength,
     regionBend: params.regionBend,
     strokeLaziness: params.strokeLaziness,
     colourTolerance: params.colourTolerance,

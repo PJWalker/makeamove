@@ -75,6 +75,14 @@ export interface BackdropParams {
   colourTolerance: number;
   detailMix: number;
   edgeSoftness: number;
+  /** How far the paint stands up from the canvas and catches the light. */
+  relief: number;
+  /** How strongly contours are drawn in. */
+  lineWork: number;
+  /** How far the canvas's weave shows through. */
+  canvasGrain: number;
+  /** How much of the party's true form shows through the paint. */
+  partyClarity: number;
   repaintDelta: number;
   paintInSeconds: number;
   guideBlur: number;
@@ -104,18 +112,22 @@ export const DEFAULT_BACKDROP_PARAMS: Readonly<BackdropParams> = {
   debugView: "final",
   brushStrength: 1,
   strokeMin: 2,
-  strokeMax: 10,
-  strokeLength: 4.5,
-  curveSegments: 6,
+  strokeMax: 14,
+  strokeLength: 6,
+  curveSegments: 10,
   regionBend: 18,
   strokeLaziness: 0.15,
   colourTolerance: 0.11,
   detailMix: 1,
-  edgeSoftness: 1,
+  edgeSoftness: 0.5,
+  relief: 1,
+  lineWork: 0.5,
+  canvasGrain: 0.5,
+  partyClarity: 0.4,
   repaintDelta: 0.045,
   paintInSeconds: 1,
   guideBlur: 0.7,
-  colorBreak: 5,
+  colorBreak: 1.2,
   saturationBoost: 0.12,
   vignette: 1,
 
