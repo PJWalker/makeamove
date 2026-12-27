@@ -287,7 +287,8 @@ test("quick dice clicked while a roll tumbles become a roll of their own", async
   await expect(page.locator(".pending-roll .roll-formula")).toHaveText("1d8");
   await expect(page.locator(".chat-log .roll-card")).toHaveCount(2);
   await expect(page.locator(".pending-roll")).toHaveCount(0);
-  await expect(page.locator(".chat-log .roll-formula")).toHaveText(["1d6", "1d8"]);
+  await expect(page.locator(".chat-log .roll-formula").first()).toHaveText("1d6");
+  await expect(page.locator(".chat-log .roll-formula").last()).toHaveText("1d8");
 }, 30000);
 
 test("using a move asks for its stat and posts the result to chat", async ({ page }) => {
