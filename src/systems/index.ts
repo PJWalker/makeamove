@@ -4,6 +4,7 @@ import dungeonWorld2 from "./dungeon-world-2";
 import { bladesInTheDark } from "./blades-in-the-dark";
 import { dnd55e } from "./dnd55e";
 import triangleAgency from "./triangle-agency";
+import masks from "./masks";
 
 /** The system for campaigns that don't say which they play. */
 export const NO_SYSTEM_ID = "none";
@@ -131,6 +132,7 @@ defineSystem(dungeonWorld2);
 defineSystem(bladesInTheDark);
 defineSystem(dnd55e);
 defineSystem(triangleAgency);
+defineSystem(masks);
 defineSystem(noSystem);
 
 /** The system with this id; the default system for campaigns that don't say. */
