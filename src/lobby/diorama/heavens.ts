@@ -35,8 +35,8 @@ fn skyGlow(r: f32, kind: f32) -> f32 {
   return glow * step(0.5, kind) * mix(1.0, 0.62, step(1.5, kind) * step(kind, 2.5));
 }
 // The disc itself: its light, and how much it covers.
-fn skyDisc(from: vec2<f32>, kind: f32, tone: vec3<f32>, glow: vec3<f32>, marks: vec2<f32>) -> vec4<f32> {
-  let r = length(from);
+fn skyDisc(apart: vec2<f32>, kind: f32, tone: vec3<f32>, glow: vec3<f32>, marks: vec2<f32>) -> vec4<f32> {
+  let r = length(apart);
   let inside = smoothstep(1.03, 0.97, r) * step(0.5, kind);
   let limb = sqrt(max(1.0 - r * r, 0.0));
   let seas = smoothstep(0.42, 0.68, marks.x) * 0.62 + (marks.y - 0.5) * 0.4;
@@ -47,8 +47,8 @@ fn skyDisc(from: vec2<f32>, kind: f32, tone: vec3<f32>, glow: vec3<f32>, marks: 
   return vec4<f32>(face, inside);
 }
 // An eclipse's corona, streaming out in rays.
-fn skyCorona(from: vec2<f32>, kind: f32, streams: f32) -> f32 {
-  let r = length(from);
+fn skyCorona(apart: vec2<f32>, kind: f32, streams: f32) -> f32 {
+  let r = length(apart);
   let ring = exp(-abs(r - 1.02) * 16.0) * 2.6;
   let rays = pow(max(streams, 0.0), 2.2) * 2.8 * exp(-max(r - 1.0, 0.0) * 0.95);
   return (ring + rays) * step(0.94, r) * step(2.5, kind);
@@ -65,8 +65,8 @@ float skyGlow(float r, float kind) {
   float glow = 0.8 * exp(-outside * 0.95) + 0.34 * exp(-outside * 0.24) + 0.13 * exp(-outside * 0.07);
   return glow * step(0.5, kind) * mix(1.0, 0.62, step(1.5, kind) * step(kind, 2.5));
 }
-vec4 skyDisc(vec2 from, float kind, vec3 tone, vec3 glow, vec2 marks) {
-  float r = length(from);
+vec4 skyDisc(vec2 apart, float kind, vec3 tone, vec3 glow, vec2 marks) {
+  float r = length(apart);
   float inside = smoothstep(1.03, 0.97, r) * step(0.5, kind);
   float limb = sqrt(max(1.0 - r * r, 0.0));
   float seas = smoothstep(0.42, 0.68, marks.x) * 0.62 + (marks.y - 0.5) * 0.4;
@@ -76,8 +76,8 @@ vec4 skyDisc(vec2 from, float kind, vec3 tone, vec3 glow, vec2 marks) {
   vec3 face = mix(mix(sun, moon, step(1.5, kind)), dark, step(2.5, kind));
   return vec4(face, inside);
 }
-float skyCorona(vec2 from, float kind, float streams) {
-  float r = length(from);
+float skyCorona(vec2 apart, float kind, float streams) {
+  float r = length(apart);
   float ring = exp(-abs(r - 1.02) * 16.0) * 2.6;
   float rays = pow(max(streams, 0.0), 2.2) * 2.8 * exp(-max(r - 1.0, 0.0) * 0.95);
   return (ring + rays) * step(0.94, r) * step(2.5, kind);

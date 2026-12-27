@@ -428,7 +428,7 @@ export default function cave(d: Diorama, seed: string) {
     radius: 0.034,
   });
   d.lightAt = [path(beyond) - obSide * 2.3, 1.6, beyond];
-  d.beams = { strength: 0.9, within: true };
+  d.beams = { strength: 0.5, within: true };
   // Seen from off to one side, what lies ahead on the opposite third.
   d.aside = [0.2, 1.3];
   d.above = [0.9, 1.7];
