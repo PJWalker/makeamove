@@ -528,7 +528,13 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
   let picture = sampleColor2(uv).rgb;
   let gap = sqrt(max(paint, vec3<f32>(0.0)) / (1.0 + max(paint, vec3<f32>(0.0)) * 0.45))
     - sqrt(max(picture, vec3<f32>(0.0)) / (1.0 + max(picture, vec3<f32>(0.0)) * 0.45));
-  let stray = smoothstep(0.1, 0.28, length(gap * vec3<f32>(0.62, 0.82, 0.46)));
+  // A wrong hue shows more than a wrong tone, except on the party, whose own trimmings are meant to be brushed over.
+  let hue = gap - vec3<f32>(dot(gap, vec3<f32>(0.333)));
+  let scenery = smoothstep(1.5, 5.0, abs(linearDepth(sampleDepth(uv)) - fx.uTone.y));
+  let stray = max(
+    smoothstep(0.1, 0.28, length(gap * vec3<f32>(0.62, 0.82, 0.46))),
+    smoothstep(0.035, 0.13, length(hue)) * scenery,
+  );
   // Slower where the picture is the brighter, or a spark passing would draw its own path.
   let pace = mix(0.03, 0.18, smoothstep(-0.05, 0.05, dot(gap, vec3<f32>(0.333))));
   return vec4<f32>(mix(paint, picture, stray * pace), 1.0);
@@ -541,7 +547,13 @@ vec4 effect(vec2 uv) {
   vec3 picture = sampleColor2(at).rgb;
   vec3 gap = sqrt(max(paint, vec3(0.0)) / (1.0 + max(paint, vec3(0.0)) * 0.45))
     - sqrt(max(picture, vec3(0.0)) / (1.0 + max(picture, vec3(0.0)) * 0.45));
-  float stray = smoothstep(0.1, 0.28, length(gap * vec3(0.62, 0.82, 0.46)));
+  // A wrong hue shows more than a wrong tone, except on the party, whose own trimmings are meant to be brushed over.
+  vec3 hue = gap - vec3(dot(gap, vec3(0.333)));
+  float scenery = smoothstep(1.5, 5.0, abs(linearDepth(sampleDepth(at)) - uTone.y));
+  float stray = max(
+    smoothstep(0.1, 0.28, length(gap * vec3(0.62, 0.82, 0.46))),
+    smoothstep(0.035, 0.13, length(hue)) * scenery
+  );
   // Slower where the picture is the brighter, or a spark passing would draw its own path.
   float pace = mix(0.03, 0.18, smoothstep(-0.05, 0.05, dot(gap, vec3(0.333))));
   return vec4(mix(paint, picture, stray * pace), 1.0);
@@ -1133,7 +1145,8 @@ export default class PainterlyEffect extends PostEffect {
         renderer: io.renderer,
         label: "painterly:save",
         fragment: SAVE,
-        reads: { color: canvasNext, color2: kawaseHalf },
+        uniforms: this.uniforms,
+        reads: { color: canvasNext, color2: kawaseHalf, depth: graph.sceneDepth },
         writes: canvasStore,
       }),
     );
