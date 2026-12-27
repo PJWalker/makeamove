@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { canEdit, getCharacter, listCharacters, systemOf } from "../features/characters/api";
 import {
+  influencersOf,
   relationshipNotes,
   relationshipsOf,
   relationshipWeb,
@@ -15,7 +16,7 @@ import type { Relationship } from "../features/characters/relationships";
 import type { CharacterView } from "../features/characters/types";
 import type { Campaign } from "../campaign/campaign";
 import { useQuery } from "../ui/useQuery";
-import CommitInput from "../ui/CommitInput";
+import { CommitTextArea } from "../ui/CommitInput";
 import Button from "../ui/Button";
 import { IconDelete, IconExpand } from "../ui/icons";
 import Dialog from "../workspace/Dialog";
@@ -31,6 +32,7 @@ import {
   removeRelationship,
   setRelationship,
   setRelationshipDepth,
+  setRelationshipInfluence,
 } from "../workspace/commands/characters";
 import RelationshipWeb from "./RelationshipWeb";
 
@@ -47,11 +49,13 @@ export function RelationshipsSection({ campaign, c }: { campaign: Campaign; c: C
   const system = systemOf(campaign);
   const depth = system.relationshipDepth;
   const Extra = extensionOf(system).relationshipsExtra;
+  const suggested = system.relationshipPrompts?.(c);
   const { rels, others } = useRelationshipData(campaign, c.id);
+  const answered = new Set(rels.map((r) => r.prompt));
   const [open, setOpen] = useState<string | null>(null);
   const section = useRef<HTMLElement>(null);
   const add = useCallback(
-    (to: string) => {
+    (to: string, prompt?: string) => {
       const current = getCharacter(campaign, c.id);
       if (
         !current ||
@@ -61,7 +65,9 @@ export function RelationshipsSection({ campaign, c }: { campaign: Campaign; c: C
         relationshipsOf(campaign.characters, c.id).some((relationship) => relationship.to === to)
       )
         return false;
-      context.execute(setRelationship, { from: c.id, to, label: "" });
+      const name = getCharacter(campaign, to)?.name ?? "";
+      const label = prompt?.replaceAll(NAME_BLANK, () => name) ?? "";
+      context.execute(setRelationship, { from: c.id, to, label, prompt });
       setOpen(null);
       return true;
     },
@@ -82,6 +88,7 @@ export function RelationshipsSection({ campaign, c }: { campaign: Campaign; c: C
           Web
         </Button>
       </header>
+      {suggested?.advice && <p className="relationship-advice">{suggested.advice}</p>}
       {rels.length > 0 && (
         <ul className="relationships">
           {rels.map((r) => {
@@ -96,6 +103,10 @@ export function RelationshipsSection({ campaign, c }: { campaign: Campaign; c: C
                 other={other}
                 editable={editable}
                 depth={depth}
+                influence={system.relationshipInfluence ?? false}
+                onInfluenceChange={(influence) =>
+                  context.execute(setRelationshipInfluence, { from: c.id, to: r.to, influence })
+                }
                 expanded={open === r.to}
                 onOpenCharacter={() => {
                   context.links.openCharacter(other.id);
@@ -121,9 +132,50 @@ export function RelationshipsSection({ campaign, c }: { campaign: Campaign; c: C
           })}
         </ul>
       )}
+      {system.relationshipInfluence && <InfluencedBy campaign={campaign} c={c} />}
       {Extra && <Extra campaign={campaign} c={c} editable={editable} />}
+      {editable &&
+        suggested?.prompts.map((prompt) =>
+          answered.has(prompt) ? null : (
+            <div key={prompt} className="relationship-prompt">
+              <RelationshipPicker
+                campaign={campaign}
+                editable={editable}
+                targets={others}
+                label={`Who fits: ${prompt}`}
+                onAdd={(to) => add(to, prompt)}
+              />
+              <textarea
+                className="input commit-area"
+                aria-hidden="true"
+                tabIndex={-1}
+                rows={1}
+                readOnly
+                placeholder={prompt}
+              />
+            </div>
+          ),
+        )}
       <RelationshipPicker campaign={campaign} editable={editable} targets={others} onAdd={add} />
     </section>
+  );
+}
+
+/** Where a prompt leaves room for the other character's name. */
+const NAME_BLANK = "___";
+
+/** Who has Influence over this character, as their own sheets record it. */
+function InfluencedBy({ campaign, c }: { campaign: Campaign; c: CharacterView }) {
+  const names = useQuery(campaign.characters, () =>
+    influencersOf(campaign.characters, c.id)
+      .flatMap((id) => getCharacter(campaign, id)?.name ?? [])
+      .join(", "),
+  );
+  if (!names) return null;
+  return (
+    <p className="relationship-advice">
+      <strong>Influence over you:</strong> {names}
+    </p>
   );
 }
 
@@ -175,9 +227,11 @@ function RelationshipRow({
   other,
   editable,
   depth,
+  influence,
   expanded,
   onOpenCharacter,
   onLabelChange,
+  onInfluenceChange,
   onDepthChange,
   onToggleNotes,
   onRemove,
@@ -188,20 +242,25 @@ function RelationshipRow({
   other: CharacterView;
   editable: boolean;
   depth: { label: string; max: number } | undefined;
+  /** Whether the system tracks Influence. */
+  influence: boolean;
   expanded: boolean;
   onOpenCharacter: () => void;
   onLabelChange: (label: string) => void;
+  onInfluenceChange: (influence: boolean) => void;
   onDepthChange: (depth: number) => void;
   onToggleNotes: () => void;
   onRemove: () => void;
 }) {
   return (
     <li className="relationship">
-      <div className={`relationship-row${depth ? " has-depth" : ""}`}>
+      <div
+        className={`relationship-row${depth ? " has-depth" : ""}${influence ? " has-influence" : ""}`}
+      >
         <button type="button" className="relationship-name" onClick={onOpenCharacter}>
           {other.name}
         </button>
-        <CommitInput
+        <CommitTextArea
           aria-label={`How ${c.name} sees ${other.name}`}
           placeholder="Trusts, owes, fears…"
           value={relationship.label}
@@ -217,6 +276,23 @@ function RelationshipRow({
             editable={editable}
             onChange={onDepthChange}
           />
+        )}
+        {influence && (
+          <label
+            className="check-option"
+            title={`Whether ${c.name} has Influence over ${other.name}`}
+          >
+            <input
+              type="checkbox"
+              checked={relationship.influence ?? false}
+              disabled={!editable}
+              aria-label={`Influence over ${other.name}`}
+              onChange={(event) => {
+                onInfluenceChange(event.currentTarget.checked);
+              }}
+            />
+            Influence
+          </label>
         )}
         <Button
           variant="icon"
@@ -284,10 +360,12 @@ function RelationshipPicker({
   campaign,
   editable,
   targets,
+  label = "Add a relationship",
   onAdd,
 }: {
   campaign: Campaign;
   editable: boolean;
+  label?: string;
   targets: ReturnType<typeof characterLinkTargets>;
   onAdd: (id: string) => boolean;
 }) {
@@ -297,6 +375,7 @@ function RelationshipPicker({
     <>
       <RelationshipPickerInput
         editable={editable}
+        label={label}
         input={picker.input}
         listId={picker.listId}
         expanded={picker.expanded}
@@ -404,6 +483,7 @@ function useRelationshipPicker(
 
 function RelationshipPickerInput({
   editable,
+  label,
   input,
   listId,
   expanded,
@@ -415,6 +495,7 @@ function RelationshipPickerInput({
   onKeyDown,
 }: {
   editable: boolean;
+  label: string;
   input: RefObject<HTMLInputElement | null>;
   listId: string;
   expanded: boolean;
@@ -432,7 +513,7 @@ function RelationshipPickerInput({
           ref={input}
           type="text"
           role="combobox"
-          aria-label="Add a relationship"
+          aria-label={label}
           aria-autocomplete="list"
           aria-expanded={expanded}
           aria-controls={expanded ? listId : undefined}

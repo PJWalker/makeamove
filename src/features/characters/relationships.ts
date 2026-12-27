@@ -14,6 +14,10 @@ export interface Relationship {
   label: string;
   /** How deep it runs, for systems that rate relationships (see GameSystem.relationshipDepth). */
   depth?: number;
+  /** Whether this character has Influence over them, for systems that track it. */
+  influence?: boolean;
+  /** The system's prompt it answers, if it was made from one. */
+  prompt?: string;
 }
 
 /** An arrow in the web: from one character to another. */
@@ -26,14 +30,37 @@ export const relationshipNotes = (to: string) => `rel:${to}`;
 
 export function relationshipsOf(characters: Characters, id: string): Relationship[] {
   return (characters.get(id)?.get("relationships")?.entries() ?? []).flatMap(([to, r]) =>
-    characters.has(to) ? [{ to, label: r.label, depth: r.depth ?? 0 }] : [],
+    characters.has(to) ? [{ to, ...r, depth: r.depth ?? 0 }] : [],
   );
 }
 
-export function setRelationship(characters: Characters, from: string, to: string, label: string) {
+/** Everyone who has Influence over a character. */
+export const influencersOf = (characters: Characters, id: string): string[] =>
+  characters
+    .entries()
+    .flatMap(([from, m]) => (m.get("relationships")?.get(id)?.influence ? [from] : []));
+
+export function setRelationship(
+  characters: Characters,
+  from: string,
+  to: string,
+  label: string,
+  prompt?: string,
+) {
   if (from === to) return;
   const rel = characters.get(from)?.ensure("relationships");
-  rel?.set(to, { label, depth: rel.get(to)?.depth ?? 0 });
+  rel?.set(to, { depth: 0, ...rel.get(to), label, ...(prompt === undefined ? {} : { prompt }) });
+}
+
+/** Record whether a character has Influence over someone they have a relationship with. */
+export function setRelationshipInfluence(
+  characters: Characters,
+  { from, to }: { from: string; to: string },
+  influence: boolean,
+) {
+  const rel = characters.get(from)?.get("relationships");
+  const current = rel?.get(to);
+  if (current) rel?.set(to, { ...current, influence });
 }
 
 /** Set a relationship's depth, from 0 to the system's maximum. */

@@ -1,3 +1,4 @@
+import slug from "../../lib/slug";
 import type { ActionDef, ItemDef, LibraryLayoutCollection, LibraryNode } from "../types";
 import { PATHS } from "./rulebook";
 import { CLASS_STARTING } from "./startingOptions";
@@ -16,12 +17,6 @@ interface ClassInfo {
   hp: number;
   description: string;
 }
-
-const slug = (text: string) =>
-  text
-    .toLowerCase()
-    .replaceAll(/[^\da-z]+/g, "-")
-    .replaceAll(/^-|-$/g, "");
 
 /** The advancements, one entry for each kind of choice; level-up offers the specific ones. */
 const ADVANCEMENTS: { name: string; text: string; note: string }[] = [

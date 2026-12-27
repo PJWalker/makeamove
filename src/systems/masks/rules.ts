@@ -12,52 +12,29 @@ export const MAX_POTENTIAL = 5;
 export const MAJOR_ADVANCE_THRESHOLD = 5;
 export const MAX_PC_CONDITIONS = 5;
 
-export interface LabelShiftInput {
-  upValue: number;
-  downValue: number;
-  upLocked: boolean;
-  downLocked: boolean;
-  sameLabel: boolean;
+export interface LabelShift {
+  /** The Label's value. */
+  value: number;
+  /** How many more shifts up than down the character has made: Labels shift in pairs. */
+  balance: number;
 }
 
-export interface LabelShiftResult {
-  ok: boolean;
-  upValue: number;
-  downValue: number;
-  markCondition: boolean;
-}
-
-export function shiftLabel(input: LabelShiftInput): LabelShiftResult {
+/** Shift a Label one step. A locked Label, or one already at the end of the track, stays put. */
+export function shiftLabel(now: LabelShift, up: boolean, locked: boolean): LabelShift {
   //@ verify
-  //@ requires input.upValue >= MIN_LABEL && input.upValue <= MAX_LABEL
-  //@ requires input.downValue >= MIN_LABEL && input.downValue <= MAX_LABEL
-  //@ ensures (input.sameLabel || input.upLocked || input.downLocked) ==> (!\result.ok && !\result.markCondition && \result.upValue === input.upValue && \result.downValue === input.downValue)
-  //@ ensures (!input.sameLabel && !input.upLocked && !input.downLocked && (input.upValue >= MAX_LABEL || input.downValue <= MIN_LABEL)) ==> (\result.ok && \result.markCondition && \result.upValue === input.upValue && \result.downValue === input.downValue)
-  //@ ensures (!input.sameLabel && !input.upLocked && !input.downLocked && input.upValue < MAX_LABEL && input.downValue > MIN_LABEL) ==> (\result.ok && !\result.markCondition && \result.upValue === input.upValue + 1 && \result.downValue === input.downValue - 1 && \result.upValue + \result.downValue === input.upValue + input.downValue)
-  //@ ensures \result.upValue >= MIN_LABEL && \result.upValue <= MAX_LABEL
-  //@ ensures \result.downValue >= MIN_LABEL && \result.downValue <= MAX_LABEL
-  if (input.sameLabel || input.upLocked || input.downLocked) {
-    return {
-      ok: false,
-      upValue: input.upValue,
-      downValue: input.downValue,
-      markCondition: false,
-    };
+  //@ requires now.value >= MIN_LABEL && now.value <= MAX_LABEL
+  //@ ensures \result.value >= MIN_LABEL && \result.value <= MAX_LABEL
+  //@ ensures \result.balance - now.balance === \result.value - now.value
+  //@ ensures locked ==> \result.value === now.value
+  //@ ensures (!locked && up && now.value < MAX_LABEL) ==> \result.value === now.value + 1
+  //@ ensures (!locked && !up && now.value > MIN_LABEL) ==> \result.value === now.value - 1
+  if (locked) return now;
+  if (up) {
+    if (now.value >= MAX_LABEL) return now;
+    return { value: now.value + 1, balance: now.balance + 1 };
   }
-  if (input.upValue >= MAX_LABEL || input.downValue <= MIN_LABEL) {
-    return {
-      ok: true,
-      upValue: input.upValue,
-      downValue: input.downValue,
-      markCondition: true,
-    };
-  }
-  return {
-    ok: true,
-    upValue: input.upValue + 1,
-    downValue: input.downValue - 1,
-    markCondition: false,
-  };
+  if (now.value <= MIN_LABEL) return now;
+  return { value: now.value - 1, balance: now.balance - 1 };
 }
 
 export function markPotential(current: number, by: number): number {

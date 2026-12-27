@@ -2,6 +2,8 @@ import type { RichText } from "../../data/richText";
 import type { ActionDef, CheckStep } from "../types";
 import type { LabelId } from "./playbooks";
 
+export type MoveCategory = "adult" | "basic" | "peripheral" | "playbook" | "team";
+
 export type Band = "miss" | "strong" | "weak";
 
 export interface MasksMove extends ActionDef {
@@ -11,7 +13,7 @@ export interface MasksMove extends ActionDef {
 export interface RollMoveSpec {
   id: string;
   name: string;
-  category: "adult" | "basic" | "peripheral" | "playbook";
+  category: MoveCategory;
   playbookId?: string;
   trigger: string;
   text: RichText;
@@ -51,7 +53,7 @@ export function rollMove(spec: RollMoveSpec): MasksMove {
 export interface TextMoveSpec {
   id: string;
   name: string;
-  category: "adult" | "basic" | "peripheral" | "playbook";
+  category: MoveCategory;
   playbookId?: string;
   trigger: string;
   text: RichText;

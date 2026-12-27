@@ -1,6 +1,12 @@
 import { md } from "../../macros/markdown.macro" with { type: "macro" };
 import type { LibraryLayoutCollection, ReferenceSectionDef } from "../types";
-import { ADULT_MOVES, BASIC_MOVES, PERIPHERAL_MOVES, movesForPlaybook } from "./moves";
+import {
+  ADULT_MOVES,
+  BASIC_MOVES,
+  PERIPHERAL_MOVES,
+  movesForPlaybook,
+  teamMovesFor,
+} from "./moves";
 import { PLAYBOOKS } from "./playbooks";
 
 /*
@@ -26,6 +32,11 @@ export const LIBRARY: LibraryLayoutCollection[] = [
           name: "Playbook moves",
           note: playbook.startingMovesNote,
           entries: movesForPlaybook(playbook.id).map((move) => ({ move: move.id })),
+        },
+        {
+          id: `${playbook.id}-team-moves`,
+          name: "Team moves",
+          entries: teamMovesFor(playbook.id).map((move) => ({ move: move.id })),
         },
       ],
     })),

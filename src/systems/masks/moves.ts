@@ -4,6 +4,7 @@ import { rollMove, textMove } from "./moveBuilders";
 import type { MasksMove } from "./moveBuilders";
 import PLAYBOOK_MOVES_A from "./playbookMovesA";
 import PLAYBOOK_MOVES_B from "./playbookMovesB";
+import TEAM_MOVES from "./teamMoves";
 
 /*
  * Basic Moves, Peripheral Moves, Adult Moves, and Playbook Moves for
@@ -14,6 +15,7 @@ export const ACTION_CATEGORIES: ActionCategory[] = [
   { id: "basic", label: "Basic moves" },
   { id: "peripheral", label: "Team & Influence", onHotbar: false },
   { id: "playbook", label: "Playbook moves" },
+  { id: "team", label: "Team moves", onHotbar: false },
   { id: "adult", label: "Adult moves", onHotbar: false },
 ];
 
@@ -319,7 +321,11 @@ export const ALL_MOVES: MasksMove[] = [
   ...PERIPHERAL_MOVES,
   ...ADULT_MOVES,
   ...PLAYBOOK_MOVES,
+  ...TEAM_MOVES,
 ];
 
 export const movesForPlaybook = (playbookId: string): MasksMove[] =>
   PLAYBOOK_MOVES.filter((m) => m.playbookId === playbookId);
+
+export const teamMovesFor = (playbookId: string): MasksMove[] =>
+  TEAM_MOVES.filter((m) => m.playbookId === playbookId);

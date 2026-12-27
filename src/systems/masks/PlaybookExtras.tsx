@@ -1,8 +1,12 @@
+import type { ReactNode } from "react";
 import { Counter } from "../../workspace/sheetParts";
 import { commaListOf, formatCommaList } from "../../lib/list";
+import { isString } from "../../lib/guards";
+import slug from "../../lib/slug";
 import { useCampaign } from "../../workspace/campaignContext";
 import { setData } from "../../workspace/commands/characters";
 import type useSheet from "../../workspace/sheetModel";
+import Checklist from "./Checklist";
 import { LABELS, playbookById } from "./playbooks";
 import {
   BEACON_DRIVES,
@@ -19,9 +23,6 @@ type Sheet = ReturnType<typeof useSheet>;
 const MAX_DOOM = 5;
 const MAX_BURN = 3;
 
-/** What a ticked item is saved as: the saved list is split at commas, so an item can't hold one. */
-const savedItem = (item: string): string => item.replaceAll(",", "");
-
 function ChecklistField({
   sheet,
   field,
@@ -30,39 +31,27 @@ function ChecklistField({
 }: {
   sheet: Sheet;
   field: string;
-  items: readonly string[];
+  items: readonly { id: string; label: ReactNode }[] | readonly string[];
   prefix?: string;
 }) {
   const context = useCampaign();
   const { c, editable } = sheet;
   const selected = new Set(commaListOf(c.data[field]));
-  const toggle = (value: string) => {
-    const next = new Set(selected);
-    if (next.has(value)) next.delete(value);
-    else next.add(value);
-    context.execute(setData, { id: c.id, key: field, value: formatCommaList([...next]) });
-  };
   return (
-    <ul className="masks-checklist">
-      {items.map((item) => (
-        <li key={item}>
-          <label>
-            <input
-              type="checkbox"
-              checked={selected.has(savedItem(item))}
-              disabled={!editable}
-              onChange={() => {
-                toggle(savedItem(item));
-              }}
-            />
-            <span>
-              {prefix}
-              {item}
-            </span>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <Checklist
+      // Kept by id, since some items have commas in them.
+      items={items.map((item) =>
+        isString(item) ? { id: slug(item), label: `${prefix}${item}` } : item,
+      )}
+      ticked={selected}
+      disabled={!editable}
+      onToggle={(id) => {
+        const next = new Set(selected);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        context.execute(setData, { id: c.id, key: field, value: formatCommaList([...next]) });
+      }}
+    />
   );
 }
 
@@ -79,13 +68,6 @@ function BeaconExtras({ sheet }: { sheet: Sheet }) {
 function BullExtras({ sheet }: { sheet: Sheet }) {
   const context = useCampaign();
   const { c, editable } = sheet;
-  const selectedRoles = new Set(commaListOf(c.data["bullRoles"]));
-  const toggleRole = (roleId: string) => {
-    const next = new Set(selectedRoles);
-    if (next.has(roleId)) next.delete(roleId);
-    else next.add(roleId);
-    context.execute(setData, { id: c.id, key: "bullRoles", value: formatCommaList([...next]) });
-  };
   return (
     <details className="masks-details" open>
       <summary>The Bull’s Heart</summary>
@@ -121,25 +103,18 @@ function BullExtras({ sheet }: { sheet: Sheet }) {
           />
         </label>
       </div>
-      <ul className="masks-checklist">
-        {BULL_HEART_ROLES.map((role) => (
-          <li key={role.id}>
-            <label>
-              <input
-                type="checkbox"
-                checked={selectedRoles.has(role.id)}
-                disabled={!editable}
-                onChange={() => {
-                  toggleRole(role.id);
-                }}
-              />
-              <span>
-                <strong>{role.name}:</strong> {role.text}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      <ChecklistField
+        sheet={sheet}
+        field="bullRoles"
+        items={BULL_HEART_ROLES.map((role) => ({
+          id: role.id,
+          label: (
+            <>
+              <strong>{role.name}:</strong> {role.text}
+            </>
+          ),
+        }))}
+      />
     </details>
   );
 }
@@ -369,16 +344,6 @@ function PlaybookExtrasSection({ sheet }: { sheet: Sheet }) {
             Moment of Truth unlocked
           </label>
         )}
-      </details>
-
-      <details className="masks-details">
-        <summary>Team Moves</summary>
-        <p>
-          <strong>Triumphant celebration:</strong> {playbook.teamMoves.celebration}
-        </p>
-        <p>
-          <strong>Vulnerability or weakness:</strong> {playbook.teamMoves.vulnerability}
-        </p>
       </details>
 
       <PlaybookSpecific playbookId={playbook.id} sheet={sheet} />

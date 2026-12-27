@@ -36,6 +36,8 @@ export interface MoveChoice {
   mode?: string | undefined;
   difficulty?: number | undefined;
   rollBonuses?: string[] | undefined;
+  /** Bonus tokens the character adds to the roll, by id. */
+  bonusTokens?: string[] | undefined;
   variant?: string | undefined;
   counterMessageId?: string | undefined;
 }
@@ -44,6 +46,8 @@ export interface MovePlan {
   formula: string;
   /** Modifiers the roll uses up, by id. */
   spends: string[];
+  /** Single-use bonus tokens the roll uses up, by id. */
+  spendsTokens: string[];
   resources: Spend[];
   rollValues: Record<string, number>;
 }
@@ -63,11 +67,13 @@ export function needsChoice(action: ActionDef): Ask | null {
   return checkOf(action)?.ask ?? null;
 }
 
-/** Whether using this action opens the roll dialog: it asks for something, or the system offers the character roll modes. */
+/** Whether using this action opens the roll dialog: it asks for something, the system offers the character roll modes, or they hold bonus tokens. */
 export function asksFirst(system: GameSystem, action: ActionDef, character?: CharacterView) {
   return (
     !!needsChoice(action) ||
-    (rollModesFor(system, action, character).length > 0 && !!checkOf(action))
+    (!!checkOf(action) &&
+      (rollModesFor(system, action, character).length > 0 ||
+        (character?.bonusTokens ?? []).length > 0))
   );
 }
 
@@ -182,12 +188,16 @@ export function planMove(
     formula += signed(value, m.label);
     if (m.until === "next-roll") spends.push(m.id);
   }
+  const chosenTokens = new Set(choice.bonusTokens ?? []);
+  const tokens = (c.bonusTokens ?? []).filter((token) => chosenTokens.has(token.id));
+  for (const token of tokens) formula += signed(token.value, token.label);
   if (choice.extra) formula += signed(choice.extra, "Bonus");
   const context = { stat, character: c, action, campaign, mode: choice.mode };
   formula = system.checkRoll?.(formula, context) ?? formula;
   return {
     formula,
     spends,
+    spendsTokens: tokens.flatMap((token) => (token.uses === "once" ? [token.id] : [])),
     resources: resourcesFor(action, variant?.costs ?? [], bonusCosts),
     rollValues,
   };
@@ -201,6 +211,8 @@ export interface MoveResult {
   suggestions: MoveSuggestion[];
   /** Modifiers the roll used up, to clear on the character. */
   spent: string[];
+  /** Bonus tokens the roll used up, to take from the character. */
+  spentTokens: string[];
   /** The targets, with each one's roll and whether it hit, for a check against targets. */
   targets?: MoveTarget[];
   save?: SaveRequest;
@@ -336,6 +348,7 @@ export function performMove(
       outcome: action.text,
       suggestions: offer(action.followUps ?? [], targets),
       spent: [],
+      spentTokens: [],
       ...(targets ? { targets } : {}),
       ...(save ? { save } : {}),
       ...sharedResult,
@@ -344,7 +357,7 @@ export function performMove(
   // Against targets: one roll each, read against that target's value.
   const targetDifficulty = check.difficulty?.kind === "target" ? check.difficulty : undefined;
   if (targetDifficulty && targets?.length) {
-    const { spends } = basePlan;
+    const { spends, spendsTokens } = basePlan;
     const rolled = targets.map((t): MoveTarget => {
       const plan = planMove(
         system,
@@ -386,6 +399,7 @@ export function performMove(
       outcome,
       suggestions: best ? offer(check.followUps?.[best] ?? [], landed) : [],
       spent: spends,
+      spentTokens: spendsTokens,
       ...sharedResult,
     };
   }
@@ -420,6 +434,7 @@ export function performMove(
     outcome: check.outcomes[result] ?? emptyRichText(),
     suggestions: offer(followUps, targets),
     spent: plan.spends,
+    spentTokens: plan.spendsTokens,
     ...sharedResult,
     ...(targets ? { targets } : {}),
   };

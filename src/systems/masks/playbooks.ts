@@ -12,12 +12,12 @@ export type { LabelId, PlaybookDef } from "./playbookOptions";
  * playbook-specific extras.
  */
 
-export const LABELS: readonly { id: LabelId; name: string; abbr: string }[] = [
-  { id: "danger", name: "Danger", abbr: "DGR" },
-  { id: "freak", name: "Freak", abbr: "FRK" },
-  { id: "savior", name: "Savior", abbr: "SVR" },
-  { id: "superior", name: "Superior", abbr: "SUP" },
-  { id: "mundane", name: "Mundane", abbr: "MND" },
+export const LABELS: readonly { id: LabelId; name: string }[] = [
+  { id: "danger", name: "Danger" },
+  { id: "freak", name: "Freak" },
+  { id: "savior", name: "Savior" },
+  { id: "superior", name: "Superior" },
+  { id: "mundane", name: "Mundane" },
 ];
 
 export type ConditionId = "afraid" | "angry" | "guilty" | "hopeless" | "insecure";
