@@ -58,7 +58,7 @@ const Button = forwardRef<HTMLButtonElement, Properties>(function Button(
       ref={reference}
       type={rest.type ?? "button"}
       className={classes}
-      aria-label={rest["aria-label"] ?? (variant === "icon" || ButtonIcon ? name : undefined)}
+      aria-label={rest["aria-label"] ?? (ButtonIcon || !isString(children) ? name : undefined)}
       title={rest.title ?? name}
       aria-pressed={pressed ?? rest["aria-pressed"]}
     >

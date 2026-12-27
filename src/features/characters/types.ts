@@ -31,6 +31,16 @@ export interface ItemInstance {
   order: string;
 }
 
+/** A labelled bonus the GM hands to a character, who adds it to the rolls it's relevant to. */
+export interface BonusToken {
+  id: string;
+  /** What it's for: "Reading the room". */
+  label: string;
+  value: number;
+  /** Used up by the first roll it's added to, or kept until it's taken away. */
+  uses: "many" | "once";
+}
+
 export interface CharacterView {
   id: string;
   kind: CharacterKind;
@@ -52,6 +62,7 @@ export interface CharacterView {
   template?: TemplateSettings | undefined;
   base?: string | undefined;
   learned: string[];
+  bonusTokens?: BonusToken[];
 }
 
 export interface Duration {

@@ -10,6 +10,7 @@ import {
   saveOf,
 } from "../features/characters/moves";
 import { derive } from "../features/characters/store";
+import { bonusTokenName, USES_LABEL } from "../features/characters/bonusTokens";
 import type { CharacterView } from "../features/characters/types";
 import type { MoveTarget } from "../features/chat/types";
 import { systemCampaignData } from "../campaign/campaign";
@@ -31,6 +32,7 @@ interface Draft {
   difficulty: string;
   counterMessageId: string;
   rollBonuses: string[];
+  bonusTokens: string[];
   askedNumber: number;
   yeses: string[];
   extra: number;
@@ -100,6 +102,7 @@ function choiceOf(
     difficulty,
     counterMessageId: check?.counter ? draft.counterMessageId : undefined,
     rollBonuses: draft.rollBonuses,
+    bonusTokens: draft.bonusTokens,
     variant: draft.variant || undefined,
   };
 }
@@ -130,6 +133,7 @@ function AskStep({
     patch,
     formRef,
     rollBonuses,
+    bonusTokens,
     rollFor,
     go,
   } = useAskStep(campaign, characterId, moveId);
@@ -176,6 +180,22 @@ function AskStep({
           }}
         />
       ))}
+      {check &&
+        c.bonusTokens?.map((token) => (
+          <label key={token.id} className="check-option">
+            <input
+              type="checkbox"
+              name="bonus-token"
+              checked={bonusTokens.has(token.id)}
+              onChange={(event) => {
+                patch({
+                  bonusTokens: toggled(draft.bonusTokens, token.id, event.currentTarget.checked),
+                });
+              }}
+            />
+            {bonusTokenName(token)} ({USES_LABEL[token.uses]})
+          </label>
+        ))}
       <ExtraBonusField
         shown={!!check}
         value={draft.extra}
@@ -209,6 +229,7 @@ function useAskStep(campaign: Campaign, characterId: string, moveId: string) {
     difficulty: String(difficultySpec?.initial ?? 10),
     counterMessageId: counters[0]?.id ?? "",
     rollBonuses: [],
+    bonusTokens: [],
     askedNumber: ask?.kind === "number" ? (ask.initial ?? 1) : 1,
     yeses: [],
     extra: request?.choice?.extra ?? 0,
@@ -250,6 +271,7 @@ function useAskStep(campaign: Campaign, characterId: string, moveId: string) {
     campaign.moves.ask(null);
   };
   const rollBonuses = new Set(draft.rollBonuses);
+  const bonusTokens = new Set(draft.bonusTokens);
   return {
     system,
     move,
@@ -262,6 +284,7 @@ function useAskStep(campaign: Campaign, characterId: string, moveId: string) {
     patch,
     formRef: formReference,
     rollBonuses,
+    bonusTokens,
     rollFor,
     go,
   };

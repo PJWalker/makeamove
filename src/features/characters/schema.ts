@@ -12,7 +12,7 @@ import { isColour } from "../../lib/colour";
 import { collection, lww, record, text } from "../../data/schema";
 import { systemCharacterData } from "../../systems/schema";
 import { TOKEN_STYLES } from "../../scene/types";
-import type { Duration, ItemInstance, TemplateSettings } from "./types";
+import type { BonusToken, Duration, ItemInstance, TemplateSettings } from "./types";
 
 /*
  * A character, in the campaign root's `characters` (id -> character). The
@@ -36,12 +36,24 @@ const isStrings = arrayOf(isString);
 export interface RelationshipEntry {
   label: string;
   depth?: number;
+  /** Whether this character has Influence over them (GameSystem.relationshipInfluence). */
+  influence?: boolean;
+  /** The system's prompt it was made from (GameSystem.relationshipPrompts). */
+  prompt?: string;
 }
 
 const isRelationship = objectOf({
   label: isString,
   depth: optional(isNumber),
+  influence: optional(isBoolean),
+  prompt: optional(isString),
 }) as (value: unknown) => value is RelationshipEntry;
+
+const isBonusToken = objectOf({
+  label: isString,
+  value: isNumber,
+  uses: oneOf("many", "once"),
+}) as (value: unknown) => value is Omit<BonusToken, "id">;
 
 const isEffect = isObject<import("../../systems/effectTypes").Effect>;
 const isItemInstance = objectOf({
@@ -84,6 +96,8 @@ export const characterEntry = record({
   /** The action the character is concentrating on. */
   concentration: lww(isString),
   inventory: collection(lww(isItemInstance), "item"),
+  /** Bonuses the GM has handed out, to add to a roll (bonusTokens.ts). */
+  bonusTokens: collection(lww(isBonusToken), "bonus token"),
   /** Other character id -> how this one sees them. */
   relationships: collection(lww(isRelationship), "relationship"),
   /** Rich-text fields by name: notes, bonds, an NPC's long fields (CharacterText.tsx). */

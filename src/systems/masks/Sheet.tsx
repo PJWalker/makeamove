@@ -1,24 +1,22 @@
-import { useState } from "react";
 import { SheetFrame, SheetSectionView } from "../../workspace/DeclarativeSheet";
 import type { SheetProps as SheetProperties } from "../../workspace/DeclarativeSheet";
+import BonusTokensSection from "../../workspace/BonusTokens";
+import { CharacterText } from "../../workspace/CharacterText";
 import useSheet from "../../workspace/sheetModel";
 import { Counter } from "../../workspace/sheetParts";
-import Button from "../../ui/Button";
-import { IconLock, IconRoll } from "../../ui/icons";
 import { commaListOf } from "../../lib/list";
-import parseInputNumber from "../../lib/number";
-import { signedStr as signedString } from "../../workspace/actionPresentation";
+import slug from "../../lib/slug";
 import { useCampaign } from "../../workspace/campaignContext";
-import { setData, setScore, toggleCondition } from "../../workspace/commands/characters";
-import { roll } from "../../workspace/commands/chat";
-import { shiftLabels, takeAdvance, toggleLockLabel } from "./commands";
-import { CONDITIONS, LABELS, playbookById } from "./playbooks";
+import { setData, toggleCondition } from "../../workspace/commands/characters";
+import { advanceItems } from "./advances";
+import Checklist from "./Checklist";
+import { toggleAdvance } from "./commands";
+import LabelsSection from "./Labels";
+import { CONDITIONS, playbookById } from "./playbooks";
 import PlaybookExtrasSection from "./PlaybookExtras";
 import {
-  MAX_LABEL,
   MAX_PC_CONDITIONS,
   MAX_POTENTIAL,
-  MIN_LABEL,
   canAdvance,
   canTakeMajorAdvance,
   isTakenOut,
@@ -28,124 +26,6 @@ import {
 type Sheet = ReturnType<typeof useSheet>;
 
 const DEFAULT_VILLAIN_CONDITIONS = 3;
-
-function LabelsSection({ sheet }: { sheet: Sheet }) {
-  const context = useCampaign();
-  const { c, editable } = sheet;
-  const locked = new Set(commaListOf(c.data["lockedLabels"]));
-  const [up, setUp] = useState<string>("danger");
-  const [down, setDown] = useState<string>("mundane");
-  const [shiftNote, setShiftNote] = useState<string>("");
-
-  const handleShift = () => {
-    const result = context.execute(shiftLabels, { characterId: c.id, up, down });
-    if (!result?.ok) {
-      setShiftNote("Choose two different unlocked Labels.");
-    } else if (result.markCondition) {
-      setShiftNote("That shift would pass +3 or -2 — mark a condition instead (GM’s choice).");
-    } else {
-      setShiftNote("");
-    }
-  };
-
-  return (
-    <section className="form-section sheet-section" aria-label="Labels">
-      <h3 className="sheet-heading">Labels</h3>
-      <ul className="masks-labels">
-        {LABELS.map((label) => {
-          const value = c.scores[label.id] ?? 0;
-          const isLocked = locked.has(label.id);
-          return (
-            <li key={label.id} className="masks-label-row">
-              <Button
-                variant="secondary"
-                className="masks-label-roll"
-                aria-label={`Roll ${label.name} (${signedString(value)})`}
-                onClick={() => {
-                  void context.execute(roll, {
-                    formula: `2d6${value === 0 ? "" : signedString(value)}[${label.name}]`,
-                    comment: `${c.name} — ${label.name}`,
-                  });
-                }}
-              >
-                <span>
-                  <IconRoll size={16} /> {label.name}
-                </span>
-                <span className="masks-label-val">{signedString(value)}</span>
-              </Button>
-              <input
-                className="stat-score"
-                type="number"
-                min={MIN_LABEL}
-                max={MAX_LABEL}
-                aria-label={`${label.name} score`}
-                value={value}
-                disabled={!editable || isLocked}
-                onChange={(event) => {
-                  const next = parseInputNumber(event.currentTarget.value);
-                  if (
-                    next !== undefined &&
-                    Number.isInteger(next) &&
-                    next >= MIN_LABEL &&
-                    next <= MAX_LABEL
-                  ) {
-                    context.execute(setScore, { id: c.id, stat: label.id, score: next });
-                  }
-                }}
-              />
-              <Button
-                variant={isLocked ? "primary" : "ghost"}
-                aria-pressed={isLocked}
-                aria-label={isLocked ? `Unlock ${label.name}` : `Lock ${label.name}`}
-                title={isLocked ? "Label locked" : "Lock Label"}
-                disabled={!editable}
-                onClick={() => {
-                  context.execute(toggleLockLabel, { characterId: c.id, label: label.id });
-                }}
-              >
-                <IconLock size={14} />
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      {editable && (
-        <div className="masks-shift-bar">
-          <select
-            aria-label="Label to shift up"
-            value={up}
-            onChange={(event) => {
-              setUp(event.target.value);
-            }}
-          >
-            {LABELS.map((label) => (
-              <option key={label.id} value={label.id} disabled={locked.has(label.id)}>
-                +1 {label.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Label to shift down"
-            value={down}
-            onChange={(event) => {
-              setDown(event.target.value);
-            }}
-          >
-            {LABELS.map((label) => (
-              <option key={label.id} value={label.id} disabled={locked.has(label.id)}>
-                -1 {label.name}
-              </option>
-            ))}
-          </select>
-          <Button variant="secondary" onClick={handleShift}>
-            Shift
-          </Button>
-        </div>
-      )}
-      {shiftNote && <p className="masks-warning">{shiftNote}</p>}
-    </section>
-  );
-}
 
 function ConditionsSection({ sheet, maxConditions }: { sheet: Sheet; maxConditions: number }) {
   const context = useCampaign();
@@ -206,10 +86,12 @@ function PotentialSection({ sheet }: { sheet: Sheet }) {
   const context = useCampaign();
   const { c, editable } = sheet;
   const potential = Number(c.data["potential"] ?? 0);
-  const advances = Number(c.data["advances"] ?? 0);
   const playbook = playbookById(c.data["classId"]);
-  const ready = canAdvance(potential);
-  const majorUnlocked = canTakeMajorAdvance(advances);
+  const taken = new Set(commaListOf(c.data["advancesTaken"]));
+  const majorUnlocked = canTakeMajorAdvance(taken.size);
+  const toggle = (advance: string) => {
+    context.execute(toggleAdvance, { characterId: c.id, advance });
+  };
 
   return (
     <section className="form-section sheet-section" aria-label="Potential and Advancement">
@@ -228,60 +110,61 @@ function PotentialSection({ sheet }: { sheet: Sheet }) {
             });
           }}
         />
-        <Counter
-          label="Advances"
-          value={advances}
-          disabled={!editable}
-          onChange={(by) => {
-            context.execute(setData, {
-              id: c.id,
-              key: "advances",
-              value: Math.max(0, advances + by),
-            });
-          }}
-        />
       </div>
-      {editable && ready && (
-        <div className="sheet-advancement">
-          <span>Potential full!</span>
-          <Button
-            onClick={() => {
-              context.execute(takeAdvance, { characterId: c.id });
-            }}
-          >
-            Advance (Clear Potential)
-          </Button>
-        </div>
-      )}
       {playbook && (
-        <details className="masks-details">
-          <summary>
-            Advancement list{" "}
-            {majorUnlocked ? "(major advances unlocked)" : `(${String(advances)}/5 for major)`}
-          </summary>
-          <p className="masks-note">Standard advances:</p>
-          <ul className="masks-checklist">
-            {playbook.advancements.map((item) => (
-              <li key={item}>• {item}</li>
-            ))}
-          </ul>
+        <>
+          {canAdvance(potential) && (
+            <p className="masks-ready">Potential’s full. Tick an advance to spend it.</p>
+          )}
+          <Checklist
+            items={advanceItems(playbook.advancements)}
+            ticked={taken}
+            disabled={!editable}
+            onToggle={toggle}
+          />
           <p className="masks-note">
-            After 5 advances {majorUnlocked ? "(available now)" : "(locked)"}:
+            {majorUnlocked ? "You can take these now:" : "Once you’ve taken five advances:"}
           </p>
-          <ul className="masks-checklist">
-            {playbook.majorAdvancements.map((item) => (
-              <li key={item}>• {item}</li>
-            ))}
-          </ul>
-        </details>
+          <Checklist
+            items={advanceItems(playbook.majorAdvancements).map((item) => ({
+              ...item,
+              disabled: !majorUnlocked && !taken.has(item.id),
+            }))}
+            ticked={taken}
+            disabled={!editable}
+            onToggle={toggle}
+          />
+        </>
       )}
+    </section>
+  );
+}
+
+/** The playbook's backstory questions, each with its own short answer. */
+function BackstorySection({ sheet }: { sheet: Sheet }) {
+  const { campaign, c, editable } = sheet;
+  const playbook = playbookById(c.data["classId"]);
+  if (!playbook) return null;
+  return (
+    <section className="form-section sheet-section masks-backstory" aria-label="Backstory">
+      <h3 className="sheet-heading">Backstory</h3>
+      {playbook.backstory.map((question) => (
+        <CharacterText
+          key={question}
+          campaign={campaign}
+          c={c}
+          // Kept by question, so an answer never ends up under another playbook's.
+          field={`backstory:${slug(question)}`}
+          label={question}
+          editable={editable}
+        />
+      ))}
     </section>
   );
 }
 
 export function MasksSheet(properties: SheetProperties) {
   const sheet = useSheet(properties);
-  const playbook = playbookById(sheet.c.data["classId"]);
   return (
     <SheetFrame {...sheet}>
       <SheetSectionView {...sheet} section={{ kind: "header" }} />
@@ -289,39 +172,22 @@ export function MasksSheet(properties: SheetProperties) {
       <LabelsSection sheet={sheet} />
       <ConditionsSection sheet={sheet} maxConditions={MAX_PC_CONDITIONS} />
       <PotentialSection sheet={sheet} />
-      <SheetSectionView {...sheet} section={{ kind: "modifiers", label: "Bonuses" }} />
+      <BonusTokensSection {...sheet} />
       <PlaybookExtrasSection sheet={sheet} />
       <SheetSectionView {...sheet} section={{ kind: "actions", label: "Moves" }} />
       <SheetSectionView
         {...sheet}
         section={{
           kind: "text",
-          label: "Hero & Story",
+          label: "Hero",
           fields: [
             { field: "realName", label: "Real Name" },
             { field: "look", label: "Look" },
             { field: "abilities", label: "Abilities" },
-            {
-              field: "influence",
-              label: "Influence",
-              placeholder:
-                playbook?.influence ??
-                "Who has Influence over you, and who do you have Influence over?",
-            },
-            {
-              field: "relationships",
-              label: "Relationships",
-              placeholder: playbook?.relationships.join(" ") ?? "",
-            },
-            {
-              field: "backstory",
-              label: "Backstory",
-              placeholder: playbook?.backstory.join(" ") ?? "",
-            },
-            { field: "notes", label: "Notes" },
           ],
         }}
       />
+      <BackstorySection sheet={sheet} />
     </SheetFrame>
   );
 }
@@ -354,10 +220,6 @@ export function MasksNpcSheet(properties: SheetProperties) {
       />
       <ConditionsSection sheet={sheet} maxConditions={maxConditions} />
       <SheetSectionView {...sheet} section={{ kind: "npcFields" }} />
-      <SheetSectionView
-        {...sheet}
-        section={{ kind: "text", fields: [{ field: "notes", label: "Notes" }] }}
-      />
     </SheetFrame>
   );
 }

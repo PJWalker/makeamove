@@ -28,6 +28,12 @@ export {
   deleteCharacter,
 } from "./lifecycle";
 export {
+  addBonusTokenToRoll,
+  giveBonusToken,
+  removeBonusToken,
+  rollForBonusToken,
+} from "./bonusTokens";
+export {
   listFolders,
   createFolder,
   renameFolder,

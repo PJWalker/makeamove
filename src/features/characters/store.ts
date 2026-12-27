@@ -145,6 +145,10 @@ export function characterView(
     template: m.get("template"),
     base: m.get("base"),
     learned: get("learned") ?? [],
+    bonusTokens: (m.get("bonusTokens")?.entries() ?? []).map(([tokenId, token]) => ({
+      id: tokenId,
+      ...token,
+    })),
   };
 }
 

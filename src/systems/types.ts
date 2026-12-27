@@ -769,6 +769,10 @@ export interface GameSystem {
   sheet?: { pc: SheetSection[]; npc: SheetSection[] };
   /** Relationships carry a depth, from 0 to its maximum. */
   relationshipDepth?: RelationshipDepthDef;
+  /** Relationships record whether the character has Influence over the other. */
+  relationshipInfluence?: boolean;
+  /** Relationships the system suggests a character starts with. */
+  relationshipPrompts?: (c: CharacterView) => RelationshipPrompts | undefined;
   /** What follows a move once it's rolled (a missed journey's XP for the party). */
   afterMove?(move: ActionDef, result: string | undefined): MoveAftermath | undefined;
   /** Items a character can spend to block a hit of this damage type, best first. */
@@ -785,6 +789,14 @@ export interface GameSystem {
 export interface RelationshipDepthDef {
   label: string;
   max: number;
+}
+
+/** Relationships to fill in, shown on the sheet until they are. */
+export interface RelationshipPrompts {
+  /** How the character sees someone, with ___ for their name: "You keep trying to impress ___." */
+  prompts: readonly string[];
+  /** What else to decide about them, shown above. */
+  advice?: string;
 }
 
 /** What follows a move automatically, for the core to apply. */

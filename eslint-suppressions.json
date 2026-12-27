@@ -4252,12 +4252,6 @@
   "src/ui/CommitInput.tsx": {
     "@eslint-react/naming-convention-ref-name": {
       "count": 1
-    },
-    "@eslint-react/no-forward-ref": {
-      "count": 1
-    },
-    "@typescript-eslint/no-shadow": {
-      "count": 1
     }
   },
   "src/ui/ContextMenu.tsx": {

@@ -1,41 +1,42 @@
-import { isString, objectOf } from "../../lib/guards";
+import { postNotice } from "../../features/chat/send";
+import { isBoolean, isString, objectOf } from "../../lib/guards";
 import { commaListOf, formatCommaList } from "../../lib/list";
 import { getCharacter, setData, setScore } from "../../features/characters/api";
 import { characterCommand } from "../../workspace/commands/characters";
-import { canAdvance, shiftLabel } from "./rules";
+import { signedStr as signedString } from "../../workspace/actionPresentation";
+import { majorAdvanceIds } from "./advances";
+import { LABELS, playbookById } from "./playbooks";
+import { canAdvance, canTakeMajorAdvance, shiftLabel } from "./rules";
 
 /*
- * Masks: A New Generation character commands: shifting Labels (with lock and
- * bound enforcement via verified rules), locking/unlocking a Label, and
- * spending 5 Potential to record an advance.
+ * Masks: A New Generation character commands: shifting Labels (bounds and
+ * locks enforced by verified rules), locking a Label, and taking advances.
  */
 
-export const shiftLabels = characterCommand<
-  { characterId: string; up: string; down: string },
-  { ok: boolean; markCondition: boolean }
+/** Shift one Label a step up or down, and say so in the chat. Returns whether it moved. */
+export const shiftOneLabel = characterCommand<
+  { characterId: string; label: string; up: boolean },
+  boolean
 >({
-  id: "masks.shiftLabels",
-  params: objectOf({ characterId: isString, up: isString, down: isString }),
-  title: "Shift Labels",
-  run: ({ campaign }, { characterId, up, down }) => {
+  id: "masks.shiftLabel",
+  params: objectOf({ characterId: isString, label: isString, up: isBoolean }),
+  title: "Shift Label",
+  run: ({ campaign }, { characterId, label, up }) => {
     const character = getCharacter(campaign, characterId);
-    if (!character) return { ok: false, markCondition: false };
-    const locked = new Set(commaListOf(character.data["lockedLabels"]));
-    const upVal = character.scores[up] ?? 0;
-    const downVal = character.scores[down] ?? 0;
-    const result = shiftLabel({
-      upValue: upVal,
-      downValue: downVal,
-      upLocked: locked.has(up),
-      downLocked: locked.has(down),
-      sameLabel: up === down,
-    });
-    if (!result.ok) return { ok: false, markCondition: false };
-    if (!result.markCondition) {
-      setScore(campaign, characterId, up, result.upValue);
-      setScore(campaign, characterId, down, result.downValue);
-    }
-    return { ok: true, markCondition: result.markCondition };
+    const name = LABELS.find((entry) => entry.id === label)?.name;
+    if (!character || !name) return false;
+    const value = character.scores[label] ?? 0;
+    const locked = commaListOf(character.data["lockedLabels"]).includes(label);
+    const balance = Number(character.data["labelBalance"] ?? 0);
+    const next = shiftLabel({ value, balance }, up, locked);
+    if (next.value === value) return false;
+    setScore(campaign, characterId, label, next.value);
+    setData(campaign, characterId, "labelBalance", next.balance);
+    void postNotice(
+      campaign,
+      `${character.name} shifts ${name} ${up ? "up" : "down"} to ${signedString(next.value)}`,
+    );
+    return true;
   },
 });
 
@@ -54,20 +55,26 @@ export const toggleLockLabel = characterCommand<{ characterId: string; label: st
   },
 });
 
-export const takeAdvance = characterCommand<{ characterId: string }, boolean>({
-  id: "masks.takeAdvance",
-  params: objectOf({ characterId: isString }),
+/** Tick an advance on the playbook's list, spending full Potential, or untick it. */
+export const toggleAdvance = characterCommand<{ characterId: string; advance: string }, boolean>({
+  id: "masks.toggleAdvance",
+  params: objectOf({ characterId: isString, advance: isString }),
   title: "Take Advance",
-  run: ({ campaign }, { characterId }) => {
+  run: ({ campaign }, { characterId, advance }) => {
     const character = getCharacter(campaign, characterId);
-    if (!character) return false;
-    const potential = Number(character.data["potential"] ?? 0);
-    if (!canAdvance(potential)) return false;
-    const advances = Number(character.data["advances"] ?? 0);
-    setData(campaign, characterId, "potential", 0);
-    setData(campaign, characterId, "advances", advances + 1);
+    const playbook = playbookById(character?.data["classId"]);
+    if (!character || !playbook) return false;
+    const taken = new Set(commaListOf(character.data["advancesTaken"]));
+    if (taken.has(advance)) taken.delete(advance);
+    else {
+      if (majorAdvanceIds(playbook).has(advance) && !canTakeMajorAdvance(taken.size)) return false;
+      taken.add(advance);
+      if (canAdvance(Number(character.data["potential"] ?? 0)))
+        setData(campaign, characterId, "potential", 0);
+    }
+    setData(campaign, characterId, "advancesTaken", formatCommaList([...taken]));
     return true;
   },
 });
 
-export const masksCommands = [shiftLabels, toggleLockLabel, takeAdvance];
+export const masksCommands = [shiftOneLabel, toggleLockLabel, toggleAdvance];

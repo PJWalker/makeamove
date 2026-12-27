@@ -20,6 +20,26 @@
   .relationship-row.has-depth {
     grid-template-columns: minmax(4em, auto) minmax(0, 1fr) minmax(3.5em, 4.5em) auto auto;
   }
+  /* Room for a whole sentence: the text sits under the name and its controls. */
+  .relationship-row.has-influence {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    > .input {
+      grid-column: 1 / -1;
+      order: 1;
+    }
+  }
+  .relationship-prompt {
+    display: grid;
+    gap: var(--space-1);
+    .commit-area {
+      pointer-events: none;
+    }
+  }
+  .relationship-advice {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
   .relationship-depth {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

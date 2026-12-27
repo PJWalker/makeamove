@@ -36,6 +36,10 @@ export function postText(
   );
 }
 
+/** Post a line that isn't anyone speaking: something that happened to a character, say. */
+export const postNotice = (campaign: Campaign, text: string) =>
+  campaign.chat.post({ kind: "system", text }, me(campaign));
+
 /** Create a system-owned count once; its live value remains the core counter card state. */
 export async function ensureSystemCounter(campaign: Campaign, counter: SystemCounterDef) {
   const field = `counter:${counter.id}`;

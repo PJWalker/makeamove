@@ -68,6 +68,12 @@
     box-shadow: none;
   }
   /* A checkbox with its label beside it. */
+  .commit-area {
+    display: block;
+    padding-block: var(--space-1);
+    resize: none;
+    field-sizing: content;
+  }
   .check-option {
     display: flex;
     align-items: baseline;

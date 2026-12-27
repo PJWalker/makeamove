@@ -15,6 +15,26 @@
   .token-image-preview .entity-graphic-image {
     object-fit: cover;
   }
+  .bonus-tokens {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .bonus-token {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+  .bonus-token-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 4.5em;
+    align-items: center;
+    gap: var(--space-2);
+  }
   .portrait-initial {
     font-family: var(--font-display);
     font-size: var(--text-xl);

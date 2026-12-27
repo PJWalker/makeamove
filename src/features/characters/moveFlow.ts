@@ -5,6 +5,7 @@ import { device } from "../../platform/device";
 import type { ActionDef } from "../../systems/types";
 import { addToRoll, bumpCounterMessage, bumpSystemCount, postRoll, myName } from "../chat/send";
 import type { MoveSuggestion, MoveTarget } from "../chat/types";
+import { removeBonusToken } from "./bonusTokens";
 import { asksFirst, performMove } from "./moves";
 import type { MoveChoice } from "./moves";
 import { getCharacter, listCharacters } from "./queries";
@@ -67,13 +68,14 @@ export function makeMove(
     const tc = getCharacter(campaign, t.characterId);
     return tc ? derive(tc, system).values[key] : undefined;
   };
-  const { spent, ...result } = performMove(system, move, c, d, choice, undefined, {
+  const { spent, spentTokens, ...result } = performMove(system, move, c, d, choice, undefined, {
     ...(targets ? { targets } : {}),
     valueAt,
     campaign: systemCampaignData(campaign),
   });
   // A roll uses up modifiers that last for one roll; text-only moves leave them.
   for (const id of spent) setModifier(campaign, c.id, id, 0);
+  for (const id of spentTokens) removeBonusToken(campaign, c.id, id);
   const aftermath = system.afterMove?.(move, result.result);
   if (aftermath?.partyBumps?.length)
     for (const character of listCharacters(campaign))

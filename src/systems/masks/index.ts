@@ -9,9 +9,10 @@ import {
   FOLLOW_UPS,
   PERIPHERAL_MOVES,
   movesForPlaybook,
+  teamMovesFor,
 } from "./moves";
 import { CONDITIONS, LABELS, PLAYBOOKS, playbookById } from "./playbooks";
-import { MAX_LABEL, MAX_PC_CONDITIONS, MAX_POTENTIAL, MIN_LABEL } from "./rules";
+import { MAX_LABEL, MAX_POTENTIAL, MIN_LABEL } from "./rules";
 
 /*
  * Masks: A New Generation (Brendan Conway, Magpie Games).
@@ -26,7 +27,6 @@ const classScoreRules: Record<string, ScoreRule> = Object.fromEntries(
 
 const STRONG_HIT = 10;
 const WEAK_HIT = 7;
-const DEFAULT_VILLAIN_CONDITIONS = 3;
 
 function masksResult(total: number): string {
   if (total >= STRONG_HIT) return "strong";
@@ -45,7 +45,8 @@ const masks: GameSystem = {
   stats: LABELS.map((label) => ({
     id: label.id,
     name: label.name,
-    abbr: label.abbr,
+    // Written out in full wherever a stat shows.
+    abbr: label.name,
     default: 0,
     min: MIN_LABEL,
     max: MAX_LABEL,
@@ -70,10 +71,8 @@ const masks: GameSystem = {
     colour: c.colour,
     effects: [{ type: "rollBonus", moves: c.moves, value: -2 }],
   })),
-  modifiers: [
-    { id: "forward", label: "Forward", until: "next-roll" },
-    { id: "ongoing", label: "Ongoing", until: "removed" },
-  ],
+  // The GM hands out bonus tokens in place of forward and ongoing.
+  modifiers: [],
   resources: [],
   trackers: [
     { id: "potential", name: "Potential", data: "potential", max: MAX_POTENTIAL },
@@ -83,7 +82,8 @@ const masks: GameSystem = {
   characterData: [
     { id: "classId", default: "", for: "pc" },
     { id: "potential", default: 0, for: "pc" },
-    { id: "advances", default: 0, for: "pc" },
+    { id: "advancesTaken", default: "", for: "pc" },
+    { id: "labelBalance", default: 0, for: "pc" },
     { id: "lockedLabels", default: "", for: "pc" },
     { id: "momentUnlocked", default: false, for: "pc" },
     { id: "beaconDrives", default: "", for: "pc" },
@@ -114,7 +114,6 @@ const masks: GameSystem = {
     { id: "generation", label: "Generation", type: "text", default: "Modern" },
     { id: "drive", label: "Drive", type: "text", default: "To " },
     { id: "moves", label: "Villain Moves", type: "longtext" },
-    { id: "description", label: "Description", type: "longtext" },
   ],
   library: LIBRARY,
   gmReference: GM_REFERENCE,
@@ -134,7 +133,9 @@ const masks: GameSystem = {
   actionsFor(character) {
     if (character.kind === "npc") return [];
     const playbook = playbookById(character.data["classId"]);
-    const playbookMoves = playbook ? movesForPlaybook(playbook.id) : [];
+    const playbookMoves = playbook
+      ? [...movesForPlaybook(playbook.id), ...teamMovesFor(playbook.id)]
+      : [];
     const learned = new Set(character.learned);
     const extraLearned = ALL_MOVES.filter(
       (move) =>
@@ -152,28 +153,12 @@ const masks: GameSystem = {
       ...adults,
     ];
   },
-  tokenStats(character, derived) {
-    const marked = derived.values["conditionsMarked"] ?? 0;
-    const max =
-      character.kind === "npc"
-        ? Math.max(
-            1,
-            Math.min(
-              MAX_PC_CONDITIONS,
-              Number(character.data["maxConditions"] ?? DEFAULT_VILLAIN_CONDITIONS),
-            ),
-          )
-        : MAX_PC_CONDITIONS;
-    return [
-      {
-        id: "conditions",
-        label: "Conditions",
-        value: marked,
-        max,
-        colour: "#d94b4b",
-        source: { data: "conditions" },
-      },
-    ];
+  // Conditions show as pips on the token; there's no hit-point bar to draw.
+  tokenStats: () => [],
+  relationshipInfluence: true,
+  relationshipPrompts(character) {
+    const playbook = character.kind === "pc" && playbookById(character.data["classId"]);
+    return playbook ? { prompts: playbook.relationships, advice: playbook.influence } : undefined;
   },
   creation: {
     classScoreRules,

@@ -2,9 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkSystem, getSystem, listSystems } from "..";
 import { derive } from "../../features/characters/store";
 import type { CharacterView } from "../../features/characters/types";
-import { performMove, planMove } from "../../features/characters/moves";
+import { asksFirst, performMove, planMove } from "../../features/characters/moves";
 import { ruleStartingScores } from "../../features/characters/creation";
 import masks from "../masks";
+import { advanceItems } from "../masks/advances";
 import { CONDITIONS, LABELS, PLAYBOOKS } from "../masks/playbooks";
 
 const hero = (over: Partial<CharacterView> = {}): CharacterView => ({
@@ -13,7 +14,7 @@ const hero = (over: Partial<CharacterView> = {}): CharacterView => ({
   name: "Spark",
   owner: "me",
   scores: { danger: -1, freak: -1, savior: 2, superior: 0, mundane: 2 },
-  data: { classId: "beacon", potential: 0, advances: 0 },
+  data: { classId: "beacon", potential: 0 },
   resources: {},
   conditions: [],
   durations: {},
@@ -68,24 +69,45 @@ describe("Masks: A New Generation", () => {
     expect(outcome.suggestions.some((s) => s.id === "mark-potential")).toBe(true);
   });
 
-  it("shows condition progress on PC and Villain tokens", () => {
-    const pc = hero({ conditions: ["angry", "insecure"] });
-    expect(masks.tokenStats(pc, derive(pc, masks))[0]).toMatchObject({
-      id: "conditions",
-      value: 2,
-      max: 5,
-    });
+  it("draws no bar on a token, and names Labels in full", () => {
+    const pc = hero({ conditions: ["angry"] });
+    expect(masks.tokenStats(pc, derive(pc, masks))).toEqual([]);
+    expect(masks.stats.map((stat) => stat.abbr)).toEqual(LABELS.map((label) => label.name));
+  });
 
-    const villain = hero({
-      kind: "npc",
-      data: { maxConditions: 3 },
-      conditions: ["afraid"],
+  it("gives a hero only their own playbook's team moves", () => {
+    const beacon = hero();
+    const team = masks
+      .actionsFor(beacon, derive(beacon, masks))
+      .filter((move) => move.category === "team");
+    expect(team.map((move) => move.id)).toEqual(["beacon-celebration", "beacon-vulnerability"]);
+  });
+
+  it("adds chosen bonus tokens to a roll, using up only the single-use ones", () => {
+    const helped = hero({
+      bonusTokens: [
+        { id: "a", label: "Good plan", value: 1, uses: "once" },
+        { id: "b", label: "Mentor's advice", value: 2, uses: "many" },
+        { id: "c", label: "Unused", value: 1, uses: "once" },
+      ],
     });
-    expect(masks.tokenStats(villain, derive(villain, masks))[0]).toMatchObject({
-      id: "conditions",
-      value: 1,
-      max: 3,
-    });
+    const derived = derive(helped, masks);
+    const move = masks.actions.find((a) => a.id === "unleash-your-powers")!;
+    expect(asksFirst(masks, move, helped)).toBe(true);
+    expect(asksFirst(masks, move, hero())).toBe(false);
+    const made = performMove(masks, move, helped, derived, { bonusTokens: ["a", "b"] }, dice(3, 4));
+    expect(made.roll?.formula).toBe("2d6-1[Freak]+1[Good plan]+2[Mentor's advice]");
+    expect(made.roll?.total).toBe(9);
+    expect(made.spentTokens).toEqual(["a"]);
+  });
+
+  it("gives every advance and checklist item an id of its own", () => {
+    for (const playbook of PLAYBOOKS) {
+      const ids = advanceItems([...playbook.advancements, ...playbook.majorAdvancements]).map(
+        (item) => item.id,
+      );
+      expect(new Set(ids).size).toBe(ids.length);
+    }
   });
 
   it("includes GM reference sections and all five conditions", () => {

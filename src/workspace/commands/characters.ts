@@ -1,5 +1,6 @@
 import {
   actingCharacterId,
+  addBonusTokenToRoll,
   addItem as addItemTo,
   applySuggestion as applyMoveSuggestion,
   bumpData as bumpCharacterData,
@@ -13,6 +14,7 @@ import {
   deleteCharacter as removeCharacter,
   deleteFolder,
   getCharacter,
+  giveBonusToken as handBonusToken,
   listCharacters,
   listFolders,
   makeMove as rollMove,
@@ -23,10 +25,12 @@ import {
   newNpcFromMonster,
   playedCharacterId,
   releaseCharacter,
+  removeBonusToken as takeBonusToken,
   removeItem as removeItemFrom,
   renameFolder,
   resetCopy as resetCharacterCopy,
   rest as restCharacter,
+  rollForBonusToken,
   setConditionState as setCharacterCondition,
   setData as setCharacterData,
   setField as setCharacterField,
@@ -52,12 +56,14 @@ import {
   removeRelationship as unrelate,
   setRelationship as relate,
   setRelationshipDepth as setDepth,
+  setRelationshipInfluence as setInfluence,
 } from "../../features/characters/relationships";
 import type { ConditionState } from "../../features/characters/conditionState";
 import type { CoreField } from "../../features/characters/sheet";
 import { sessionMoveUsed } from "../../features/characters/sessionMoves";
 import { actionsFor, derive } from "../../features/characters/store";
 import type {
+  BonusToken,
   CharacterView,
   ItemInstance,
   TemplateSettings,
@@ -422,6 +428,50 @@ export const setModifier = command<{ id: string; modifier: string; value: number
   undoGroup: ({ id, modifier }) => `modifier ${id} ${modifier}`,
   run: ({ campaign }, { id, modifier, value }) => {
     setCharacterModifier(campaign, id, modifier, value);
+  },
+});
+
+/** The GM hands a character a labelled bonus to add to a roll. */
+export const giveBonusToken = command<{
+  id: string;
+  label: string;
+  value: number;
+  uses: BonusToken["uses"];
+}>({
+  id: "character.giveBonusToken",
+  params: objectOf({
+    id: isString,
+    label: isString,
+    value: isNumber,
+    uses: oneOf("many", "once"),
+  }),
+  title: "Give Bonus Token",
+  permission: "gm",
+  run: ({ campaign }, { id, ...token }) => {
+    handBonusToken(campaign, id, token);
+  },
+});
+
+export const removeBonusToken = command<{ id: string; token: string }>({
+  id: "character.removeBonusToken",
+  params: objectOf({ id: isString, token: isString }),
+  title: "Remove Bonus Token",
+  permission: mayEdit,
+  run: ({ campaign }, { id, token }) => {
+    takeBonusToken(campaign, id, token);
+  },
+});
+
+/** Add a bonus token to the character's latest roll in the chat. */
+export const addBonusToken = command<{ id: string; token: string }>({
+  id: "character.addBonusToken",
+  params: objectOf({ id: isString, token: isString }),
+  title: "Add to Last Roll",
+  permission: mayEdit,
+  available: ({ campaign }, { id, token }) =>
+    rollForBonusToken(campaign, id, token) !== undefined || "No roll to add it to yet",
+  run: ({ campaign }, { id, token }) => {
+    addBonusTokenToRoll(campaign, id, token);
   },
 });
 
@@ -1081,14 +1131,30 @@ export const removeItem = command<{ characterId: string; itemId: string }>({
 
 // Relationships
 
-export const setRelationship = command<{ from: string; to: string; label: string }>({
+export const setRelationship = command<{
+  from: string;
+  to: string;
+  label: string;
+  /** The system's prompt it answers. */
+  prompt?: string | undefined;
+}>({
   id: "relationship.set",
-  params: objectOf({ from: isString, to: isString, label: isString }),
+  params: objectOf({ from: isString, to: isString, label: isString, prompt: optional(isString) }),
   title: "Change Relationship",
   permission: mayEditFrom,
   undoGroup: ({ from, to }) => `relationship ${from} ${to}`,
-  run: ({ campaign }, { from, to, label }) => {
-    relate(campaign.characters, from, to, label);
+  run: ({ campaign }, { from, to, label, prompt }) => {
+    relate(campaign.characters, from, to, label, prompt);
+  },
+});
+
+export const setRelationshipInfluence = command<{ from: string; to: string; influence: boolean }>({
+  id: "relationship.setInfluence",
+  params: objectOf({ from: isString, to: isString, influence: isBoolean }),
+  title: "Change Influence",
+  permission: mayEditFrom,
+  run: ({ campaign }, { from, to, influence }) => {
+    setInfluence(campaign.characters, { from, to }, influence);
   },
 });
 
