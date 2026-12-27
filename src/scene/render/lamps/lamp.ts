@@ -45,8 +45,6 @@ export default class Lamp {
   private views: WebGLCubeRenderTarget | null = null;
   /** What its views were last drawn of. */
   private viewed = "";
-  /** What each of them was. */
-  private contents: string[] | null = null;
 
   constructor(quad: PlaneGeometry) {
     this.mesh = new Mesh(
@@ -66,7 +64,7 @@ export default class Lamp {
   update(
     lamp: LampLight,
     scene: Lit,
-    o: { heights: Texture; pixels: Vector2; look: (from: LampView) => string[] },
+    o: { heights: Texture; pixels: Vector2; look: (from: LampView) => void },
   ) {
     const u = this.uniforms;
     const { at, bright, dim } = lamp;
@@ -133,14 +131,7 @@ export default class Lamp {
       ].join(":");
       this.views ??= new WebGLCubeRenderTarget(VIEW_SIZE, NUMBERS);
       if (key !== this.viewed)
-        this.contents = o.look({
-          from,
-          range,
-          nearest: u.uNearest.value,
-          figures: near,
-          into: this.views,
-          drawn: this.contents,
-        });
+        o.look({ from, range, nearest: u.uNearest.value, figures: near, into: this.views });
       this.viewed = key;
     }
     u.uDistances.value = this.views?.texture ?? null;

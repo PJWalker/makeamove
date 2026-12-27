@@ -68,7 +68,9 @@ export default class LampLights {
       drawn.update(lamp, scene, {
         heights: this.heights.target.texture,
         pixels: this.pixels,
-        look: (view) => this.crowd.look(renderer, view, scene.cell),
+        look: (view) => {
+          this.crowd.look(renderer, view, scene.cell);
+        },
       });
     }
     wash.renderOrder = orders.wash ?? 0;
