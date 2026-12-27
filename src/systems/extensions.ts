@@ -6,6 +6,7 @@ import dungeonWorldExtension from "./dungeon-world/extension";
 import dungeonWorld2Extension from "./dungeon-world-2/extension";
 import bladesExtension from "./blades-in-the-dark/extension";
 import triangleAgencyExtension from "./triangle-agency/extension";
+import masksExtension from "./masks/extension";
 
 /*
  * What a system adds to the table besides its rules: sheet components,
@@ -20,6 +21,7 @@ const EXTENSIONS: Record<string, SystemExtension> = {
   "dungeon-world-2": dungeonWorld2Extension,
   "blades-in-the-dark": bladesExtension,
   "triangle-agency": triangleAgencyExtension,
+  masks: masksExtension,
 };
 
 const NONE: SystemExtension = {};
