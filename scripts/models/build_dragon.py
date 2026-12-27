@@ -17,7 +17,7 @@ import sys
 from collections.abc import Callable, Sequence
 
 import bpy
-from mathutils import Matrix, Vector, noise
+from mathutils import Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

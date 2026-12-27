@@ -4,13 +4,13 @@ round a haft, and boots. Everyone faces +Y, up is +Z.
 """
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 import bpy  # noqa: F401 -- mathutils comes with it
 from mathutils import Matrix, Vector
 
 from export_diorama import blend_srgb, hex_to_srgb, shade_srgb
-from sculpt import SIDES, Colour, Figure, add_box, add_ellipsoid, add_sweep, add_tube, bevelled, join, melt, ramp, shape, sweep, turn
+from sculpt import SIDES, Colour, Figure, add_box, add_ellipsoid, add_sweep, bevelled, melt, ramp, shape, sweep, turn
 
 EYE_WHITE = hex_to_srgb("#f4ece0")
 PUPIL = hex_to_srgb("#17121a")

@@ -17,7 +17,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from anatomy import band, boot, fist
+from anatomy import band, fist
 from export_diorama import blend_srgb, hex_to_srgb, shade_srgb
 from sculpt import (
     SIDES, Figure, add_box, add_ellipsoid, add_ring, add_sweep, bevelled, facing, folds, graded, hoop, join, lock, ramp,

@@ -20,19 +20,7 @@ REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from export_diorama import (
-    add_subsurf,
-    add_weathering,
-    add_bevel,
-    blend_srgb,
-    bmesh_to_object,
-    clear_scene,
-    export_model,
-    hex_to_srgb,
-    make_curve_strand,
-    paint_mesh_object,
-    shade_srgb,
-)
+from export_diorama import add_bevel, blend_srgb, bmesh_to_object, hex_to_srgb, make_curve_strand, paint_mesh_object, shade_srgb
 
 from masonry import hewn, lay, merlons, rounded, slabs, stone_tone
 from sculpt import Figure, add_ellipsoid, add_ring, add_sweep, add_tube, shape, sweep, turn

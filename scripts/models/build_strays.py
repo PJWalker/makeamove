@@ -24,9 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from export_diorama import blend_srgb, hex_to_srgb, shade_srgb
 from masonry import MOSS, hewn
-from sculpt import (
-    Figure, add_box, add_ellipsoid, add_ring, add_sweep, add_tube, bevelled, hoop, join, mottled, ramp, rim, shape, sheet, sweep, turn,
-)
+from sculpt import Figure, add_box, add_ellipsoid, add_ring, add_sweep, add_tube, bevelled, hoop, ramp, rim, shape, sheet, sweep, turn
 
 OAK = hex_to_srgb("#7a5030")
 OAK_DARK = hex_to_srgb("#4a2f1e")

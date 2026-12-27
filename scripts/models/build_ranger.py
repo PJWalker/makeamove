@@ -12,7 +12,7 @@ import os
 import sys
 
 import bpy  # noqa: F401 -- mathutils comes with it
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

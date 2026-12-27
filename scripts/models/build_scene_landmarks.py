@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from export_diorama import blend_srgb, hex_to_srgb, shade_srgb
 from masonry import MOSS, hewn, lay, merlons, rounded, slabs, squared, stone_tone
-from sculpt import Figure, add_ellipsoid, add_ring, add_sweep, add_tube, graded, join, mottled, ramp, shape, sheet, sweep, turn
+from sculpt import Figure, add_ellipsoid, add_ring, add_sweep, add_tube, join, mottled, ramp, shape, sheet, sweep, turn
 
 STONE = hex_to_srgb("#7b7d88")
 STONE_WARM = hex_to_srgb("#8d8478")
