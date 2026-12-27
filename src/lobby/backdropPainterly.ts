@@ -488,6 +488,7 @@ fn evalStrokeGrid(
   let shift = (hash22(salt * 0.37) - vec2<f32>(0.5)) * cellPx;
   let shifted = cssPx + shift;
   let baseCell = floor(shifted / cellPx);
+  let farthest = max(strokeMin * 1.45, strokeMax * 1.85) * lenScale * 1.08 + max(strokeMin * 0.44, strokeMax * 0.54) * 0.784;
 
   var bestCol = vec3<f32>(0.0);
   var bestAlpha = 0.0;
@@ -505,6 +506,10 @@ fn evalStrokeGrid(
       let rnd = hash22(id + salt);
       let seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
       let delta = cssPx - seedPx;
+      // Leave out strokes too far off to reach here at their longest and widest.
+      if (dot(delta, delta) > farthest * farthest) {
+        continue;
+      }
       let seedUv = clamp(seedPx * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
 
       // Single half-res guide fetch supplies flow tangent (RG), high-pass detail (B), and canvas ΔE (A).
@@ -599,7 +604,13 @@ fn evalStrokeGrid(
       var bestArc = 0.0;
       var bestSignedSide = 1.0;
 
+      let within = max(max(strokeMin * 0.40, halfWid), 1.0) * 1.36;
       for (var k = 0; k < segCount; k++) {
+        // Stop once neither the way so far nor what's left of it can come within the stroke's width of here.
+        let left = f32(segCount - k) * stepLen;
+        if (min(sqrt(bestDSq), distance(cssPx, curPos) - left) > within) {
+          break;
+        }
         let curUv = clamp(curPos * pixelRatio * texel, vec2<f32>(0.0), vec2<f32>(1.0));
         let gDirRaw = sampleColor2(curUv).rg;
         let gLen = length(gDirRaw);
@@ -838,6 +849,7 @@ StrokeHit evalStrokeGrid(
   vec2 shift = (hash22(salt * 0.37) - vec2(0.5)) * cellPx;
   vec2 shifted = cssPx + shift;
   vec2 baseCell = floor(shifted / cellPx);
+  float farthest = max(strokeMin * 1.45, strokeMax * 1.85) * lenScale * 1.08 + max(strokeMin * 0.44, strokeMax * 0.54) * 0.784;
 
   vec3 bestCol = vec3(0.0);
   float bestAlpha = 0.0;
@@ -857,6 +869,10 @@ StrokeHit evalStrokeGrid(
       vec2 rnd = hash22(id + salt);
       vec2 seedPx = (id + 0.14 + rnd * 0.72) * cellPx - shift;
       vec2 delta = cssPx - seedPx;
+      // Leave out strokes too far off to reach here at their longest and widest.
+      if (dot(delta, delta) > farthest * farthest) {
+        continue;
+      }
       vec2 seedUv = clamp(seedPx * pixelRatio * texel, vec2(0.0), vec2(1.0));
 
       vec4 guide = sampleColor2(seedUv);
@@ -949,8 +965,14 @@ StrokeHit evalStrokeGrid(
       float bestArc = 0.0;
       float bestSignedSide = 1.0;
 
+      float within = max(max(strokeMin * 0.40, halfWid), 1.0) * 1.36;
       for (int k = 0; k < 64; k++) {
         if (k >= segCount) {
+          break;
+        }
+        // Stop once neither the way so far nor what's left of it can come within the stroke's width of here.
+        float left = float(segCount - k) * stepLen;
+        if (min(sqrt(bestDSq), distance(cssPx, curPos) - left) > within) {
           break;
         }
         vec2 curUv = clamp(curPos * pixelRatio * texel, vec2(0.0), vec2(1.0));
