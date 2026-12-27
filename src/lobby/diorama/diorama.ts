@@ -27,6 +27,7 @@ import type {
   SpotLightOptions,
   Vec3,
 } from "./kit";
+import { setFlutter } from "./wind";
 import { unit } from "./solid";
 import type { Solid } from "./solid";
 import { scale } from "./vec";
@@ -113,6 +114,10 @@ export class Diorama {
   /** The sky's own material, which fades in over the last diorama's, and the light its sun or moon sheds over it. */
   readonly skyMaterial = glowMaterial({ sky: true });
   readonly skyGlowMaterial = glowMaterial({ sky: true, additive: true });
+  /** Where the light that streams through the scene's air comes from: the sun or moon, or something burning in it. */
+  lightAt: Vec3 | undefined;
+  /** How strongly it streams, and whether it's a thing in the scene rather than the open sky. */
+  beams = { strength: 1, within: false };
   /** What shows behind everything, in linear RGB. */
   backdrop: Vec3 = [0, 0, 0];
   /** What the scene is framed around: where the party stand, and what lies ahead of them, once they're placed. */
@@ -123,6 +128,8 @@ export class Diorama {
   /** How far to one side the viewer stands, and how far towards a third what lies ahead is set, for a scene framed off-centre. */
   aside: readonly [number, number] | undefined;
   third: number | undefined;
+  /** How far down the lower half of the picture the party's feet stand (0 to 1). */
+  low: readonly [number, number] | undefined;
   /** How far behind the party the eye stands, for wide landscape-focused shots. */
   pullback: readonly [number, number] | undefined;
   /** Keep the camera pointed at `feature` even while the eye drifts. */
@@ -157,6 +164,7 @@ export class Diorama {
       masonry: this.keep(celMaterial("masonry")),
       matte: this.keep(celMaterial("matte")),
       metal: this.keep(celMaterial("metal")),
+      satin: this.keep(celMaterial("satin")),
       scales: this.keep(celMaterial("scales")),
       shale: this.keep(celMaterial("shale")),
       snow: this.keep(celMaterial("snow")),
@@ -167,6 +175,7 @@ export class Diorama {
       additive: this.keep(glowMaterial({ additive: true })),
     };
     this.made.push(this.skyMaterial, this.skyGlowMaterial);
+    setFlutter(this.materials.foliage, 0);
   }
 
   private keep<T extends BaseMaterial3D>(material: T) {
@@ -307,6 +316,7 @@ export class Diorama {
         masonry: this.skyMaterial,
         matte: this.skyMaterial,
         metal: this.skyMaterial,
+        satin: this.skyMaterial,
         scales: this.skyMaterial,
         shale: this.skyMaterial,
         snow: this.skyMaterial,
@@ -430,6 +440,7 @@ export class Diorama {
     for (const [index, flicker] of this.flickers.entries()) {
       flicker.light.intensity = flicker.strength * strengthAt(flicker, seconds, index);
     }
+    setFlutter(this.materials.foliage, seconds);
     for (const motion of this.motions) motion(seconds);
   }
 

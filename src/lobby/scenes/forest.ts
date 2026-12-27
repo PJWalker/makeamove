@@ -2,7 +2,7 @@
 import { icosahedron } from "../diorama/polyhedra";
 import { cylinder, plane } from "../diorama/solids";
 import { distantSilhouette, flushingFlock, shootingStar } from "../diorama/beats";
-import type { Diorama } from "../diorama/diorama";
+import type { Diorama, Mood } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
 import { blend, linear, shade } from "../diorama/kit";
 import type { Piece, Vec3 } from "../diorama/kit";
@@ -11,11 +11,14 @@ import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { lumpy, rock, shaft } from "../diorama/props";
+import { lumpy } from "../diorama/props";
+import { rock } from "../diorama/rocks";
 import strays from "../diorama/strays";
-import { birch, deadTree, fern, meadow, mushroom, oak, pine, tuft } from "../diorama/trees";
-import { HOURS, outdoors, sky } from "../diorama/sky";
+import { birch, deadTree, oak, pine } from "../diorama/trees";
+import { fern, flower, meadow, mushroom, tuft } from "../diorama/undergrowth";
+import { awayFromLight, HOURS, outdoors, sky } from "../diorama/sky";
 import type { Hour } from "../diorama/sky";
+import { airTones, dust, dustColour, glimmers, mistBanks } from "../diorama/air";
 import { applyWeather, fallingLeaves, pickWeather } from "../diorama/weather";
 
 /*
@@ -71,12 +74,12 @@ function woodlandStream(
   const stream = d.flowingPiece([0, 0, 0], {
     speed: 1.05,
     scale: 0.95,
-    shimmer: hour === "night" ? 0.42 : 0.68,
+    shimmer: 0.36,
     glint: waterGlint,
     emissive: 0.05,
     waveAmp: 0.022,
     chop: 0.72,
-    foam: 0.24,
+    foam: 0.1,
   });
   const streamDepth = 58;
   const waterRibbon = plane({
@@ -92,16 +95,16 @@ function woodlandStream(
       const half = brookWidth(z) * 1.15;
       const cx = brook(z) + x * half * 2;
       const bed = height(brook(z), z);
-      return [cx, bed + 0.34, z];
+      return [cx, bed + 0.3 + Math.sin(z * 2.3) * Math.abs(x) * 0.05, z];
     })
     .computeNormals();
   stream.glow(waterRibbon, (at) => {
     const ripple = fbm(at[0] * 1.5, at[2] * 0.6, knoll + 5);
     const half = brookWidth(at[2]);
     const bank = Math.min(1, Math.abs(at[0] - brook(at[2])) / Math.max(0.5, half));
-    const foam = Math.max(0, bank - 0.68) * 2.4 * (0.45 + ripple * 0.85);
-    const body = blend(waterDeep, waterGlint, Math.max(0, ripple - 0.32) * 1.1 + bank * 0.28);
-    return blend(body, waterFoam, Math.min(0.85, foam));
+    const foam = Math.max(0, bank - 0.8) * 2 * (0.45 + ripple * 0.85);
+    const body = blend(waterDeep, waterGlint, Math.max(0, ripple - 0.32) * 1.1 + bank * 0.1);
+    return blend(body, waterFoam, Math.min(0.5, foam));
   });
   // Naturalistic rocky shorelines: mossy boulders, river cobble clusters, and waterside reeds along both banks.
   const cobble = linear("#6c6864");
@@ -259,6 +262,30 @@ function gladeRuins(
   }
 }
 
+/** Mist lying among the trees, thicker where they close in, and the light catching whatever's in the air. */
+function woodlandAir(
+  d: Diorama,
+  { mood, ground: floor, dusty }: { mood: Mood; ground: (z: number) => number; dusty: boolean },
+) {
+  mistBanks(d, {
+    tones: airTones(mood),
+    ground: (z) => floor(z) - 0.3,
+    tall: 2.4,
+    near: -9,
+    far: -44,
+    count: 3,
+    thick: 0.55,
+  });
+  if (dusty)
+    dust(d, {
+      from: [-9, 0, -20],
+      to: [9, 6.5, 7],
+      colour: dustColour(mood, 2.2),
+      count: 620,
+      radius: 0.018,
+    });
+}
+
 export default function forest(d: Diorama, seed: string) {
   const hour = d.pick(HOURS);
   const weather = pickWeather(d);
@@ -270,7 +297,8 @@ export default function forest(d: Diorama, seed: string) {
       : mood,
   );
   sky(d, spec);
-  const bend = d.between(2, 4) * (d.random() < 0.5 ? -1 : 1);
+  // The trail bends away from the sun or moon, leaving its light a gap to stream through.
+  const bend = d.between(2, 4) * awayFromLight(spec);
   const phase = d.between(0, 6);
   const trail = (z: number) => Math.sin(z * 0.07 + phase) * bend - Math.sin(phase) * bend;
   const brookSide = d.random() < 0.5 ? -1 : 1;
@@ -330,11 +358,13 @@ export default function forest(d: Diorama, seed: string) {
       const animated = z > -22;
       const piece = animated ? d.piece(ground_(x, z)).moving() : d.piece(ground_(x, z));
       const kind = d.random();
+      const detail = z > -20 ? 1 : 0;
       const size = near ? d.between(1.2, 1.5) : d.between(0.8, 1.3);
-      if (kind < 0.4) oak(piece, { height: 7 * size, leaves: d.pick(leaves) });
-      else if (kind < 0.72) pine(piece, { height: 8 * size, leaves: pines });
-      else if (kind < 0.92) birch(piece, { height: 7 * size, leaves: shade(d.pick(leaves), 0.4) });
-      else deadTree(piece, { height: 5 * size });
+      if (kind < 0.4) oak(piece, { height: 7 * size, leaves: d.pick(leaves), detail });
+      else if (kind < 0.72) pine(piece, { height: 8 * size, leaves: pines, detail });
+      else if (kind < 0.92)
+        birch(piece, { height: 7 * size, leaves: shade(d.pick(leaves), 0.4), detail });
+      else deadTree(piece, { height: 5 * size, detail });
       const sway = d.between(0, 6);
       if (animated) {
         d.onPose((seconds) => {
@@ -345,7 +375,7 @@ export default function forest(d: Diorama, seed: string) {
   }
   for (let x = -60; x < 60; x += d.between(3, 6)) {
     const piece = d.piece(ground_(x, FAR - d.between(0, 6)));
-    pine(piece, { height: d.between(9, 14), leaves: pines });
+    pine(piece, { height: d.between(9, 14), leaves: pines, detail: 0 });
   }
   const blades = grass.map((tone) => shade(tone, -0.1 + night));
   for (let z = 2; z > -26; z -= 4) {
@@ -379,12 +409,11 @@ export default function forest(d: Diorama, seed: string) {
           colour: d.pick(grass),
           size: 1.4,
         });
-      for (let dab = 0; dab < 5; dab++) {
-        piece.solid(
-          icosahedron({ radius: d.between(0.035, 0.065), detail: 0 }),
-          shade(d.pick(blooms), night * 0.6),
-          { at: [d.between(-0.55, 0.55), d.between(0.18, 0.42), d.between(-0.45, 0.45)] },
-        );
+      for (let bloom = 0; bloom < 7; bloom++) {
+        flower(piece, [d.between(-0.55, 0.55), 0, d.between(-0.45, 0.45)], {
+          petal: shade(d.pick(blooms), night * 0.6),
+          stalk: shade(grass[0]!, -0.4),
+        });
       }
     } else if (roll < 0.72)
       rock(piece, {
@@ -403,24 +432,24 @@ export default function forest(d: Diorama, seed: string) {
       }
     }
   }
-  if (hour !== "night" && weather !== "rain" && weather !== "storm") {
-    const ray = hour === "day" ? linear("#5a6040") : linear("#6a4020");
-    const slant = d.between(0.25, 0.45) * (d.random() < 0.5 ? -1 : 1);
-    for (let index = 0; index < 4; index++) {
-      const z = d.between(-30, -6);
-      const piece = d.piece([trail(z) + d.between(-5, 5), 0, z]);
-      shaft(piece, {
-        at: [0, 7, 0],
-        width: d.between(1.4, 2.6),
-        long: 16,
-        colour: ray,
-        turn: [0, 0, slant],
-      });
-    }
-  }
-  applyWeather(d, weather, { height, mistColour: mood.haze.colour });
+  woodlandAir(d, {
+    mood,
+    ground: (z) => height(trail(z), z),
+    dusty: hour !== "night" && weather !== "rain" && weather !== "storm",
+  });
+  applyWeather(d, weather, { mood, ground: (z) => height(trail(z), z) });
   if (season === SEASONS[1]) fallingLeaves(d, { colours: leaves, height });
-  if (hour === "night" && weather !== "storm") fireflies(d, { trail, height });
+  if (hour === "night" && weather !== "storm") {
+    fireflies(d, { trail, height });
+    glimmers(d, {
+      from: [-10, 0.1, -26],
+      to: [10, 3.6, 5],
+      colours: [
+        [1.6, 2.1, 0.5],
+        [2.1, 1.8, 0.4],
+      ],
+    });
+  }
   if (hour === "night" && weather === "clear") shootingStar(d);
   if (d.random() < 0.7) {
     const z = d.between(-18, -10);
@@ -436,9 +465,11 @@ export default function forest(d: Diorama, seed: string) {
     return ground_(trail(at) + across, at);
   };
   strays(d, () => spot(-10 - d.random() * 6), { soil: true });
-  d.aside = [0.4, 1.8];
+  d.aside = [0.5, 1.8];
+  d.above = [0.8, 1.6];
   d.third = 0.34;
-  d.pullback = [5.8, 9.8];
+  d.pullback = [5.2, 7.8];
+  d.beams.strength = 1.5;
   party(d, [spot(-0.6, -1), spot(-2.4, 1), spot(-4.8, -0.6), spot(-7.2, 0.8)], {
     daylight: hour === "day",
     seed,

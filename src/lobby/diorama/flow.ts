@@ -31,6 +31,13 @@ fn waveNormal(p: vec2<f32>, t: f32, spd: f32, amp: f32, chop: f32) -> vec3<f32> 
   let dz = gz * amp + (n2 * 0.10 - n1 * 0.06) * chop;
   return normalize(vec3<f32>(-dx, 1.0, -dz));
 }
+// A lamp's reflection, drawn out towards the viewer and broken up by the waves.
+fn lampMirror(lamp: vec4<f32>, at: vec3<f32>, mirrored: vec3<f32>) -> f32 {
+  let to = lamp.xyz - at;
+  let off = mirrored - normalize(to);
+  let spread = off.x * off.x * 70.0 + off.y * off.y * 7.0 + off.z * off.z * 7.0;
+  return lamp.w * exp(-spread) * smoothstep(38.0, 5.0, length(to));
+}
 `,
   gl: /* glsl */ `
 float waveHeight(vec2 p, float t, float spd) {
@@ -53,6 +60,12 @@ vec3 waveNormal(vec2 p, float t, float spd, float amp, float chop) {
   float dz = gz * amp + (n2 * 0.10 - n1 * 0.06) * chop;
   return normalize(vec3(-dx, 1.0, -dz));
 }
+float lampMirror(vec4 lamp, vec3 at, vec3 mirrored) {
+  vec3 to = lamp.xyz - at;
+  vec3 off = mirrored - normalize(to);
+  float spread = off.x * off.x * 70.0 + off.y * off.y * 7.0 + off.z * off.z * 7.0;
+  return lamp.w * exp(-spread) * smoothstep(38.0, 5.0, length(to));
+}
 `,
 };
 
@@ -69,12 +82,19 @@ const flowBit: ShaderBit = {
       flowGlint: "vec4<f32>",
       // x: vertex wave amplitude, y: chop/ripple normal strength, z: foam strength, w: unused
       flowWave: "vec4<f32>",
+      // Lamps to mirror: where each is, and how bright (0 for none)
+      flowLampA: "vec4<f32>",
+      flowLampB: "vec4<f32>",
+      flowLampC: "vec4<f32>",
+      flowLampD: "vec4<f32>",
+      // Their colour
+      flowLampGlow: "vec4<f32>",
     },
   },
   gpu: {
     header: WAVE_HEADER.gpu,
     vertex: {
-      input: /* wgsl */ `
+      beforeTransform: /* wgsl */ `
   if (material.flowWave.x > 0.001) {
     let fDisp = waveHeight(position.xz, material.flowState.x, material.flowState.y) * material.flowWave.x;
     position.y += fDisp;
@@ -100,7 +120,7 @@ const flowBit: ShaderBit = {
     fNorm = waveNormal(input.vPosition.xz, fTime, fSpeed, max(fAmp, 0.14), fChop);
   }
   let fFresnel = pow(1.0 - max(dot(fNorm, fView), 0.0), 3.6);
-  let fSunDir = normalize(vec3<f32>(0.22, 0.34, -0.91));
+  let fSunDir = normalize(mix(vec3<f32>(0.22, 0.34, -0.91), material.hazeSun.xyz, material.hazeSun.w));
   let fHalf = normalize(fSunDir + fView);
   let fSpec = pow(max(dot(fNorm, fHalf), 0.0), 22.0) * 1.35 + pow(max(dot(fNorm, fHalf), 0.0), 8.0) * 0.28;
   let fSwell = waveHeight(input.vPosition.xz, fTime, fSpeed);
@@ -110,9 +130,16 @@ const flowBit: ShaderBit = {
   let fGlint = (fCrest * 0.28 + fFresnel * 0.42 + fSpec * 0.95) * fShimmer;
   let fDeep = albedo * material.baseColor.rgb * (0.68 + fWave * 0.34) * mix(1.0, fTrough, step(0.01, fChop));
   let fSkyRefl = mix(material.hazeColour.rgb * 1.15, material.flowGlint.rgb * 0.85, fFresnel * 0.55) * fFresnel * 0.78 * (1.0 - material.flowGlint.a);
-  let fBody = fDeep + fSkyRefl + material.flowGlint.rgb * fGlint + vec3<f32>(0.85, 0.92, 0.98) * fFoam * 0.45;
+  // The sun or moon's path of glitter down the water, and the lamps mirrored in it.
+  let fMirror = reflect(-fView, fNorm);
+  let fPath = pow(max(dot(normalize(fMirror * vec3<f32>(1.0, 0.45, 1.0)), normalize(fSunDir * vec3<f32>(1.0, 0.45, 1.0))), 0.0), 42.0);
+  let fLamps = lampMirror(material.flowLampA, input.vPosition, fMirror) + lampMirror(material.flowLampB, input.vPosition, fMirror)
+    + lampMirror(material.flowLampC, input.vPosition, fMirror) + lampMirror(material.flowLampD, input.vPosition, fMirror);
+  let fSunTone = mix(material.hazeGlow.rgb / max(max(material.hazeGlow.r, max(material.hazeGlow.g, material.hazeGlow.b)), 0.001), vec3<f32>(1.0), 0.35);
+  let fMirrored = fSunTone * material.hazeSun.w * (fPath * 1.5 + fPath * fPath * step(0.2, fN2) * 3.0) + material.flowLampGlow.rgb * fLamps;
+  let fBody = fDeep + fSkyRefl + material.flowGlint.rgb * fGlint + vec3<f32>(0.85, 0.92, 0.98) * fFoam * 0.45 + fMirrored;
   let fHaze = hazeShare(distance(camera.uCameraPosition.xyz, input.vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
-  albedo = mix(fBody, material.hazeColour.rgb, fHaze * mix(0.95, 0.55, material.flowGlint.a));
+  albedo = mix(fBody, hazeTowards(material.hazeColour.rgb, -fView, material.hazeSun, material.hazeGlow.rgb), fHaze * mix(0.95, 0.55, material.flowGlint.a));
   alpha *= material.baseColor.a;
 `,
     },
@@ -120,7 +147,7 @@ const flowBit: ShaderBit = {
   gl: {
     header: WAVE_HEADER.gl,
     vertex: {
-      input: /* glsl */ `
+      beforeTransform: /* glsl */ `
   if (material.flowWave.x > 0.001) {
     float fDisp = waveHeight(position.xz, material.flowState.x, material.flowState.y) * material.flowWave.x;
     position.y += fDisp;
@@ -146,7 +173,7 @@ const flowBit: ShaderBit = {
     fNorm = waveNormal(vPosition.xz, fTime, fSpeed, max(fAmp, 0.14), fChop);
   }
   float fFresnel = pow(1.0 - max(dot(fNorm, fView), 0.0), 3.6);
-  vec3 fSunDir = normalize(vec3(0.22, 0.34, -0.91));
+  vec3 fSunDir = normalize(mix(vec3(0.22, 0.34, -0.91), material.hazeSun.xyz, material.hazeSun.w));
   vec3 fHalf = normalize(fSunDir + fView);
   float fSpec = pow(max(dot(fNorm, fHalf), 0.0), 22.0) * 1.35 + pow(max(dot(fNorm, fHalf), 0.0), 8.0) * 0.28;
   float fSwell = waveHeight(vPosition.xz, fTime, fSpeed);
@@ -156,9 +183,15 @@ const flowBit: ShaderBit = {
   float fGlint = (fCrest * 0.28 + fFresnel * 0.42 + fSpec * 0.95) * fShimmer;
   vec3 fDeep = albedo * material.baseColor.rgb * (0.68 + fWave * 0.34) * mix(1.0, fTrough, step(0.01, fChop));
   vec3 fSkyRefl = mix(material.hazeColour.rgb * 1.15, material.flowGlint.rgb * 0.85, fFresnel * 0.55) * fFresnel * 0.78 * (1.0 - material.flowGlint.a);
-  vec3 fBody = fDeep + fSkyRefl + material.flowGlint.rgb * fGlint + vec3(0.85, 0.92, 0.98) * fFoam * 0.45;
+  vec3 fMirror = reflect(-fView, fNorm);
+  float fPath = pow(max(dot(normalize(fMirror * vec3(1.0, 0.45, 1.0)), normalize(fSunDir * vec3(1.0, 0.45, 1.0))), 0.0), 42.0);
+  float fLamps = lampMirror(material.flowLampA, vPosition, fMirror) + lampMirror(material.flowLampB, vPosition, fMirror)
+    + lampMirror(material.flowLampC, vPosition, fMirror) + lampMirror(material.flowLampD, vPosition, fMirror);
+  vec3 fSunTone = mix(material.hazeGlow.rgb / max(max(material.hazeGlow.r, max(material.hazeGlow.g, material.hazeGlow.b)), 0.001), vec3(1.0), 0.35);
+  vec3 fMirrored = fSunTone * material.hazeSun.w * (fPath * 1.5 + fPath * fPath * step(0.2, fN2) * 3.0) + material.flowLampGlow.rgb * fLamps;
+  vec3 fBody = fDeep + fSkyRefl + material.flowGlint.rgb * fGlint + vec3(0.85, 0.92, 0.98) * fFoam * 0.45 + fMirrored;
   float fHaze = hazeShare(distance(uCameraPosition.xyz, vPosition), material.hazeShape.x, material.hazeShape.y, material.hazeColour.a);
-  albedo = mix(fBody, material.hazeColour.rgb, fHaze * mix(0.95, 0.55, material.flowGlint.a));
+  albedo = mix(fBody, hazeTowards(material.hazeColour.rgb, -fView, material.hazeSun, material.hazeGlow.rgb), fHaze * mix(0.95, 0.55, material.flowGlint.a));
   alpha *= material.baseColor.a;
 `,
     },
@@ -182,7 +215,18 @@ export interface FlowOptions {
   chop?: number;
   /** Whitecap / crest foam intensity (0..1). */
   foam?: number;
+  /** Lamps to mirror in it, four at most: where each is in the scene, and how bright. */
+  lamps?: readonly Lamp[];
+  /** Linear RGB colour of the lamps' reflections. */
+  lampColour?: readonly [number, number, number];
 }
+
+export interface Lamp {
+  at: readonly [number, number, number];
+  strength: number;
+}
+
+const LAMP_LANES = ["flowLampA", "flowLampB", "flowLampC", "flowLampD"] as const;
 
 const states = new WeakMap<BaseMaterial3D, [number, number, number, number]>();
 
@@ -196,6 +240,8 @@ export function flowMaterial({
   waveAmp = 0,
   chop = 0,
   foam = 0,
+  lamps = [],
+  lampColour = [1, 0.55, 0.2],
 }: FlowOptions = {}) {
   const material = new UnlitMaterial({
     label: "flow",
@@ -208,6 +254,11 @@ export function flowMaterial({
   material.data["flowState"] = state;
   material.data["flowGlint"] = [...glint, emissive];
   material.data["flowWave"] = [waveAmp, chop, foam, 0];
+  for (const [index, lane] of LAMP_LANES.entries()) {
+    const lamp = lamps[index];
+    material.data[lane] = lamp ? [...lamp.at, lamp.strength] : [0, 1, 0, 0];
+  }
+  material.data["flowLampGlow"] = [...lampColour, 1];
   states.set(material, state);
   return material;
 }
@@ -215,5 +266,8 @@ export function flowMaterial({
 /** Updates a flowing surface's clock. */
 export function setFlowTime(material: BaseMaterial3D, seconds: number) {
   const state = states.get(material);
-  if (state) state[0] = seconds;
+  if (!state) return;
+  state[0] = seconds;
+  // Set afresh, as writing into the array it was given wouldn't reach the GPU.
+  material.data["flowState"] = [...state];
 }

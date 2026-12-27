@@ -7,6 +7,8 @@ import backdropGrade from "./backdropGrade";
 import type { BackdropGrade } from "./backdropGrade";
 import { linear } from "./diorama/kit";
 import type { Vec3 } from "./diorama/kit";
+import { cross, unit } from "./diorama/solid";
+import { dot, sub } from "./diorama/vec";
 
 /** The aspect ratio the scene is composed for, and how much of its width a narrower screen may crop. */
 const ASPECT = 1.6;
@@ -84,37 +86,32 @@ export function softwareRendered(): boolean {
   return /swiftshader|llvmpipe|softpipe/i.test(name);
 }
 
-/** Projects a 3D world landmark into screen UV [0..1] for the FramedCamera projection. */
-export function projectFeature(
-  view: { eye: Vec3; target: Vec3; below: number; aspect: number },
-  feature: Vec3,
+interface Sightline {
+  eye: Vec3;
+  target: Vec3;
+  below: number;
+  aspect: number;
+}
+
+/** Where a point in the world falls on the picture, as (across, down) in shares of it, which may be off its edges. */
+export function projectPoint(
+  { eye, target, below, aspect }: Sightline,
+  at: Vec3,
 ): [number, number] {
-  const { eye, target, below, aspect } = view;
-  const fx = target[0] - eye[0];
-  const fy = target[1] - eye[1];
-  const fz = target[2] - eye[2];
-  const fLen = Math.hypot(fx, fy, fz) || 1;
-  const fwd: Vec3 = [fx / fLen, fy / fLen, fz / fLen];
-  // right = normalize(cross(fwd, up=[0,1,0])) = (-fz, 0, fx)
-  const rLen = Math.hypot(fwd[2], fwd[0]) || 1;
-  const right: Vec3 = [-fwd[2] / rLen, 0, fwd[0] / rLen];
-  // up = cross(right, fwd)
-  const up: Vec3 = [
-    right[1] * fwd[2] - right[2] * fwd[1],
-    right[2] * fwd[0] - right[0] * fwd[2],
-    right[0] * fwd[1] - right[1] * fwd[0],
-  ];
-  const vx = feature[0] - eye[0];
-  const vy = feature[1] - eye[1];
-  const vz = feature[2] - eye[2];
-  const z = Math.max(0.5, vx * fwd[0] + vy * fwd[1] + vz * fwd[2]);
-  const x = vx * right[0] + vy * right[1] + vz * right[2];
-  const y = vx * up[0] + vy * up[1] + vz * up[2];
-  const half = Math.max(below, (below * ASPECT * CROP) / Math.max(0.2, aspect));
-  const ndcX = x / (z * half * Math.max(0.2, aspect));
-  const ndcY = y / (z * half) - (half - below) / half;
-  return [
-    Math.min(0.95, Math.max(0.05, 0.5 + 0.5 * ndcX)),
-    Math.min(0.92, Math.max(0.08, 0.5 - 0.5 * ndcY)),
-  ];
+  const forward = unit(sub(target, eye));
+  const right = unit(cross(forward, [0, 1, 0]));
+  const up = cross(right, forward);
+  const to = sub(at, eye);
+  const z = Math.max(0.5, dot(to, forward));
+  const wide = Math.max(0.2, aspect);
+  const half = Math.max(below, (below * ASPECT * CROP) / wide);
+  const across = dot(to, right) / (z * half * wide);
+  const upward = dot(to, up) / (z * half) - (half - below) / half;
+  return [0.5 + 0.5 * across, 0.5 - 0.5 * upward];
+}
+
+/** Where a landmark falls on the picture, kept a little inside its edges. */
+export function projectFeature(view: Sightline, feature: Vec3): [number, number] {
+  const [across, down] = projectPoint(view, feature);
+  return [Math.min(0.95, Math.max(0.05, across)), Math.min(0.92, Math.max(0.08, down))];
 }

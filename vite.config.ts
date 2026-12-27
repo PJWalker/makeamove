@@ -109,10 +109,18 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            // The backdrop's imported landmark meshes, apart from the rest so neither passes the precache limit.
+            // The backdrop's meshes, apart from its code so none of these passes the precache limit.
             {
               name: "backdrop-landmarks",
               test: /[/\\]diorama[/\\]meshes[/\\]importedLandmarks\.json/,
+            },
+            {
+              name: "backdrop-party",
+              test: /[/\\]diorama[/\\]meshes[/\\](?:dog|dwarf|ranger|warrior|wizard)\.json/,
+            },
+            {
+              name: "backdrop-props",
+              test: /[/\\]diorama[/\\]meshes[/\\](?:dragon|harbourProps|sceneLandmarks|ship|strays)\.json/,
             },
             // Each rulebook's parsed rules (inlined at build time) in a chunk of its own.
             {

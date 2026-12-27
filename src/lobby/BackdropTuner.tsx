@@ -75,7 +75,7 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
         key: "strokeLength",
         label: "Stroke length",
         min: 0.5,
-        max: 4.5,
+        max: 9,
         step: 0.05,
         format: fmtMult,
       },
@@ -99,6 +99,9 @@ const SECTIONS: readonly { title: string; sliders: readonly SliderSpec[] }[] = [
       },
       { key: "detailMix", label: "Detail density", min: 0, max: 1, step: 0.02, format: fmt2 },
       { key: "edgeSoftness", label: "Edge softness", min: 0, max: 1, step: 0.02, format: fmt2 },
+      { key: "relief", label: "Paint relief", min: 0, max: 3, step: 0.05, format: fmt2 },
+      { key: "lineWork", label: "Drawn contours", min: 0, max: 1, step: 0.02, format: fmt2 },
+      { key: "canvasGrain", label: "Canvas weave", min: 0, max: 2, step: 0.05, format: fmt2 },
       { key: "repaintDelta", label: "Repaint ΔE", min: 0.02, max: 0.3, step: 0.005, format: fmt3 },
       {
         key: "paintInSeconds",

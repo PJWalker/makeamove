@@ -60,7 +60,7 @@ function tileNoise(
 }
 
 /** Seamless multi-octave fBm in [0, 1]. */
-function tileFbm(
+export function tileFbm(
   uv: readonly [number, number],
   period: readonly [number, number],
   { octaves, seed }: { octaves: number; seed: number },
@@ -282,14 +282,14 @@ const SAMPLERS: Record<Finish, { sample: Sampler; bumpStrength: number }> = {
   foliage: {
     bumpStrength: 3.4,
     sample(u, v) {
-      const { f1, edge, id } = tileCells([u, v], [10, 10], 401);
-      const leaf = 1 - smoothstep(0, 0.55, f1);
-      const dab = tileFbm([u, v], [8, 8], { octaves: 3, seed: 419 });
-      const vein = smoothstep(0.03, 0.18, edge);
-      const height = leaf * 0.6 + vein * 0.25 + dab * 0.15;
-      const value = 0.5 + (id - 0.5) * 0.44 + (leaf - 0.45) * 0.35 + (dab - 0.5) * 0.2;
-      const temp = clamp01(0.5 + (id - 0.5) * 0.8 + (leaf - 0.5) * 0.3);
-      return { height, value, temp };
+      // Dappled light, soft: the leaves themselves are modelled.
+      const dapple = tileFbm([u, v], [7, 7], { octaves: 3, seed: 419 });
+      const patch = tileFbm([u, v], [3, 3], { octaves: 2, seed: 401 });
+      return {
+        height: dapple,
+        value: 0.5 + (dapple - 0.5) * 0.7 + (patch - 0.5) * 0.3,
+        temp: clamp01(0.5 + (patch - 0.5) * 0.9 + (dapple - 0.5) * 0.3),
+      };
     },
   },
 
@@ -317,6 +317,21 @@ const SAMPLERS: Record<Finish, { sample: Sampler; bumpStrength: number }> = {
       const value = 0.5 + (brush - 0.5) * 0.26 + (dent - 0.5) * 0.18;
       const temp = clamp01(0.5 + (brush - 0.5) * 0.3);
       return { height, value, temp };
+    },
+  },
+
+  satin: {
+    bumpStrength: 1.9,
+    sample(u, v) {
+      const grain = tileFbm([u, v], [18, 7], { octaves: 3, seed: 641 });
+      const { edge } = tileCells([u, v], [14, 12], 653);
+      const crease = smoothstep(0.02, 0.2, edge);
+      const wear = tileFbm([u, v], [4, 4], { octaves: 3, seed: 661 });
+      return {
+        height: grain * 0.6 + crease * 0.4,
+        value: 0.5 + (grain - 0.5) * 0.24 + (wear - 0.5) * 0.42 - (1 - crease) * 0.1,
+        temp: clamp01(0.5 + (wear - 0.5) * 0.6),
+      };
     },
   },
 

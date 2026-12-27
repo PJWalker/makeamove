@@ -1,32 +1,27 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import { icosahedron } from "../diorama/polyhedra";
-import { box, cylinder, plane, sphere, torus } from "../diorama/solids";
+import { plane } from "../diorama/solids";
 import { fallingDebris, flushingFlock } from "../diorama/beats";
 import type { Diorama } from "../diorama/diorama";
 import { ground } from "../diorama/ground";
+import { glimmers, mistBanks } from "../diorama/air";
+import { scale } from "../diorama/vec";
 import { blend, linear, shade } from "../diorama/kit";
-import type { Finish, Paint, Piece, Vec3 } from "../diorama/kit";
+import type { Finish, Paint, Vec3 } from "../diorama/kit";
 import { placePart } from "../diorama/meshPack";
 import landmarks from "../diorama/meshes/sceneLandmarks.json";
 import { fbm, relief } from "../diorama/noise";
 import { party } from "../diorama/party";
-import { crystals, lumpy, rock } from "../diorama/props";
+import { lumpy } from "../diorama/props";
+import { crystals, rock } from "../diorama/rocks";
 import strays from "../diorama/strays";
 import { FORMATIONS, tunnelDimensions } from "./caveFormations";
 import type { Formation } from "./caveFormations";
 import { tunnel } from "./caveTunnel";
 import type { TunnelProfile } from "./caveTunnel";
-import {
-  arch,
-  root,
-  scouting,
-  shelf,
-  speleothem,
-  stalactite,
-  stalagmite,
-  strata,
-  wing,
-} from "./common";
+import { arch, root, scouting, shelf, speleothem, stalactite, stalagmite, strata } from "./common";
+import { wing } from "./crags";
+import { door, statueHead } from "./caveRelics";
 
 /*
  * The party making their way down a cave by torchlight and the wizard's
@@ -38,48 +33,6 @@ import {
 const FAR = -48;
 
 const CRYSTALS = ["#5ae0ff", "#8ec8ff", "#c07aff", "#7affb0", "#ffbe68"];
-
-/** An old door in the rock, banded with iron, a light showing round its edges. */
-function door(piece: Piece) {
-  const d = piece.diorama;
-  const wood = linear("#5a3a24");
-  piece.glow(box({ width: 1.3, height: 2.3, depth: 0.05 }), linear("#ffb050"), {
-    at: [0, 1.1, -0.05],
-  });
-  piece.solid(box({ width: 1.2, height: 2.2, depth: 0.12 }), wood, {
-    at: [0, 1.1, 0],
-    finish: "bark",
-  });
-  piece.solid(
-    cylinder({
-      radiusTop: 0.6,
-      radiusBottom: 0.6,
-      height: 0.12,
-      radialSegments: 16,
-      heightSegments: 1,
-      openEnded: false,
-      thetaStart: -Math.PI / 2,
-      thetaLength: Math.PI,
-    }),
-    wood,
-    {
-      at: [0, 2.2, 0],
-      turn: [Math.PI / 2, 0, 0],
-      finish: "bark",
-    },
-  );
-  for (const y of [0.5, 1.4, 2.1])
-    piece.solid(box({ width: 1.24, height: 0.08, depth: 0.15 }), linear("#3a3438"), {
-      at: [0, y, 0.01],
-      finish: "metal",
-    });
-  piece.solid(
-    torus({ radius: 0.08, tube: 0.02, radialSegments: 4, tubularSegments: 10 }),
-    linear("#c89a3a"),
-    { at: [0.38, 1.1, 0.09], finish: "metal" },
-  );
-  d.pointLight([0, 1.2, 0.6], linear("#ffa050"), { strength: 1.5, reach: 4, period: 5, piece });
-}
 
 /** A wandering underground rivulet winding through a carved rocky channel with cobble margins. */
 function rivulet(
@@ -155,29 +108,6 @@ function rivulet(
       }
     }
   }
-}
-
-/** A fallen carved stone statue head half-buried in the cave floor. */
-function statueHead(d: Diorama, path: (z: number) => number) {
-  const z = d.between(-12, -6);
-  const piece = d.piece([path(z) + d.between(-2.4, 2.4), 0, z]);
-  const yaw = d.between(-1, 1);
-  piece.solid(sphere({ radius: 0.45, widthSegments: 18, heightSegments: 14 }), linear("#8a8478"), {
-    at: [0, 0.35, 0],
-    turn: [0.3, yaw, 0.6],
-    finish: "stone",
-  });
-  piece.solid(box({ width: 0.48, height: 0.12, depth: 0.16 }), linear("#7e786c"), {
-    at: [0.06, 0.5, 0.36],
-    turn: [0.3, yaw, 0.6],
-    finish: "stone",
-  });
-  piece.solid(sphere({ radius: 0.12, widthSegments: 10, heightSegments: 8 }), linear("#7a7468"), {
-    at: [0.1, 0.4, 0.4],
-    turn: [0.3, yaw, 0.6],
-    size: [1, 1.4, 1],
-    finish: "stone",
-  });
 }
 
 /** Boulders, slabs, stalagmites and glowing crystals scattered along the cave floor's edges. */
@@ -299,7 +229,6 @@ function caveWalls(
       wing(piece, banded, {
         side,
         height: d.between(3, tunnelHeight * 0.9),
-        thick: d.between(1.5, 2.3),
         overhang: d.random() < 0.45,
         finish: formation.wall,
       });
@@ -347,12 +276,12 @@ function caveWalls(
     const z = d.between(FAR * 0.62, -4);
     const side = index % 2 === 0 ? -1 : 1;
     const x = path(z) + side * (tunnelWidth * 0.72);
-    const piece = d.piece([x, d.between(1.4, 3.4), z]);
-    piece.body.rotation.z = side * d.between(0.75, 1.15);
+    const piece = d.piece([x, height(x, z) - 0.15, z]);
+    piece.body.rotation.z = side * d.between(0.15, 0.4);
     crystals(piece, [0, 0, 0], {
       colour: d.pick(glows),
-      size: d.between(0.55, 1.05),
-      count: 3 + d.roll(3),
+      size: d.between(0.9, 1.7),
+      count: 4 + d.roll(4),
     });
   }
 }
@@ -481,10 +410,31 @@ export default function cave(d: Diorama, seed: string) {
     return [x, height(x, at), at];
   };
   strays(d, () => spot(-10 - d.random() * 5, d.between(-1.5, 1.5)), { soil: true });
+  // Mist hanging about the crystals in their own colour, and spores adrift in it, the glow streaming past whatever stands before it.
+  const mist = blend(linear(formation.haze), glow, 0.16);
+  mistBanks(d, {
+    tones: { lit: scale(blend(mist, glow, 0.25), 1.25), shade: scale(mist, 0.7) },
+    ground: (z) => height(path(z), z) - 0.2,
+    tall: 1.9,
+    near: -7,
+    far: FAR,
+    count: 3,
+    thick: 0.55,
+  });
+  glimmers(d, {
+    from: [-7, 0, -26],
+    to: [7, 5, 5],
+    colours: [scale(glow, 2.4), scale(fgGlow, 1.8)],
+    count: 150,
+    radius: 0.034,
+  });
+  d.lightAt = [path(beyond) - obSide * 2.3, 1.6, beyond];
+  d.beams = { strength: 0.32, within: true };
   // Seen from off to one side, what lies ahead on the opposite third.
-  d.aside = [0.2, 1.5];
+  d.aside = [0.2, 1.3];
+  d.above = [0.9, 1.7];
   d.third = 0.34;
-  d.pullback = [5.4, 8.6];
+  d.pullback = [4.8, 7];
   party(d, [spot(-0.6, -0.9), spot(-2.4, 0.9), spot(-4.6, -0.5), spot(-6.8, 0.7)], {
     seed,
     owl: false,

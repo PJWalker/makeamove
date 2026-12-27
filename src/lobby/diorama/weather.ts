@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { box, circle, cylinder, plane } from "./solids";
+import { airTones, mistBanks, rainfall } from "./air";
+import { circle, cylinder, plane } from "./solids";
 import { flashAt } from "./diorama";
-import type { Diorama } from "./diorama";
+import type { Diorama, Mood } from "./diorama";
 import { halo } from "./fire";
 import { linear, spanning } from "./kit";
 import type { Vec3 } from "./kit";
@@ -57,34 +58,6 @@ export function pickWeather(
     if (roll < 0) return kind;
   }
   return "clear";
-}
-
-/** Falling rain streaks slanted along their velocity vector. */
-function rainStreaks(d: Diorama, { storm = false, wind = 1 }: { storm?: boolean; wind?: -1 | 1 }) {
-  const count = storm ? 70 : 48;
-  const fallSlope = wind * (storm ? 0.22 : 0.11) * 0.8;
-  const fallAngle = Math.atan(fallSlope);
-  // Alternate cool cyan-silver and warm-caught rain streaks for multicolour light play.
-  const coolDrop = storm ? linear("#7cc4f0") : linear("#90c8e8");
-  const warmDrop = storm ? linear("#e09c68") : linear("#f0bc88");
-  for (let index = 0; index < count; index++) {
-    const z = d.between(-24, 3);
-    const xBase = d.between(-13, 13);
-    const piece = d.piece([xBase, 0, z]);
-    const streak = piece.part();
-    const length = d.between(storm ? 0.85 : 0.55, storm ? 1.45 : 0.95);
-    const dropColour = index % 3 === 0 ? warmDrop : coolDrop;
-    streak.sheen(box({ width: 0.018, height: length, depth: 0.016 }), dropColour, {
-      turn: [0, 0, fallAngle],
-    });
-    const speed = d.between(storm ? 13 : 9, storm ? 19 : 14);
-    const phase = d.between(0, 14);
-    const span = 14;
-    d.onPose((seconds) => {
-      const y = span - ((seconds * speed + phase) % span);
-      streak.hinge.position.set(fallSlope * (span - y), y - 1, 0);
-    });
-  }
 }
 
 /** A jagged forked lightning bolt + broad sky flash synced with `d.flashSun()`. */
@@ -183,48 +156,6 @@ function lightningSkyFlash(d: Diorama) {
       sheet.body.scale.set(s, s, 1);
     }
   });
-}
-
-/** Soft ribbons of ground mist drifting lazily across the scene, with warm/cool chromatic split. */
-export function groundMist(
-  d: Diorama,
-  {
-    height = () => 0,
-    colour = linear("#9cb4c8"),
-    accentColour = linear("#d88a64"),
-    count = 8,
-    near = -2,
-    far = -26,
-    wind = 1,
-  }: {
-    height?: (x: number, z: number) => number;
-    colour?: Vec3;
-    accentColour?: Vec3;
-    count?: number;
-    near?: number;
-    far?: number;
-    wind?: -1 | 1;
-  } = {},
-) {
-  for (let index = 0; index < count; index++) {
-    const z = d.between(far, near);
-    const startX = d.between(-14, 14);
-    const y = height(startX, z) + d.between(0.4, 1.8);
-    const piece = d.piece([0, y, z]);
-    const wisp = piece.part();
-    const radius = d.between(2.8, 5.6);
-    const tint = index % 3 === 0 ? accentColour : colour;
-    wisp.sheen(halo(radius, [tint[0] * 0.16, tint[1] * 0.16, tint[2] * 0.16], 1.7), "own", {
-      size: [1.9, 0.38, 1],
-    });
-    const speed = d.between(0.25, 0.65);
-    const phase = d.between(0, 20);
-    d.onPose((seconds) => {
-      const span = 32;
-      const x = ((((startX + seconds * speed * wind + span / 2) % span) + span) % span) - span / 2;
-      wisp.hinge.position.set(x, Math.sin(seconds * 0.4 + phase) * 0.18, 0);
-    });
-  }
 }
 
 /** Autumn leaves fluttering and spiralling down across the clearing. */
@@ -355,25 +286,26 @@ export function applyWeather(
   d: Diorama,
   weather: Weather,
   {
-    height = () => 0,
-    mistColour = linear("#9cb4c8"),
+    mood,
+    ground = 0,
     wind = d.random() < 0.5 ? -1 : 1,
-  }: { height?: (x: number, z: number) => number; mistColour?: Vec3; wind?: -1 | 1 } = {},
+  }: { mood: Mood; ground?: number | ((z: number) => number); wind?: -1 | 1 },
 ) {
+  const mist = { tones: airTones(mood), ground, wind };
   switch (weather) {
     case "mist": {
-      groundMist(d, { height, colour: mistColour, wind });
+      mistBanks(d, { ...mist, thick: 0.8, tall: 4.2, count: 5 });
       break;
     }
     case "rain": {
-      rainStreaks(d, { storm: false, wind });
-      groundMist(d, { height, colour: mistColour, count: 5, wind });
+      rainfall(d, { heavy: false, wind });
+      mistBanks(d, { ...mist, thick: 0.45 });
       break;
     }
     case "storm": {
-      rainStreaks(d, { storm: true, wind });
+      rainfall(d, { heavy: true, wind });
       lightningSkyFlash(d);
-      groundMist(d, { height, colour: mistColour, count: 6, wind });
+      mistBanks(d, { ...mist, thick: 0.5 });
       break;
     }
     case "fireworks": {

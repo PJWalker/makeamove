@@ -369,50 +369,6 @@ export function circle({
   return new Solid(positions, { indices, normals });
 }
 
-export interface RingOptions {
-  innerRadius?: number;
-  outerRadius?: number;
-  thetaSegments?: number;
-  phiSegments?: number;
-  thetaStart?: number;
-  thetaLength?: number;
-}
-
-/** A flat ring in the xy plane facing +z. */
-export function ring({
-  innerRadius = 0.5,
-  outerRadius = 1,
-  thetaSegments = 32,
-  phiSegments = 1,
-  thetaStart = 0,
-  thetaLength = TAU,
-}: RingOptions = {}) {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const indices: number[] = [];
-  for (let j = 0; j <= phiSegments; j++) {
-    const radius = innerRadius + (j * (outerRadius - innerRadius)) / phiSegments;
-    for (let i = 0; i <= thetaSegments; i++) {
-      const angle = thetaStart + (i / thetaSegments) * thetaLength;
-      positions.push(radius * Math.cos(angle), radius * Math.sin(angle), 0);
-      normals.push(0, 0, 1);
-    }
-  }
-  for (let j = 0; j < phiSegments; j++) {
-    for (let i = 0; i < thetaSegments; i++) {
-      const segment = i + j * (thetaSegments + 1);
-      const [a, b, c, d] = [
-        segment,
-        segment + thetaSegments + 1,
-        segment + thetaSegments + 2,
-        segment + 1,
-      ];
-      indices.push(a, b, d, b, c, d);
-    }
-  }
-  return new Solid(positions, { indices, normals });
-}
-
 /**
  * A solid turned on a lathe: the outline `points` (x out from the axis, y
  * along it) swept round the y axis.

@@ -2,7 +2,13 @@
 import { linearRgbToSrgb } from "@pixi/3d";
 import { Application } from "pixi.js";
 import { reducedMotion } from "../ui/transition";
-import { breather, createSlot, projectFeature, softwareRendered } from "./backdropCamera";
+import {
+  breather,
+  createSlot,
+  projectFeature,
+  projectPoint,
+  softwareRendered,
+} from "./backdropCamera";
 import { applyGradeParams } from "./backdropGrade";
 import { DEFAULT_BACKDROP_PARAMS, SCENE_FLOWS, SCENE_KINDS } from "./backdropParams";
 import type { BackdropEvents, BackdropParams, BackdropPlayback, SceneKind } from "./backdropParams";
@@ -142,10 +148,13 @@ export default function stageBackdrop(
     current.scene.diorama.setTimeProgress(Math.min(1, shownFor / SCENE_SECONDS));
     const focus = partyFocus(eyeAt, current.scene.diorama.party);
     slot.grade.painterly.setFocus(focus);
-    const [fx, fy] = projectFeature(
-      { eye: eyeAt, target: looking, below, aspect },
-      current.scene.diorama.feature ?? looking,
-    );
+    const sightline = { eye: eyeAt, target: looking, below, aspect };
+    const { feature, lightAt, beams } = current.scene.diorama;
+    const [fx, fy] = projectFeature(sightline, feature ?? looking);
+    slot.grade.shafts.setSource(lightAt ? projectPoint(sightline, lightAt) : [0, 0], {
+      strength: lightAt ? beams.strength : 0,
+      within: beams.within,
+    });
     slot.grade.painterly.setSceneFlow(fx, fy, SCENE_FLOWS[current.scene.kind]);
 
     const drawStart = performance.now();

@@ -1,136 +1,18 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { box, cylinder, sphere, torus } from "./solids";
-
-import { linear, shade, spanning } from "./kit";
-import type { Piece, Vec3 } from "./kit";
-import { sub } from "./vec";
+import { celMaterial } from "./celBits";
+import { setWind } from "./wind";
+import type { Wind } from "./wind";
+import { linear } from "./kit";
+import type { Materials, Piece, Vec3 } from "./kit";
 
 /*
- * What the party wear and carry, shared between its members, and how they
- * stand breathing, shifting their weight, and glancing about. Every member
- * has articulated arms (shoulder-elbow-hand) that adapt to what they hold,
- * sculpted 360-degree bodies and heads, and subtle secondary motion so the
- * party reads as alive and mid-journey from any angle.
+ * What brings the party to life: how they breathe, shift their weight and
+ * glance about, and how the wind takes their cloaks and hair.
  */
 
 export type Hold = "none" | "torch" | "weapon";
 
-export const SKIN = linear("#d89a74");
 export const LEATHER = linear("#5a3a26");
-export const DARK_LEATHER = linear("#3a2418");
-export const BRASS = linear("#d0a040");
-export const STEEL = linear("#a8b2c2");
-
-/** A limb segment from one point to another, with a rounded joint at its end. */
-function limb(
-  piece: Piece,
-  [from, to]: [Vec3, Vec3],
-  {
-    radius,
-    colour,
-    end = radius,
-    finish,
-  }: { radius: number; colour: Vec3; end?: number; finish?: "matte" | "metal" | "velvet" },
-) {
-  const place = finish ? { finish } : undefined;
-  piece.solid(
-    spanning(
-      (length) =>
-        cylinder({
-          radiusTop: end,
-          radiusBottom: radius,
-          height: Math.max(0.01, length),
-          radialSegments: 8,
-        }),
-      from,
-      to,
-    ),
-    colour,
-    place,
-  );
-  piece.solid(sphere({ radius: end, widthSegments: 8, heightSegments: 6 }), colour, {
-    at: to,
-    ...place,
-  });
-}
-
-/**
- * An articulated two-segment arm (shoulder -> elbow -> hand) pivoted at the
- * shoulder so it can sway and breathe independently, with an optional cuff
- * or vambrace and a gloved hand. Returns the moving shoulder part and the
- * hand position in that part's local space.
- */
-export function arm(
-  piece: Piece,
-  {
-    shoulder,
-    elbow,
-    hand,
-    radius,
-    colour,
-    cuff,
-    cuffFinish,
-    glove = DARK_LEATHER,
-    sway = 0.035,
-  }: {
-    shoulder: Vec3;
-    elbow: Vec3;
-    hand: Vec3;
-    radius: number;
-    colour: Vec3;
-    cuff?: Vec3;
-    cuffFinish?: "matte" | "metal";
-    glove?: Vec3;
-    sway?: number;
-  },
-) {
-  const d = piece.diorama;
-  const part = piece.part(shoulder);
-  const relElbow = sub(elbow, shoulder);
-  const relHand = sub(hand, shoulder);
-  limb(part, [[0, 0, 0], relElbow], { radius, colour, end: radius * 0.88 });
-  limb(part, [relElbow, relHand], {
-    radius: radius * 0.86,
-    colour: cuff ?? colour,
-    end: radius * 0.72,
-    ...(cuffFinish ? { finish: cuffFinish } : {}),
-  });
-  // Wrist cuff / gauntlet flare and gloved fist.
-  const cuffAt: Vec3 = [
-    relElbow[0] + (relHand[0] - relElbow[0]) * 0.72,
-    relElbow[1] + (relHand[1] - relElbow[1]) * 0.72,
-    relElbow[2] + (relHand[2] - relElbow[2]) * 0.72,
-  ];
-  part.solid(
-    sphere({ radius: radius * 0.88, widthSegments: 8, heightSegments: 6 }),
-    cuff ?? shade(colour, -0.2),
-    { at: cuffAt, ...(cuffFinish ? { finish: cuffFinish } : {}) },
-  );
-  part.solid(sphere({ radius: radius * 0.82, widthSegments: 8, heightSegments: 6 }), glove, {
-    at: relHand,
-  });
-  const phase = d.between(0, 6);
-  d.onPose((seconds) => {
-    part.body.rotation.x = Math.sin(seconds * 1.15 + phase) * sway;
-    part.body.rotation.z = Math.cos(seconds * 0.85 + phase) * sway * 0.55;
-  });
-  return { part, hand: relHand };
-}
-
-/** Billows a cape or cloak part gently in the breeze. */
-export function billowCape(part: Piece) {
-  const d = part.diorama;
-  const phase = d.between(0, 6);
-  d.onPose((seconds) => {
-    const gust = Math.sin(seconds * 0.55 + phase) * 0.5 + 0.5;
-    part.hinge.rotation.x =
-      0.07 +
-      gust * 0.06 +
-      Math.sin(seconds * 1.85 + phase) * (0.038 + gust * 0.02) +
-      Math.sin(seconds * 3.4 + phase * 1.7) * 0.015;
-    part.hinge.rotation.z = Math.sin(seconds * 1.15 + phase) * 0.03;
-  });
-}
 
 /** Gives a head part slow, natural curiosity: glancing into the scene, and subtly tracking `d.gazeTarget` when something catches attention. */
 export function lookAround(head: Piece, { span = 0.24, speed = 0.42 } = {}) {
@@ -181,37 +63,28 @@ export function alive(piece: Piece) {
   });
 }
 
-/** A round heraldic shield with wooden backing, brass rim, riveted cross, and boss. */
-export function shield(piece: Piece, at: Vec3, turn: Vec3) {
-  const d = piece.diorama;
-  const [fieldHex, chargeHex] = d.pick([
-    ["#2a4a8a", "#e8c050"],
-    ["#8a2028", "#e8e0d0"],
-    ["#1e5a3a", "#e8c050"],
-  ] as const);
-  const [field, charge] = [linear(fieldHex), linear(chargeHex)];
-  piece.solid(
-    cylinder({ radiusTop: 0.31, radiusBottom: 0.31, height: 0.05, radialSegments: 32 }),
-    field,
-    { at, turn },
-  );
-  piece.solid(torus({ radius: 0.31, tube: 0.026, radialSegments: 8, tubularSegments: 32 }), BRASS, {
-    finish: "metal",
-    at,
-    turn: [turn[0] + Math.PI / 2, turn[1], turn[2]],
+/**
+ * A part held at its pivot and blown about from there, such as a cloak: its
+ * folds run and snap in the shader, while the whole of it lifts and falls.
+ */
+export function windblown(
+  parent: Piece,
+  at: Vec3,
+  { lift = 0.1, ...wind }: Wind & { lift?: number },
+): Piece {
+  const d = parent.diorama;
+  const materials: Partial<Materials> = {
+    velvet: d.adopt(celMaterial("velvet", wind)),
+    metal: d.adopt(celMaterial("metal", wind)),
+    satin: d.adopt(celMaterial("satin", wind)),
+  };
+  const part = parent.part(at, materials);
+  const phase = d.between(0, 40);
+  d.onPose((seconds) => {
+    for (const material of Object.values(materials)) setWind(material, wind, seconds + phase);
+    const gust = Math.sin((seconds + phase) * 0.55) * 0.5 + 0.5;
+    part.body.rotation.x = gust * lift + Math.sin(seconds * 1.7 + phase) * lift * 0.2;
+    part.body.rotation.z = Math.sin(seconds * 0.9 + phase) * lift * 0.35;
   });
-  piece.solid(box({ width: 0.08, height: 0.57, depth: 0.056 }), charge, { at, turn });
-  piece.solid(box({ width: 0.57, height: 0.08, depth: 0.056 }), charge, { at, turn });
-  piece.solid(sphere({ radius: 0.075, widthSegments: 16, heightSegments: 10 }), BRASS, {
-    finish: "metal",
-    at: [at[0], at[1], at[2] + 0.042],
-  });
-  // Rim rivets.
-  for (let rivet = 0; rivet < 8; rivet++) {
-    const angle = (rivet / 8) * Math.PI * 2 + Math.PI / 8;
-    piece.solid(sphere({ radius: 0.012, widthSegments: 6, heightSegments: 4 }), STEEL, {
-      finish: "metal",
-      at: [at[0] + Math.cos(angle) * 0.255, at[1] + Math.sin(angle) * 0.255, at[2] + 0.032],
-    });
-  }
+  return part;
 }

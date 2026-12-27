@@ -46,8 +46,8 @@ export function sconce(piece: Piece, side: -1 | 1) {
     at: [-side * 0.12, -0.05, 0],
   });
   flame(piece, [-side * 0.22, 0.24, 0.02], 1.1);
-  d.pointLight([-side * 0.5, 0.5, 0.2], linear("#ff9a4a"), {
-    strength: 4,
+  d.pointLight([-side * 0.95, 0.5, 0.2], linear("#ff9a4a"), {
+    strength: 3.4,
     reach: 9,
     period: d.between(3, 5),
     piece,

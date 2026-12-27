@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import type { Vec3 } from "./diorama/kit";
 import { cross, unit } from "./diorama/solid";
-import { add, scale, sub } from "./diorama/vec";
+import { add, dot, scale, sub } from "./diorama/vec";
 
 /*
  * Where the viewer stands for a scene, chosen from where things are in it,
@@ -21,9 +21,11 @@ export interface Focus {
   feature?: Vec3 | undefined;
   /** How high above the party the eye may be, if the scene wants a particular angle. */
   above?: readonly [number, number] | undefined;
-  /** How far to one side of the party the eye may stand, and how far towards the opposite third the feature is set; none unless the scene asks. */
+  /** How far to one side of the party the eye may stand, and how far towards a third the feature is set; none unless the scene asks. */
   aside?: readonly [number, number] | undefined;
   third?: number | undefined;
+  /** How far down the lower half of the picture the party's feet stand, from its middle (0) to its bottom edge (1). */
+  low?: readonly [number, number] | undefined;
   /** How far behind the nearest party member the eye stands, for wide establishing shots. */
   pullback?: readonly [number, number] | undefined;
   /** Keep the camera target locked onto `feature` while the eye drifts. */
@@ -47,12 +49,13 @@ export interface Shot {
 /** The narrowest picture a shot must still fit the party into, as width over height. */
 const NARROWEST = 1.15;
 /** The share of the half-frame the party may reach out to, leaving a margin. */
-const MARGIN = 0.8;
+const MARGIN = 0.86;
+/** How far down the lower half of the picture the party's feet stand. */
+const LOW: readonly [number, number] = [0.6, 0.7];
 /** Metres a second the eye drifts. */
 const DRIFT = 0.035;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function driftFor(style: MoveStyle, side: number, high: boolean): Vec3 {
   if (style === "crane") return scale(unit([-side * 0.25, high ? -0.55 : 0.65, -0.7]), DRIFT * 1.1);
   if (style === "wide") return scale(unit([-side * 0.5, 0.12, -0.6]), DRIFT * 0.9);
@@ -97,6 +100,22 @@ function fitParty(
   return target;
 }
 
+/**
+ * Tilts the view until the party's feet stand `low` down the lower half of
+ * the picture (0 at its middle, 1 at its bottom edge), so that the picture
+ * goes to what they're facing rather than to the ground behind them.
+ */
+function standLow(
+  centre: Vec3,
+  { eye, target, vertical, low }: { eye: Vec3; target: Vec3; vertical: number; low: number },
+): Vec3 {
+  const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
+  const away = Math.hypot(centre[0] - eye[0], centre[2] - eye[2]);
+  const down = Math.atan2(eye[1] - centre[1], away);
+  const pitch = Math.atan(low * vertical) - down;
+  return [target[0], eye[1] + Math.tan(pitch) * flat, target[2]];
+}
+
 function pickStyle(random: () => number): MoveStyle {
   const roll = random();
   if (roll < 0.32) return "push";
@@ -119,7 +138,10 @@ export function compose(focus: Focus, random: () => number): Shot {
   const nearest = Math.max(...feet.map((at) => at[2]));
   // With nothing standing out, the way ahead, far down it.
   const feature = focus.feature ?? add(centre, [0, 2.5, -16]);
-  const side = random() < 0.5 ? -1 : 1;
+  // The eye stands to whichever side what lies ahead is on, so that the party and it part to either side of the picture.
+  const off = feature[0] - centre[0];
+  const either = random() < 0.5 ? -1 : 1;
+  const side = Math.abs(off) > 0.5 ? Math.sign(off) : either;
   // Low and looking up, or high and looking down the way ahead.
   const high = random() < 0.4;
   const fov = style === "wide" ? range(48, 56) : range(44, 54);
@@ -134,16 +156,17 @@ export function compose(focus: Focus, random: () => number): Shot {
     ),
     nearest + pullback,
   ];
-  // What lies ahead sits towards a third, if the scene wants it: to the other side from the eye, and up.
+  // What lies ahead sits towards a third, if the scene wants it: to the eye's own side.
   const ahead = Math.hypot(...sub(feature, eye));
   const vertical = Math.tan(radians(fov / 2));
   const third = focus.third ?? 0;
-  const initialTarget = add(feature, [
-    side * ahead * vertical * NARROWEST * third,
-    -ahead * vertical * third,
-    0,
-  ]);
-  const target = fitParty(feet, { eye, centre, initial: initialTarget, vertical });
+  const aim = add(feature, [-side * ahead * vertical * NARROWEST * third, 0, 0]);
+  const target = fitParty(feet, {
+    eye,
+    centre,
+    initial: standLow(centre, { eye, target: aim, vertical, low: range(...(focus.low ?? LOW)) }),
+    vertical,
+  });
   const drift = driftFor(style, side, high);
   return {
     eye,
