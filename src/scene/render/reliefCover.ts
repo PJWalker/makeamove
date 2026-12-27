@@ -41,26 +41,26 @@ export default class ReliefCover {
     this.root = root;
     root.filters = [this.alone];
     root.once("destroyed", () => {
-      this.fit([]);
+      this.fit([], null);
     });
   }
 
   follow(s: RenderState, resolution: number) {
     if (!this.root.visible) {
       // Hold on to nothing that may be freed while it's not drawn.
-      this.fit([]);
+      this.fit([], null);
       return;
     }
     const { grounds, slope, lift } = s.elevations;
     const raised = slope === 0 && lift === 0 ? [] : grounds;
-    const changed = this.fit(raised);
+    const changed = this.fit(raised, s);
     for (const [i, ground] of raised.entries())
       this.over[i]!.filter.follow(coverPlace(ground, s, resolution), s.unseenGround.of(ground.id));
     if (changed) this.root.filters = [this.alone, ...this.over.map((o) => o.filter)];
   }
 
   /** Have a filter for each ground's heights; whether any had to change. */
-  private fit(raised: readonly Ground[]): boolean {
+  private fit(raised: readonly Ground[], s: RenderState | null): boolean {
     const same =
       raised.length === this.over.length &&
       raised.every((ground, i) => ground.field === this.over[i]!.field);
@@ -68,7 +68,8 @@ export default class ReliefCover {
     if (!this.root.destroyed) this.root.filters = [this.alone];
     for (const { filter } of this.over) filter.free();
     this.over.length = 0;
-    for (const { field } of raised) this.over.push({ field, filter: new ReliefFilter(field) });
+    if (s)
+      for (const { field } of raised) this.over.push({ field, filter: new ReliefFilter(field, s) });
     return true;
   }
 }

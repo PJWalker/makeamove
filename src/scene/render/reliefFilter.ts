@@ -9,6 +9,8 @@ import {
 } from "pixi.js";
 import { heightPixels } from "../../media/heights";
 import type { HeightField } from "../../media/heights";
+import GroundSearch, { BYTE } from "./groundSearch";
+import type { Stage } from "./groundSearch";
 
 /*
  * Draws a map with its height map (scene/relief.ts), per pixel, over the map
@@ -18,7 +20,8 @@ import type { HeightField } from "../../media/heights";
  * first part of the map tall enough to show there (`traceBack` in relief.ts,
  * which this mirrors). High ground also shades itself, and what's beside it,
  * lit from the top left as tokens are. Ground that's hidden from this device
- * (unseenGround.ts) is looked past, down to the floor.
+ * (unseenGround.ts) is looked past, down to the floor. While only what's hidden
+ * changes, the search starts from where it's known it can (groundSearch.ts).
  */
 
 // Numbers for the shaders, as they're written there.
@@ -55,9 +58,11 @@ uniform vec4 uView;
 // How tall the highest ground is, and how big a height sample is, in screen px; device px to each screen px;
 // how far up the screen the highest ground is lifted, in screen px
 uniform vec4 uScale;
-// What's hidden of the map, where it's solid; whether any is; and whether to leave it out altogether
+// What's hidden of the map, where it's solid; whether any is; whether to leave it out altogether;
+// and px to each screen px in the picture of which step the search can start from, 0 if that's not known
 uniform sampler2D uUnseen;
 uniform vec4 uHides;
+uniform sampler2D uStarts;
 
 bool unseen(vec2 at) {
   return uHides.x > 0.5 && textureLod(uUnseen, at, 0.0).a > 0.5;
@@ -84,15 +89,22 @@ vec2 traceBack(vec2 at, float height) {
   return uView.xy + (at + vec2(0.0, uScale.w * height) - uView.xy) / (1.0 + uView.z * height);
 }
 
+int firstStep(vec2 screen) {
+  ivec2 at = ivec2(floor(screen * uHides.z));
+  if (uHides.z <= 0.0 || any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, textureSize(uStarts, 0)))) return 0;
+  return int(texelFetch(uStarts, at, 0).r * ${BYTE} + 0.5);
+}
+
 void main() {
   vec2 screen = vTextureCoord * uInputSize.xy + uOutputFrame.xy;
   vec2 ground = screen;
   float reach = distance(screen, traceBack(screen, 1.0)) * uScale.z;
   if (reach > 0.25) {
     float steps = clamp(ceil(reach), 4.0, ${STEPS}.0);
-    float above = 1.0;
+    int first = firstStep(screen);
+    float above = first > 0 ? max(0.0, 1.0 - float(first - 1) / steps) : 1.0;
     float below = 0.0;
-    for (int i = 0; i <= ${STEPS}; i++) {
+    for (int i = first; i <= ${STEPS}; i++) {
       float h = max(0.0, 1.0 - float(i) / steps);
       if (heightAt(traceBack(screen, h)) >= h) { below = h; break; }
       above = h;
@@ -164,6 +176,7 @@ struct ReliefUniforms {
 @group(1) @binding(2) var uHeightsSampler: sampler;
 @group(1) @binding(3) var uUnseen: texture_2d<f32>;
 @group(1) @binding(4) var uUnseenSampler: sampler;
+@group(1) @binding(5) var uStarts: texture_2d<f32>;
 
 struct VertexOutput {
   @builtin(position) position: vec4<f32>,
@@ -205,6 +218,12 @@ fn traceBack(at: vec2<f32>, height: f32) -> vec2<f32> {
   return relief.uView.xy + (at + vec2<f32>(0.0, relief.uScale.w * height) - relief.uView.xy) / (1.0 + relief.uView.z * height);
 }
 
+fn firstStep(screen: vec2<f32>) -> i32 {
+  let at = vec2<i32>(floor(screen * relief.uHides.z));
+  if (relief.uHides.z <= 0.0 || any(at < vec2<i32>(0)) || any(at >= vec2<i32>(textureDimensions(uStarts)))) { return 0; }
+  return i32(textureLoad(uStarts, at, 0).r * ${BYTE} + 0.5);
+}
+
 @fragment
 fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   let screen = uv * gfu.uInputSize.xy + gfu.uOutputFrame.xy;
@@ -213,9 +232,10 @@ fn mainFragment(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
   let reach = distance(screen, traceBack(screen, 1.0)) * scale.z;
   if (reach > 0.25) {
     let steps = clamp(ceil(reach), 4.0, ${STEPS}.0);
-    var above = 1.0;
+    let first = firstStep(screen);
+    var above = select(1.0, max(0.0, 1.0 - f32(first - 1) / steps), first > 0);
     var below = 0.0;
-    for (var i = 0; i <= ${STEPS}; i++) {
+    for (var i = first; i <= ${STEPS}; i++) {
       let h = max(0.0, 1.0 - f32(i) / steps);
       if (heightAt(traceBack(screen, h)) >= h) { below = h; break; }
       above = h;
@@ -316,8 +336,15 @@ export class ReliefFilter extends Filter {
   version = 0;
   /** Which picture of what's hidden it last drew with. */
   private hidden = 0;
+  /** Where the search can start from, once it's been worth finding. */
+  private search: GroundSearch | null = null;
+  /** Whether that's of the view, and the heights, as they are now. */
+  private searched = false;
+  /** Px to each screen px that it was last drawn at, which may be fewer than the screen has; 0 before it's drawn. */
+  private density = 0;
+  private readonly stage: Stage;
 
-  constructor(field: HeightField) {
+  constructor(field: HeightField, stage: Stage) {
     programs ??= {
       glProgram: GlProgram.from({
         vertex: defaultFilterVert,
@@ -355,6 +382,7 @@ export class ReliefFilter extends Filter {
         uHeightsSampler: heights.style,
         uUnseen: Texture.EMPTY.source,
         uUnseenSampler: Texture.EMPTY.source.style,
+        uStarts: Texture.EMPTY.source,
       },
       resolution: "inherit",
       antialias: "inherit",
@@ -363,17 +391,19 @@ export class ReliefFilter extends Filter {
     this.pixels = pixels;
     this.at = at;
     this.place = place;
+    this.stage = stage;
   }
 
   /** Take on other heights, of the same size as those it was made with. */
   repaint(field: HeightField) {
     this.pixels.set(heightPixels(field));
     this.heights.update();
+    this.searched = false;
     this.version++;
   }
 
-  /** Look past what `unseen` hides of the map, if anything; `gone` leaves that out altogether, rather than as floor. Whether that's changed. */
-  private hide(unseen: Hidden | null, gone: boolean): boolean {
+  /** Look past what `unseen` hides of the map, if anything. Whether that's changed. */
+  private hide(unseen: Hidden | null): boolean {
     const { source } = unseen?.texture ?? Texture.EMPTY;
     const version = unseen?.version ?? 0;
     const changed = this.resources["uUnseen"] !== source || this.hidden !== version;
@@ -382,23 +412,51 @@ export class ReliefFilter extends Filter {
       this.resources["uUnseen"] = source;
       this.resources["uUnseenSampler"] = source.style;
     }
-    return put(this.at.hides, [unseen ? 1 : 0, gone ? 1 : 0, 0, 0]) || changed;
+    return changed;
   }
 
-  /** Follow the map to where it is on screen now, and what's hidden of it. */
+  /** Find where the search can start from. */
+  private seek() {
+    if (!this.search) {
+      this.search = new GroundSearch(this.place, this.heights, STEPS);
+      this.resources["uStarts"] = this.search.texture.source;
+    }
+    this.search.draw(this.stage, this.density);
+    this.searched = true;
+  }
+
+  /** Follow the map to where it is on screen now, and what's hidden of it; `gone` leaves that out altogether, rather than as floor. */
   follow(p: ReliefPlace, unseen: Hidden | null, gone = false) {
-    const changes = [
-      this.hide(unseen, gone),
+    const moved = [
       put(this.at.across, [...p.across, p.lowest]),
       put(this.at.down, [...p.down, p.shaded ? 1 : 0]),
       put(this.at.view, [p.middle.x, p.middle.y, p.lean, p.tinted ? 1 : 0]),
       put(this.at.scale, [p.peak, p.sample, p.resolution, p.lift]),
-    ];
-    if (!changes.includes(true)) return;
+    ].includes(true);
+    const hidden = this.hide(unseen);
+    if (moved) this.searched = false;
+    // Only worth it once what's hidden changes while the view holds still, as when a player's token moves.
+    else if (unseen && hidden && !this.searched && this.density > 0) this.seek();
+    const starts = unseen && this.searched ? this.density : 0;
+    const hides = put(this.at.hides, [unseen ? 1 : 0, gone ? 1 : 0, starts, 0]);
+    if (!moved && !hidden && !hides) return;
     this.version++;
     this.place.update();
     // Room for high ground to move past the map's edge, or onto the screen from under it, as far as it can.
     this.padding = Math.ceil(p.lean * Math.hypot(p.middle.x, p.middle.y) + p.lift);
+  }
+
+  override apply(...[system, input, output, clear]: Parameters<Filter["apply"]>) {
+    // Over a cover with holes cut in it (clearing.ts), that's not what the screen has.
+    const { resolution } = system.renderer.renderTarget.getRenderTarget(output).colorTexture.source;
+    if (resolution !== this.density) {
+      // Each pixel needs its own start, so any found for other pixels are no use.
+      this.density = resolution;
+      this.searched = false;
+      this.at.hides[2] = 0;
+      this.place.update();
+    }
+    super.apply(system, input, output, clear);
   }
 
   free() {
@@ -409,7 +467,9 @@ export class ReliefFilter extends Filter {
       uHeightsSampler: source.style,
       uUnseen: source,
       uUnseenSampler: source.style,
+      uStarts: source,
     });
+    this.search?.free();
     this.destroy();
     this.heights.destroy();
   }

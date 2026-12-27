@@ -1,3 +1,4 @@
+import type { Application } from "pixi.js";
 import type { PeerBlobs } from "../../media/images";
 import type { Camera } from "../camera";
 import type { Grid } from "../grid";
@@ -18,6 +19,7 @@ export type RenderPart =
 
 /** What every layer reads to draw a frame: the renderer, seen read-only. */
 export interface RenderState {
+  readonly app: Application;
   /** Where to fetch images this device lacks. */
   readonly peers: PeerBlobs | null;
   readonly camera: Camera;

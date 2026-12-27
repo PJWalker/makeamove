@@ -2,6 +2,7 @@ import {
   LinearFilter,
   Mesh,
   NearestFilter,
+  RedFormat,
   Scene,
   ShaderMaterial,
   Vector2,
@@ -13,6 +14,7 @@ import type { HeightField } from "../../../media/heights";
 import { toScreen } from "../../camera";
 import { MAX_LEAN } from "../../relief";
 import type { Ground } from "../elevations";
+import { BYTE, SLACK } from "../groundSearch";
 import { onMap } from "../reliefView";
 import ResizableTexture, { heightTexture } from "../resizableTexture";
 import type { Unseen } from "../unseenGround";
@@ -31,8 +33,8 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/** Finds the ground that shows at each pixel, as the map itself is drawn (reliefFilter.ts). */
-const fragmentShader = /* glsl */ `
+/** What's told of the ground, and where on it a place on screen is. */
+const GROUND = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D uField;
 uniform vec2 uSize;
@@ -47,10 +49,17 @@ uniform float uSteps;
 // What's hidden of the ground, where it's solid, and so is looked past; and whether any is.
 uniform sampler2D uUnseen;
 uniform bool uHides;
+// Which step to start from (below), if that's known.
+uniform sampler2D uStarts;
+uniform bool uStarted;
 
 vec2 traceBack(vec2 at, float height) {
   return uMiddle + (at + vec2(0.0, height * uLift) - uMiddle) / (1.0 + min(${String(MAX_LEAN)}, height * uSlope));
-}
+}`;
+
+/** Finds the ground that shows at each pixel, as the map itself is drawn (reliefFilter.ts). */
+const fragmentShader = /* glsl */ `
+${GROUND}
 
 // Whether the ground under p reaches up to a height.
 bool reaches(vec2 p, float height) {
@@ -62,9 +71,10 @@ bool reaches(vec2 p, float height) {
 
 void main() {
   vec2 screen = vec2(vUv.x, 1.0 - vUv.y) * uSize;
-  float above = uBase + uPeak;
+  int first = uStarted ? int(texelFetch(uStarts, ivec2(gl_FragCoord.xy), 0).r * ${BYTE} + 0.5) : 0;
+  float above = uBase + uPeak * (first > 0 ? max(0.0, 1.0 - float(first - 1) / uSteps) : 1.0);
   float below = -1.0;
-  for (int i = 0; i <= ${String(MOST_STEPS)}; i++) {
+  for (int i = first; i <= ${String(MOST_STEPS)}; i++) {
     float h = uBase + uPeak * max(0.0, 1.0 - float(i) / uSteps);
     if (reaches(traceBack(screen, h), h)) { below = h; break; }
     above = h;
@@ -76,6 +86,55 @@ void main() {
   }
   gl_FragColor = vec4(below, below, 0.0, 1.0);
 }`;
+
+/**
+ * Finds which step that can start from: hiding ground only ever takes it away,
+ * so none shows any higher than it would with nothing hidden (groundSearch.ts).
+ */
+const startsShader = /* glsl */ `
+${GROUND}
+
+bool mayReach(vec2 p, float height) {
+  vec2 at = vec2(dot(uAcross, vec3(p, 1.0)), dot(uDown, vec3(p, 1.0)));
+  vec2 on = clamp(at, 0.0, 1.0);
+  if (any(greaterThan(abs(at - on), vec2(${SLACK.place})))) return false;
+  return uBase + uPeak * (textureLod(uField, on, 0.0).r + ${SLACK.height}) >= height;
+}
+
+void main() {
+  vec2 screen = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+  int found = 0;
+  for (int i = 0; i <= ${String(MOST_STEPS)}; i++) {
+    float h = uBase + uPeak * max(0.0, 1.0 - float(i) / uSteps);
+    found = i;
+    if (mayReach(traceBack(screen, h), h)) break;
+  }
+  gl_FragColor = vec4(float(max(0, found - 1)) / ${BYTE}, 0.0, 0.0, 1.0);
+}`;
+
+/** Draws which step to start from, for the ground drawn by `mesh`. */
+function startsOf(mesh: ReturnType<typeof groundMesh>) {
+  const target = new WebGLRenderTarget(1, 1, {
+    format: RedFormat,
+    depthBuffer: false,
+    generateMipmaps: false,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+  });
+  const { uStarts, ...uniforms } = mesh.material.uniforms;
+  uStarts!.value = target.texture;
+  const material = new ShaderMaterial({
+    ...FLAT,
+    // Its own, as a picture can't be drawn from itself.
+    uniforms: { ...uniforms, uStarts: { value: null } },
+    vertexShader,
+    fragmentShader: startsShader,
+  });
+  const scene = new Scene();
+  const over = new Mesh(mesh.geometry, material);
+  scene.add(over);
+  return { target, material, scene, over };
+}
 
 function groundMesh(quad: PlaneGeometry) {
   return new Mesh(
@@ -96,6 +155,8 @@ function groundMesh(quad: PlaneGeometry) {
         uSteps: { value: 1 },
         uUnseen: { value: null },
         uHides: { value: false },
+        uStarts: { value: null },
+        uStarted: { value: false },
       },
       vertexShader,
       fragmentShader,
@@ -103,10 +164,10 @@ function groundMesh(quad: PlaneGeometry) {
   );
 }
 
-/** All that the heights drawn depend on, to tell when they've changed. */
-function looksOf({ camera, size, ground }: Lit, pixels: Vector2): unknown[] {
+/** Where the heights are on screen, to tell when that's changed. */
+function placeOf({ camera, size, ground }: Lit, pixels: Vector2): unknown[] {
   const { x, y, zoom, tilt } = camera;
-  const { maps, unseen, slope, lift, middle, painted } = ground;
+  const { maps, slope, lift, middle, painted } = ground;
   return [
     pixels.x,
     pixels.y,
@@ -131,10 +192,12 @@ function looksOf({ camera, size, ground }: Lit, pixels: Vector2): unknown[] {
       map.w,
       map.h,
       map.rot,
-      unseen.of(id)?.version,
     ]),
   ];
 }
+
+const same = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
  * The heights of maps' raised ground, the highest wherever they overlap.
@@ -148,8 +211,12 @@ export default class GroundHeights {
     magFilter: NearestFilter,
   });
   private readonly scene = new Scene();
-  /** What the heights were last drawn of. */
-  private drawn: unknown[] = [];
+  /** Where the heights were last drawn, and which pictures of what's hidden with. */
+  private place: unknown[] = [];
+  private hidden: unknown[] = [];
+  /** Which step each map's search can start from, and whether they're of the place it was last drawn. */
+  private readonly starts: ReturnType<typeof startsOf>[] = [];
+  private started = false;
   private readonly quad: PlaneGeometry;
   private readonly meshes: ReturnType<typeof groundMesh>[] = [];
   private readonly textures = new Map<HeightField, DataTexture>();
@@ -163,14 +230,37 @@ export default class GroundHeights {
 
   /** Bring the heights up to date, `pixels` big. */
   draw(renderer: WebGLRenderer, camera: OrthographicCamera, o: { lit: Lit; pixels: Vector2 }) {
-    const looks = looksOf(o.lit, o.pixels);
-    if (looks.length === this.drawn.length && looks.every((v, i) => v === this.drawn[i])) return;
-    this.drawn = looks;
+    const { maps, unseen } = o.lit.ground;
+    const place = placeOf(o.lit, o.pixels);
+    const hidden = maps.map(({ id }) => unseen.of(id)?.version);
+    const moved = !same(place, this.place);
+    if (!moved && same(hidden, this.hidden)) return;
+    this.place = place;
+    this.hidden = hidden;
     this.follow(o.lit);
     this.target.setSize(o.pixels.x, o.pixels.y);
     renderer.setClearColor(0x00_00_00, 0);
+    if (moved) this.started = false;
+    // What's hidden changed while the view held still, as when a player's token moves, so it's worth it.
+    else if (!this.started) this.start(renderer, camera, o.pixels);
+    for (const mesh of this.meshes) mesh.material.uniforms["uStarted"]!.value = this.started;
     renderer.setRenderTarget(this.target);
     renderer.render(this.scene, camera);
+  }
+
+  /** Find which step each map's search can start from. */
+  private start(renderer: WebGLRenderer, camera: OrthographicCamera, pixels: Vector2) {
+    for (const [index, mesh] of this.meshes.entries()) {
+      if (!mesh.visible) continue;
+      const starts = this.starts[index] ?? startsOf(mesh);
+      this.starts[index] = starts;
+      starts.over.position.copy(mesh.position);
+      starts.over.scale.copy(mesh.scale);
+      starts.target.setSize(pixels.x, pixels.y);
+      renderer.setRenderTarget(starts.target);
+      renderer.render(starts.scene, camera);
+    }
+    this.started = true;
   }
 
   private follow({ camera, size, ground }: Lit) {
@@ -253,5 +343,9 @@ export default class GroundHeights {
     for (const texture of this.textures.values()) texture.dispose();
     for (const { texture } of this.unseen.values()) texture.dispose();
     for (const mesh of this.meshes) mesh.material.dispose();
+    for (const { target, material } of this.starts) {
+      target.dispose();
+      material.dispose();
+    }
   }
 }
