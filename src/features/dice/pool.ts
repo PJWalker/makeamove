@@ -108,3 +108,46 @@ export function poolFormula(picked: TrayPick[]): string {
   const raw = terms.join("");
   return raw.startsWith("+") ? raw.slice(1) : raw;
 }
+
+/** The quick-dice tray: the picks being rolled now, and those queued for the roll after. */
+export interface DiceTray {
+  queued: TrayPick[];
+  rolling: TrayPick[];
+  /** Counts the rolls that have ended, which tells one roll's card from the next's. */
+  round: number;
+}
+
+/** Queues a pick. It never joins a roll that has already started. */
+export function queuePick(tray: DiceTray, pick: TrayPick): DiceTray {
+  //@ verify
+  //@ ensures \result.queued.length === tray.queued.length + 1
+  //@ ensures \result.queued[tray.queued.length] === pick
+  //@ ensures forall(i, 0 <= i && i < tray.queued.length ==> \result.queued[i] === tray.queued[i])
+  //@ ensures \result.rolling === tray.rolling && \result.round === tray.round
+  return { ...tray, queued: [...tray.queued, pick] };
+}
+
+/** Starts rolling everything queued. */
+export function startRoll(tray: DiceTray): DiceTray {
+  //@ verify
+  //@ requires tray.rolling.length === 0
+  //@ ensures \result.rolling === tray.queued && \result.queued.length === 0
+  //@ ensures \result.round === tray.round
+  return { ...tray, queued: [], rolling: tray.queued };
+}
+
+/** Ends the roll under way; whatever was queued during it stays queued. */
+export function endRoll(tray: DiceTray): DiceTray {
+  //@ verify
+  //@ ensures \result.queued === tray.queued && \result.rolling.length === 0
+  //@ ensures \result.round === tray.round + 1
+  return { ...tray, rolling: [], round: tray.round + 1 };
+}
+
+/** The picks the tray's card shows: the roll under way, or else what's queued. */
+export function cardPicks(tray: DiceTray): TrayPick[] {
+  //@ verify
+  //@ ensures tray.rolling.length > 0 ==> \result === tray.rolling
+  //@ ensures tray.rolling.length === 0 ==> \result === tray.queued
+  return tray.rolling.length > 0 ? tray.rolling : tray.queued;
+}

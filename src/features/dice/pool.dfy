@@ -8,6 +8,62 @@ datatype StatPick = StatPick(stat: string, value: int)
 
 datatype GroupedPool = GroupedPool(dice: seq<DieCount>, modifier: int, stats: seq<StatPick>)
 
+datatype DiceTray = DiceTray(queued: seq<TrayPick>, rolling: seq<TrayPick>, round: int)
+
+function queuePick(tray: DiceTray, pick: TrayPick): DiceTray
+{
+  tray.(queued := (tray.queued + [pick]))
+}
+
+lemma queuePick_ensures(tray: DiceTray, pick: TrayPick)
+  ensures (|queuePick(tray, pick).queued| == (|tray.queued| + 1))
+  ensures (queuePick(tray, pick).queued[|tray.queued|] == pick)
+  ensures forall i: int :: ((0 <= i) ==> (i < |tray.queued|) ==> (queuePick(tray, pick).queued[i] == tray.queued[i]))
+  ensures (queuePick(tray, pick).rolling == tray.rolling)
+  ensures (queuePick(tray, pick).round == tray.round)
+{
+}
+
+function startRoll(tray: DiceTray): DiceTray
+  requires (|tray.rolling| == 0)
+{
+  tray.(queued := [], rolling := tray.queued)
+}
+
+lemma startRoll_ensures(tray: DiceTray)
+  requires (|tray.rolling| == 0)
+  ensures (startRoll(tray).rolling == tray.queued)
+  ensures (|startRoll(tray).queued| == 0)
+  ensures (startRoll(tray).round == tray.round)
+{
+}
+
+function endRoll(tray: DiceTray): DiceTray
+{
+  tray.(rolling := [], round := (tray.round + 1))
+}
+
+lemma endRoll_ensures(tray: DiceTray)
+  ensures (endRoll(tray).queued == tray.queued)
+  ensures (|endRoll(tray).rolling| == 0)
+  ensures (endRoll(tray).round == (tray.round + 1))
+{
+}
+
+function cardPicks(tray: DiceTray): seq<TrayPick>
+{
+  if (|tray.rolling| > 0) then
+    tray.rolling
+  else
+    tray.queued
+}
+
+lemma cardPicks_ensures(tray: DiceTray)
+  ensures ((|tray.rolling| > 0) ==> (cardPicks(tray) == tray.rolling))
+  ensures ((|tray.rolling| == 0) ==> (cardPicks(tray) == tray.queued))
+{
+}
+
 method findDieSides(dice: seq<DieCount>, sides: int) returns (res: int)
   ensures ((res == -1) || (((0 <= res) && (res < |dice|)) && (dice[res].sides == sides)))
   ensures ((res == -1) ==> forall i: int :: ((0 <= i) ==> (i < |dice|) ==> (dice[i].sides != sides)))
