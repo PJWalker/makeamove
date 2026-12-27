@@ -41,19 +41,6 @@ export function lumpy(
   });
 }
 
-/** Ripples a round solid's surface into vertical folds, `count` round it, `depth` deep, as cloth hangs. */
-export function folded(
-  solid: Solid,
-  count: number,
-  { depth, phase = 0 }: { depth: number; phase?: number },
-) {
-  return solid.moved(([x, y, z]) => {
-    const angle = Math.atan2(x, z);
-    const out = 1 + Math.sin(angle * count + phase + y * 0.8) * depth;
-    return [x * out, y, z * out];
-  });
-}
-
 /**
  * A shaft of light falling through the air from above, `long` metres from top
  * to foot: brightest down its middle and near its top, and fading out softly

@@ -320,6 +320,21 @@ const SAMPLERS: Record<Finish, { sample: Sampler; bumpStrength: number }> = {
     },
   },
 
+  satin: {
+    bumpStrength: 1.9,
+    sample(u, v) {
+      const grain = tileFbm([u, v], [18, 7], { octaves: 3, seed: 641 });
+      const { edge } = tileCells([u, v], [14, 12], 653);
+      const crease = smoothstep(0.02, 0.2, edge);
+      const wear = tileFbm([u, v], [4, 4], { octaves: 3, seed: 661 });
+      return {
+        height: grain * 0.6 + crease * 0.4,
+        value: 0.5 + (grain - 0.5) * 0.24 + (wear - 0.5) * 0.42 - (1 - crease) * 0.1,
+        temp: clamp01(0.5 + (wear - 0.5) * 0.6),
+      };
+    },
+  },
+
   velvet: {
     bumpStrength: 1.2,
     sample(u, v) {

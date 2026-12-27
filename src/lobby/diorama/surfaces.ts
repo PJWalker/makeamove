@@ -8,6 +8,7 @@ export type Finish =
   | "masonry"
   | "matte"
   | "metal"
+  | "satin"
   | "scales"
   | "shale"
   | "snow"
@@ -29,6 +30,7 @@ export const FINISHES: readonly Finish[] = [
   "snow",
   "velvet",
   "scales",
+  "satin",
 ];
 
 /** How a finish takes the light and samples its procedural detail/bump texture. */
@@ -221,6 +223,20 @@ export const SURFACES: Record<Finish, Surface> = {
     tile: 1.35,
     bump: 0.32,
     contrast: 0.36,
+    warp: 0,
+    macro: 0,
+  },
+  // Oiled leather, brushed hair, polished wood: a broad, soft gleam in its own colour.
+  satin: {
+    diffuse: 0.88,
+    shine: 0.24,
+    tightness: 12,
+    metal: 0.22,
+    sheen: 0.22,
+    sparkle: 0,
+    tile: 1.5,
+    bump: 0.16,
+    contrast: 0.26,
     warp: 0,
     macro: 0,
   },

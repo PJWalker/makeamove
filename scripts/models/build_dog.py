@@ -19,7 +19,7 @@ REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from build_characters import BRASS, DARK_LEATHER, LEATHER, add_box, add_ellipsoid, add_tube, join_objects
+from sculpt import SIDES, add_box, add_ellipsoid, add_tube, join, melted, ramp
 from export_diorama import (
     add_bevel,
     add_solidify,
@@ -48,29 +48,9 @@ CLOTH = hex_to_srgb("#f0f0f0")
 
 NECK = Vector((0, 0.27, 0.62))
 TAIL = Vector((0, -0.35, 0.53))
-SIDES = (-1.0, 1.0)
-
-
-def ramp(low: float, high: float, value: float) -> float:
-    t = max(0.0, min(1.0, (value - low) / (high - low)))
-    return t * t * (3 - 2 * t)
-
-
-def flesh(bm, name: str, voxel: float, faces: int) -> bpy.types.Object:
-    """Melts overlapping shapes into one smooth skin of about `faces` triangles."""
-    obj = bmesh_to_object(bm, name)
-    remesh = obj.modifiers.new("Melt", "REMESH")
-    remesh.mode = "VOXEL"
-    remesh.voxel_size = voxel
-    smooth = obj.modifiers.new("Smooth", "SMOOTH")
-    smooth.factor = 0.5
-    smooth.iterations = 7
-    bpy.context.view_layer.objects.active = obj
-    for mod in ("Melt", "Smooth"):
-        bpy.ops.object.modifier_apply(modifier=mod)
-    thin = obj.modifiers.new("Thin", "DECIMATE")
-    thin.ratio = min(1.0, faces / max(1, sum(len(p.vertices) - 2 for p in obj.data.polygons)))
-    return obj
+BRASS = hex_to_srgb("#d4a03c")
+LEATHER = hex_to_srgb("#4c301e")
+DARK_LEATHER = hex_to_srgb("#2c1b12")
 
 
 def coat(p: Vector, n: Vector):
@@ -134,7 +114,7 @@ def build_body():
         add_ellipsoid(bm, Vector((side * 0.084, -0.282, 0.034)), (0.045, 0.062, 0.036))
         # Feathering behind the thighs.
         add_ellipsoid(bm, Vector((side * 0.068, -0.325, 0.4)), (0.043, 0.05, 0.095), rot=Matrix.Rotation(-0.25, 4, "X"))
-    skin = flesh(bm, "dog_body", 0.011, 3000)
+    skin = melted(bmesh_to_object(bm, "dog_body"), 0.011, 3000)
     paint_mesh_object(skin, coat, part="body", batch="matte", ao_strength=0.35, cavity_strength=0.25)
 
     # A ruff showing under the bandana, in overlapping rows.
@@ -146,7 +126,7 @@ def build_body():
             tip = root + Vector((u * 0.012, -0.012, -0.095 - 0.012 * ((index + row) % 2)))
             locks.append(tuft(f"ruff_{row}_{index}", root, tip, 0.027))
     paint_mesh_object(
-        join_objects(locks, "dog_ruff"), lambda p, n: CREAM, part="body", batch="matte", ao_strength=0.4, cavity_strength=0.0,
+        join(locks, "dog_ruff"), lambda p, n: CREAM, part="body", batch="matte", ao_strength=0.4, cavity_strength=0.0,
     )
     return skin
 
@@ -248,7 +228,7 @@ def build_bandana():
     ends = [bmesh_to_object(knot, "dog_knot")]
     for side in SIDES:
         ends.append(tuft(f"knot_{side}", Vector((side * 0.008, 0.178, 0.735)), Vector((side * 0.066, 0.115, 0.69)), 0.016, -0.012))
-    paint_mesh_object(join_objects(ends, "dog_knots"), lambda p, n: CLOTH, part="bandana", batch="velvet", ao_strength=0.3)
+    paint_mesh_object(join(ends, "dog_knots"), lambda p, n: CLOTH, part="bandana", batch="velvet", ao_strength=0.3)
 
 
 def build_ear(side: float) -> bpy.types.Object:
@@ -288,11 +268,11 @@ def build_head():
         add_ellipsoid(bm, Vector((side * 0.076, 0.405, 0.775)), (0.034, 0.05, 0.062), rot=Matrix.Rotation(side * 0.35, 4, "Y"))
         add_ellipsoid(bm, Vector((side * 0.02, 0.58, 0.782)), (0.026, 0.042, 0.025))
         add_ellipsoid(bm, Vector((side * 0.044, 0.492, 0.872)), (0.03, 0.026, 0.017))
-    skin = flesh(bm, "dog_head", 0.0085, 2600)
+    skin = melted(bmesh_to_object(bm, "dog_head"), 0.0085, 2600)
     paint_mesh_object(skin, face, part="head", batch="matte", ao_strength=0.25, cavity_strength=0.2)
 
     paint_mesh_object(
-        join_objects([build_ear(side) for side in SIDES], "dog_ears"),
+        join([build_ear(side) for side in SIDES], "dog_ears"),
         lambda p, n: blend_srgb(SADDLE, INNER_EAR, ramp(0.2, 0.65, n.y) * ramp(1.03, 0.98, p.z)),
         part="head", batch="matte", cavity_strength=0.0,
     )
@@ -318,7 +298,7 @@ def build_head():
             at += way * 0.0014
             line.append((*at, 0.0034 if x < 0.06 else 0.0018))
         smile.append(make_curve_strand(f"smile_{side}", line, bevel_res=1, res_u=5))
-    paint_mesh_object(join_objects(smile, "dog_smile"), lambda p, n: NOSE, part="head", batch="matte", cavity_strength=0.0)
+    paint_mesh_object(join(smile, "dog_smile"), lambda p, n: NOSE, part="head", batch="matte", cavity_strength=0.0)
 
 
 def build_tail():
@@ -335,7 +315,7 @@ def build_tail():
         for side in (-0.55, 0.55):
             at = Vector((side * r * 0.5, y - r * 0.55, z - r * 0.35))
             add_ellipsoid(bm, at, (r * 0.34, r * 0.4, r * 0.85), segs=10, rings=7, rot=Matrix.Rotation(-0.75 + index * 0.25, 4, "X"))
-    plume = flesh(bm, "dog_tail", 0.009, 1100)
+    plume = melted(bmesh_to_object(bm, "dog_tail"), 0.009, 1100)
     paint_mesh_object(
         plume,
         lambda p, n: blend_srgb(

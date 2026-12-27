@@ -4,6 +4,8 @@ import { unit } from "./solid";
 import { SURFACES } from "./surfaces";
 import type { Finish } from "./surfaces";
 import surfaceTexture from "./textures";
+import { setWind, windBit } from "./wind";
+import type { Wind } from "./wind";
 
 /*
  * Painterly cel lighting (Arcane / MTG style): smooth form shading meeting a
@@ -420,15 +422,16 @@ export function setHaze(material: BaseMaterial3D, { colour, start, density, most
 /** What each lit material's surface is, to set its light all around later. */
 const finishes = new WeakMap<BaseMaterial3D, Finish>();
 
-/** A lit surface, coloured by its vertices, textured and bump-mapped by its finish. */
-export function celMaterial(finish: Finish) {
+/** A lit surface, coloured by its vertices, textured and bump-mapped by its finish; it can be blown about by `wind`. */
+export function celMaterial(finish: Finish, wind?: Wind) {
+  const bits = wind ? [windBit, celSurfaceBit, celLightingBit] : [celSurfaceBit, celLightingBit];
   const material = new BaseMaterial3D({
-    label: `cel ${finish}`,
+    label: `cel ${finish}${wind ? " windblown" : ""}`,
     vertexColors: true,
     fog: false,
     descriptor: {
-      bitsGpu: [celSurfaceBit, celLightingBit],
-      bitsGl: [celSurfaceBit, celLightingBit],
+      bitsGpu: bits,
+      bitsGl: bits,
     },
     textures: {
       surfaceMap: surfaceTexture(finish),
@@ -439,6 +442,7 @@ export function celMaterial(finish: Finish) {
   material.data["finishA"] = [diffuse, shine, tightness, metal];
   material.data["finishB"] = [sheen, sparkle, 1, tile];
   material.data["finishC"] = [bump, contrast, warp, macro];
+  if (wind) setWind(material, wind, 0);
   finishes.set(material, finish);
   return material;
 }
