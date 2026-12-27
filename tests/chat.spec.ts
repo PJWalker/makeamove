@@ -279,6 +279,18 @@ test("quick dice peek out before rolling into chat", async ({ page }) => {
   await expect(page.locator(".chat-log .roll-card").last()).toContainText("1d8");
 }, 30000);
 
+test("quick dice clicked while a roll tumbles become a roll of their own", async ({ page }) => {
+  await createCampaign(page);
+  await page.getByRole("button", { name: "d6", exact: true }).click();
+  await expect(page.locator('.pending-roll[data-in-feed="true"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "d8", exact: true }).click();
+  await expect(page.locator(".pending-roll .roll-formula")).toHaveText("1d8");
+  await expect(page.locator(".chat-log .roll-card")).toHaveCount(2);
+  await expect(page.locator(".pending-roll")).toHaveCount(0);
+  await expect(page.locator(".chat-log .roll-formula").first()).toHaveText("1d6");
+  await expect(page.locator(".chat-log .roll-formula").last()).toHaveText("1d8");
+}, 30000);
+
 test("using a move asks for its stat and posts the result to chat", async ({ page }) => {
   await createCampaign(page, "Move flow", "dungeon-world");
   await openCharacters(page);

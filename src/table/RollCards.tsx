@@ -127,7 +127,7 @@ export function PendingRollCard({
     const stat = entry.kind === "stat";
     return (
       <RollChip
-        key={stat ? `stat:${entry.statIndex}` : "modifier"}
+        key={[...(stat ? [entry.statIndex, entry.stat] : ["modifier"]), entry.value].join(":")}
         value={entry.value}
         {...(stat ? { label: entry.stat } : {})}
         index={index}

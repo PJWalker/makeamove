@@ -135,7 +135,7 @@ function ChatComposer({
   const [visibility, setVisibility] = useState<RollVisibility>("public");
   const stats = useStatChips(campaign);
   const dice = useDicePool({ visibility, onQuickRollMessage, onError: setError });
-  const { diceTray, pendingRollCard, pool, releasedRoll, pendingDieLanded, pendingDieEntered } =
+  const { diceTray, pendingRollCard, card, releasedRoll, pendingDieLanded, pendingDieEntered } =
     dice;
 
   return (
@@ -144,12 +144,12 @@ function ChatComposer({
         <QuickDice dice={dice} stats={stats} visibility={visibility} onVisibility={setVisibility} />
         <MessageBox campaign={campaign} visibility={visibility} error={error} onError={setError} />
       </div>
-      {pool.length > 0 && rollOverlay
+      {card.picks.length > 0 && rollOverlay
         ? createPortal(
             <PendingRollCard
-              key="pending"
+              key={card.round}
               cardRef={pendingRollCard}
-              picks={pool}
+              picks={card.picks}
               visibility={visibility}
               releasedRoll={releasedRoll}
               onDieLanded={pendingDieLanded}
