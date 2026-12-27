@@ -1,5 +1,5 @@
-import { riseOf, squashOf, toScreen, turned, turnOf, unturned, zoomDown } from "./camera";
-import type { Camera, Rect } from "./camera";
+import { facing, toScreen, turned, unturned, zoomDown } from "./camera";
+import type { Camera, Rect, Turn } from "./camera";
 import { corners } from "./geometry";
 import type { Point } from "./grid";
 import { isPlainToken } from "./types";
@@ -7,17 +7,27 @@ import type { SceneElement, Transform } from "./types";
 
 /*
  * How the floor lies on screen. Seen from straight above it's just zoomed,
- * but the isometric view turns and squashes it too (camera.ts).
+ * but the isometric view turns and squashes it too, and the player can turn it
+ * as they like (camera.ts).
  */
 
-/** How far round the floor is turned on screen, in radians. */
-export const turnAngle = (tilt: number) => 2 * Math.atan(turnOf(tilt));
+/** The board as it is until the player turns it. */
+export const UNTURNED: Turn = { cos: 1, sin: 0 };
 
-/** The cosine and sine of that. */
-export const turnParts = (tilt: number) => ({
-  cos: squashOf(turnOf(tilt)),
-  sin: riseOf(turnOf(tilt)),
-});
+/** A turn of `angle` radians clockwise. */
+export const turnBy = (angle: number): Turn => ({ cos: Math.cos(angle), sin: Math.sin(angle) });
+
+/** How far round a turn goes, in radians, up to half a turn either way. */
+export const angleOf = (turn: Turn) => Math.atan2(turn.sin, turn.cos);
+
+/** The same angle, up to half a turn either way. */
+export const wrapAngle = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+
+/** How the floor's turned on screen: by the isometric view, and by the player. */
+export const floorTurn = (cam: Camera): Turn => facing(cam.tilt, cam.turn);
+
+/** How far round that is, in radians. */
+export const turnAngle = (cam: Camera) => angleOf(floorTurn(cam));
 
 /** From the world to the screen: x' = ax + cy + tx, y' = bx + dy + ty, as Pixi's and CSS's matrices have it. */
 export interface FloorMatrix {
@@ -31,8 +41,9 @@ export interface FloorMatrix {
 
 /** `toScreen` as a matrix. */
 export function floorMatrix(cam: Camera): FloorMatrix {
-  const right = turned({ x: 1, y: 0 }, cam.tilt);
-  const down = turned({ x: 0, y: 1 }, cam.tilt);
+  const turn = floorTurn(cam);
+  const right = turned({ x: 1, y: 0 }, turn);
+  const down = turned({ x: 0, y: 1 }, turn);
   const squashed = zoomDown(cam);
   return {
     a: right.x * cam.zoom,
@@ -49,7 +60,7 @@ export function upScreen(cam: Camera, distance: number): Point {
   // Down none, exactly, rather than -0.
   return distance === 0
     ? { x: 0, y: 0 }
-    : unturned({ x: 0, y: -distance / zoomDown(cam) }, cam.tilt);
+    : unturned({ x: 0, y: -distance / zoomDown(cam) }, floorTurn(cam));
 }
 
 /** The upright rectangle with corners at a and b. */

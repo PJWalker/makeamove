@@ -14,16 +14,18 @@ import type { LinkRef as LinkReference } from "../features/notes/links";
 import { reducedMotion } from "../ui/transition";
 import { colourOf } from "./presence";
 import type { Presence } from "./presence";
-import { clampZoom, fitCamera, ISOMETRIC, tiltAt, toWorld, visibleWorld, zoomAt } from "./camera";
+import { clampZoom, fitCamera, ISOMETRIC, swingAt, toWorld, visibleWorld, zoomAt } from "./camera";
 import type { Camera } from "./camera";
+import { letGo, nextStop, quartersFor } from "./boardTurn";
 import { readSceneCamera, saveSceneCamera } from "./cameraMemory";
 import { clipboardHtml } from "./clipboard";
 import { easeInOut } from "./ease";
+import { angleOf, turnAngle, turnBy, UNTURNED, wrapAngle } from "./floor";
 import { bounds, hits, intersects } from "./geometry";
 import { membersOf, regroup, withGroups } from "./groups";
 import { cellOr, cellMove, snapPoint, gridPitch } from "./grid";
 import type { Point, Grid } from "./grid";
-import gridStep from "./gridMove";
+import gridStep, { acrossTurned } from "./gridMove";
 import type { Direction } from "./gridMove";
 import { guessCells } from "./alignMap";
 import type { Box, Cells, Frame } from "./alignMap";
@@ -62,8 +64,14 @@ import type { Gesture, PinRequest, Placement, TextRequest, ToolContext } from ".
 /** How soon, and how near in screen px, a press must follow the last to count as a double click. */
 const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP = 6;
-/** How long the view takes to tilt, in ms. */
-const TILT_MS = 240;
+/** How long the view takes to tilt, or the board to turn to its next stop, in ms. */
+const SWING_MS = 240;
+/** How many ways round a key stops the board at. */
+const STOPS = 8;
+/** How far each press turns it, in radians. */
+const EIGHTH = (2 * Math.PI) / STOPS;
+/** How far Alt + scroll goes to turn the board an eighth, in px: three clicks of a mouse's wheel. */
+const SCROLL_PER_EIGHTH = 300;
 
 /** How far copies move off their originals, in world px, on a scene without a grid. */
 const DUPLICATE_OFFSET = 20;
@@ -213,10 +221,14 @@ export default class SceneController implements ToolContext {
   /** Whether a press is under way, so chrome over the scene can keep out of its way. */
   readonly pressing = store(false);
   /** Where the camera is, for chrome that follows things on the scene. */
-  readonly camera = store<Camera>({ x: 0, y: 0, zoom: 1, tilt: 0 });
+  readonly camera = store<Camera>({ x: 0, y: 0, zoom: 1, tilt: 0, turn: UNTURNED });
   /** Whether the view is tilted, or on its way to being, rather than straight down. */
   readonly tilted = store(false);
-  private tiltFrame = 0;
+  /** How far clockwise the board's been turned, or is on its way to being, in radians. */
+  readonly boardAngle = store(0);
+  private swingFrame = 0;
+  /** What the view swings about, on screen: the middle, if null. */
+  private pivot: Point | null = null;
   readonly pointers = new Map<number, Point>();
   /**
    * Which press in a quick run of them this is: 2 for a double click.
@@ -409,7 +421,7 @@ export default class SceneController implements ToolContext {
 
   stop() {
     this.cancelGesture();
-    this.finishTilt();
+    this.finishSwing();
     this.mapDetection.stop();
     this.stopAligning();
     cancelAnimationFrame(this.itemTokenDropFrame);
@@ -634,8 +646,9 @@ export default class SceneController implements ToolContext {
     const saved = readSceneCamera(this.sceneId);
     if (saved) {
       this.tilted.value = saved.tilt > 0;
+      this.boardAngle.value = angleOf(saved.turn);
       this.renderer.setCamera(saved);
-      this.finishTilt();
+      this.finishSwing();
       return;
     }
     this.fit();
@@ -655,12 +668,12 @@ export default class SceneController implements ToolContext {
   /** Show everything in the scene, or the origin at 100% if it's empty, in the space the chrome leaves clear. */
   fit() {
     const { width, height } = this.renderer.size;
-    const { tilt } = this.renderer.camera;
+    const { tilt, turn } = this.renderer.camera;
     const inset = this.renderer.insets();
     const w = Math.max(1, width - inset.left - inset.right);
     const h = Math.max(1, height - inset.top);
     const b = bounds(this.elements);
-    const camera = b ? fitCamera(b, w, h, tilt) : { x: w / 2, y: h / 2, zoom: 1, tilt };
+    const camera = b ? fitCamera(b, w, h, tilt, turn) : { x: w / 2, y: h / 2, zoom: 1, tilt, turn };
     this.renderer.setCamera({ ...camera, x: camera.x + inset.left, y: camera.y + inset.top });
   }
 
@@ -681,39 +694,89 @@ export default class SceneController implements ToolContext {
     // A drag goes by where things showed as it started.
     if (this.gesture) return;
     this.tilted.value = !this.tilted.value;
-    if (reducedMotion.matches) {
-      this.finishTilt();
+    this.swing();
+  }
+
+  /** Turn the board on to its next stop, an eighth of the way round. This device's view alone. */
+  turnBoard(clockwise: boolean) {
+    // As with tilting.
+    if (this.gesture) return;
+    this.boardAngle.value = wrapAngle(nextStop(this.boardAngle.value / EIGHTH, clockwise) * EIGHTH);
+    this.swing();
+  }
+
+  /** Turn the board back to how it was drawn. */
+  straightenBoard() {
+    if (this.gesture) return;
+    this.boardAngle.value = 0;
+    this.swing();
+  }
+
+  /** Have the board turned by `angle` at once, about screen point `at`, as fingers twist it. */
+  turnBoardTo(angle: number, at: Point) {
+    this.boardAngle.value = wrapAngle(angle);
+    this.pivot = at;
+    this.finishSwing();
+    this.updateOverlay();
+  }
+
+  /** Let go of the board after twisting it about `at`: it goes to a stop if it's near one. */
+  releaseBoard(at: Point) {
+    this.boardAngle.value = wrapAngle(letGo(this.boardAngle.value / EIGHTH) * EIGHTH);
+    this.swing(at);
+  }
+
+  /** Ease the view to how it's going to be tilted and turned, about `at` on screen. */
+  private swing(at: Point | null = null) {
+    this.pivot = at;
+    cancelAnimationFrame(this.swingFrame);
+    if (reducedMotion.matches || this.swung()) {
+      this.finishSwing();
       return;
     }
-    cancelAnimationFrame(this.tiltFrame);
-    const from = this.renderer.camera.tilt;
-    const to = this.tilted.value ? ISOMETRIC : 0;
+    const { camera } = this.renderer;
+    const angle = angleOf(camera.turn);
+    // The short way round.
+    const round = wrapAngle(this.boardAngle.value - angle);
+    const rise = this.targetTilt() - camera.tilt;
     let start: number | null = null;
     const step = (now: number) => {
       start ??= now;
-      const progress = (now - start) / TILT_MS;
+      const progress = (now - start) / SWING_MS;
       if (progress >= 1) {
-        this.finishTilt();
+        this.finishSwing();
         return;
       }
-      this.tiltTo(from + (to - from) * easeInOut(progress));
-      this.tiltFrame = requestAnimationFrame(step);
+      const share = easeInOut(progress);
+      this.swingTo(camera.tilt + rise * share, angle + round * share);
+      this.swingFrame = requestAnimationFrame(step);
     };
-    this.tiltFrame = requestAnimationFrame(step);
+    this.swingFrame = requestAnimationFrame(step);
   }
 
-  /** Have the view as tilted as it's going to be, at once. */
-  private finishTilt() {
-    cancelAnimationFrame(this.tiltFrame);
-    this.tiltFrame = 0;
-    const tilt = this.tilted.value ? ISOMETRIC : 0;
-    if (this.renderer.camera.tilt !== tilt) this.tiltTo(tilt);
+  private targetTilt(): number {
+    return this.tilted.value ? ISOMETRIC : 0;
   }
 
-  /** Tilt the view about its middle. */
-  private tiltTo(tilt: number) {
+  /** Whether the view's as tilted and turned as it's going to be. */
+  private swung(): boolean {
+    const { tilt, turn } = this.renderer.camera;
+    const { cos, sin } = turnBy(this.boardAngle.value);
+    return tilt === this.targetTilt() && turn.cos === cos && turn.sin === sin;
+  }
+
+  /** Have the view as tilted and turned as it's going to be, at once. */
+  private finishSwing() {
+    cancelAnimationFrame(this.swingFrame);
+    this.swingFrame = 0;
+    if (!this.swung()) this.swingTo(this.targetTilt(), this.boardAngle.value);
+  }
+
+  /** Tilt the view and turn the board about the pivot. */
+  private swingTo(tilt: number, angle: number) {
     const { width, height } = this.renderer.size;
-    this.renderer.setCamera(tiltAt(this.renderer.camera, { x: width / 2, y: height / 2 }, tilt));
+    const about = this.pivot ?? { x: width / 2, y: height / 2 };
+    this.renderer.setCamera(swingAt(this.renderer.camera, about, { tilt, turn: turnBy(angle) }));
     this.updateOverlay();
   }
 
@@ -820,7 +883,7 @@ export default class SceneController implements ToolContext {
 
   private onPointerDown(e: PointerEvent) {
     if (e.button === 2) return;
-    this.finishTilt();
+    this.finishSwing();
     const screen = this.toScreen(e.clientX, e.clientY);
     const world = toWorld(this.renderer.camera, screen);
     this.countPress(e, screen);
@@ -831,6 +894,7 @@ export default class SceneController implements ToolContext {
     // A second finger turns whatever was happening into a pinch.
     if (this.pointers.size === 2) {
       this.cancelGesture();
+      this.finishSwing();
       this.gesture = pinch(this);
       return;
     }
@@ -900,7 +964,10 @@ export default class SceneController implements ToolContext {
     if (!g) return;
     // Lifting one finger of a pinch ends it; the other can't start a new gesture.
     if (g.kind === "pinch") {
-      if (this.pointers.size === 0) this.gesture = null;
+      if (this.pointers.size === 0) {
+        this.gesture = null;
+        g.end?.(e);
+      }
       this.updateCursor();
       return;
     }
@@ -1009,12 +1076,19 @@ export default class SceneController implements ToolContext {
     e.preventDefault();
     const at = this.toScreen(e.clientX, e.clientY);
     const lines = e.deltaMode === WheelEvent.DOM_DELTA_LINE;
+    const dy = lines ? e.deltaY * 40 : e.deltaY;
+    if (e.altKey) {
+      const by = (dy / SCROLL_PER_EIGHTH) * EIGHTH;
+      if (!this.gesture) this.turnBoardTo(this.boardAngle.value + by, at);
+      this.hover = toWorld(this.renderer.camera, at);
+      this.updateOverlay();
+      return;
+    }
     // Pinching a trackpad sends ctrl + wheel; a mouse wheel sends big whole
     // steps. Both zoom. Two-finger trackpad scrolling pans.
     const mouseWheel =
       lines || (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
     if (e.ctrlKey || e.metaKey || mouseWheel) {
-      const dy = lines ? e.deltaY * 40 : e.deltaY;
       this.zoomBy(Math.exp(-dy * (e.ctrlKey && !mouseWheel ? 0.01 : 0.0015)), at);
     } else {
       const cam = this.renderer.camera;
@@ -1116,11 +1190,11 @@ export default class SceneController implements ToolContext {
     const moving = this.selected().filter((element) => !element.locked);
     const [first] = moving;
     if (!first) return false;
+    // Keys go by the board as it's turned on screen.
+    const across = acrossTurned(direction, quartersFor(turnAngle(this.renderer.camera) / EIGHTH));
     // Everything takes the first one's step, so what's selected keeps its arrangement.
-    const { halfCells, rows } = gridStep(direction, false, 0);
-    const by = fine
-      ? { x: halfCells / 2, y: rows }
-      : cellMove(this.renderer.grid, first, direction);
+    const { halfCells, rows } = gridStep(across, false, 0);
+    const by = fine ? { x: halfCells / 2, y: rows } : cellMove(this.renderer.grid, first, across);
     this.scene.update(
       moving.map((element) => [element.id, { x: element.x + by.x, y: element.y + by.y }]),
     );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { HeightField } from "../../media/heights";
 import { ISOMETRIC, riseOf, toScreen } from "../camera";
+import { UNTURNED } from "../floor";
 import { DEFAULT_GRID } from "../grid";
 import type { Point } from "../grid";
 import { HIGHEST } from "../relief";
@@ -57,7 +58,7 @@ const lamp: LightElement = {
 function sceneOf(...elements: SceneElement[]) {
   const scene = {
     grid: DEFAULT_GRID,
-    camera: { x: 0, y: 0, zoom: 1, tilt: 0 },
+    camera: { x: 0, y: 0, zoom: 1, tilt: 0, turn: UNTURNED },
     size: { width: 400, height: 700 },
     elements: [map, ...elements] as SceneElement[],
     heightsShown: false,

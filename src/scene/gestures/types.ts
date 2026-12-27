@@ -145,6 +145,10 @@ export interface ToolContext {
   /** Where a pointer at `p` really points: at the token that shows there, or else the ground. */
   readonly pointed: (p: Point) => Point;
   updateOverlay(): void;
+  /** Have the board turned by `angle` radians in all, about `at` on screen. */
+  readonly turnBoardTo: (angle: number, at: Point) => void;
+  /** Let go of the board after turning it: it goes to a stop if it's near one. */
+  readonly releaseBoard: (at: Point) => void;
   /** Write the renderer's previews to the scene as one change, and clear them. */
   commitPreviews(): void;
 }

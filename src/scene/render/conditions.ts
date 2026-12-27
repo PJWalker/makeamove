@@ -73,7 +73,9 @@ export default class ConditionLayer {
       (previousCamera.x !== cam.x ||
         previousCamera.y !== cam.y ||
         previousCamera.zoom !== cam.zoom ||
-        previousCamera.tilt !== cam.tilt);
+        previousCamera.tilt !== cam.tilt ||
+        previousCamera.turn.cos !== cam.turn.cos ||
+        previousCamera.turn.sin !== cam.turn.sin);
     if (this.hover && previousCamera && cameraChanged) {
       this.hover.bounds.x += cam.x - previousCamera.x;
       this.hover.bounds.y += cam.y - previousCamera.y;

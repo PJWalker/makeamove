@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { ISOMETRIC, toScreen } from "../camera";
+import { UNTURNED } from "../floor";
 import type * as Handles from "../render/handles";
 import { setup, token } from "./controllerHarness";
 import type { Fire } from "./controllerHarness";
@@ -239,7 +240,7 @@ describe("SceneController", () => {
 
   it("forwards screen hover positions after panning and zooming and clears them on leave", () => {
     const { renderer, fire } = setup([token("a", 100, 100)]);
-    renderer.camera = { x: 200, y: 120, zoom: 2, tilt: 0 };
+    renderer.camera = { x: 200, y: 120, zoom: 2, tilt: 0, turn: UNTURNED };
     fire("pointermove", 400, 320);
     expect(renderer.setHoverToken).toHaveBeenLastCalledWith("a", {
       x: 400,
@@ -278,7 +279,8 @@ describe("SceneController", () => {
       token("beside", 400, 200),
       token("below", 400, 400),
     ]);
-    renderer.camera = { x: 400, y: 0, zoom: 1, tilt: ISOMETRIC };
+    renderer.camera = { x: 400, y: 0, zoom: 1, tilt: ISOMETRIC, turn: UNTURNED };
+    c.tilted.value = true;
     const a = toScreen(renderer.camera, { x: 300, y: 300 });
     const beside = toScreen(renderer.camera, { x: 400, y: 200 });
     expect(beside.y).toBeCloseTo(a.y);

@@ -31,7 +31,7 @@ export function lightHandles(
 
 /** How far a disc's picture is turned back from the floor, to stay upright on screen. */
 export const uprightTurn = (element: SceneElement, cam: Camera) =>
-  isDisc(element) ? turnAngle(cam.tilt) : 0;
+  isDisc(element) ? turnAngle(cam) : 0;
 
 /** An element's frame turned as its picture is, for its rotate knob to be over the picture's top. */
 export function knobFrame(element: SceneElement, t: Transform, cam: Camera): Transform {

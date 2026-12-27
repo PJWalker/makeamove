@@ -5,7 +5,9 @@
 
 import { vi } from "vite-plus/test";
 import { LocalDoc } from "../../data/localDoc";
+import type { Camera } from "../camera";
 import SceneController from "../controller";
+import { UNTURNED } from "../floor";
 import { DEFAULT_GRID } from "../grid";
 import type { Grid } from "../grid";
 import { Elevations } from "../render/elevations";
@@ -30,7 +32,7 @@ export function setup(els: object[]) {
   const changed: (() => void)[] = [];
   const grid: Grid = { ...DEFAULT_GRID, type: "none" };
   const fake = {
-    camera: { x: 0, y: 0, zoom: 1, tilt: 0 },
+    camera: { x: 0, y: 0, zoom: 1, tilt: 0, turn: UNTURNED },
     previews: new Map<string, Preview>(),
     hidden: new Set<string>(),
     overlayState: {} as { marquee?: unknown; group?: unknown },
@@ -44,7 +46,9 @@ export function setup(els: object[]) {
     heightsOf: () => null,
     concealed: () => false,
     place: (element: SceneElement) => element,
-    setCamera: () => {},
+    setCamera(camera: Camera) {
+      this.camera = camera;
+    },
     setGrid: () => {},
     setHoverToken: vi.fn(),
     // Ten px a letter, twenty high; bold and italic each widen it, to tell the styles apart.

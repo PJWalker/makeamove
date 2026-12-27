@@ -94,12 +94,12 @@ export default class Lamp {
     const top = Math.max(tallest, ...scene.figures.map((f) => f.plane));
     const most = leanOf(top, slope);
     const span = reach + most * (Math.hypot(at.x - middle.x, at.y - middle.y) + reach * 2);
-    // Up the screen is never right or down across the floor.
+    const up = { x: top * rise.x, y: top * rise.y };
     const box = {
-      x: at.x - span + top * rise.x,
-      y: at.y - span + top * rise.y,
-      w: span * 2 - top * rise.x,
-      h: span * 2 - top * rise.y,
+      x: at.x - span + Math.min(0, up.x),
+      y: at.y - span + Math.min(0, up.y),
+      w: span * 2 + Math.abs(up.x),
+      h: span * 2 + Math.abs(up.y),
     };
     u.uBox.value.set(box.x, box.y, box.w, box.h);
     u.uMiddle.value.set(middle.x, middle.y);

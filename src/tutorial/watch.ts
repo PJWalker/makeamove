@@ -1,4 +1,5 @@
 import { watch } from "../lib/store";
+import type SceneController from "../scene/controller";
 import type { SceneDoc as SceneDocument } from "../scene/sceneDoc";
 import type { SceneElement } from "../scene/types";
 import type { CampaignContext } from "../workspace/campaignContext";
@@ -30,6 +31,12 @@ function tutorialScene(context: CampaignContext, progress: TutorialProgress): Sc
   const open = context.canvas.canvasCommands.value;
   return open?.sceneId === progress.sceneId ? open.scene : null;
 }
+
+/** How the scene's seen, or how it would be to start with if it isn't open. */
+const viewOf = (controller: Pick<SceneController, "boardAngle" | "tilted"> | null) => ({
+  tilted: controller?.tilted.value ?? false,
+  boardAngle: controller?.boardAngle.value ?? 0,
+});
 
 /** The table as the tutorial sees it now (goals.ts). */
 export function worldOf(context: CampaignContext, progress: TutorialProgress): World {
@@ -76,8 +83,12 @@ export function worldOf(context: CampaignContext, progress: TutorialProgress): W
         };
     }
   }
-  const tilted = scene ? context.canvas.canvasCommands.value!.controller.tilted.value : false;
-  return { tool: context.tools.activeTool.value, tilted, tally, pieces };
+  return {
+    tool: context.tools.activeTool.value,
+    ...viewOf(scene && context.canvas.canvasCommands.value!.controller),
+    tally,
+    pieces,
+  };
 }
 
 /** Call `onChange` with the world now, and again whenever anything a goal looks at changes. */
@@ -95,10 +106,11 @@ export function watchWorld(
     const scene = tutorialScene(context, progress);
     if (scene) {
       const stopElements = scene.elements.observe(update);
-      const stopTilt = context.canvas.canvasCommands.value!.controller.tilted.subscribe(update);
+      const { tilted, boardAngle } = context.canvas.canvasCommands.value!.controller;
+      const stopView = watch([tilted, boardAngle], update);
       stopScene = () => {
         stopElements();
-        stopTilt();
+        stopView();
       };
     } else stopScene = undefined;
     update();

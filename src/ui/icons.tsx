@@ -229,6 +229,27 @@ export const IconTilt = glyph(
     <path d="M12 2l4.5 5.5h-3V17h-3V7.5h-3z" />
   </>,
 );
+/** The board, turning clockwise. */
+const turningBoard = (
+  <>
+    <rect {...faint} x="8" y="9.5" width="8" height="8" transform="rotate(20 12 13.5)" />
+    <path {...line} d="M4.5 17.5A8.5 8.5 0 0 1 15.5 5.7" />
+    <path d="M14.5 1.5 21 7.5l-8 2.6z" />
+  </>
+);
+export const IconTurnRight = glyph("turn-right", turningBoard);
+export const IconTurnLeft = glyph(
+  "turn-left",
+  <g transform="matrix(-1 0 0 1 24 0)">{turningBoard}</g>,
+);
+/** The board, its top at the top. */
+export const IconStraighten = glyph(
+  "straighten",
+  <>
+    <rect {...faint} x="6" y="11" width="12" height="10" />
+    <path d="M12 2l5 6.5H7z" />
+  </>,
+);
 /** A lantern. */
 export const IconLight = glyph("light", (reference) => (
   <>

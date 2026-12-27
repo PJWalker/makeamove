@@ -178,7 +178,7 @@ function groundMesh(quad: PlaneGeometry) {
 
 /** Where the heights are on screen, to tell when that's changed. */
 function placeOf({ camera, size, ground }: Lit, pixels: Vector2): unknown[] {
-  const { x, y, zoom, tilt } = camera;
+  const { x, y, zoom, tilt, turn } = camera;
   const { maps, slope, lift, middle, painted } = ground;
   return [
     pixels.x,
@@ -189,6 +189,8 @@ function placeOf({ camera, size, ground }: Lit, pixels: Vector2): unknown[] {
     y,
     zoom,
     tilt,
+    turn.cos,
+    turn.sin,
     slope,
     lift,
     middle.x,

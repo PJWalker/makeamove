@@ -71,6 +71,7 @@ describe("the tutorial's steps", () => {
 const world = (patch: Partial<World> = {}): World => ({
   tool: "select",
   tilted: false,
+  boardAngle: 0,
   tally: { drawing: 1, roll: 0 },
   pieces: {
     hero: { x: 0, y: 0, locked: false, open: false },
@@ -155,10 +156,11 @@ describe("the tutorial campaign", () => {
     expect(seen.at(-1)!.pieces).toEqual({});
 
     const tilted = store(false);
+    const boardAngle = store(0);
     context.canvas.canvasCommands.set({
       sceneId: progress.sceneId,
       scene,
-      controller: { tilted },
+      controller: { tilted, boardAngle },
     } as CanvasCommands);
     expect(seen.at(-1)!.tally).toMatchObject({ drawing: 0, token: 3, light: 1 });
     scene.update([[progress.pieces.hero!, { x: 0 }]]);
@@ -169,6 +171,8 @@ describe("the tutorial campaign", () => {
     expect(seen.at(-1)!.tilted).toBe(false);
     tilted.set(true);
     expect(seen.at(-1)!.tilted).toBe(true);
+    boardAngle.set(1);
+    expect(seen.at(-1)!.boardAngle).toBe(1);
 
     const beforeNotes = seen.at(-1)!;
     context.campaign.characters.set("hero", { name: "Hero" });

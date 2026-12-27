@@ -222,7 +222,8 @@ export async function run() {
 
   renderer.setGrid({ ...DEFAULT_GRID, size: CELL });
   renderer.setLighting({ enabled: true, darkness: 0.6 }, null, true);
-  const fit = fitCamera({ x: 0, y: 0, w: MAP_W, h: MAP_H }, VIEW.width, VIEW.height, 0, 0, 8);
+  const board = { x: 0, y: 0, w: MAP_W, h: MAP_H };
+  const fit = fitCamera(board, VIEW.width, VIEW.height, 0, { cos: 1, sin: 0 }, 0, 8);
   renderer.setCamera(fit);
   renderer.setElements(buildElements(map, portrait));
   const firstLoad = await settled(() => draws);
@@ -235,6 +236,7 @@ export async function run() {
     y: VIEW.height / 2 - y * zoom,
     zoom,
     tilt: 0,
+    turn: { cos: 1, sin: 0 },
   });
   for (let k = 0; k <= 30; k++) path.push(at(3000, 2500, fit.zoom * (1 / fit.zoom) ** (k / 30)));
   for (let k = 0; k <= 60; k++) path.push(at(3000 + (k / 60) * 9000, 2500 + (k / 60) * 5000, 1));

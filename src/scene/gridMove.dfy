@@ -11,6 +11,49 @@ datatype Direction = down | left | right | up
 
 datatype GridStep = GridStep(halfCells: int, rows: int)
 
+function quarterBack(direction: Direction): Direction
+{
+  if direction.up? then
+    Direction.left
+  else
+    if direction.left? then
+      Direction.down
+    else
+      if direction.down? then
+        Direction.right
+      else
+        Direction.up
+}
+
+lemma quarterBack_ensures(direction: Direction)
+  ensures (quarterBack(quarterBack(quarterBack(quarterBack(direction)))) == direction)
+{
+}
+
+function acrossTurned(direction: Direction, quarters: int): Direction
+{
+  var left := JSRem((JSRem(quarters, WHOLE_TURN) + WHOLE_TURN), WHOLE_TURN);
+  if (left == 0) then
+    direction
+  else
+    var once := quarterBack(direction);
+    if (left == 1) then
+      once
+    else
+      var twice := quarterBack(once);
+      if (left == 2) then
+        twice
+      else
+        quarterBack(twice)
+}
+
+lemma acrossTurned_ensures(direction: Direction, quarters: int)
+  ensures ((quarters == 0) ==> (acrossTurned(direction, quarters) == direction))
+  ensures (acrossTurned(direction, (quarters + 1)) == quarterBack(acrossTurned(direction, quarters)))
+  ensures (acrossTurned(direction, (quarters + 4)) == acrossTurned(direction, quarters))
+{
+}
+
 function gridStep(direction: Direction, hex: bool, row: int): GridStep
 {
   if direction.left? then
@@ -38,3 +81,5 @@ lemma gridStep_ensures(direction: Direction, hex: bool, row: int)
   ensures (direction.down? ==> (gridStep(Direction.up, hex, (row + gridStep(direction, hex, row).rows)).halfCells == (-(gridStep(direction, hex, row).halfCells))))
 {
 }
+
+const WHOLE_TURN: int := 4

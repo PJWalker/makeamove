@@ -20,7 +20,7 @@ import {
 } from "three";
 import type { Application, Bounds, Container, Rectangle } from "pixi.js";
 import { riseOf, squashOf, toScreen, toWorld, unturned } from "../camera";
-import { turnAngle, turnParts } from "../floor";
+import { floorTurn, turnAngle } from "../floor";
 import { isPlainToken } from "../types";
 import type { TokenElement, Transform } from "../types";
 import { leanOf } from "../relief";
@@ -172,7 +172,7 @@ export default class ThreeScene {
   /** Lay the stage as the view has it: tilted, the floor turns and squashes down the screen, and height goes up it. */
   private setStage() {
     const { x, y, tilt } = this.state.camera;
-    const { cos, sin } = turnParts(tilt);
+    const { cos, sin } = floorTurn(this.state.camera);
     const squash = squashOf(tilt);
     // prettier-ignore
     this.stage.matrix.set(
@@ -256,7 +256,7 @@ export default class ThreeScene {
     // A disc turns on the spot to stay upright on screen; a plain picture lies on the floor and turns with it.
     const plain = isPlainToken(element);
     const picture = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    const offset = plain ? picture : unturned(picture, s.camera.tilt);
+    const offset = plain ? picture : unturned(picture, floorTurn(s.camera));
     const middle = {
       x: view.root.x + dx * cell + offset.x,
       y: view.root.y + dy * cell + offset.y,
@@ -295,7 +295,7 @@ export default class ThreeScene {
     const thickness = Math.min(box.width, box.height) * zoom * LOOK.thickness;
     token.mesh.position.set(cx, cy, height + thickness);
     token.mesh.scale.set(box.width * zoom * scale, box.height * zoom * scale, 1);
-    token.mesh.rotation.z = (plain ? 0 : turnAngle(s.camera.tilt)) - tilt;
+    token.mesh.rotation.z = (plain ? 0 : turnAngle(s.camera)) - tilt;
     token.mesh.material.opacity = alpha;
     // Its colours are already multiplied by their alpha, so a fade has to dim them as well.
     token.mesh.material.color.setRGB(alpha, alpha, alpha, SRGBColorSpace);
@@ -418,8 +418,8 @@ export default class ThreeScene {
     const across = middle.x * camera.zoom;
     const up = -middle.y * camera.zoom;
     // From the top left of the screen, however the floor's turned.
-    const slope = span * LOOK.lightSlope;
-    const from = unturned({ x: -slope, y: -slope }, camera.tilt);
+    const back = -span * LOOK.lightSlope;
+    const from = unturned({ x: back, y: back }, floorTurn(camera));
     this.light.position.set(across + from.x, up - from.y, span);
     this.light.target.position.set(across, up, 0);
     this.stage.updateMatrixWorld(true);
@@ -470,6 +470,7 @@ export default class ThreeScene {
       camera.x,
       camera.y,
       camera.tilt,
+      turnAngle(camera),
       ...[...this.tokens.values()].flatMap((t) =>
         t.mesh.visible
           ? [
