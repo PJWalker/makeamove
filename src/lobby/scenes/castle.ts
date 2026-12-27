@@ -15,6 +15,7 @@ import strays from "../diorama/strays";
 import { MASONRY_COURSE } from "../diorama/textures";
 import { arch, banner, sconce, window_ } from "./masonry";
 import type { Light } from "./masonry";
+import runner from "./stairRunner";
 import { along, BEND, beside, GAP, inTheWay, PARTY, ribs, stepAt, steps, walls } from "./stairway";
 import type { Flight, Masonry, Sight } from "./stairway";
 
@@ -296,44 +297,3 @@ const scaleColour = (colour: Vec3, by: number): Vec3 => [
   colour[1] * by,
   colour[2] * by,
 ];
-
-/** A woven carpet runner with gold trim borders up the middle of the stair, folding over each step. */
-function runner(d: Diorama, stair: Flight, { colour, sight }: { colour: Vec3; sight: Sight }) {
-  const runnerW = stair.width * 0.36;
-  const trim = linear("#c89a3c");
-  const darkBand = shade(colour, -0.35);
-  for (let s = 0; s < stair.length; s += stair.tread * 8) {
-    const origin = along(stair.curve, s);
-    const piece = d.piece([origin.x, 0, origin.z], { ground: s < PARTY * 2 });
-    let treadIndex = 0;
-    for (
-      let step = s;
-      step < Math.min(s + stair.tread * 8, stair.length);
-      step += stair.tread, treadIndex++
-    ) {
-      const station = along(stair.curve, step + stair.tread / 2);
-      const at = beside(station, 0, stepAt(stair, step + 0.001) + 0.015);
-      if (at[1] > sight.feet + 0.1 && inTheWay(sight, step, at)) continue;
-      const localAt: Vec3 = [at[0] - origin.x, at[1], at[2] - origin.z];
-      const turn: Vec3 = [0, -station.heading, 0];
-      piece.solid(
-        box({ width: runnerW, height: 0.03, depth: stair.tread + 0.01 }),
-        treadIndex % 2 === 0 ? colour : blend(colour, darkBand, 0.35),
-        { at: localAt, turn, finish: "velvet" },
-      );
-      // Woven gold trim strips along both edges of the runner.
-      for (const edge of [-1, 1] as const) {
-        const edgeAt = beside(
-          station,
-          edge * (runnerW * 0.43),
-          stepAt(stair, step + 0.001) + 0.022,
-        );
-        piece.solid(
-          box({ width: runnerW * 0.075, height: 0.024, depth: stair.tread + 0.012 }),
-          trim,
-          { at: [edgeAt[0] - origin.x, edgeAt[1], edgeAt[2] - origin.z], turn, finish: "velvet" },
-        );
-      }
-    }
-  }
-}
