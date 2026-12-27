@@ -143,7 +143,7 @@ export default class ReliefView {
       return;
     }
     const heights = field ?? LEVEL;
-    const filter = this.filterFor(heights);
+    const filter = this.filterFor(heights, state);
     filter.follow(reliefPlace({ t, field: heights, peak, base }, state, resolution), unseen, gone);
     this.apply(filter);
   }
@@ -154,14 +154,14 @@ export default class ReliefView {
     this.root.filters = filter;
   }
 
-  private filterFor(field: HeightField): ReliefFilter {
+  private filterFor(field: HeightField, state: RenderState): ReliefFilter {
     const { drawn } = this;
     if (this.filter && drawn?.width === field.width && drawn.height === field.height) {
       if (this.stale || drawn !== field) this.filter.repaint(field);
     } else {
       this.apply(null);
       this.filter?.free();
-      this.filter = new ReliefFilter(field);
+      this.filter = new ReliefFilter(field, state);
     }
     this.drawn = field;
     this.stale = false;
