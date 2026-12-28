@@ -136,12 +136,6 @@ const FIRST_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "This is the moment when you show them exactly why you belong here. You do any one thing, take out any one enemy, no matter how insane, no matter how ridiculous, because that’s you. Their jaws are gonna drop when you’re done. Of course, pulling off a stunt like this tends to bring unwanted attention and a dangerous reputation…",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, tell them how they’re awesome and add a Team to the pool. If they tell you how you’re awesome in return, add another Team to the pool.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, ask them to confirm or deny that you should be here. If they confirm it, mark potential and give them Influence over you. If they deny it, mark Angry and shift one Label up and one Label down, your choice.",
-    },
     backstory: [
       "How did you gain your skills?",
       "When did you first put on your costume?",
@@ -187,12 +181,6 @@ const FIRST_PLAYBOOKS: readonly PlaybookDef[] = [
     abilities: ["superhumanly tough", "incredibly strong", "uniquely skilled at fighting"],
     momentOfTruth:
       "This is what you do best. You let loose, all the pent up strength and rage and glee, and you break whatever stands in your way. You are a walking demolition crew. What can stand up to you? Nothing. Not buildings. Not structures. Not enemies. Nothing. Of course, now the people who changed you know exactly where to find you…",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, make them your love or rival immediately to mark potential. If they are already your love or rival, take Influence over them and mark potential.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, give them Influence and hold 2. Spend that hold to help them as if it were Team in the pool.",
-    },
     backstory: [
       "Who changed you?",
       "How did you escape from them?",
@@ -244,12 +232,6 @@ const FIRST_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "This is when you show them what you really are. Whether you’re the hero underneath the rebel facade… or the one who can make the hard choices heroes can’t make. You do whatever it takes to show that truth, whether it’s saving the day from a terrible villain or stopping a bad guy once and for all. Of course, once you’ve shown what you really are, there’s no going back to playing the clown…",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, ask them if they think you’re cool. If they say yes, give them Influence and take Influence over them. If they say no, mark a condition or spurn them immediately. If they’re a teammate, then either way, add a Team to the pool.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, give them Influence over you, and ask them who they’d like you to be. Mark potential if you show them that person. If they’re a teammate, add a Team to the pool no matter what.",
-    },
     backstory: [
       "How did you get your powers?",
       "What do you do for fun?",
@@ -302,12 +284,6 @@ const FIRST_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "The prickly tingling fear of your doom, always in your head—it holds you back most of the time. But right here, right now? It gives you the confidence to do anything. After all, what’s the worst that could happen? Is it worse than your doom? Do impossible things. Do anything. But mark a doomsign after you’re finished.",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, give them Influence over you and spend 1 Team from the pool to clear one box on your doom track.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, give them Influence over you and ask if they honestly think there’s hope for you. If they say yes, mark potential or clear one box of your doom track. If they say no, mark a condition or mark your doom track.",
-    },
     backstory: [
       "When did you first learn of your doom?",
       "Where did you get your sanctuary?",
@@ -369,12 +345,6 @@ const FIRST_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "The mask is a lie, and some piece of you has always known that. Doesn’t matter if others can see it. You’re the one that can do the impossible. Mask off. Costume on. And you’re going to save the damn day. Of course, you better hope nobody nasty is watching…",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, ask them if they see you as the person wearing the mask or the person underneath. If the former, mark potential and clear a condition. If the latter, take Influence over them if you reveal yourself.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, tell them a secret about who you really are. Give them Influence, and shift your Mundane up and your mask’s Label down.",
-    },
     backstory: [
       "When did you first put on the mask? Why?",
       "Why do you keep a secret identity?",

@@ -4,6 +4,7 @@ import { derive } from "../../features/characters/store";
 import type { CharacterView } from "../../features/characters/types";
 import { asksFirst, performMove, planMove } from "../../features/characters/moves";
 import { ruleStartingScores } from "../../features/characters/creation";
+import { plainText } from "../../data/richText";
 import masks from "../masks";
 import { advanceItems } from "../masks/advances";
 import { CONDITIONS, LABELS, PLAYBOOKS } from "../masks/playbooks";
@@ -81,6 +82,19 @@ describe("Masks: A New Generation", () => {
       .actionsFor(beacon, derive(beacon, masks))
       .filter((move) => move.category === "team");
     expect(team.map((move) => move.id)).toEqual(["beacon-celebration", "beacon-vulnerability"]);
+  });
+
+  it("lists a move's choices in its text, and with each result that offers them", () => {
+    const provoke = masks.actions.find((a) => a.id === "provoke-someone")!;
+    const [step] = provoke.steps;
+    const outcomes = step?.kind === "check" ? step.outcomes : {};
+    const npc = "• they err: you gain a critical opportunity";
+    const pc = "• if they do it, add a Team to the pool";
+    expect(plainText(provoke.text).split("\n")).toEqual(expect.arrayContaining([npc, pc]));
+    expect(plainText(outcomes["strong"])).toContain(pc);
+    expect(plainText(outcomes["strong"])).not.toContain(npc);
+    expect(plainText(outcomes["weak"])).toContain(npc);
+    expect(plainText(outcomes["miss"])).toBe("The GM makes a move.");
   });
 
   it("adds chosen bonus tokens to a roll, using up only the single-use ones", () => {

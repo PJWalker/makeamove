@@ -33,18 +33,18 @@ export const BASIC_MOVES: MasksMove[] = [
     category: "basic",
     trigger: "When you directly engage a threat",
     stat: "danger",
-    text: md(
-      "Roll + Danger. On a hit, trade blows. On a 10+, pick two. On a 7–9, pick one:\n\n- resist or avoid their blows\n- take something from them\n- create an opportunity for your allies\n- impress, surprise, or frighten the opposition",
-    ),
-    outcomes: {
-      strong: md(
-        "Trade blows and pick two: resist or avoid their blows; take something from them; create an opportunity for your allies; impress, surprise, or frighten the opposition.",
-      ),
-      weak: md(
-        "Trade blows and pick one: resist or avoid their blows; take something from them; create an opportunity for your allies; impress, surprise, or frighten the opposition.",
-      ),
-      miss: md("The GM makes a move."),
-    },
+    hit: md("Trade blows."),
+    strong: md("Pick two."),
+    weak: md("Pick one."),
+    choices: [
+      {
+        title: "Options",
+        list: md(`- resist or avoid their blows
+- take something from them
+- create an opportunity for your allies
+- impress, surprise, or frighten the opposition`),
+      },
+    ],
     tags: ["combat", "fight", "danger"],
   }),
   rollMove({
@@ -54,16 +54,8 @@ export const BASIC_MOVES: MasksMove[] = [
     trigger:
       "When you unleash your powers to overcome an obstacle, reshape your environment, or extend your senses",
     stat: "freak",
-    text: md(
-      "Roll + Freak. On a hit, you do it. On a 7–9, mark a condition or the GM will tell you how the effect is unstable or temporary.",
-    ),
-    outcomes: {
-      strong: md("You do it."),
-      weak: md(
-        "You do it, but mark a condition or the GM will tell you how the effect is unstable or temporary.",
-      ),
-      miss: md("The GM makes a move."),
-    },
+    hit: md("You do it."),
+    weak: md("Mark a condition, or the GM will tell you how the effect is unstable or temporary."),
     tags: ["powers", "freak"],
   }),
   rollMove({
@@ -72,18 +64,15 @@ export const BASIC_MOVES: MasksMove[] = [
     category: "basic",
     trigger: "When you comfort or support someone",
     stat: "mundane",
-    text: md(
-      "Roll + Mundane. On a hit, they hear you: they mark potential, clear a condition, or shift Labels if they open up to you. On a 10+, you can also add a Team to the pool or clear a condition yourself.",
-    ),
-    outcomes: {
-      strong: md(
-        "They hear you: they mark potential, clear a condition, or shift Labels if they open up to you. You can also add a Team to the pool or clear a condition yourself.",
-      ),
-      weak: md(
-        "They hear you: they mark potential, clear a condition, or shift Labels if they open up to you.",
-      ),
-      miss: md("The GM makes a move."),
-    },
+    hit: md(`They hear you. If they open up to you, they choose one:
+
+- mark potential
+- clear a condition
+- shift Labels`),
+    strong: md(`You can also choose one:
+
+- add a Team to the pool
+- clear a condition yourself`),
     followUps: { strong: ["add-team"] },
     tags: ["social", "mundane", "heal"],
   }),
@@ -93,14 +82,18 @@ export const BASIC_MOVES: MasksMove[] = [
     category: "basic",
     trigger: "When you pierce someone’s mask to see the person beneath",
     stat: "mundane",
-    text: md(
-      "Roll + Mundane. On a 10+, ask three. On a 7–9, ask one:\n\n- what are you really planning?\n- what do you want me to do?\n- what do you intend to do?\n- how could I get your character to ___?\n- how could I gain Influence over you?",
-    ),
-    outcomes: {
-      strong: md("Ask three questions from the list."),
-      weak: md("Ask one question from the list."),
-      miss: md("The GM makes a move."),
-    },
+    strong: md("Ask three questions."),
+    weak: md("Ask one question."),
+    choices: [
+      {
+        title: "Questions",
+        list: md(`- what are you really planning?
+- what do you want me to do?
+- what do you intend to do?
+- how could I get your character to ___?
+- how could I gain Influence over you?`),
+      },
+    ],
     tags: ["social", "read", "mundane"],
   }),
   rollMove({
@@ -109,18 +102,20 @@ export const BASIC_MOVES: MasksMove[] = [
     category: "basic",
     trigger: "When you defend someone or something from an immediate threat",
     stat: "savior",
-    text: md(
-      "Roll + Savior. For NPC threats: on a hit, you keep them safe and choose one (add a Team to the pool, take Influence over someone you protect, or clear a condition). On a 7–9, it costs you: expose yourself to danger or escalate the situation.\n\nFor PC threats: on a hit, give them -2 to their roll. On a 7–9, you expose yourself to cost, retribution, or judgment.",
-    ),
-    outcomes: {
-      strong: md(
-        "NPC threat: keep them safe and choose one (add a Team to the pool, take Influence over someone you protect, or clear a condition). PC threat: give them -2 to their roll.",
-      ),
-      weak: md(
-        "NPC threat: keep them safe and choose one, but expose yourself to danger or escalate the situation. PC threat: give them -2 to their roll, and expose yourself to cost, retribution, or judgment.",
-      ),
-      miss: md("The GM makes a move."),
-    },
+    hit: md(`- **NPC threat:** you keep them safe, and choose one option.
+- **PC threat:** give them -2 to their roll.`),
+    weak: md(`It costs you:
+
+- **NPC threat:** expose yourself to danger or escalate the situation.
+- **PC threat:** expose yourself to cost, retribution, or judgment.`),
+    choices: [
+      {
+        title: "NPC threat options",
+        list: md(`- add a Team to the pool
+- take Influence over someone you protect
+- clear a condition`),
+      },
+    ],
     followUps: { strong: ["add-team"], weak: ["add-team"] },
     tags: ["protect", "savior"],
   }),
@@ -130,14 +125,19 @@ export const BASIC_MOVES: MasksMove[] = [
     category: "basic",
     trigger: "When you assess the situation",
     stat: "superior",
-    text: md(
-      "Roll + Superior. On a 10+, ask two. On a 7–9, ask one. Take +1 while acting on the answers:\n\n- what here can I use to ___?\n- what here is the biggest threat?\n- what here is in the greatest danger?\n- who here is most vulnerable to me?\n- how could we best end this quickly?",
-    ),
-    outcomes: {
-      strong: md("Ask two questions from the list. Take +1 while acting on the answers."),
-      weak: md("Ask one question from the list. Take +1 while acting on the answers."),
-      miss: md("The GM makes a move."),
-    },
+    hit: md("Take +1 while acting on the answers."),
+    strong: md("Ask two questions."),
+    weak: md("Ask one question."),
+    choices: [
+      {
+        title: "Questions",
+        list: md(`- what here can I use to ___?
+- what here is the biggest threat?
+- what here is in the greatest danger?
+- who here is most vulnerable to me?
+- how could we best end this quickly?`),
+      },
+    ],
     tags: ["investigate", "superior"],
   }),
   rollMove({
@@ -146,18 +146,25 @@ export const BASIC_MOVES: MasksMove[] = [
     category: "basic",
     trigger: "When you provoke someone susceptible to your words",
     stat: "superior",
-    text: md(
-      "Say what you’re trying to get them to do and roll + Superior.\n\nFor NPCs: on a 10+, they rise to the bait and do what you want. On a 7–9, they can instead choose one: they stumble (+1 forward against them), they err (you gain a critical opportunity), or they overreact (you gain Influence over them).\n\nFor PCs: on a 10+, both. On a 7–9, choose one: if they do it, add a Team to the pool; if they don’t do it, they mark a condition.",
-    ),
-    outcomes: {
-      strong: md(
-        "NPC: they rise to the bait and do what you want. PC: both — if they do it, add a Team to the pool; if they don’t do it, they mark a condition.",
-      ),
-      weak: md(
-        "NPC: they rise to the bait, or choose one (stumble: +1 forward; err: critical opportunity; overreact: you gain Influence). PC: choose one (if they do it, add a Team; if they don’t, they mark a condition).",
-      ),
-      miss: md("The GM makes a move."),
-    },
+    before: md("Say what you’re trying to get them to do."),
+    strong: md(`- **NPC:** they rise to the bait and do what you want.
+- **PC:** both PC options apply.`),
+    weak: md(`- **NPC:** they rise to the bait and do what you want, or they choose one NPC option instead.
+- **PC:** choose one PC option.`),
+    choices: [
+      {
+        title: "NPC options",
+        list: md(`- they stumble: you take +1 forward against them
+- they err: you gain a critical opportunity
+- they overreact: you gain Influence over them`),
+        on: "weak",
+      },
+      {
+        title: "PC options",
+        list: md(`- if they do it, add a Team to the pool
+- if they don’t do it, they mark a condition`),
+      },
+    ],
     followUps: { strong: ["add-team"], weak: ["add-team"] },
     tags: ["social", "superior"],
   }),
@@ -167,18 +174,25 @@ export const BASIC_MOVES: MasksMove[] = [
     category: "basic",
     trigger: "When you take a powerful blow",
     add: [{ value: "conditionsMarked", label: "Conditions" }],
-    text: md(
-      "Roll + conditions marked.\n\nOn a 10+, choose one:\n- you must remove yourself from the situation: flee, pass out, etc.\n- you lose control of yourself or your powers in a terrible way\n- two options from the 7–9 list\n\nOn a 7–9, choose one:\n- you lash out verbally: provoke a teammate to foolhardy action or take advantage of your Influence to inflict a condition\n- you give ground; your opposition gets an opportunity\n- you struggle past the pain; mark two conditions\n\nOn a miss, you stand strong. Mark potential as normal, and say how you weather the blow.",
-    ),
-    outcomes: {
-      strong: md(
-        "Choose one: remove yourself from the situation; lose control of yourself or your powers in a terrible way; or choose two from the 7–9 list.",
-      ),
-      weak: md(
-        "Choose one: lash out verbally; give ground (opposition gets an opportunity); or struggle past the pain and mark two conditions.",
-      ),
-      miss: md("You stand strong. Mark potential as normal, and say how you weather the blow."),
-    },
+    roll: "Roll + conditions marked.",
+    strong: md("Choose one 10+ option."),
+    weak: md("Choose one 7–9 option."),
+    miss: md("You stand strong. Mark potential as normal, and say how you weather the blow."),
+    choices: [
+      {
+        title: "10+ options",
+        list: md(`- you must remove yourself from the situation: flee, pass out, etc.
+- you lose control of yourself or your powers in a terrible way
+- two options from the 7–9 list`),
+        on: "strong",
+      },
+      {
+        title: "7–9 options",
+        list: md(`- you lash out verbally: provoke a teammate to foolhardy action or take advantage of your Influence to inflict a condition
+- you give ground; your opposition gets an opportunity
+- you struggle past the pain; mark two conditions`),
+      },
+    ],
     tags: ["damage", "blow", "conditions"],
   }),
 ];
@@ -189,16 +203,19 @@ export const PERIPHERAL_MOVES: MasksMove[] = [
     name: "Reject Someone’s Influence",
     category: "peripheral",
     trigger: "When someone with Influence over you tells you who you are or how the world works",
-    text: md(
-      "Roll (2d6; +1 if you also have Influence over them). On a hit, you successfully hold to yourself and tune them out. On a 10+, choose two. On a 7–9, choose one:\n\n- clear a condition or mark potential by immediately acting to prove them wrong\n- shift one Label up and one Label down, your choice\n- cancel their Influence and take +1 forward against them\n\nOn a miss, their words hit you hard. Mark a condition, and the GM will adjust your Labels.",
-    ),
-    outcomes: {
-      strong: md(
-        "You hold to yourself and tune them out. Choose two: clear a condition or mark potential by proving them wrong; shift one Label up and one down; cancel their Influence and take +1 forward against them.",
-      ),
-      weak: md("You hold to yourself and tune them out. Choose one from the list."),
-      miss: md("Their words hit you hard. Mark a condition, and the GM will adjust your Labels."),
-    },
+    roll: "Roll 2d6, with +1 if you also have Influence over them.",
+    hit: md("You hold to yourself and tune them out."),
+    strong: md("Choose two."),
+    weak: md("Choose one."),
+    miss: md("Their words hit you hard. Mark a condition, and the GM will adjust your Labels."),
+    choices: [
+      {
+        title: "Options",
+        list: md(`- clear a condition or mark potential by immediately acting to prove them wrong
+- shift one Label up and one Label down, your choice
+- cancel their Influence and take +1 forward against them`),
+      },
+    ],
     tags: ["influence", "labels"],
   }),
   textMove({
@@ -206,9 +223,14 @@ export const PERIPHERAL_MOVES: MasksMove[] = [
     name: "Enter Battle as a Team",
     category: "peripheral",
     trigger: "When you enter battle against a dangerous foe as a team",
-    text: md(
-      "Add **2** to the Team pool.\n\n- If the leader has Influence over every teammate, add another Team.\n- If everyone has the same purpose in the fight, add another Team.\n- If any team member mistrusts the leader or the team, remove a Team.\n- If your team is ill-prepared or off-balance, remove a Team.\n\nThe leader of the team can mark a condition to avoid removing a Team from the pool.",
-    ),
+    text: md(`Add **2** to the Team pool, then:
+
+- **+1 Team** if the leader has Influence over every teammate
+- **+1 Team** if everyone has the same purpose in the fight
+- **−1 Team** if any team member mistrusts the leader or the team
+- **−1 Team** if your team is ill-prepared or off-balance
+
+The leader can mark a condition to avoid removing a Team from the pool.`),
     followUps: ["add-team", "spend-team"],
     tags: ["team", "combat"],
   }),
@@ -217,9 +239,11 @@ export const PERIPHERAL_MOVES: MasksMove[] = [
     name: "End of Session",
     category: "peripheral",
     trigger: "At the end of every session",
-    text: md(
-      "Choose one:\n\n- **Grow closer to the team.** Explain who made you feel welcome; give Influence to that character and clear a condition or mark potential.\n- **Grow into your own image of yourself.** Explain how you see yourself and why; shift one Label up and another down.\n- **Grow away from the team.** Explain why you feel detached. Take Influence over you away from another character.",
-    ),
+    text: md(`Choose one:
+
+- **Grow closer to the team.** Explain who made you feel welcome. Give Influence to that character, and clear a condition or mark potential.
+- **Grow into your own image of yourself.** Explain how you see yourself and why. Shift one Label up and another down.
+- **Grow away from the team.** Explain why you feel detached. Take Influence over you away from another character.`),
     followUps: ["mark-potential"],
     tags: ["session"],
   }),
@@ -232,14 +256,16 @@ export const ADULT_MOVES: MasksMove[] = [
     category: "adult",
     trigger: "When you wield your powers with precision or grace",
     stat: "freak",
-    text: md(
-      "Roll + Freak. On a hit, choose one. On a 10+, choose two:\n\n- take hold of something vulnerable to you\n- create something useful from your environment\n- neutralize an opponent or threat, at least for now",
-    ),
-    outcomes: {
-      strong: md("Choose two from the list."),
-      weak: md("Choose one from the list."),
-      miss: md("The GM makes a move."),
-    },
+    strong: md("Choose two."),
+    weak: md("Choose one."),
+    choices: [
+      {
+        title: "Options",
+        list: md(`- take hold of something vulnerable to you
+- create something useful from your environment
+- neutralize an opponent or threat, at least for now`),
+      },
+    ],
     tags: ["adult", "freak"],
   }),
   rollMove({
@@ -248,14 +274,17 @@ export const ADULT_MOVES: MasksMove[] = [
     category: "adult",
     trigger: "When you overwhelm a vulnerable foe",
     stat: "danger",
-    text: md(
-      "Roll + Danger. On a hit, the fight’s over. They’re done. On a 10+, choose one. On a 7–9, choose two:\n\n- you take a powerful blow in turn\n- you hurt your foe more than you intended\n- you cause serious collateral damage",
-    ),
-    outcomes: {
-      strong: md("The fight’s over; they’re done. Choose one complication."),
-      weak: md("The fight’s over; they’re done. Choose two complications."),
-      miss: md("The GM makes a move."),
-    },
+    hit: md("The fight’s over. They’re done."),
+    strong: md("Choose one complication."),
+    weak: md("Choose two complications."),
+    choices: [
+      {
+        title: "Complications",
+        list: md(`- you take a powerful blow in turn
+- you hurt your foe more than you intended
+- you cause serious collateral damage`),
+      },
+    ],
     tags: ["adult", "danger"],
   }),
   rollMove({
@@ -264,18 +293,10 @@ export const ADULT_MOVES: MasksMove[] = [
     category: "adult",
     trigger: "When you persuade someone with their best interests",
     stat: "superior",
-    text: md(
-      "Roll + Superior. If they’re an NPC, on a 10+, they buy it and act accordingly. On a 7–9, they need concrete assurance, right now.\n\nIf they’re a PC, on a hit, they can mark potential or shift their own Labels if they do what you want. On a 10+, take Influence over them as well.",
-    ),
-    outcomes: {
-      strong: md(
-        "NPC: they buy it and act accordingly. PC: they can mark potential or shift their own Labels if they do what you want, and you take Influence over them.",
-      ),
-      weak: md(
-        "NPC: they need concrete assurance, right now. PC: they can mark potential or shift their own Labels if they do what you want.",
-      ),
-      miss: md("The GM makes a move."),
-    },
+    strong: md(`- **NPC:** they buy it and act accordingly.
+- **PC:** if they do what you want, they can mark potential or shift their own Labels. Take Influence over them as well.`),
+    weak: md(`- **NPC:** they need concrete assurance, right now.
+- **PC:** if they do what you want, they can mark potential or shift their own Labels.`),
     tags: ["adult", "superior"],
   }),
   rollMove({
@@ -284,16 +305,11 @@ export const ADULT_MOVES: MasksMove[] = [
     category: "adult",
     trigger: "When you openly empathize with someone",
     stat: "mundane",
-    text: md(
-      "Roll + Mundane. On a hit, they must reveal a vulnerability or mark a condition. On a 10+, take Influence over them as well.",
-    ),
-    outcomes: {
-      strong: md(
-        "They must reveal a vulnerability or mark a condition, and you take Influence over them.",
-      ),
-      weak: md("They must reveal a vulnerability or mark a condition."),
-      miss: md("The GM makes a move."),
-    },
+    hit: md(`They must choose one:
+
+- reveal a vulnerability
+- mark a condition`),
+    strong: md("Take Influence over them as well."),
     tags: ["adult", "mundane"],
   }),
   rollMove({
@@ -302,14 +318,16 @@ export const ADULT_MOVES: MasksMove[] = [
     category: "adult",
     trigger: "When you stand up for something",
     stat: "savior",
-    text: md(
-      "Roll + Savior. On a 10+, choose two. On a 7–9, choose one:\n\n- listeners can’t keep doing what they’re doing\n- listeners can’t flee without addressing you\n- listeners can’t attack you without losing status or position",
-    ),
-    outcomes: {
-      strong: md("Choose two from the list."),
-      weak: md("Choose one from the list."),
-      miss: md("The GM makes a move."),
-    },
+    strong: md("Choose two."),
+    weak: md("Choose one."),
+    choices: [
+      {
+        title: "Options",
+        list: md(`- listeners can’t keep doing what they’re doing
+- listeners can’t flee without addressing you
+- listeners can’t attack you without losing status or position`),
+      },
+    ],
     tags: ["adult", "savior"],
   }),
 ];
