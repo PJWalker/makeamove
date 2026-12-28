@@ -13,7 +13,7 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "legacy",
     trigger: "When you pull your punches while directly engaging a threat",
     text: md(
-      "You can roll + Savior instead of + Danger. If you do, you cannot choose to impress, surprise, or frighten your foe.",
+      "You can roll + Savior instead of + Danger. If you do, you can’t choose to impress, surprise, or frighten your foe.",
     ),
   }),
   textMove({
@@ -22,9 +22,9 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "legacy",
     trigger: "Once per scene, when you defend a teammate",
-    text: md(
-      "You can shift Savior up and another Label down in addition to any other benefits from the move, even on a miss. If you do, add 1 Team to the pool.",
-    ),
+    text: md(`You can shift Savior up and another Label down, even on a miss. If you do, add 1 Team to the pool.
+
+This is on top of any other benefits from the move.`),
     followUps: ["add-team"],
   }),
   textMove({
@@ -33,9 +33,10 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "legacy",
     trigger: "When you seek the guidance of one of your elders or a member of your legacy",
-    text: md(
-      "Tell them a problem you face, and ask them a question about the problem. They will answer it honestly, and tell you what to do. Take +1 ongoing if you listen. If you go your own way, mark potential.",
-    ),
+    text: md(`Tell them a problem you face, and ask them a question about it. They will answer honestly, and tell you what to do.
+
+- **If you listen:** take +1 ongoing.
+- **If you go your own way:** mark potential.`),
     followUps: ["mark-potential"],
   }),
   textMove({
@@ -44,9 +45,11 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "legacy",
     trigger: "When Influence or Label shifts involve someone from your legacy",
-    text: md(
-      "When you take Influence over someone from your legacy (or give them Influence over you), mark potential and take +1 forward. When someone from your legacy causes your Labels to shift, mark potential and take +1 forward.",
-    ),
+    text: md(`Mark potential and take +1 forward when:
+
+- you take Influence over someone from your legacy
+- you give someone from your legacy Influence over you
+- someone from your legacy causes your Labels to shift`),
     followUps: ["mark-potential"],
   }),
   rollMove({
@@ -56,14 +59,18 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "legacy",
     trigger: "When you take a powerful blow from someone with far greater power than you",
     stat: "savior",
-    text: md(
-      "Use this move instead of the basic move. Roll + Savior. On a hit, you stand strong and choose one. On a 7–9, mark a condition:\n\n- you get an opportunity or opening against your attacker\n- you rally from the hit, and it inspires the team; add 1 Team to the pool\n- you keep your attacker’s attention\n\nOn a miss, you go down hard but leave your opponent off balance and vulnerable.",
-    ),
-    outcomes: {
-      strong: md("You stand strong and choose one from the list."),
-      weak: md("You stand strong, choose one from the list, and mark a condition."),
-      miss: md("You go down hard but leave your opponent off balance and vulnerable."),
-    },
+    before: md("Use this move instead of the basic move."),
+    hit: md("You stand strong. Choose one."),
+    weak: md("Mark a condition."),
+    miss: md("You go down hard but leave your opponent off balance and vulnerable."),
+    choices: [
+      {
+        title: "Options",
+        list: md(`- you get an opportunity or opening against your attacker
+- you rally from the hit, and it inspires the team; add 1 Team to the pool
+- you keep your attacker’s attention`),
+      },
+    ],
     followUps: { strong: ["add-team"], weak: ["add-team"] },
   }),
   rollMove({
@@ -73,14 +80,18 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "legacy",
     trigger: "When you give an NPC an order based on authority they recognize",
     stat: "savior",
-    text: md(
-      "Roll + Savior. On a hit, they choose one:\n\n- do what you say\n- get out of your way\n- attack you at a disadvantage\n- freeze\n\nOn a 10+, you also take +1 forward against them. On a miss, they do as they please and you take -1 forward against them.",
-    ),
-    outcomes: {
-      strong: md("They choose one from the list, and you take +1 forward against them."),
-      weak: md("They choose one from the list."),
-      miss: md("They do as they please and you take -1 forward against them."),
-    },
+    hit: md("They choose one."),
+    strong: md("You also take +1 forward against them."),
+    miss: md("They do as they please, and you take -1 forward against them."),
+    choices: [
+      {
+        title: "Their options",
+        list: md(`- do what you say
+- get out of your way
+- attack you at a disadvantage
+- freeze`),
+      },
+    ],
   }),
   rollMove({
     id: "legacy-time-passes",
@@ -89,18 +100,18 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "legacy",
     trigger: "Whenever time passes, see how the members of your legacy react to your exploits",
     stat: "savior",
-    text: md(
-      "Before rolling, ask the other players: have you been upholding the traditions of your legacy? Have you maintained the image of your legacy? Have you made the other members of your legacy proud? Take -1 to the roll for each “no” answer.\n\nRoll + Savior. On a hit, one of them offers you meaningful encouragement, an opportunity, or an advantage. On a 7–9, another is upset with your most recent actions, and will make their displeasure known. On a miss, something you did stirred up the hornet’s nest—expect several members of your legacy to meddle with your life.",
+    before: md(`Ask the other players, and take -1 to the roll for each ‘no’:
+
+- have you been upholding the traditions of your legacy?
+- have you maintained the image of your legacy?
+- have you made the other members of your legacy proud?`),
+    hit: md("One of them offers you meaningful encouragement, an opportunity, or an advantage."),
+    weak: md(
+      "Another is upset with your most recent actions, and will make their displeasure known.",
     ),
-    outcomes: {
-      strong: md(
-        "One of them offers you meaningful encouragement, an opportunity, or an advantage.",
-      ),
-      weak: md(
-        "One offers encouragement, an opportunity, or an advantage, while another is upset and will make their displeasure known.",
-      ),
-      miss: md("Expect several members of your legacy to meddle with your life."),
-    },
+    miss: md(
+      "Something you did stirred up the hornet’s nest. Expect several members of your legacy to meddle with your life.",
+    ),
   }),
 
   // THE NOVA (Burn & 10 Flares)
@@ -111,14 +122,12 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "nova",
     trigger: "When you charge up your powers",
     add: [{ value: "conditionsMarked", label: "Conditions" }],
-    text: md(
-      "Roll + conditions you currently have marked. On a hit, hold 3 burn. On a 7–9, mark a condition. On a miss, hold 2 burn and mark three conditions. Spend your burn on your flares. You lose all burn at the end of the scene.",
-    ),
-    outcomes: {
-      strong: md("Hold 3 burn."),
-      weak: md("Hold 3 burn and mark a condition."),
-      miss: md("Hold 2 burn and mark three conditions."),
-    },
+    roll: "Roll + conditions you currently have marked.",
+    before: md(`- Spend your burn on your flares.
+- You lose all burn at the end of the scene.`),
+    hit: md("Hold 3 burn."),
+    weak: md("Mark a condition."),
+    miss: md("Hold 2 burn and mark three conditions."),
   }),
   textMove({
     id: "nova-reality-storm",
@@ -127,7 +136,7 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "nova",
     trigger: "Spend 1 burn to directly engage a threat using your powers",
     text: md(
-      "Roll + Freak instead of + Danger. If you do, you will cause unwanted collateral damage unless you spend another burn.",
+      "Roll + Freak instead of + Danger. If you do, you’ll cause unwanted collateral damage unless you spend another burn.",
     ),
   }),
   textMove({
@@ -144,9 +153,8 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "nova",
     trigger: "Spend 1 burn to create any object with your powers, up to the size of a person",
-    text: md(
-      "Spend an additional burn to animate it independently of yourself. The construct dissolves at the end of the scene.",
-    ),
+    text: md(`- **Spend another burn:** animate it independently of yourself.
+- **At the end of the scene:** it dissolves.`),
   }),
   textMove({
     id: "nova-moat",
@@ -154,9 +162,9 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "nova",
     trigger: "Spend 1 burn to create a barrier",
-    text: md(
-      "Create a barrier that will hold back threats as long as you keep your attention on it. The GM may call for you to spend another burn if the barrier is threatened by particularly powerful enemies.",
-    ),
+    text: md(`It will hold back threats as long as you keep your attention on it.
+
+The GM may call for you to spend another burn if the barrier is threatened by particularly powerful enemies.`),
   }),
   textMove({
     id: "nova-worship",
@@ -174,9 +182,9 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "nova",
     trigger: "Spend 1 burn to move to any place within the scene",
-    text: md(
-      "Break through or slip past any barriers or restraints in your way. Spend a second burn to move to any place you’ve previously been.",
-    ),
+    text: md(`Break through or slip past any barriers or restraints in your way.
+
+- **Spend another burn:** move to any place you’ve previously been.`),
   }),
   textMove({
     id: "nova-boost",
@@ -209,7 +217,7 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "nova",
     trigger: "Spend 1 burn to seize an object within view",
     text: md(
-      "Use your powers to seize any one object up to the size of a person from someone within view.",
+      "It can be any one object up to the size of a person, and you can take it from someone.",
     ),
   }),
 
@@ -221,14 +229,18 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "outsider",
     trigger: "Whenever you contact your people",
     stat: "superior",
-    text: md(
-      "Roll + Superior. On a 10+, hold 3. On a 7–9, hold 2. On a miss, hold 1, but your people make an uncomfortable demand of you. Spend your hold 1 for 1 to:\n\n- receive a useful piece of alien technology that lets you use any ability from another playbook once\n- consult your people’s knowledge to ask the GM a question about the current situation\n- clear a condition through the comfort of contact with your home",
-    ),
-    outcomes: {
-      strong: md("Hold 3. Spend 1 for 1 from the list."),
-      weak: md("Hold 2. Spend 1 for 1 from the list."),
-      miss: md("Hold 1, but your people make an uncomfortable demand of you."),
-    },
+    strong: md("Hold 3."),
+    weak: md("Hold 2."),
+    miss: md("Hold 1, but your people make an uncomfortable demand of you."),
+    choices: [
+      {
+        title: "Spend your hold, 1 for 1, to",
+        list: md(`- receive a useful piece of alien technology that lets you use any ability from another playbook once
+- consult your people’s knowledge to ask the GM a question about the current situation
+- clear a condition through the comfort of contact with your home`),
+        on: "all",
+      },
+    ],
   }),
   rollMove({
     id: "outsider-alien-tech",
@@ -237,18 +249,14 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "outsider",
     trigger: "When you alter a human device with your alien technology",
     stat: "freak",
-    text: md(
-      "Roll + Freak. On a hit, you create a device that can do something impossible once and then fizzle. On a 10+, choose one: it works exceptionally well, or you get an additional use out of it. On a miss, the device works, but it has a completely unintended side effect that the GM will reveal when you use it.",
+    hit: md("You create a device that can do something impossible once and then fizzle."),
+    strong: md(`Choose one:
+
+- it works exceptionally well
+- you get an additional use out of it`),
+    miss: md(
+      "The device works, but it has a completely unintended side effect that the GM will reveal when you use it.",
     ),
-    outcomes: {
-      strong: md(
-        "You create a device that does something impossible once and fizzles. Choose one: it works exceptionally well, or you get an additional use.",
-      ),
-      weak: md("You create a device that can do something impossible once and then fizzle."),
-      miss: md(
-        "The device works, but has a completely unintended side effect the GM reveals when you use it.",
-      ),
-    },
   }),
   textMove({
     id: "outsider-alien-ways",
@@ -265,9 +273,13 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "outsider",
     trigger: "When you are flying your ship",
-    text: md(
-      "You have a vehicle from your home (choose two strengths and two weaknesses). When you are flying your ship, you can use it to unleash your powers, directly engage a threat, or defend someone using Superior.",
-    ),
+    text: md(`You can use it, rolling + Superior, to:
+
+- unleash your powers
+- directly engage a threat
+- defend someone
+
+**Your ship:** a vehicle from your home. Choose two strengths and two weaknesses.`),
   }),
   textMove({
     id: "outsider-the-best-of-them",
@@ -285,16 +297,19 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "outsider",
     trigger: "When you talk about your home",
     stat: "freak",
-    text: md(
-      "Roll + Freak. On a 10+, choose two. On a 7–9, choose one:\n\n- confess a flaw of your home; add 1 Team to the pool\n- mislead them about your home; take Influence over them\n- describe the glories of your home; clear a condition\n\nOn a miss, you inadvertently reveal more about yourself than you planned; tell them a secret or vulnerability you haven’t shared with Earthlings before now.",
+    strong: md("Choose two."),
+    weak: md("Choose one."),
+    miss: md(
+      "You inadvertently reveal more about yourself than you planned. Tell them a secret or vulnerability you haven’t shared with Earthlings before now.",
     ),
-    outcomes: {
-      strong: md("Choose two from the list."),
-      weak: md("Choose one from the list."),
-      miss: md(
-        "Tell them a secret or vulnerability you haven’t shared with Earthlings before now.",
-      ),
-    },
+    choices: [
+      {
+        title: "Options",
+        list: md(`- confess a flaw of your home; add 1 Team to the pool
+- mislead them about your home; take Influence over them
+- describe the glories of your home; clear a condition`),
+      },
+    ],
     followUps: { strong: ["add-team"], weak: ["add-team"] },
   }),
 
@@ -306,18 +321,11 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "protege",
     trigger: "When you first encounter an important superpowered phenomenon (your call)",
     stat: "superior",
-    text: md(
-      "Roll + Superior. On a hit, tell the team one important detail you’ve learned from your studies. The GM will tell you what, if anything, seems different from what you remember. On a 10+, ask the GM a follow-up question; they will answer it honestly. On a miss, the situation is well outside your base of knowledge; the GM will tell you why.",
+    hit: md(
+      "Tell the team one important detail you’ve learned from your studies. The GM will tell you what, if anything, seems different from what you remember.",
     ),
-    outcomes: {
-      strong: md(
-        "Tell the team one important detail from your studies; the GM notes what seems different, and answers one follow-up question honestly.",
-      ),
-      weak: md(
-        "Tell the team one important detail from your studies; the GM notes what seems different.",
-      ),
-      miss: md("The situation is well outside your base of knowledge; the GM will tell you why."),
-    },
+    strong: md("Ask the GM a follow-up question. They will answer it honestly."),
+    miss: md("The situation is well outside your base of knowledge. The GM will tell you why."),
   }),
   textMove({
     id: "protege-captain",
@@ -325,7 +333,8 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     category: "playbook",
     playbookId: "protege",
     trigger: "When you enter battle as a team",
-    text: md("Add an extra Team to the pool and carry +1 forward if you are the leader."),
+    text: md(`- Add an extra Team to the pool.
+- If you’re the leader, carry +1 forward.`),
     followUps: ["add-team"],
   }),
   textMove({
@@ -343,20 +352,13 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "protege",
     trigger: "When you seek advice from your mentor",
     stat: "choose",
-    text: md(
-      "Roll + the Label your mentor embodies. On a hit they will tell you what to do. On a 10+, mark potential if you follow their advice, and take +1 ongoing to follow through. On a 7–9, you get +1 forward to see it through if you do it their way. On a miss, they don’t have time for you because something big has gone down; mark a condition, GM’s choice.",
+    roll: "Roll + the Label your mentor embodies.",
+    hit: md("They will tell you what to do."),
+    strong: md("If you follow their advice, mark potential and take +1 ongoing to follow through."),
+    weak: md("If you do it their way, take +1 forward to see it through."),
+    miss: md(
+      "They don’t have time for you because something big has gone down. Mark a condition, GM’s choice.",
     ),
-    outcomes: {
-      strong: md(
-        "They tell you what to do. Mark potential if you follow their advice, and take +1 ongoing to follow through.",
-      ),
-      weak: md(
-        "They tell you what to do. Take +1 forward to see it through if you do it their way.",
-      ),
-      miss: md(
-        "They don’t have time for you because something big has gone down; mark a condition, GM’s choice.",
-      ),
-    },
     followUps: { strong: ["mark-potential"] },
   }),
   textMove({
@@ -374,7 +376,7 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "protege",
     trigger: "When you give someone the advice that you think your mentor would give",
     text: md(
-      "You can roll + the Label your mentor embodies to comfort or support someone, instead of rolling + Mundane.",
+      "You can roll + the Label your mentor embodies, instead of + Mundane, to comfort or support someone.",
     ),
   }),
 
@@ -404,18 +406,16 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "transformed",
     trigger: "When you smash your way through scenery to get to or away from something",
     stat: "danger",
-    text: md(
-      "Roll + Danger. On a hit, the world breaks before you, and you get what you want. On a 7–9, choose one: mark a condition, leave something behind, or take something with you. On a miss, you smash through, but leave devastation in your wake or wind up somewhere worse, GM’s choice.",
-    ),
-    outcomes: {
-      strong: md("The world breaks before you, and you get what you want."),
-      weak: md(
-        "The world breaks before you, and you get what you want, but choose one: mark a condition, leave something behind, or take something with you.",
-      ),
-      miss: md(
-        "You smash through, but leave devastation in your wake or wind up somewhere worse, GM’s choice.",
-      ),
-    },
+    hit: md("The world breaks before you, and you get what you want."),
+    weak: md(`Choose one:
+
+- mark a condition
+- leave something behind
+- take something with you`),
+    miss: md(`You smash through, but it’s the GM’s choice:
+
+- you leave devastation in your wake
+- you wind up somewhere worse`),
   }),
   textMove({
     id: "transformed-coming-for-you",
@@ -440,14 +440,18 @@ const PLAYBOOK_MOVES_B: MasksMove[] = [
     playbookId: "transformed",
     trigger: "When you frighten, intimidate, or cow others with your monstrous form",
     stat: "freak",
-    text: md(
-      "Roll + Freak. On a hit, they are thrown off and make themselves vulnerable to you, or they flee. On a 10+, choose one. On a 7–9, choose two:\n\n- you frighten others you had not intended to scare\n- you hurt someone or break something you shouldn’t have\n- you feel like more of a monster afterward; mark a condition (GM’s choice)\n\nOn a miss, they react with violence, hatred, and paranoia, and you suffer the brunt of it.",
-    ),
-    outcomes: {
-      strong: md("They are thrown off and vulnerable to you, or flee. Choose one complication."),
-      weak: md("They are thrown off and vulnerable to you, or flee. Choose two complications."),
-      miss: md("They react with violence, hatred, and paranoia, and you suffer the brunt of it."),
-    },
+    hit: md("They are thrown off and make themselves vulnerable to you, or they flee."),
+    strong: md("Choose one complication."),
+    weak: md("Choose two complications."),
+    miss: md("They react with violence, hatred, and paranoia, and you suffer the brunt of it."),
+    choices: [
+      {
+        title: "Complications",
+        list: md(`- you frighten others you had not intended to scare
+- you hurt someone or break something you shouldn’t have
+- you feel like more of a monster afterward; mark a condition (GM’s choice)`),
+      },
+    ],
   }),
 ];
 

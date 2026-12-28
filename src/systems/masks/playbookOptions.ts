@@ -11,7 +11,6 @@ export interface PlaybookDef {
   abilitiesPrompt: string;
   abilities: string[];
   momentOfTruth: string;
-  teamMoves: { celebration: string; vulnerability: string };
   backstory: string[];
   whenTeamCameTogether: string;
   relationships: string[];

@@ -26,12 +26,6 @@ const MORE_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "This is the moment when you prove how much the mantle belongs to you. You seize control of all your powers, and you defeat even impossible odds to prove you are worthy of the name you carry. You accomplish feats even your predecessors couldn’t do. Of course, after you prove something like that, you can expect still more responsibilities to be placed on your shoulders…",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, tell them whether you see them as an equal. If you do, give them Influence over you and mark potential. If you don’t, shift Superior up and any other Label down.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, tell them a secret about your legacy (including your own true feelings about it) to clear a condition and give them Influence over you.",
-    },
     backstory: [
       "When did you officially become a part of your legacy?",
       "What’s the greatest accomplishment of your legacy?",
@@ -86,12 +80,6 @@ const MORE_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "Your mind’s eye opens, and you can see the world around you like never before. You can control it, at will, with ease. Of course, warping reality tends to have ramifications down the line, but in your moment of godhood… how could you possibly be worried?",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, ask them if there is any fear in their eyes when they look at you. If they say no, take +1 forward and mark potential. If they say yes, immediately shift your Danger up and Savior down.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, tell them how they could stop you, if it came down to it. Give them Influence over you and clear a condition.",
-    },
     backstory: [
       "When did you first use your powers?",
       "Who was the first person you accidentally hurt with your powers?",
@@ -145,12 +133,6 @@ const MORE_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "You embrace your home and call them for aid. They will answer your call—in force!—arriving exactly when you need them to turn the tide. They fight and serve you for the rest of the battle. Of course, when all is said and done… they’d probably like to take you home with them. You did, after all, just prove yourself worthy.",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, take Influence over them if you show them meaningful affection, physical or emotional. They decide if it’s meaningful.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, they tell you what you should do to fit in more. Take +1 forward to do it, and mark potential if you do.",
-    },
     backstory: [
       "Where do you come from?",
       "Why did you come to Earth?",
@@ -209,12 +191,6 @@ const MORE_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "The moment that you show who you really are: your mentor, or something different. You can do whatever your mentor could do and more. You can do the incredible, even the things they always failed to accomplish. Of course, they’re not going to see you the same way, no matter which path you choose…",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, ask them if you’ve been a good leader or effective teammate. If they say yes, your mentor loses Influence over you and you mark potential. If they say no, your mentor gains Influence over you, and you take +1 forward on using the Label your mentor embodies.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, tell them a secret about your mentor (including your feelings towards them). Give them Influence over you and add 1 Team to the pool.",
-    },
     backstory: [
       "How did you first meet your mentor?",
       "When and why did you choose to train with them?",
@@ -268,12 +244,6 @@ const MORE_PLAYBOOKS: readonly PlaybookDef[] = [
     ],
     momentOfTruth:
       "It’s so easy to forget that you’re not your body, and you’re not the voice in your head—you’re both. Be the monster, and save them anyway. Smash down walls, and speak softly. Because when you embrace it, you can do anything. Of course, putting on a display like this is sure to rile up those who see only the monster when they look at you…",
-    teamMoves: {
-      celebration:
-        "When you share a triumphant celebration with someone, clear one condition if they treat you like a perfectly normal person and mark potential if they praise your power or abilities.",
-      vulnerability:
-        "When you share a vulnerability or weakness with someone, ask them if they think you’re losing or gaining humanity. If they say losing, mark a condition and mark potential. If they say gaining, clear a condition and shift Mundane up and any other Label down.",
-    },
     backstory: [
       "Who were you before?",
       "When did you change? What caused it?",

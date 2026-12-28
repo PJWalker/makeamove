@@ -6,11 +6,15 @@
     white-space: normal;
   }
   .formatted-text > p,
-  .formatted-text > ul {
+  .formatted-text :is(ul, ol) {
     margin: 0;
   }
-  .formatted-text > ul {
+  .formatted-text ul {
     padding-left: var(--space-4);
+  }
+  /* Room for two-figure numbers. */
+  .formatted-text ol {
+    padding-left: var(--space-5);
   }
   .formatted-heading {
     margin: var(--space-1) 0 0;
